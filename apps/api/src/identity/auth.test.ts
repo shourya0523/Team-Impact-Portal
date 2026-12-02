@@ -700,6 +700,39 @@ describe('hardening', () => {
     });
     await prod.close();
   });
+
+  // On App Platform the API sits at https://host/api and the proxy strips /api (.do/app.yaml).
+  it('serves auth, and emails the public link, when API_URL has a path the proxy strips', async () => {
+    const prefixed = await buildApp({
+      sessionSecret: 's'.repeat(32),
+      corsOrigins: [PORTAL],
+      identity: {
+        db,
+        secret: 's'.repeat(32),
+        baseURL: 'https://staging.test/api',
+        links: { portalUrl: 'http://portal.test', athleteAppUrl: 'http://app.test' },
+        mailer,
+        production: false,
+      },
+    });
+    const res = await prefixed.inject({
+      method: 'POST',
+      url: '/api/auth/sign-up/email',
+      payload: {
+        email: 'maya@tufts.edu',
+        password: PASSWORD,
+        name: 'Maya',
+        lastName: 'Okafor',
+        accountType: 'athlete',
+        birthDate: '2004-03-14',
+        acceptTerms: true,
+      },
+      headers: { origin: PORTAL },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(mailer.sent.at(-1)!.text).toContain('https://staging.test/api/api/auth/verify-email?');
+    await prefixed.close();
+  });
 });
 
 describe('rate limits on emails', () => {
