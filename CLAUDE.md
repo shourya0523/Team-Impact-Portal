@@ -46,3 +46,4 @@ Run typecheck, lint and test before pushing.
 - React version must stay identical across `apps/athlete` and `apps/portal` (hoisted node_modules)
 - Workspace packages export `./src/index.ts` directly; the API bundles them with esbuild (`apps/api/build.mjs`)
 - Never commit `.env`; secrets live in the platform store
+- Staging is described by `.do/app.yaml` (runbook: `docs/deploy-staging.md`). The API is served under `/api` with the prefix stripped, and migrations run before the server starts (`apps/api/src/migrate.ts`)

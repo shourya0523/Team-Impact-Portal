@@ -99,7 +99,10 @@ export const createAuth = (config: AuthConfig) => {
   return betterAuth({
     appName: 'Team Impact',
     secret: config.secret,
-    baseURL: config.baseURL,
+    // Only the origin: behind a path prefix the proxy strips (API_URL https://host/api on App
+    // Platform), Better Auth would read that path as its own base path and answer 404 to every
+    // route. Emailed links below still use the full public URL.
+    baseURL: new URL(config.baseURL).origin,
     basePath: '/api/auth',
     trustedOrigins: [
       ...config.trustedOrigins,

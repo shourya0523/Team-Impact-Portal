@@ -1,0 +1,77 @@
+# DigitalOcean App Platform spec for staging: the API (on the database, not MOCK_API) and the portal
+# on one hostname, so the portal's same-origin /api calls and the session cookie work.
+# Runbook: docs/deploy-staging.md. Replace every REPLACE_ME before creating the app; secrets are
+# typed into the platform store there and never committed.
+name: team-impact-staging
+region: nyc
+
+ingress:
+  rules:
+    # The /api prefix is stripped before the API sees the request, like the Vite proxy in development.
+    - match: { path: { prefix: /api } }
+      component: { name: api }
+    - match: { path: { prefix: / } }
+      component: { name: portal }
+
+databases:
+  # An existing Managed Postgres cluster, created first (runbook step 1).
+  - name: db
+    engine: PG
+    production: true
+    cluster_name: team-impact-staging-db
+    db_name: defaultdb
+    db_user: doadmin
+
+services:
+  - name: api
+    github:
+      repo: shourya0523/Team-Impact-Portal
+      branch: main
+      deploy_on_push: true
+    source_dir: /
+    environment_slug: node-js
+    build_command: pnpm --filter @team-impact/api build
+    # Pending migrations are applied before the server starts (apps/api/src/migrate.ts).
+    run_command: cd apps/api && node dist/migrate.js && node dist/server.js
+    http_port: 3000
+    instance_count: 1
+    instance_size_slug: apps-s-1vcpu-1gb
+    health_check:
+      http_path: /health
+    envs:
+      # Run time only: at build time it would skip the dev dependencies the build needs.
+      - { key: NODE_ENV, value: production, scope: RUN_TIME }
+      - { key: PORT, value: '3000', scope: RUN_TIME }
+      - { key: TRUST_PROXY, value: '1', scope: RUN_TIME }
+      - { key: APP_VERSION, value: '${_self.COMMIT_HASH}', scope: RUN_TIME }
+      - { key: DATABASE_URL, value: '${db.DATABASE_URL}', scope: RUN_TIME }
+      - { key: SESSION_SECRET, value: REPLACE_ME, type: SECRET, scope: RUN_TIME }
+      - { key: API_URL, value: '${APP_URL}/api', scope: RUN_TIME }
+      - { key: PORTAL_URL, value: '${APP_URL}', scope: RUN_TIME }
+      # The athlete app's web build isn't hosted yet, so its links land on the portal for now.
+      - { key: ATHLETE_APP_URL, value: '${APP_URL}', scope: RUN_TIME }
+      - { key: CORS_ORIGINS, value: '${APP_URL}', scope: RUN_TIME }
+      - { key: SMTP_URL, value: REPLACE_ME, type: SECRET, scope: RUN_TIME }
+      - { key: MAIL_FROM, value: 'Team Impact <onboarding@resend.dev>', scope: RUN_TIME }
+      - { key: S3_ENDPOINT, value: 'https://nyc3.digitaloceanspaces.com', scope: RUN_TIME }
+      - { key: S3_REGION, value: us-east-1, scope: RUN_TIME }
+      - { key: S3_BUCKET, value: REPLACE_ME, scope: RUN_TIME }
+      - { key: S3_ACCESS_KEY_ID, value: REPLACE_ME, type: SECRET, scope: RUN_TIME }
+      - { key: S3_SECRET_ACCESS_KEY, value: REPLACE_ME, type: SECRET, scope: RUN_TIME }
+      # Optional. Without it every new post waits for staff review (docs/moderation.md).
+      - { key: OPENAI_API_KEY, value: REPLACE_ME, type: SECRET, scope: RUN_TIME }
+      - { key: FLAG_IDENTITY_SEARCH, value: 'true', scope: RUN_TIME }
+      - { key: FLAG_MEDICAL_COMMUNITIES, value: 'true', scope: RUN_TIME }
+
+static_sites:
+  - name: portal
+    github:
+      repo: shourya0523/Team-Impact-Portal
+      branch: main
+      deploy_on_push: true
+    source_dir: /
+    environment_slug: node-js
+    build_command: pnpm --filter @team-impact/portal build
+    output_dir: apps/portal/dist
+    # Client-side routes (React Router) all load index.html.
+    catchall_document: index.html

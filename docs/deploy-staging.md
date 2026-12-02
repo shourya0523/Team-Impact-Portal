@@ -1,0 +1,111 @@
+# Staging: the real API on DigitalOcean (TI-5)
+
+How to stand up the API on the database (not `MOCK_API`) with the portal, on DigitalOcean App
+Platform, following Stack decisions §2. The app is described by `.do/app.yaml`; the steps below
+create what it needs. They are written so a browser agent can follow them in the web consoles.
+
+## What you get, and what you don't yet
+
+One hostname, `https://<app>.ondigitalocean.app`:
+
+- `/` is the portal (static build).
+- `/api/*` is the API, with `/api` stripped before it reaches Fastify (the same shape as the Vite
+  proxy in development). So health is `/api/health` and sign-in is `/api/api/auth/sign-in/email`.
+
+The real API serves today: `/health`, `/config/flags`, Better Auth under `/api/auth` (sign-up,
+email verification, sign-in, password reset), `DELETE /me`, uploads (`routes/media.ts`) and
+`POST /events`. **Feed, communities, search, cards, join requests and the staff tools are still
+mock-only** (`apps/api/src/mock`), and both clients still sign in through the mock's
+`/auth/dev-sign-in`. Until those are ported, the deployed portal loads but can't sign in. Keep using
+`pnpm dev:mock` for screen work.
+
+Other gaps: the athlete app's web build isn't hosted (its emailed links land on the portal for now),
+there is no staff-creation script, and without a verified sending domain Resend only delivers to the
+Resend account owner's own address.
+
+## Before the browser agent starts (a person does these)
+
+1. Merge the branch that adds `.do/app.yaml` and `apps/api/src/migrate.ts` into `main`: the app
+   deploys from `main`.
+2. Be signed in, in the agent's browser, to DigitalOcean (the team account that will pay), GitHub
+   (with access to `shourya0523/Team-Impact-Portal`), Resend and, if moderation is wanted, the
+   OpenAI platform.
+3. Agree the spend: roughly 30 USD a month at list price (smallest Managed Postgres, one 1 GB API
+   instance, Spaces). Check the prices shown in the console; these are estimates.
+
+## Brief for the browser agent
+
+Copy everything in this section into the agent.
+
+> You are setting up a staging environment in web consoles. Work only in the accounts already
+> signed in. Rules:
+>
+> - Create only the resources named below. Never delete, resize or edit anything that already
+>   exists. If a name is taken, stop and report.
+> - Secrets (keys, passwords, connection strings) go straight from the page that shows them into
+>   the DigitalOcean field that needs them. Never write a secret into chat, a document, a ticket or
+>   a screenshot caption.
+> - Stop and ask the person if: a page asks for payment details or a plan upgrade, a price is much
+>   higher than about 30 USD a month in total, a step needs a login or 2FA code, or a deploy fails
+>   twice with the same error.
+> - Region is New York (NYC3) for everything.
+>
+> **Step 1. Database.** DigitalOcean → Databases → Create. PostgreSQL 17, NYC3, the smallest
+> single-node plan. Name: `team-impact-staging-db`. Wait until it is online. Do not copy the
+> connection string anywhere; the app attaches to the cluster by name.
+>
+> **Step 2. Uploads bucket.** DigitalOcean → Spaces Object Storage → Create bucket. NYC3, name
+> `team-impact-staging-uploads` (if taken, add a short suffix and remember the final name). File
+> listing: restricted (private). No CDN. Then Spaces → Access Keys → create a key named
+> `team-impact-staging-api` with Limited Access: Read/Write/Delete on that one bucket only. Keep
+> the page with the key id and secret open for step 5; the secret is shown once.
+>
+> **Step 3. Email.** Resend → API Keys → create `team-impact-staging`, permission "Sending access".
+> Keep it for step 5. The SMTP URL is `smtps://resend:<API KEY>@smtp.resend.com:465`.
+>
+> **Step 4. Moderation key (only if the person said to).** OpenAI platform → API keys → create
+> `team-impact-staging` in the project they named. Keep it for step 5. If skipped, delete the
+> `OPENAI_API_KEY` line from the spec in step 5.
+>
+> **Step 5. The app.** DigitalOcean → App Platform → Create App. Choose GitHub, authorise the
+> `shourya0523/Team-Impact-Portal` repository if asked, branch `main`. Then open the app spec
+> editor (Edit app spec / "Edit your App Spec") and replace the whole spec with the contents of
+> `.do/app.yaml` from the repository's `main` branch. Replace each `REPLACE_ME`:
+>
+> - `SESSION_SECRET`: 48 or more random characters. Generate them in the browser console with
+>   `crypto.randomUUID() + crypto.randomUUID()` and paste the result; do not reuse it anywhere.
+> - `SMTP_URL`: the SMTP URL from step 3.
+> - `S3_BUCKET`: the bucket name from step 2.
+> - `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`: from step 2.
+> - `OPENAI_API_KEY`: from step 4, or the line removed.
+>
+> Check that the four secret variables show as encrypted. Create the app and wait for the first
+> deploy. In the `api` component's build log the build command should be
+> `pnpm --filter @team-impact/api build`; in its runtime log you should see
+> `Migrations are up to date.` and then the server listening. If the build instead runs the whole
+> monorepo (`turbo run build`) or fails, copy the last 30 lines of the log to the person and stop.
+>
+> **Step 6. Bucket CORS.** Copy the app's URL (`https://….ondigitalocean.app`). Spaces → the
+> bucket → Settings → CORS Configurations → Add: Origin = that URL, Allowed Methods = GET and PUT,
+> Allowed Headers = `*`, Max Age = 3600.
+>
+> **Step 7. Check.** Open `<app URL>/api/health`: it must show `{"status":"ok","version":"<a
+commit hash>"}`. Open `<app URL>/api/config/flags`: it must show both flags `true`. Open `<app
+URL>/`: the portal's first screen must load (signing in is not expected to work yet).
+>
+> **Step 8. Report.** Reply with: the app URL, the database cluster name, the bucket name, the
+> names (not values) of the keys you created in DigitalOcean, Resend and OpenAI, the monthly
+> prices the console showed, and anything you skipped or that failed. No secret values.
+
+## After it is up
+
+- Add each resource to the provisioning inventory (resource, provider, account, who pays, moved?)
+  and tick the matching TI-5 criteria.
+- Point a build of the athlete app at it with `EXPO_PUBLIC_API_URL=<app URL>/api`.
+- Migrations run on every deploy before the server starts (`node dist/migrate.js`). To roll one
+  back, run `db:rollback` from a machine allowed to reach the cluster (Databases → Settings →
+  Trusted sources).
+- Rate limits are in memory per instance (docs/auth.md): keep the API at one instance until they
+  move to Valkey.
+- Before real users: a custom domain, a verified sending domain (SPF/DKIM) with `MAIL_FROM` on it,
+  and the move to Team Impact's own account (Stack decisions §2).
