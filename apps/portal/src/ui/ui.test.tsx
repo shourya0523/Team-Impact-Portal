@@ -108,6 +108,19 @@ describe('ui.css', () => {
     const offenders = css.match(/(?<![\w.-])(?!1px|2px)[1-9]\d*(\.\d+)?px/g);
     expect(offenders).toBeNull();
   });
+  it('uses only variables the generated tokens.css defines', () => {
+    const tokens = readFileSync(
+      resolve(process.cwd(), '../../packages/ui-tokens/src/tokens.css'),
+      'utf8',
+    );
+    const defined = new Set(tokens.match(/--ti-[a-z0-9-]+(?=:)/g));
+    // Set at runtime: scroll light, a team's colour.
+    const runtime = new Set(['--ti-gx', '--ti-team']);
+    const missing = [...new Set(css.match(/(?<=var\()--ti-[a-z0-9-]+/g))].filter(
+      (v) => !defined.has(v) && !runtime.has(v),
+    );
+    expect(missing).toEqual([]);
+  });
   it('sources are only tokens: no other css files slip in', () => {
     expect(readdirSync(resolve(process.cwd(), 'src')).filter((f) => f.endsWith('.css'))).toEqual(
       [],

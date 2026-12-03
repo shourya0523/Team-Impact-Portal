@@ -39,7 +39,7 @@ function Step({
           <View
             style={[
               styles.line,
-              { backgroundColor: state === 'done' ? colors.card.textMuted : theme.text.primary },
+              { backgroundColor: state === 'done' ? theme.text.muted : theme.text.primary },
             ]}
           />
         )}
@@ -183,7 +183,7 @@ const useStyles = makeStyles((t) => ({
     justifyContent: 'center',
   },
   dotNow: { borderWidth: 3, borderColor: t.glass.dark.top },
-  dotNext: { borderWidth: 2, borderStyle: 'dashed', borderColor: colors.card.textMuted },
+  dotNext: { borderWidth: 2, borderStyle: 'dashed', borderColor: t.text.muted },
   line: { width: 2, height: 28 },
   grow: { flex: 1 },
 }));
