@@ -81,7 +81,12 @@ export default function LeaveTeam() {
                   )}
                   {error && <ErrorText>{error}</ErrorText>}
                   <View style={styles.buttons}>
-                    <Button label="Stay" variant="secondary" stretch onPress={() => router.back()} />
+                    <Button
+                      label="Stay"
+                      variant="secondary"
+                      stretch
+                      onPress={() => router.back()}
+                    />
                     <Button
                       label={busy ? 'Leaving…' : 'Leave'}
                       variant="danger"
