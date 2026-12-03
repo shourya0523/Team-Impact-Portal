@@ -11,13 +11,14 @@ import {
   type Region,
   type UpdateCardRequest,
 } from '@team-impact/contracts';
-import { spacing } from '@team-impact/ui-tokens';
+import { radius, spacing } from '@team-impact/ui-tokens';
 import { api, ApiRequestError } from '@/api';
 import { FIELD_LABEL } from '@/components/cardData';
-import { Async, Chip, ErrorText, Gutter, Screen, SectionLabel, Info } from '@/components/ui';
+import { FlowScreen, FlowSection, FooterRow } from '@/components/cardflows/FlowScreen';
+import { Async, Chip, ErrorText, Gutter, Info } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
-import { Avatar, Button, Card, Input, Text, type InputProps } from '@/ui';
+import { Button, GlassPanel, Input, RingAvatar, Text, type InputProps } from '@/ui';
 
 type TextField = 'position' | 'jerseyNumber' | 'hometown' | 'city' | 'lookingFor';
 
@@ -151,10 +152,12 @@ function Editor({
   initial,
   season,
   hasCard,
+  teamColor,
 }: {
   initial: UpdateCardRequest;
   season: number;
   hasCard: boolean;
+  teamColor?: string | null;
 }) {
   const [form, setForm] = useState<Record<string, string>>(() => ({
     firstName: initial.firstName ?? '',
@@ -247,152 +250,162 @@ function Editor({
   );
 
   return (
-    <Gutter>
-      <SectionLabel>About you</SectionLabel>
-      <View style={styles.photo}>
-        <Avatar
-          name={`${form.firstName} ${form.lastName}`.trim() || 'Your photo'}
-          uri={photo ?? undefined}
-          size="lg"
-        />
-        <View style={styles.photoActions}>
+    <FlowScreen
+      back="Card"
+      eyebrow="Impact Card"
+      title="Edit card"
+      accent="card"
+      teamColor={teamColor}
+      footer={
+        <FooterRow>
+          <Button
+            label="Save draft"
+            variant="secondary"
+            stretch
+            disabled={busy}
+            onPress={() => save(false)}
+          />
+          <Button label="Publish" stretch disabled={busy} onPress={() => save(true)} />
+        </FooterRow>
+      }
+    >
+      <Gutter gap="snug">
+        <FlowSection first>About you</FlowSection>
+        <View style={styles.photo}>
+          <RingAvatar
+            name={`${form.firstName} ${form.lastName}`.trim() || 'Your photo'}
+            uri={photo}
+            lead
+            size={AVATAR}
+          />
           <Button
             label={photo ? 'Change photo' : 'Add a photo'}
             variant="secondary"
             size="sm"
-            icon="person"
+            icon="camera"
             onPress={choosePhoto}
           />
-          {photo && <Button label="Remove" variant="secondary" size="sm" onPress={removePhoto} />}
+          {photo && <Button label="Remove" variant="ghost" size="sm" onPress={removePhoto} />}
         </View>
-      </View>
-      {issues.photoUrl && <ErrorText>{issues.photoUrl}</ErrorText>}
-      <Pair>
-        {field('firstName', { autoComplete: 'given-name', textContentType: 'givenName' })}
-        {field('lastName', { autoComplete: 'family-name', textContentType: 'familyName' })}
-      </Pair>
-      <Pair>
-        {field('position', { placeholder: 'Midfielder' })}
-        {field('jerseyNumber', { placeholder: '07', keyboardType: 'number-pad', maxLength: 2 })}
-      </Pair>
+        {issues.photoUrl && <ErrorText>{issues.photoUrl}</ErrorText>}
+        <Pair>
+          {field('firstName', { autoComplete: 'given-name', textContentType: 'givenName' })}
+          {field('lastName', { autoComplete: 'family-name', textContentType: 'familyName' })}
+        </Pair>
+        <Pair>
+          {field('position', { placeholder: 'Midfielder' })}
+          {field('jerseyNumber', { placeholder: '07', keyboardType: 'number-pad', maxLength: 2 })}
+        </Pair>
 
-      <SectionLabel>Academics</SectionLabel>
-      {field('major', { placeholder: 'Economics' })}
-      <Input
-        label={FIELD_LABEL.classYear}
-        value={form.classYear}
-        onChangeText={set('classYear')}
-        keyboardType="number-pad"
-        maxLength={4}
-        placeholder="2027"
-        error={issues.classYear}
-      />
-
-      <SectionLabel>Where you want to work</SectionLabel>
-      {field('city', { placeholder: 'Boston' })}
-      <Text variant="small" weight="semibold" color="secondary">
-        {FIELD_LABEL.region}
-      </Text>
-      <View accessibilityRole="radiogroup" style={styles.chips}>
-        {REGIONS.map((r) => (
-          <Chip
-            key={r}
-            label={REGION_LABEL[r]}
-            selected={region === r}
-            onPress={() => setRegion(region === r ? null : r)}
+        <FlowSection>Academics</FlowSection>
+        <Pair>
+          {field('major', { placeholder: 'Economics' })}
+          <Input
+            label={FIELD_LABEL.classYear}
+            value={form.classYear}
+            onChangeText={set('classYear')}
+            keyboardType="number-pad"
+            maxLength={4}
+            placeholder="2027"
+            error={issues.classYear}
           />
-        ))}
-      </View>
-      {field('hometown', { placeholder: 'Lowell, MA' })}
+        </Pair>
 
-      <SectionLabel>Experience and skills</SectionLabel>
-      <Text variant="small" color="secondary">
-        {`Up to ${MAX_EXPERIENCE_ENTRIES}. Each one is a row on your card, in this order.`}
-      </Text>
-      {experience.map((entry, i) => (
-        <Card key={i}>
-          <Text weight="semibold">{`${FIELD_LABEL.experience} ${i + 1}`}</Text>
-          {ENTRY_FIELDS.map((f) => (
-            <Input
-              key={f.key}
-              label={f.label}
-              value={entry[f.key]}
-              onChangeText={setEntry(i, f.key)}
-              placeholder={f.placeholder}
-              error={issues[`experience.${i}.${f.key}`]}
+        <FlowSection>Where you want to work</FlowSection>
+        {field('city', { placeholder: 'Boston' })}
+        <FlowSection>{FIELD_LABEL.region}</FlowSection>
+        <View accessibilityRole="radiogroup" style={styles.chips}>
+          {REGIONS.map((r) => (
+            <Chip
+              key={r}
+              label={REGION_LABEL[r]}
+              selected={region === r}
+              onPress={() => setRegion(region === r ? null : r)}
             />
           ))}
-          <View style={styles.actions}>
-            <Button
-              label="Up"
-              variant="secondary"
-              size="sm"
-              stretch
-              disabled={i === 0}
-              accessibilityLabel={`Move ${FIELD_LABEL.experience.toLowerCase()} ${i + 1} up`}
-              onPress={() => move(i, -1)}
-            />
-            <Button
-              label="Down"
-              variant="secondary"
-              size="sm"
-              stretch
-              disabled={i === experience.length - 1}
-              accessibilityLabel={`Move ${FIELD_LABEL.experience.toLowerCase()} ${i + 1} down`}
-              onPress={() => move(i, 1)}
-            />
-            <Button
-              label="Remove"
-              variant="secondary"
-              size="sm"
-              stretch
-              accessibilityLabel={`Remove ${FIELD_LABEL.experience.toLowerCase()} ${i + 1}`}
-              onPress={() => remove(i)}
-            />
-          </View>
-        </Card>
-      ))}
-      {issues.experience && !experience.some((_, i) => issues[`experience.${i}.role`]) && (
-        <ErrorText>{issues.experience}</ErrorText>
-      )}
-      {experience.length < MAX_EXPERIENCE_ENTRIES && (
-        <Button
-          label="Add experience"
-          icon="plus"
-          variant="secondary"
-          onPress={() => setExperience((list) => [...list, blankEntry()])}
-        />
-      )}
-      <Input
-        label={`${FIELD_LABEL.skills} (comma separated)`}
-        value={form.skills}
-        onChangeText={set('skills')}
-        placeholder="Excel, SQL, team captain"
-        error={issues.skills}
-      />
-      {field('lookingFor', { placeholder: 'Finance internships, Boston', multiline: true })}
+        </View>
+        {field('hometown', { placeholder: 'Lowell, MA' })}
 
-      <Card>
-        <Info label="Saving and publishing">
-          {`Saved as your ${season} season card. ${
-            hasCard
-              ? 'Saving keeps changes private; publishing shows them wherever your card appears.'
-              : 'Nobody sees it until you publish.'
-          } No health details, please.`}
-        </Info>
-      </Card>
-      {error && <ErrorText>{error}</ErrorText>}
-      <View style={styles.actions}>
-        <Button
-          label="Save draft"
-          variant="secondary"
-          stretch
-          disabled={busy}
-          onPress={() => save(false)}
+        <FlowSection>Experience and skills</FlowSection>
+        <Text variant="small" color="secondary">
+          {`Up to ${MAX_EXPERIENCE_ENTRIES}. Each one is a row on your card, in this order.`}
+        </Text>
+        {experience.map((entry, i) => (
+          <GlassPanel key={i} style={styles.entry}>
+            <Text variant="eyebrow" color="secondary">
+              {`${FIELD_LABEL.experience} ${i + 1}`}
+            </Text>
+            {ENTRY_FIELDS.map((f) => (
+              <Input
+                key={f.key}
+                label={f.label}
+                value={entry[f.key]}
+                onChangeText={setEntry(i, f.key)}
+                placeholder={f.placeholder}
+                error={issues[`experience.${i}.${f.key}`]}
+              />
+            ))}
+            <View style={styles.actions}>
+              <Button
+                label="Up"
+                variant="secondary"
+                size="sm"
+                stretch
+                disabled={i === 0}
+                accessibilityLabel={`Move ${FIELD_LABEL.experience.toLowerCase()} ${i + 1} up`}
+                onPress={() => move(i, -1)}
+              />
+              <Button
+                label="Down"
+                variant="secondary"
+                size="sm"
+                stretch
+                disabled={i === experience.length - 1}
+                accessibilityLabel={`Move ${FIELD_LABEL.experience.toLowerCase()} ${i + 1} down`}
+                onPress={() => move(i, 1)}
+              />
+              <Button
+                label="Remove"
+                variant="secondary"
+                size="sm"
+                stretch
+                accessibilityLabel={`Remove ${FIELD_LABEL.experience.toLowerCase()} ${i + 1}`}
+                onPress={() => remove(i)}
+              />
+            </View>
+          </GlassPanel>
+        ))}
+        {issues.experience && !experience.some((_, i) => issues[`experience.${i}.role`]) && (
+          <ErrorText>{issues.experience}</ErrorText>
+        )}
+        {experience.length < MAX_EXPERIENCE_ENTRIES && (
+          <Button
+            label="Add experience"
+            icon="plus"
+            variant="secondary"
+            onPress={() => setExperience((list) => [...list, blankEntry()])}
+          />
+        )}
+        <Input
+          label={`${FIELD_LABEL.skills} (comma separated)`}
+          value={form.skills}
+          onChangeText={set('skills')}
+          placeholder="Excel, SQL, team captain"
+          error={issues.skills}
         />
-        <Button label="Publish" stretch disabled={busy} onPress={() => save(true)} />
-      </View>
-    </Gutter>
+        {field('lookingFor', { placeholder: 'Finance internships, Boston', multiline: true })}
+
+        <Text variant="small" color="muted">
+          {`Saved as your ${season} season card. No health details, please.`}
+        </Text>
+        <Info label="Saving and publishing">
+          {hasCard
+            ? 'Saving keeps changes private; publishing shows them wherever your card appears.'
+            : 'Nobody sees it until you publish.'}
+        </Info>
+        {error && <ErrorText>{error}</ErrorText>}
+      </Gutter>
+    </FlowScreen>
   );
 }
 
@@ -403,27 +416,38 @@ function Editor({
 export default function CardEditor() {
   const { me } = useRole();
   const { state } = useApi(() => api.myCard());
+  if (state.status === 'ready') {
+    const s = state.data;
+    return (
+      <Editor
+        // Before the first card, the names start from the account; a saved card or draft wins.
+        initial={{ firstName: me?.firstName, lastName: me?.lastName, ...startingValues(s) }}
+        season={s.currentSeason}
+        hasCard={!!s.card}
+        teamColor={s.card?.team?.color}
+      />
+    );
+  }
   return (
-    <Screen eyebrow="Impact Card" title="Edit card" back>
-      <Async state={state}>
-        {(s) => (
-          <Editor
-            // Before the first card, the names start from the account; a saved card or draft wins.
-            initial={{ firstName: me?.firstName, lastName: me?.lastName, ...startingValues(s) }}
-            season={s.currentSeason}
-            hasCard={!!s.card}
-          />
-        )}
-      </Async>
-    </Screen>
+    <FlowScreen back="Card" eyebrow="Impact Card" title="Edit card" accent="card">
+      <Async state={state}>{() => null}</Async>
+    </FlowScreen>
   );
 }
+
+/** The photo beside its buttons (mock-up `crest(…, 72)`). */
+const AVATAR = 72;
 
 const styles = StyleSheet.create({
   pair: { flexDirection: 'row', gap: spacing.sm },
   half: { flex: 1 },
-  photo: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  photoActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, flex: 1 },
+  photo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: spacing.snug - spacing['2xs'],
+  },
+  entry: { gap: spacing.snug, padding: spacing.md, borderRadius: radius.box },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  actions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm },
+  actions: { flexDirection: 'row', gap: spacing.sm },
 });

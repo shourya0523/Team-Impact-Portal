@@ -4,9 +4,11 @@ import { View } from 'react-native';
 import { RESUME_UPLOAD_LIMITS } from '@team-impact/contracts';
 import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
+import { FlowScreen, FlowSection } from '@/components/cardflows/FlowScreen';
+import { BigChoice, InfoRow } from '@/components/cardflows/rows';
 import { pickResume, type PickedResume, type ResumeKind } from '@/components/resumeFile';
-import { ErrorText, Gutter, Screen, SectionLabel, Info } from '@/components/ui';
-import { Pill, Button, Input, Text, makeStyles } from '@/ui';
+import { ErrorText, Gutter, IconButton, Info } from '@/components/ui';
+import { Button, Icon, Input, makeStyles, Text, useTheme } from '@/ui';
 
 const MB = 1024 * 1024;
 
@@ -17,6 +19,7 @@ const MB = 1024 * 1024;
  */
 export default function UploadResume() {
   const styles = useStyles();
+  const theme = useTheme();
   const [file, setFile] = useState<PickedResume | null>(null);
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -43,78 +46,87 @@ export default function UploadResume() {
   };
 
   return (
-    <Screen eyebrow="Impact Card" title="Upload resume" back>
-      <Gutter>
-        <Info label="What happens to your resume" icon="lock">
+    <FlowScreen
+      back="Card"
+      eyebrow="Impact Card"
+      title="Upload resume"
+      accent="resume"
+      footer={
+        <>
+          <Button
+            label={busy ? 'Reading…' : 'Upload and read'}
+            disabled={busy || !file}
+            onPress={() => file && send(file)}
+          />
+          <Button
+            label="Fill it in myself instead"
+            variant="ghost"
+            onPress={() => router.replace('/card/editor')}
+          />
+        </>
+      }
+    >
+      <Gutter gap="snug">
+        <Info label="Who can see this" icon="lock">
           We read your resume and suggest card fields. Nothing shows on your card, or to anyone,
           until you check and confirm it. We don’t keep addresses or birthdates, and the file is
           deleted after reading.
         </Info>
 
-        <SectionLabel>File</SectionLabel>
+        <FlowSection>File</FlowSection>
         <View style={styles.row}>
-          <Button label="Choose PDF" variant="secondary" stretch onPress={() => choose('pdf')} />
-          <Button
-            label="Choose photo"
-            variant="secondary"
-            stretch
-            onPress={() => choose('photo')}
-          />
+          <BigChoice icon="doc" label="Choose PDF" onPress={() => choose('pdf')} />
+          <BigChoice icon="camera" label="Choose photo" onPress={() => choose('photo')} />
         </View>
-        <Text variant="caption" color="muted">
+        <Text variant="small" color="muted">
           Up to {RESUME_UPLOAD_LIMITS.maxBytes / MB} MB and {RESUME_UPLOAD_LIMITS.maxPages} pages. A
           clear, flat photo reads best.
         </Text>
-        {file && (
-          <View style={styles.row}>
-            <Pill label={file.fileName} />
-            <Pill label={`${Math.max(1, Math.round(file.sizeBytes / 1024))} KB`} />
-          </View>
-        )}
-
-        {error && <ErrorText>{error}</ErrorText>}
-        <Button
-          label={busy ? 'Reading…' : 'Upload and read'}
-          icon="plus"
-          disabled={busy || !file}
-          onPress={() => file && send(file)}
-        />
-        <Button
-          label="Fill it in myself instead"
-          variant="secondary"
-          onPress={() => router.replace('/card/editor')}
-        />
-
-        {__DEV__ && (
-          <>
-            <SectionLabel>Try the reader with text (development)</SectionLabel>
-            <Input
-              label="Resume text"
-              value={text}
-              onChangeText={setText}
-              multiline
-              placeholder={'Major: Economics\nClass: 2027\nSkills: Excel, Spanish'}
-            />
-            <Button
-              label="Read pasted text"
-              variant="secondary"
-              disabled={busy || !text.trim()}
-              onPress={() =>
-                send({
-                  fileName: 'pasted-resume.txt',
-                  mimeType: 'application/pdf',
-                  sizeBytes: text.length,
-                  text,
-                })
-              }
-            />
-          </>
-        )}
       </Gutter>
-    </Screen>
+      {file && (
+        <InfoRow
+          top={false}
+          left={<Icon name="doc" size={28} color={theme.stage.good} />}
+          title={file.fileName}
+          sub={`${Math.max(1, Math.round(file.sizeBytes / 1024))} KB`}
+          right={<IconButton icon="x" label="Remove file" quiet onPress={() => setFile(null)} />}
+        />
+      )}
+      {error && (
+        <Gutter>
+          <ErrorText>{error}</ErrorText>
+        </Gutter>
+      )}
+
+      {__DEV__ && (
+        <Gutter gap="snug">
+          <FlowSection>Try the reader with text (development)</FlowSection>
+          <Input
+            label="Resume text"
+            value={text}
+            onChangeText={setText}
+            multiline
+            placeholder={'Major: Economics\nClass: 2027\nSkills: Excel, Spanish'}
+          />
+          <Button
+            label="Read pasted text"
+            variant="secondary"
+            disabled={busy || !text.trim()}
+            onPress={() =>
+              send({
+                fileName: 'pasted-resume.txt',
+                mimeType: 'application/pdf',
+                sizeBytes: text.length,
+                text,
+              })
+            }
+          />
+        </Gutter>
+      )}
+    </FlowScreen>
   );
 }
 
 const useStyles = makeStyles(() => ({
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  row: { flexDirection: 'row', gap: spacing.snug - spacing['2xs'] },
 }));

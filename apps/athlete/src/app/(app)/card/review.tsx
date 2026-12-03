@@ -5,10 +5,11 @@ import type { ResumeExtraction, UpdateCardRequest } from '@team-impact/contracts
 import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { entryText, FIELD_LABEL, fieldText } from '@/components/cardData';
-import { SwitchRow } from '@/components/SwitchRow';
-import { Async, ErrorText, Gutter, Screen, SectionLabel, Info } from '@/components/ui';
+import { FlowScreen, FlowSection, FooterRow } from '@/components/cardflows/FlowScreen';
+import { AcceptRow } from '@/components/cardflows/rows';
+import { Async, EmptyState, ErrorText, Gutter, Info } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
-import { Pill, Button, Card, Text, makeStyles } from '@/ui';
+import { Button, Icon, makeStyles, Pill, Text, useStage, useTheme } from '@/ui';
 
 /** Switch key for one proposed experience entry. */
 const entryKey = (i: number) => `experience.${i}`;
@@ -22,6 +23,8 @@ const FAILED_BECAUSE: Record<NonNullable<ResumeExtraction['failReason']>, string
   nothing_found: 'We didn’t find any card fields in it.',
 };
 
+const SCREEN = { back: 'Upload', eyebrow: 'Impact Card', title: 'Check your resume' } as const;
+
 /**
  * Every field the reader found, shown as plain text (never markup or links: it's untrusted), each
  * with its own accept switch. Fields the reader is unsure of are flagged "Check" and start off,
@@ -32,6 +35,9 @@ function Review({ extraction }: { extraction: ResumeExtraction }) {
   const styles = useStyles();
   const entries = extraction.fields.experience ?? [];
   const fieldKeys = extraction.needsReview.filter((k) => k !== 'experience');
+  // Skills get their own section after experience, as on the card.
+  const plainKeys = fieldKeys.filter((k) => k !== 'skills');
+  const hasSkills = fieldKeys.includes('skills');
   const [accepted, setAccepted] = useState<Set<string>>(
     () => new Set(fieldKeys.filter((k) => !extraction.check.includes(k))),
   );
@@ -60,121 +66,192 @@ function Review({ extraction }: { extraction: ResumeExtraction }) {
       () => router.replace('/card'),
       (e: Error) => setError(e.message),
     );
-
-  if (extraction.failed) {
-    return (
-      <Gutter>
-        <Card>
-          <Text weight="semibold">We couldn’t read {extraction.fileName}</Text>
-          <Text variant="small" color="secondary">
-            {extraction.failReason ? `${FAILED_BECAUSE[extraction.failReason]} ` : ''}Type your card
-            in yourself. It only takes a few minutes.
-          </Text>
-          <Button
-            label="Fill it in myself"
-            onPress={() =>
-              api.discardResume().then(
-                () => router.replace('/card/editor'),
-                (e: Error) => setError(e.message),
-              )
-            }
-          />
-          {error && <ErrorText>{error}</ErrorText>}
-        </Card>
-      </Gutter>
-    );
-  }
+  const fieldRow = (k: (typeof fieldKeys)[number]) => (
+    <AcceptRow
+      key={k}
+      label={FIELD_LABEL[k]}
+      value={fieldText(extraction.fields[k])}
+      flag={extraction.check.includes(k) ? 'Check' : undefined}
+      on={accepted.has(k)}
+      onChange={toggle(k)}
+    />
+  );
 
   return (
-    <Gutter>
-      <Info label="How review works" icon="lock">
-        Check each field. Only what you accept goes into your card, and it stays private until you
-        publish.
-      </Info>
-      <View style={styles.badges}>
-        <Pill tone="attention" label="Unconfirmed" />
-        <Pill label={extraction.fileName} />
-      </View>
-      {(extraction.check.length > 0 || extraction.checkEntries.length > 0) && (
-        <Info label="About Check">
-          We’re less sure of anything marked Check, so it starts off. Turn it on only if it’s right;
-          you can fix it on the next screen.
-        </Info>
-      )}
-      {fieldKeys.length > 0 && (
-        <Card>
-          {fieldKeys.map((k) => (
-            <SwitchRow
-              key={k}
-              label={FIELD_LABEL[k]}
-              detail={fieldText(extraction.fields[k])}
-              flag={extraction.check.includes(k) ? 'Check' : undefined}
-              value={accepted.has(k)}
-              onChange={toggle(k)}
+    <FlowScreen
+      {...SCREEN}
+      accent="resume"
+      footer={
+        <FooterRow>
+          <Button label="Discard" variant="secondary" stretch onPress={discard} />
+          <View style={styles.wide}>
+            <Button
+              label={`Use ${accepted.size} item${accepted.size === 1 ? '' : 's'}`}
+              disabled={accepted.size === 0}
+              onPress={confirm}
             />
-          ))}
-        </Card>
-      )}
-      {entries.length > 0 && (
-        <>
-          <SectionLabel>{FIELD_LABEL.experience}</SectionLabel>
-          <Info label="About entries">
-            Accept each entry you want on your card. Accepted entries replace the experience on your
-            card; you can edit or reorder them next.
-          </Info>
-          <Card>
-            {entries.map((e, i) => (
-              <SwitchRow
-                key={entryKey(i)}
-                label={e.role}
-                detail={entryText({ ...e, role: '' })}
-                flag={extraction.checkEntries.includes(i) ? 'Check' : undefined}
-                value={accepted.has(entryKey(i))}
-                onChange={toggle(entryKey(i))}
-              />
-            ))}
-          </Card>
-        </>
-      )}
-      {error && <ErrorText>{error}</ErrorText>}
-      <View style={styles.actions}>
-        <Button label="Discard" variant="secondary" stretch onPress={discard} />
-        <Button
-          label={`Use ${accepted.size} item${accepted.size === 1 ? '' : 's'}`}
-          stretch
-          disabled={accepted.size === 0}
-          onPress={confirm}
-        />
+          </View>
+        </FooterRow>
+      }
+    >
+      <Gutter gap="snug">
+        <Info label="Check each field" icon="lock">
+          Only what you accept goes into your card, and it stays private until you publish. Accepted
+          experience entries replace the ones on your card; you can edit or reorder them next.
+        </Info>
+        <View style={styles.badges}>
+          <Pill tone="warn" label="Unconfirmed" />
+          <Pill label={extraction.fileName} />
+        </View>
+        {(extraction.check.length > 0 || extraction.checkEntries.length > 0) && (
+          <Text variant="small" color="secondary">
+            We’re less sure of anything marked Check, so it starts off.
+          </Text>
+        )}
+      </Gutter>
+      <View>
+        {plainKeys.map(fieldRow)}
+        {entries.length > 0 && (
+          <>
+            <Gutter>
+              <FlowSection>{FIELD_LABEL.experience}</FlowSection>
+            </Gutter>
+            <View style={styles.group}>
+              {entries.map((e, i) => (
+                <AcceptRow
+                  key={entryKey(i)}
+                  label={e.role}
+                  value={entryText({ ...e, role: '' })}
+                  flag={extraction.checkEntries.includes(i) ? 'Check' : undefined}
+                  on={accepted.has(entryKey(i))}
+                  onChange={toggle(entryKey(i))}
+                />
+              ))}
+            </View>
+          </>
+        )}
+        {hasSkills && (
+          <>
+            <Gutter>
+              <FlowSection>{FIELD_LABEL.skills}</FlowSection>
+            </Gutter>
+            <View style={styles.group}>{fieldRow('skills')}</View>
+          </>
+        )}
       </View>
-      <Text variant="small" color="secondary">
-        Next you can correct anything and add what’s missing before publishing.
-      </Text>
-    </Gutter>
+      <Gutter>
+        {error && <ErrorText>{error}</ErrorText>}
+        <Text variant="small" color="secondary">
+          Next you can correct anything and add what’s missing before publishing.
+        </Text>
+      </Gutter>
+    </FlowScreen>
+  );
+}
+
+/** The reader got nothing out of the file (mock-up CardReviewFailed). */
+function Failed({ extraction }: { extraction: ResumeExtraction }) {
+  const styles = useStyles();
+  const stage = useStage();
+  const theme = useTheme();
+  const [error, setError] = useState<string | null>(null);
+  const leave = (to: '/card/editor' | '/card/upload') =>
+    api.discardResume().then(
+      () => router.replace(to),
+      (e: Error) => setError(e.message),
+    );
+  return (
+    <FlowScreen
+      {...SCREEN}
+      accent="resume"
+      footer={
+        <>
+          <Button label="Fill it in myself" onPress={() => leave('/card/editor')} />
+          <Button
+            label="Upload a resume"
+            variant="secondary"
+            icon="upload"
+            onPress={() => leave('/card/upload')}
+          />
+        </>
+      }
+    >
+      <Gutter gap="sm">
+        <View style={styles.medal}>
+          <Icon name="doc" size={44} color={theme.stage.warn} />
+        </View>
+        <Text variant="display" size="lg" style={styles.center}>
+          We couldn’t read{' '}
+          <Text
+            variant="display"
+            size="lg"
+            accessibilityRole="none"
+            style={{ color: stage.accent }}
+          >
+            {extraction.fileName}
+          </Text>
+        </Text>
+        {extraction.failReason && (
+          <Text variant="lead" style={styles.center}>
+            {FAILED_BECAUSE[extraction.failReason]}
+          </Text>
+        )}
+        <Text color="secondary" style={styles.center}>
+          Type your card in yourself. It only takes a few minutes.
+        </Text>
+        {error && <ErrorText>{error}</ErrorText>}
+      </Gutter>
+    </FlowScreen>
   );
 }
 
 /** "/card/review": confirm what the reader found in the uploaded resume. */
 export default function CardReview() {
   const { state } = useApi(() => api.myCard());
+  if (state.status === 'ready' && state.data.pendingResume) {
+    const extraction = state.data.pendingResume;
+    return extraction.failed ? (
+      <Failed extraction={extraction} />
+    ) : (
+      <Review extraction={extraction} />
+    );
+  }
   return (
-    <Screen eyebrow="Impact Card" title="Check your resume" back>
+    <FlowScreen {...SCREEN} accent="resume">
       <Async state={state}>
-        {({ pendingResume }) =>
-          pendingResume ? (
-            <Review extraction={pendingResume} />
-          ) : (
-            <Gutter>
-              <Text color="secondary">Nothing waiting for review.</Text>
-              <Button label="Upload a resume" onPress={() => router.replace('/card/upload')} />
-            </Gutter>
-          )
-        }
+        {() => (
+          <Gutter>
+            <EmptyState
+              title="Nothing to check"
+              action={{ label: 'Upload a resume', onPress: () => router.replace('/card/upload') }}
+            >
+              Upload a resume and what we read waits here for you.
+            </EmptyState>
+          </Gutter>
+        )}
       </Async>
-    </Screen>
+    </FlowScreen>
   );
 }
 
-const useStyles = makeStyles(() => ({
-  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
-  actions: { flexDirection: 'row', gap: spacing.sm },
+const MEDAL = 96;
+
+const useStyles = makeStyles((t) => ({
+  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.tight },
+  wide: { flexGrow: 1.4, flexBasis: 0 },
+  group: { marginTop: spacing.sm },
+  center: { textAlign: 'center' },
+  medal: {
+    alignSelf: 'center',
+    width: MEDAL,
+    height: MEDAL,
+    borderRadius: MEDAL / 2,
+    marginTop: spacing.lg,
+    marginBottom: spacing.sm,
+    backgroundColor: t.stage.panel,
+    borderWidth: 1,
+    borderColor: t.stage.panelEdge,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 }));

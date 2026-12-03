@@ -13,12 +13,14 @@ import { api } from '@/api';
 import { exportCardData, fileNameFor } from '@/components/cardExport';
 import { cardPng, download } from '@/components/cardPng';
 import { shareCardFace } from '@/components/cardShare';
-import { Async, ErrorText, Gutter, Screen, SectionLabel, Info } from '@/components/ui';
+import { CardStage } from '@/components/cardflows/CardStage';
+import { FlowScreen, FlowSection } from '@/components/cardflows/FlowScreen';
+import { Async, ErrorText, Gutter, Info } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
 import { Button, Card, Icon, Text, useTheme } from '@/ui';
 
-const MAX_PREVIEW = 320;
+const MAX_PREVIEW = 270;
 const SIDES: readonly CardSide[] = ['front', 'back'];
 const SIDE_LABEL: Record<CardSide, string> = { front: 'Front', back: 'Back' };
 
@@ -33,7 +35,7 @@ export default function ExportCard() {
   const theme = useTheme();
   const { role } = useRole();
   return (
-    <Screen eyebrow="Impact Card" title="Export as image" back>
+    <FlowScreen back="Card" eyebrow="Impact Card" title="Export as image" accent="image">
       {role && hasImpactCard(role) ? (
         <ExportSides />
       ) : (
@@ -46,7 +48,7 @@ export default function ExportCard() {
           </Card>
         </Gutter>
       )}
-    </Screen>
+    </FlowScreen>
   );
 }
 
@@ -57,11 +59,13 @@ function ExportSides() {
   return (
     <Async state={state}>
       {({ face, fileName }) => (
-        <Gutter>
-          <Info label="What gets exported">
-            Both sides of your published card, without your contact details.{' '}
-            {Platform.OS === 'web' ? 'Download them' : 'Share them'} anywhere.
-          </Info>
+        <>
+          <Gutter>
+            <Info label="What gets exported">
+              Both sides of your published card, without your contact details.{' '}
+              {Platform.OS === 'web' ? 'Download them' : 'Share them'} anywhere.
+            </Info>
+          </Gutter>
           {Platform.OS === 'web' ? (
             SIDES.map((side) => (
               <WebSide key={side} face={face} side={side} fileName={fileName} width={previewW} />
@@ -69,7 +73,7 @@ function ExportSides() {
           ) : (
             <NativeSides face={face} fileName={fileName} width={previewW} />
           )}
-        </Gutter>
+        </>
       )}
     </Async>
   );
@@ -112,12 +116,22 @@ function NativeSide({ data, side, fileName, width }: SideProps & { data: Athlete
   };
   return (
     <View style={styles.side}>
-      <SectionLabel>{SIDE_LABEL[side]}</SectionLabel>
-      <View style={styles.center}>
+      <Gutter>
+        <FlowSection>{SIDE_LABEL[side]}</FlowSection>
+      </Gutter>
+      <CardStage tight>
         <AthleteCardFace ref={face} athlete={data} side={side} width={width} />
-      </View>
-      {error && <ErrorText>{error}</ErrorText>}
-      <Button label={`Share the ${side} as PNG`} icon="card" disabled={busy} onPress={share} />
+      </CardStage>
+      <Gutter gap="sm">
+        {error && <ErrorText>{error}</ErrorText>}
+        <Button
+          label={`Share the ${side} as PNG`}
+          icon="share"
+          variant={side === 'front' ? 'primary' : 'secondary'}
+          disabled={busy}
+          onPress={share}
+        />
+      </Gutter>
     </View>
   );
 }
@@ -139,8 +153,10 @@ function WebSide({ face, side, fileName, width }: SideProps & { face: CardFace }
 
   return (
     <View style={styles.side}>
-      <SectionLabel>{SIDE_LABEL[side]}</SectionLabel>
-      <View style={styles.center}>
+      <Gutter>
+        <FlowSection>{SIDE_LABEL[side]}</FlowSection>
+      </Gutter>
+      <CardStage tight>
         {png ? (
           <Image
             source={{ uri: png }}
@@ -150,14 +166,17 @@ function WebSide({ face, side, fileName, width }: SideProps & { face: CardFace }
         ) : (
           !error && <Text color="secondary">Drawing your card…</Text>
         )}
-      </View>
-      {error && <ErrorText>{error}</ErrorText>}
-      <Button
-        label={`Download the ${side} as PNG`}
-        icon="card"
-        disabled={!png}
-        onPress={() => png && download(png, fileNameFor(fileName, side))}
-      />
+      </CardStage>
+      <Gutter gap="sm">
+        {error && <ErrorText>{error}</ErrorText>}
+        <Button
+          label={`Download the ${side} as PNG`}
+          icon="download"
+          variant={side === 'front' ? 'primary' : 'secondary'}
+          disabled={!png}
+          onPress={() => png && download(png, fileNameFor(fileName, side))}
+        />
+      </Gutter>
     </View>
   );
 }
@@ -165,7 +184,6 @@ function WebSide({ face, side, fileName, width }: SideProps & { face: CardFace }
 const styles = StyleSheet.create({
   note: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center' },
   grow: { flex: 1 },
-  side: { gap: spacing.sm },
-  center: { alignItems: 'center' },
+  side: { gap: spacing.none },
   preview: { borderRadius: radius.box },
 });

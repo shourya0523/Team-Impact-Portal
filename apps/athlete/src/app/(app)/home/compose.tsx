@@ -5,7 +5,9 @@ import { canPostIn } from '@team-impact/contracts';
 import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { describeError } from '@/api/errors';
-import { CommunityPicker } from '@/components/activity';
+import { FormActions, TopBar } from '@/components/feed/chrome';
+import { IconField, WherePicker } from '@/components/feed/form';
+import { TitleBlock } from '@/components/stage';
 import { Async, ErrorText, Gutter, Info, Screen } from '@/components/ui';
 import { markPostsChanged } from '@/hooks/postsChanged';
 import { useApi } from '@/hooks/useApi';
@@ -16,6 +18,7 @@ import { Button, Input, Text } from '@/ui';
  * "/home/compose": a new post into one community. Staff, coaches, athletes and alumni post in any
  * community they belong to; teens only in their team's (T3); parents and recruiters don't post.
  * Every post waits for review before anyone else sees it (P5). `?communityId=` preselects one.
+ * Mock-up HfCompose: a close bar, "NEW POST", the community chips, the fields, then the actions.
  */
 export default function Compose() {
   const { role } = useRole();
@@ -28,7 +31,12 @@ export default function Compose() {
   const [error, setError] = useState<string | null>(null);
 
   return (
-    <Screen eyebrow={role === 'teen' ? 'Team only' : 'Share'} title="New post" back>
+    <Screen title="New post" bar={<TopBar close fallback="/home" />}>
+      <TitleBlock
+        eyebrow={role === 'teen' ? 'Team only' : 'Share'}
+        title="New post"
+        accent="post"
+      />
       <Async state={state}>
         {(all) => {
           const options = role ? all.filter((x) => canPostIn(role, x)) : [];
@@ -67,40 +75,52 @@ export default function Compose() {
             );
           }
           return (
-            <Gutter gap="lg">
-              <View style={styles.block}>
-                <Text weight="semibold">Where</Text>
-                <CommunityPicker options={options} value={communityId} onChange={setPicked} />
-              </View>
-              <Input
-                label="What’s happening?"
-                value={text}
-                onChangeText={setText}
-                multiline
-                numberOfLines={5}
-                maxLength={2000}
-                textAlignVertical="top"
-                placeholder="Share an update with your community"
-              />
-              <Input
-                label="Photo link (optional)"
-                value={imageUrl}
-                onChangeText={setImageUrl}
-                autoCapitalize="none"
-                keyboardType="url"
-                placeholder="https://"
-              />
-              <Info label="How posts are checked">
-                Every post is checked before others see it. If yours needs a closer look, it shows
-                as “Waiting for review” until Team Impact checks it.
-              </Info>
-              {error && <ErrorText>{error}</ErrorText>}
-              <View style={styles.row}>
+            <>
+              <Gutter gap="lg">
+                <WherePicker
+                  label="Where"
+                  options={options}
+                  value={communityId}
+                  onChange={setPicked}
+                />
+                <View style={styles.fields}>
+                  <Input
+                    label="What’s happening?"
+                    value={text}
+                    onChangeText={setText}
+                    multiline
+                    numberOfLines={6}
+                    maxLength={2000}
+                    textAlignVertical="top"
+                    placeholder="Share an update with your community"
+                  />
+                  <IconField
+                    icon="image"
+                    label="Photo link (optional)"
+                    value={imageUrl}
+                    onChangeText={setImageUrl}
+                    autoCapitalize="none"
+                    keyboardType="url"
+                    placeholder="https://"
+                  />
+                </View>
+                <Info label="How you are protected" icon="shield">
+                  Every post is checked before others see it. If yours needs a closer look, it shows
+                  as “Waiting for review” until Team Impact checks it.
+                </Info>
+                {error && <ErrorText>{error}</ErrorText>}
+              </Gutter>
+              <FormActions>
+                <Button
+                  label={busy ? 'Posting…' : 'Post'}
+                  disabled={busy || !text.trim() || !communityId}
+                  onPress={submit}
+                />
                 {role !== 'teen' && (
                   <Button
                     label="Make it an event"
                     variant="secondary"
-                    stretch
+                    icon="calendar"
                     onPress={() =>
                       router.push(
                         communityId
@@ -110,14 +130,8 @@ export default function Compose() {
                     }
                   />
                 )}
-                <Button
-                  label={busy ? 'Posting…' : 'Post'}
-                  stretch
-                  disabled={busy || !text.trim() || !communityId}
-                  onPress={submit}
-                />
-              </View>
-            </Gutter>
+              </FormActions>
+            </>
           );
         }}
       </Async>
@@ -126,6 +140,5 @@ export default function Compose() {
 }
 
 const styles = StyleSheet.create({
-  block: { gap: spacing.sm },
-  row: { flexDirection: 'row', gap: spacing.sm },
+  fields: { gap: spacing.snug + spacing['2xs'] },
 });
