@@ -10,7 +10,7 @@ import {
 import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { CheckRow, errorMessage } from '@/components/signup';
-import { ErrorText, Gutter, Screen } from '@/components/ui';
+import { ErrorText, Gutter, Screen, Info } from '@/components/ui';
 import { useRole } from '@/navigation/role';
 import { firstTab } from '@/navigation/tabs';
 import { Button, Card, Text } from '@/ui';
@@ -74,10 +74,10 @@ export default function TermsUpdate() {
               </Text>
             ))}
           </View>
-          <Text variant="small" color="secondary">
+          <Info label="What the terms cover">
             Version {CURRENT_TERMS_VERSION}. They say what you can post, who sees your details, and
             how to report, block or delete your account.
-          </Text>
+          </Info>
         </Card>
         {isTeen && (
           <CheckRow

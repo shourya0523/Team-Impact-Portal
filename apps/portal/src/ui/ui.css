@@ -508,23 +508,33 @@ select.ti-input {
 .ti-thumb__photo {
   flex: 1;
   min-height: 0;
-  background: linear-gradient(
-    180deg,
-    var(--ti-color-card-surface-raised),
-    var(--ti-color-card-surface)
-  );
 }
 .ti-thumb__foot {
   flex: none;
   height: 34%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+}
+/* No photo: the number or initials on the team gradient, inside the card's hairline frame. */
+.ti-thumb--plain {
+  padding: var(--ti-space-2xs);
+}
+.ti-thumb__frame {
+  flex: 1;
+  border: 1px solid var(--ti-glass-light-highlight);
+  border-radius: var(--ti-radius-tag);
+}
+.ti-thumb--plain,
+.ti-thumb__foot {
   background: linear-gradient(
     180deg,
     var(--ti-team, var(--ti-color-team)),
     var(--ti-color-card-surface)
   );
+}
+.ti-thumb__frame,
+.ti-thumb__foot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   color: var(--ti-color-card-text);
   font-family: var(--ti-font-numeral);
   font-size: var(--ti-type-numeral-sm-size);
@@ -626,9 +636,12 @@ select.ti-input {
 .ti-table-scroll {
   overflow-x: auto;
 }
+/* Fixed layout: columns with a width keep it, the text columns share the rest and ellipsize, so a
+   table always fits its card at 1280 without sideways scroll. */
 .ti-table {
   width: 100%;
   border-collapse: collapse;
+  table-layout: fixed;
 }
 .ti-table th {
   height: var(--ti-size-control-sm);
@@ -639,23 +652,16 @@ select.ti-input {
   font-weight: 700;
   text-align: left;
   white-space: nowrap;
+  box-sizing: border-box;
 }
 .ti-table td {
   height: var(--ti-size-top-bar);
   padding: var(--ti-space-xs) var(--ti-space-md);
   border-top: 1px solid var(--ti-hairline);
   vertical-align: middle;
-  max-width: var(--ti-size-nav-width);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.ti-table td:first-child {
-  max-width: var(--ti-size-form-width);
-}
-/* Cells holding controls keep their buttons whole and on one line. */
-.ti-table td:has(.ti-button) {
-  max-width: none;
 }
 .ti-table .ti-row {
   flex-wrap: nowrap;
@@ -827,6 +833,189 @@ select.ti-input {
   background: var(--ti-glass-dark);
   animation: ti-rise var(--ti-duration-small) var(--ti-ease-standard) both;
 }
+/* Row overflow menu: anchored to its button, items are plain rows. */
+.ti-rowmenu {
+  display: inline-flex;
+}
+.ti-menu--row {
+  position: fixed;
+  margin-top: var(--ti-space-xs);
+  gap: 0;
+  min-width: var(--ti-size-logo-lg);
+  padding: var(--ti-space-xs);
+}
+.ti-menu__item {
+  display: flex;
+  align-items: center;
+  height: var(--ti-size-control-sm);
+  padding: 0 var(--ti-space-snug);
+  border: 0;
+  border-radius: var(--ti-radius-tag);
+  background: transparent;
+  color: var(--ti-text-primary);
+  font: inherit;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ti-menu__item:hover {
+  background: var(--ti-tint-header);
+}
+.ti-menu__item:disabled {
+  opacity: var(--ti-disabled-opacity);
+  cursor: not-allowed;
+}
+
+/* ---------------------------------------------------------------- triage: queue left, item right */
+.ti-triage {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ti-space-md);
+}
+.ti-triage__queue {
+  flex: none;
+  width: min(var(--ti-size-panel-width), 40%);
+}
+.ti-triage__item {
+  flex: 1;
+}
+.ti-triage__head {
+  display: flex;
+  align-items: center;
+  gap: var(--ti-space-sm);
+  min-height: var(--ti-size-control-lg);
+  padding: 0 var(--ti-space-md);
+  border-bottom: 1px solid var(--ti-hairline);
+}
+.ti-triage__body,
+.ti-triage__form {
+  display: flex;
+  flex-direction: column;
+}
+.ti-triage__body {
+  gap: var(--ti-space-md);
+  padding: var(--ti-space-md);
+}
+.ti-triage__empty {
+  padding: var(--ti-space-md);
+}
+.ti-ltab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ti-space-tight);
+  height: var(--ti-size-control-lg);
+  margin-right: var(--ti-space-snug);
+  padding: 0 var(--ti-space-2xs);
+  border: 0;
+  background: transparent;
+  color: var(--ti-text-muted);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ti-ltab[aria-selected='true'] {
+  color: var(--ti-text-primary);
+  box-shadow: inset 0 calc(-1 * var(--ti-space-2xs)) 0 var(--ti-act-text);
+}
+.ti-ltab[aria-selected='true'] > span {
+  color: var(--ti-act-text);
+}
+.ti-queue > li + li {
+  border-top: 1px solid var(--ti-hairline);
+}
+.ti-queue__item {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ti-space-sm);
+  width: 100%;
+  padding: var(--ti-space-snug) var(--ti-space-md);
+  border: 0;
+  background: transparent;
+  color: var(--ti-text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ti-queue__item:hover {
+  background: var(--ti-tint-header);
+}
+.ti-queue__item[aria-current='true'] {
+  background: var(--ti-fill-selected);
+  box-shadow: inset var(--ti-space-2xs) 0 0 var(--ti-act-text);
+  font-weight: 700;
+}
+.ti-kind {
+  flex: none;
+  color: var(--ti-act-text);
+  font-size: var(--ti-type-eyebrow-size);
+  font-weight: 800;
+  letter-spacing: var(--ti-type-eyebrow-tracking);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.ti-quote {
+  margin: 0;
+  padding: var(--ti-space-snug) var(--ti-space-md);
+  border-radius: var(--ti-radius-control);
+  border-left: var(--ti-space-2xs) solid var(--ti-act-text);
+  background: var(--ti-field-bg);
+  overflow-wrap: anywhere;
+}
+.ti-facts {
+  display: grid;
+  grid-template-columns: var(--ti-size-logo-lg) 1fr;
+  gap: var(--ti-space-snug);
+  align-items: center;
+  margin: 0;
+}
+.ti-facts dt {
+  color: var(--ti-text-muted);
+  font-size: var(--ti-type-caption-size);
+}
+.ti-facts dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ti-space-sm);
+  min-width: 0;
+  margin: 0;
+}
+.ti-history {
+  gap: var(--ti-space-tight);
+  font-size: var(--ti-type-caption-size);
+}
+.ti-history > li > span:first-of-type {
+  flex: none;
+}
+.ti-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--ti-space-snug);
+}
+.ti-row--between {
+  justify-content: space-between;
+}
+/* A number that needs you: the red accent. */
+.ti-count {
+  flex: none;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--ti-size-pill-count);
+  height: var(--ti-size-pill-count);
+  padding: 0 var(--ti-space-tight);
+  border-radius: var(--ti-radius-tag);
+  background: var(--ti-fill-attention);
+  color: var(--ti-attention-fill-on);
+  font-size: var(--ti-type-caption-size);
+  font-weight: 800;
+}
+.ti-nav__item > .ti-count {
+  margin-left: auto;
+}
 
 /* ---------------------------------------------------------------- drawer (side panel) */
 .ti-scrim {
@@ -866,6 +1055,57 @@ select.ti-input {
 .ti-card form > .ti-button {
   align-self: flex-end;
 }
+/* Fixed action bars (panel foot, triage decision bar) carry a shadow over what scrolls under them. */
+.ti-drawer__foot,
+.ti-triage__bar {
+  flex: none;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ti-space-sm);
+  padding: var(--ti-space-snug) var(--ti-space-lg);
+  border-top: 1px solid var(--ti-hairline);
+  background: var(--ti-tint-header);
+  box-shadow: var(--ti-shadow-bar-up);
+}
+.ti-triage__bar {
+  padding: var(--ti-space-snug) var(--ti-space-md);
+}
+/* What a confirm does, as a short icon list. */
+.ti-effects,
+.ti-queue,
+.ti-history {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+}
+.ti-effects {
+  gap: var(--ti-space-snug);
+}
+.ti-effect,
+.ti-history > li,
+.ti-strip {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ti-space-snug);
+}
+.ti-effect > .ti-icon,
+.ti-strip > .ti-icon {
+  flex: none;
+  margin-top: var(--ti-space-2xs);
+  color: var(--ti-text-muted);
+}
+.ti-effect--lose > .ti-icon,
+.ti-strip > .ti-icon {
+  color: var(--ti-attention-text);
+}
+.ti-effect--keep > .ti-icon,
+.ti-history .ti-icon {
+  color: var(--ti-act-text);
+}
 .ti-drawer__body {
   flex: 1;
   min-height: 0;
@@ -883,13 +1123,16 @@ select.ti-input {
   min-height: 100vh;
   overflow: hidden;
 }
+/* The photo stops short of the form and fades out, so its two central figures sit left of the
+   glass; anchored near the top so short windows never crop their heads. */
 .ti-signed-out__photo {
   position: absolute;
-  inset: 0;
-  width: 100%;
+  inset: 0 auto 0 0;
+  width: 78%;
   height: 100%;
   object-fit: cover;
-  object-position: 50% 35%;
+  object-position: 50% 20%;
+  mask-image: linear-gradient(90deg, black 72%, transparent);
 }
 .ti-signed-out__wash {
   position: absolute;

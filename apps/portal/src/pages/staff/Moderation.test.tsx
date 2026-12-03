@@ -45,25 +45,48 @@ const fakeApi = () =>
     }),
   );
 
-const rowOf = async (preview: string) => (await screen.findByText(preview)).closest('tr')!;
+const tab = (name: RegExp) => fireEvent.click(screen.getByRole('tab', { name }));
+const queue = async () => within(await screen.findByRole('list', { name: 'Reports' }));
+const pick = async (preview: string) =>
+  fireEvent.click((await queue()).getByText(preview).closest('button')!);
+const item = () => within(screen.getByLabelText('Selected report'));
 
 describe('moderation page', () => {
   it('says why each ticket is here: reports, the screen’s flags, or new', async () => {
     fakeApi();
     render(<ModerationPage />);
-    within(await rowOf('Post 1')).getByText('Spam');
-    within(await rowOf('Post 2')).getByText('Held by the screen: Harassment, Violence');
-    within(await rowOf('Post 3')).getByText('New, waiting for review');
-    within(await rowOf('Post 4')).getByText('Blocked by the screen: Harassment: threatening');
+    await pick('Post 1');
+    item().getByText('Spam', { selector: 'dd' });
+    await pick('Post 2');
+    item().getByText('Held by the screen: Harassment, Violence');
+    await pick('Post 3');
+    item().getByText('New, waiting for review');
+    tab(/Blocked/);
+    await pick('Post 4');
+    item().getByText('Blocked by the screen: Harassment: threatening');
+  });
+
+  it('keeps one primary: Keep on an open report, Save decision once deciding', async () => {
+    fakeApi();
+    render(<ModerationPage />);
+    await pick('Post 1');
+    const primaries = () =>
+      [...document.querySelectorAll('.ti-button--primary')].map((b) => b.textContent);
+    expect(primaries()).toEqual(['Keep']);
+    fireEvent.click(item().getByRole('button', { name: 'Remove…' }));
+    expect(primaries()).toEqual(['Save decision']);
+    expect(screen.getByLabelText('The item')).toBeTruthy();
   });
 
   it('lets staff act on the author of what the screen blocked, without re-deciding the item', async () => {
     fakeApi();
     render(<ModerationPage />);
-    const blocked = within(await rowOf('Post 4'));
-    blocked.getByText('Blocked');
-    expect(blocked.queryByRole('button', { name: 'Keep' })).toBeNull();
-    fireEvent.click(blocked.getByRole('button', { name: 'Warn or suspend…' }));
+    await queue();
+    tab(/Blocked/);
+    await pick('Post 4');
+    item().getByText('Stopped before anyone saw it. Already removed.');
+    expect(item().queryByRole('button', { name: 'Keep' })).toBeNull();
+    fireEvent.click(item().getByRole('button', { name: 'Warn or suspend…' }));
     expect(screen.getByLabelText('Its author')).toBeTruthy();
     expect(screen.queryByLabelText('The item')).toBeNull();
   });

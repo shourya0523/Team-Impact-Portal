@@ -1,7 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
-import { colors } from '@team-impact/ui-tokens';
-import { makeStyles, useScrollLight } from './theme';
+import { makeStyles, useScrollLight, useTeamLight } from './theme';
 import { useReducedMotion } from './useReducedMotion';
 
 const HEIGHT = 2;
@@ -9,12 +8,13 @@ const HEIGHT = 2;
 const GLOW = 0.45;
 
 /**
- * The lit top edge of chrome and hero surfaces: a hairline with a glow in the team colour (or the
- * action red) that slides as the screen scrolls. It reads one shared value on the UI thread, so
+ * The lit top edge of chrome and hero surfaces: a hairline with a glow in the team colour (the
+ * action red until the app knows the team) that slides as the screen scrolls. It reads one shared value on the UI thread, so
  * scrolling never re-renders React; under reduced motion the glow stays put.
  */
-export function LitEdge({ color = colors.action }: { color?: string }) {
+export function LitEdge({ color }: { color?: string }) {
   const styles = useStyles();
+  const team = useTeamLight();
   const light = useScrollLight();
   const reduced = useReducedMotion();
   const glow = useAnimatedStyle(() => ({
@@ -22,7 +22,7 @@ export function LitEdge({ color = colors.action }: { color?: string }) {
   }));
   return (
     <View style={styles.edge}>
-      <Animated.View style={[styles.glow, { backgroundColor: color }, glow]} />
+      <Animated.View style={[styles.glow, { backgroundColor: color ?? team }, glow]} />
     </View>
   );
 }

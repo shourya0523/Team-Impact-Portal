@@ -149,6 +149,8 @@ function themeTextPairs(t: Theme): ColorPair[] {
     text(`${n}: link on a selected row`, t.act.text, s.selected),
     text(`${n}: muted text on a selected row`, t.text.muted, s.selected),
     text(`${n}: error text on error tint`, t.attention.text, s.errorTint),
+    // App: a selected chip or segment is the inverse of the ground.
+    text(`${n}: selected chip label on inverse fill`, t.ground, t.text.primary),
     // Disabled controls are exempt from WCAG contrast, but their label stays legible as large text.
     {
       ...text(
@@ -181,6 +183,10 @@ function themeUiPairs(t: Theme): ColorPair[] {
       s.ground,
     ),
     uiPair(`${n}: lit edge (blue end) on ground`, t.litEdge.from, s.ground),
+    // App switch: the off track is the field border, the on track is the action red.
+    uiPair(`${n}: switch off track on app ground`, t.field.border, s.appGround),
+    uiPair(`${n}: switch on track on app ground`, colors.action, s.appGround),
+    uiPair(`${n}: switch off knob on its track`, t.ground, t.field.border),
   ];
 }
 

@@ -15,19 +15,18 @@ import { api, track } from '@/api';
 import { toCardData } from '@/components/cardData';
 import { ROLE_LABEL, KIND_LABEL } from '@/components/format';
 import { ReportButton } from '@/components/Report';
-import { Async, Chip, Gutter, Screen, SectionLabel } from '@/components/ui';
+import { Async, Chip, Gutter, Info, Screen, SectionLabel } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
 import {
   Avatar,
   Pill,
   Card,
-  Icon,
   TeamAvatar,
   Text,
   useReducedMotion,
   makeStyles,
-  useTheme,
+  useLightTeam,
 } from '@/ui';
 
 const MAX_CARD_WIDTH = 360;
@@ -61,18 +60,11 @@ function Teams({ teams }: { teams: TeamSummary[] }) {
   );
 }
 
-function OnlyTeam({ children }: { children: string }) {
-  const styles = useStyles();
-  const theme = useTheme();
-  return (
-    <Card style={[styles.row, styles.tint]}>
-      <Icon name="lock" size={18} color={theme.text.primary} />
-      <Text variant="small" color="ink" style={styles.grow}>
-        {children}
-      </Text>
-    </Card>
-  );
-}
+const OnlyTeam = ({ children }: { children: string }) => (
+  <Info label="Who can see this" icon="lock">
+    {children}
+  </Info>
+);
 
 function Person({ p }: { p: PersonProfile }) {
   const styles = useStyles();
@@ -101,16 +93,8 @@ function Person({ p }: { p: PersonProfile }) {
   };
   return (
     <Gutter>
-      <View style={styles.row}>
-        <Avatar name={`${p.user.firstName} ${p.user.lastName}`} role={p.user.role} size="lg" />
-        <Pill label={ROLE_LABEL[p.user.role]} />
-      </View>
-      {/* A recruiter's profile sits under their company (PRD §2). */}
-      {p.company && (
-        <Text variant="small" color="secondary">
-          Recruiter at {p.company.name}
-        </Text>
-      )}
+      {/* An athlete's published Impact Card is the hero; the API sends it only to viewers allowed
+          to see it (never for a child or teen profile, and contacts only where they are shared). */}
       {p.card && (
         <View style={styles.center}>
           <AthleteCard
@@ -119,6 +103,18 @@ function Person({ p }: { p: PersonProfile }) {
             reduceMotion={reduceMotion}
           />
         </View>
+      )}
+      <View style={styles.row}>
+        {!p.card && (
+          <Avatar name={`${p.user.firstName} ${p.user.lastName}`} role={p.user.role} size="lg" />
+        )}
+        <Pill label={ROLE_LABEL[p.user.role]} />
+      </View>
+      {/* A recruiter's profile sits under their company (PRD §2). */}
+      {p.company && (
+        <Text variant="small" color="secondary">
+          Recruiter at {p.company.name}
+        </Text>
       )}
       {channels.length > 0 && (
         <>
@@ -231,6 +227,11 @@ function ProfileReport({ p }: { p: Profile }) {
 export default function ProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { state } = useApi(() => api.profile(id), [id]);
+  const { me } = useRole();
+  // Your own profile lists your team with its colour; someone else's never changes your light.
+  const own =
+    state.status === 'ready' && state.data.kind !== 'child' && state.data.user.id === me?.id;
+  useLightTeam(own && state.data.kind !== 'child' ? state.data.teams[0]?.color : undefined);
   const title =
     state.status !== 'ready'
       ? 'Profile'
@@ -259,9 +260,8 @@ export default function ProfileScreen() {
   );
 }
 
-const useStyles = makeStyles((t) => ({
+const useStyles = makeStyles(() => ({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  tint: { backgroundColor: t.tint.pressed, borderColor: t.tint.pressed },
   grow: { flex: 1, gap: spacing.xs },
   center: { alignItems: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },

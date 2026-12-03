@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Info } from '@/components/ui';
 import { Pressable, StyleSheet, View } from 'react-native';
 import {
   ageOn,
@@ -47,10 +48,10 @@ export function AddChildren({
       <Text variant="display" size="xs" color="ink">
         Add your child
       </Text>
-      <Text variant="small" color="secondary">
+      <Info label="Children under 13">
         Under 13? They don’t get an account. Add them here and they join the team with you when the
         coach approves. You run their profile.
-      </Text>
+      </Info>
 
       {value.map((c, i) => (
         <Card key={`${c.firstName}-${i}`} style={styles.child}>

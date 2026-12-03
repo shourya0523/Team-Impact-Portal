@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import type {
   ModerationAction,
   ModerationLogEntry,
@@ -6,19 +6,21 @@ import type {
   ResolveTicketRequest,
 } from '@team-impact/contracts';
 import { api } from '../../api';
-import { Actions, Form, FormError, Textarea, useAction } from '../../forms';
+import { FormError, Textarea, useAction } from '../../forms';
 import {
   Async,
-  Pill,
-  SectionTitle,
-  type PillProps,
   Button,
+  Card,
+  Count,
   formatDate,
   fullName,
+  Icon,
   InfoPill,
   PageHeader,
+  Pill,
+  type PillProps,
+  SectionTitle,
   Select,
-  Drawer,
   Table,
   Text,
 } from '../../ui';
@@ -69,32 +71,48 @@ const ACTION: Record<ModerationAction, { label: string; tone: PillProps['tone'] 
 };
 
 type AuthorAction = NonNullable<ResolveTicketRequest['authorAction']> | '';
+type Tab = 'open' | 'blocked' | 'decided';
 
-/** Decide one ticket with the author action and a note for the log. */
-const ResolveSheet = ({
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'open', label: 'Open' },
+  { id: 'blocked', label: 'Blocked' },
+  { id: 'decided', label: 'Decided' },
+];
+
+const tabOf = (t: ModerationTicket): Tab =>
+  t.status === 'open' ? 'open' : isBlocked(t) ? 'blocked' : 'decided';
+
+/** The short reason on a queue row; the item panel spells it out. */
+const shortWhy = (t: ModerationTicket): { label: string; tone: PillProps['tone'] } => {
+  if (t.status !== 'open' && !isBlocked(t))
+    return t.resolution === 'remove'
+      ? { label: 'Removed', tone: 'attention' }
+      : { label: 'Kept', tone: 'neutral' };
+  if (isBlocked(t)) return { label: 'Blocked', tone: 'attention' };
+  if (t.reportCount)
+    return {
+      label: `${t.reportCount} ${t.reportCount === 1 ? 'report' : 'reports'}`,
+      tone: 'attention',
+    };
+  return t.flags.length ? { label: 'Held', tone: 'attention' } : { label: 'New', tone: 'neutral' };
+};
+
+/** The decision form inside the item panel: the item, its author and a note for the log. */
+const Decision = ({
   ticket,
-  onClose,
+  onCancel,
   onDone,
 }: {
-  ticket: ModerationTicket | null;
-  onClose: () => void;
+  ticket: ModerationTicket;
+  onCancel: () => void;
   onDone: () => void;
 }) => {
-  const { busy, error, setError, run } = useAction();
+  const { busy, error, run } = useAction();
   const [resolution, setResolution] = useState<ResolveTicketRequest['resolution']>('remove');
   const [authorAction, setAuthorAction] = useState<AuthorAction>('');
   const [note, setNote] = useState('');
 
-  const close = () => {
-    setResolution('remove');
-    setAuthorAction('');
-    setNote('');
-    setError(null);
-    onClose();
-  };
-
   const submit = () =>
-    ticket &&
     run(
       () =>
         api.staff.resolveTicket(ticket.id, {
@@ -102,36 +120,51 @@ const ResolveSheet = ({
           ...(authorAction ? { authorAction } : {}),
           ...(note.trim() ? { note: note.trim() } : {}),
         }),
-      () => {
-        close();
-        onDone();
-      },
+      onDone,
     );
 
   return (
-    <Drawer open={ticket !== null} title="Decide this report" onClose={close}>
-      <Form onSubmit={submit}>
-        <Text color="secondary">{ticket?.preview}</Text>
-        {/* What the screen blocked is already removed; only its author is left to decide. */}
-        {ticket && isBlocked(ticket) ? null : (
+    <form
+      className="ti-triage__form"
+      aria-label="Decide this report"
+      onSubmit={(e) => {
+        e.preventDefault();
+        submit();
+      }}
+    >
+      <div className="ti-triage__body ti-hair-top">
+        <div className="ti-row ti-row--between">
+          <Text as="h3" variant="title">
+            Decision
+          </Text>
+          <InfoPill label="What these do">
+            A warning reaches the author as a notification from Team Impact. A suspended account is
+            locked out and its content hidden until you unsuspend it. Staff and a team’s last coach
+            can’t be suspended; children have no account.
+          </InfoPill>
+        </div>
+        <div className="ti-grid-2">
+          {/* What the screen blocked is already removed; only its author is left to decide. */}
+          {isBlocked(ticket) ? null : (
+            <Select
+              label="The item"
+              value={resolution}
+              onChange={(e) => setResolution(e.target.value as ResolveTicketRequest['resolution'])}
+            >
+              <option value="remove">Remove it</option>
+              <option value="dismiss">Keep it</option>
+            </Select>
+          )}
           <Select
-            label="The item"
-            value={resolution}
-            onChange={(e) => setResolution(e.target.value as ResolveTicketRequest['resolution'])}
+            label="Its author"
+            value={authorAction}
+            onChange={(e) => setAuthorAction(e.target.value as AuthorAction)}
           >
-            <option value="remove">Remove it</option>
-            <option value="dismiss">Keep it</option>
+            <option value="">No action</option>
+            <option value="warn">Send a warning</option>
+            <option value="suspend">Suspend their account</option>
           </Select>
-        )}
-        <Select
-          label="Its author"
-          value={authorAction}
-          onChange={(e) => setAuthorAction(e.target.value as AuthorAction)}
-        >
-          <option value="">No action</option>
-          <option value="warn">Send a warning</option>
-          <option value="suspend">Suspend their account</option>
-        </Select>
+        </div>
         <Textarea
           label="Note for the log"
           maxLength={500}
@@ -139,18 +172,221 @@ const ResolveSheet = ({
           value={note}
           onChange={(e) => setNote(e.target.value)}
         />
-        <InfoPill label="What these do">
-          A warning reaches the author as a notification from Team Impact. A suspended account is
-          locked out and its content hidden until you unsuspend it. Staff and a team’s last coach
-          can’t be suspended; children have no account.
-        </InfoPill>
         <FormError>{error}</FormError>
-        <Actions end>
-          <Button label="Cancel" variant="ghost" onClick={close} />
-          <Button type="submit" label="Save decision" disabled={busy} />
-        </Actions>
-      </Form>
-    </Drawer>
+      </div>
+      <div className="ti-triage__bar">
+        <Button label="Cancel" variant="ghost" onClick={onCancel} />
+        <Button type="submit" label="Save decision" disabled={busy} />
+      </div>
+    </form>
+  );
+};
+
+/** The selected ticket: what it is, why it is here, what was done, and the decision bar. */
+const Item = ({
+  ticket,
+  history,
+  onDone,
+}: {
+  ticket: ModerationTicket;
+  history: ModerationLogEntry[];
+  onDone: () => void;
+}) => {
+  const quick = useAction();
+  const [deciding, setDeciding] = useState(false);
+  const why = shortWhy(ticket);
+  const blocked = isBlocked(ticket);
+
+  return (
+    <Card flush lit rise={1} className="ti-triage__item" aria-label="Selected report">
+      <div className="ti-triage__head">
+        <span className="ti-kind">{KIND_LABEL[ticket.target.kind]}</span>
+        <Pill tone={why.tone} label={why.label} />
+        <span className="ti-grow" />
+        <Text as="span" variant="caption" color="muted">
+          Opened {formatDate(ticket.createdAt)}
+        </Text>
+      </div>
+      <div className="ti-triage__body">
+        {blocked && (
+          <Text weight="semibold" color="attention" className="ti-strip">
+            <Icon name="block" />
+            Stopped before anyone saw it. Already removed.
+          </Text>
+        )}
+        <blockquote className="ti-quote">{ticket.preview}</blockquote>
+        <dl className="ti-facts">
+          <dt>Why</dt>
+          <dd>{whyOf(ticket)}</dd>
+          {ticket.reasons.length > 0 && (
+            <>
+              <dt>Reported for</dt>
+              <dd>
+                {ticket.reasons.map((r) => (
+                  <Pill key={r} label={REASON_LABEL[r]} />
+                ))}
+              </dd>
+            </>
+          )}
+          {ticket.reportCount > 0 && (
+            <>
+              <dt>Reports</dt>
+              <dd>
+                <Count n={ticket.reportCount} />
+              </dd>
+            </>
+          )}
+          {ticket.flags.length > 0 && (
+            <>
+              <dt>Screen flag</dt>
+              <dd>
+                {ticket.flags.map((f) => (
+                  <Pill key={f} tone="attention" label={flagLabel(f)} />
+                ))}
+              </dd>
+            </>
+          )}
+        </dl>
+        {history.length > 0 && (
+          <div className="ti-stack ti-stack--tight">
+            <Text as="h3" variant="caption" weight="semibold" color="secondary">
+              History
+            </Text>
+            <ol className="ti-history">
+              {history.map((e) => (
+                <li key={e.id}>
+                  <Icon name="history" size={14} />
+                  <span className="ti-color--muted">{formatDate(e.createdAt)}</span>
+                  <span>
+                    {ACTION[e.action].label} by {fullName(e.actor)}
+                    {e.note ? `: ${e.note}` : ''}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+        <FormError>{quick.error}</FormError>
+      </div>
+      {deciding ? (
+        <Decision
+          ticket={ticket}
+          onCancel={() => setDeciding(false)}
+          onDone={() => {
+            setDeciding(false);
+            onDone();
+          }}
+        />
+      ) : ticket.status === 'open' ? (
+        <div className="ti-triage__bar">
+          <Button label="Warn or suspend…" variant="ghost" onClick={() => setDeciding(true)} />
+          <span className="ti-grow" />
+          <Button
+            label="Remove…"
+            variant="secondary"
+            icon="trash"
+            onClick={() => setDeciding(true)}
+          />
+          <Button
+            label="Keep"
+            icon="check-circle"
+            disabled={quick.busy}
+            onClick={() =>
+              quick.run(() => api.staff.resolveTicket(ticket.id, { resolution: 'dismiss' }), onDone)
+            }
+          />
+        </div>
+      ) : blocked ? (
+        <div className="ti-triage__bar">
+          <span className="ti-grow" />
+          <Button label="Warn or suspend…" onClick={() => setDeciding(true)} />
+        </div>
+      ) : null}
+    </Card>
+  );
+};
+
+/** Triage: the queue on the left, the selected item with its decision on the right. */
+const Triage = ({
+  tickets,
+  log,
+  onChange,
+}: {
+  tickets: ModerationTicket[];
+  log: ModerationLogEntry[];
+  onChange: () => void;
+}) => {
+  const [tab, setTab] = useState<Tab>('open');
+  const [picked, setPicked] = useState<string | null>(null);
+  const shown = tickets.filter((t) => tabOf(t) === tab);
+  const selected = shown.find((t) => t.id === picked) ?? shown[0] ?? null;
+
+  return (
+    <div className="ti-triage">
+      <Card flush lit rise={0} className="ti-triage__queue">
+        <div className="ti-triage__head" role="tablist" aria-label="Queue">
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === t.id}
+              className="ti-ltab"
+              onClick={() => setTab(t.id)}
+            >
+              {t.label}
+              <span>{tickets.filter((x) => tabOf(x) === t.id).length}</span>
+            </button>
+          ))}
+        </div>
+        {shown.length === 0 && (
+          <Text color="muted" className="ti-triage__empty">
+            {tab === 'open' ? 'No reports. Nice.' : 'Nothing here yet.'}
+          </Text>
+        )}
+        <ul className="ti-queue" aria-label="Reports">
+          {shown.map((t, i) => {
+            const why = shortWhy(t);
+            return (
+              <li key={t.id} className="ti-rise" style={{ '--i': i + 1 } as CSSProperties}>
+                <button
+                  type="button"
+                  className="ti-queue__item"
+                  aria-current={selected?.id === t.id}
+                  onClick={() => setPicked(t.id)}
+                >
+                  <span className="ti-row ti-row--nowrap">
+                    <span className="ti-kind">{KIND_LABEL[t.target.kind]}</span>
+                    <Pill tone={why.tone} label={why.label} />
+                    <span className="ti-grow" />
+                    <span className="ti-color--muted">{formatDate(t.createdAt)}</span>
+                  </span>
+                  <span className="ti-ellipsis" title={t.preview}>
+                    {t.preview}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="ti-footbar">
+          {shown.length} of {shown.length}
+        </div>
+      </Card>
+      {selected ? (
+        // Keyed so picking another report starts from its own bar, never a half-filled form.
+        <Item
+          key={selected.id}
+          ticket={selected}
+          history={log.filter((e) => e.ticketId === selected.id)}
+          onDone={onChange}
+        />
+      ) : (
+        <Card rise={1} className="ti-triage__item">
+          <Text color="muted">Pick a report to see it here.</Text>
+        </Card>
+      )}
+    </div>
   );
 };
 
@@ -162,9 +398,7 @@ export const ModerationPage = () => {
   const tickets = useApi(() => api.staff.tickets());
   const suspended = useApi(() => api.staff.suspendedUsers());
   const log = useApi(() => api.staff.moderationLog());
-  const quick = useAction();
   const unsuspend = useAction();
-  const [deciding, setDeciding] = useState<ModerationTicket | null>(null);
 
   const reloadAll = () => {
     tickets.reload();
@@ -172,83 +406,23 @@ export const ModerationPage = () => {
     log.reload();
   };
 
-  const resolve = (ticket: ModerationTicket, resolution: 'remove' | 'dismiss') =>
-    quick.run(() => api.staff.resolveTicket(ticket.id, { resolution }), reloadAll);
-
   return (
     <>
       <PageHeader
         title="Moderation"
         info={
-          <InfoPill label="What lands here">
+          <InfoPill label="What lands here" icon="shield">
             Reports from users, and new content the screen held or blocked. Keep approves held
             content.
           </InfoPill>
         }
       />
-      <FormError>{quick.error}</FormError>
       <Async state={tickets.state}>
         {(rows) => (
-          <Table
-            rows={rows}
-            rowKey={(t) => t.id}
-            empty="No reports. Nice."
-            columns={[
-              { header: 'Reported', cell: (t) => KIND_LABEL[t.target.kind], width: 110 },
-              { header: 'What', cell: (t) => <span title={t.preview}>{t.preview}</span> },
-              // New posts, comments, events and communities the screen held wait here with no
-              // reports; what it blocked shows too, already removed.
-              { header: 'Why', cell: (t) => <span title={whyOf(t)}>{whyOf(t)}</span> },
-              { header: 'Reports', cell: (t) => t.reportCount, align: 'right', width: 80 },
-              { header: 'Opened', cell: (t) => formatDate(t.createdAt), width: 120 },
-              {
-                header: 'Status',
-                align: 'right',
-                width: 300,
-                cell: (t) =>
-                  t.status === 'open' ? (
-                    <Actions end>
-                      <Button
-                        label="Keep"
-                        variant="secondary"
-                        size="sm"
-                        disabled={quick.busy}
-                        onClick={() => resolve(t, 'dismiss')}
-                      />
-                      <Button
-                        label="Remove"
-                        variant="secondary"
-                        size="sm"
-                        disabled={quick.busy}
-                        onClick={() => resolve(t, 'remove')}
-                      />
-                      <Button
-                        label="Warn or suspend…"
-                        variant="ghost"
-                        size="sm"
-                        disabled={quick.busy}
-                        onClick={() => setDeciding(t)}
-                      />
-                    </Actions>
-                  ) : isBlocked(t) ? (
-                    <Actions end>
-                      <Pill tone="attention" label="Blocked" />
-                      <Button
-                        label="Warn or suspend…"
-                        variant="ghost"
-                        size="sm"
-                        disabled={quick.busy}
-                        onClick={() => setDeciding(t)}
-                      />
-                    </Actions>
-                  ) : (
-                    <Pill
-                      tone={t.resolution === 'remove' ? 'attention' : 'neutral'}
-                      label={t.resolution === 'remove' ? 'Removed' : 'Kept'}
-                    />
-                  ),
-              },
-            ]}
+          <Triage
+            tickets={rows}
+            log={log.state.status === 'ready' ? log.state.data : []}
+            onChange={reloadAll}
           />
         )}
       </Async>
@@ -264,10 +438,11 @@ export const ModerationPage = () => {
             columns={[
               { header: 'Account', cell: (s) => fullName(s.user), width: '22%' },
               { header: 'Reason', cell: (s) => s.reason ?? '' },
-              { header: 'By', cell: (s) => fullName(s.suspendedBy) },
-              { header: 'Since', cell: (s) => formatDate(s.suspendedAt) },
+              { header: 'By', width: 160, cell: (s) => fullName(s.suspendedBy) },
+              { header: 'Since', width: 120, cell: (s) => formatDate(s.suspendedAt) },
               {
                 header: 'Access',
+                width: 130,
                 align: 'right',
                 cell: (s) => (
                   <Button
@@ -295,9 +470,10 @@ export const ModerationPage = () => {
             empty="No actions yet."
             columns={[
               { header: 'When', cell: (e) => formatDate(e.createdAt), width: 130 },
-              { header: 'Who', cell: (e) => fullName(e.actor) },
+              { header: 'Who', width: 160, cell: (e) => fullName(e.actor) },
               {
                 header: 'What',
+                width: 150,
                 cell: (e) => <Pill tone={ACTION[e.action].tone} label={ACTION[e.action].label} />,
               },
               {
@@ -310,8 +486,6 @@ export const ModerationPage = () => {
           />
         )}
       </Async>
-
-      <ResolveSheet ticket={deciding} onClose={() => setDeciding(null)} onDone={reloadAll} />
     </>
   );
 };

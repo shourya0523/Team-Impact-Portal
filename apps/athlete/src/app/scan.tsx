@@ -7,7 +7,7 @@ import { api } from '@/api';
 import { shortDate } from '@/components/format';
 import { NOT_A_CODE, qrProblem, type QrProblem } from '@/components/join';
 import { QrScanner } from '@/components/QrScanner';
-import { ErrorText, Gutter, Screen } from '@/components/ui';
+import { ErrorText, Gutter, Screen, Info } from '@/components/ui';
 import { useRole } from '@/navigation/role';
 import { firstTab } from '@/navigation/tabs';
 import { Button, Card, Icon, Input, TeamAvatar, Text, useTheme } from '@/ui';
@@ -172,10 +172,10 @@ export default function ScanQR() {
 
         {!preview && !problem && mode === 'typing' && (
           <>
-            <Text color="secondary">
+            <Info label="About codes">
               Type the code printed under the coach’s QR. Codes last up to a week, and the coach can
               turn one off at any time.
-            </Text>
+            </Info>
             <Input
               label="Team code"
               value={typed}

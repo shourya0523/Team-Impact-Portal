@@ -1,4 +1,5 @@
-import { Stack } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider as NavigationTheme } from 'expo-router';
+import { useMemo } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { RoleProvider } from '@/navigation/role';
@@ -24,12 +25,30 @@ function App() {
   const fontsReady = useAppFonts();
   const theme = useTheme();
   const { ready } = useThemePreference();
+  // React Navigation paints its own container behind every screen: give it our ground in both
+  // themes, so its default grey never shows through or flashes between screens.
+  const navigation = useMemo(() => {
+    const base = theme.name === 'dark' ? DarkTheme : DefaultTheme;
+    return {
+      ...base,
+      colors: {
+        ...base.colors,
+        background: theme.ground,
+        card: theme.ground,
+        text: theme.text.primary,
+        border: theme.hairline,
+        primary: theme.text.primary,
+      },
+    };
+  }, [theme]);
   if (!fontsReady || !ready) return null;
   return (
     <RoleProvider>
-      <Stack
-        screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.ground } }}
-      />
+      <NavigationTheme value={navigation}>
+        <Stack
+          screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.ground } }}
+        />
+      </NavigationTheme>
       <StatusBar style={theme.name === 'dark' ? 'light' : 'dark'} />
     </RoleProvider>
   );

@@ -41,28 +41,40 @@ export function TeamAvatar({ teamColor, ...props }: TeamAvatarProps) {
 }
 
 /**
- * A tiny Impact Card used as an athlete's avatar in tables: photo window, jersey number on a
- * team-colour foot. Decorative: the name sits beside it.
+ * A tiny Impact Card used as an athlete's avatar in tables. With a photo: the photo window over a
+ * team-colour foot with the jersey number. Without one: the jersey number (or initials) on the
+ * team-colour gradient inside the card's hairline frame, never an empty window. Decorative: the
+ * name sits beside it.
  */
 export function CardThumb({
   photoUrl,
   number,
+  name,
   teamColor,
 }: {
   photoUrl?: string | null;
   number?: string | null;
+  /** For the initials when there is neither a photo nor a number. */
+  name?: string;
   teamColor?: string | null;
 }) {
+  const mark = number || (name ? initials(name) : '–');
   return (
     <span
       aria-hidden="true"
-      className="ti-thumb"
+      className={`ti-thumb${photoUrl ? '' : ' ti-thumb--plain'}`}
       style={{ '--ti-team': resolveTeamColor(teamColor) } as CSSProperties}
     >
-      <span className="ti-thumb__photo">
-        {photoUrl && <img src={photoUrl} alt="" loading="lazy" />}
-      </span>
-      <span className="ti-thumb__foot">{number ?? '–'}</span>
+      {photoUrl ? (
+        <>
+          <span className="ti-thumb__photo">
+            <img src={photoUrl} alt="" loading="lazy" />
+          </span>
+          <span className="ti-thumb__foot">{mark}</span>
+        </>
+      ) : (
+        <span className="ti-thumb__frame">{mark}</span>
+      )}
     </span>
   );
 }

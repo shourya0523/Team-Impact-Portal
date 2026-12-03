@@ -8,6 +8,7 @@ export { LitEdge } from './LitEdge';
 export { Logo, type LogoProps } from './Logo';
 export { Pill, type PillProps, type PillTone } from './Pill';
 export { Sheet, type SheetProps } from './Sheet';
+export { Switch } from './Switch';
 export { Text, fontFor, textColor, typeStyle, type TextColor, type TextProps } from './Text';
 export { nativeFont, useAppFonts } from './fonts';
 export { ease, springConfig, timing } from './motion';
@@ -15,9 +16,12 @@ export {
   ThemeProvider,
   chrome,
   control,
+  gradient,
   makeStyles,
   reading,
+  useLightTeam,
   useScrollLight,
+  useTeamLight,
   useTheme,
   useThemePreference,
 } from './theme';

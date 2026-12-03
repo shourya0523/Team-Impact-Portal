@@ -528,7 +528,8 @@ describe('staff teams page: archiving and restoring', () => {
   it('asks before archiving, and archives only once confirmed', async () => {
     const writes = fakeApi();
     render(<TeamsPage />);
-    fireEvent.click(await screen.findByRole('button', { name: "Archive Women's Soccer" }));
+    fireEvent.click(await screen.findByRole('button', { name: "More actions for Women's Soccer" }));
+    fireEvent.click(screen.getByRole('menuitem', { name: "Archive Women's Soccer" }));
     const sheet = dialog("Archive Women's Soccer?");
     expect(sheet.getByText(/leaves the join search/)).toBeTruthy();
     // Opening the question sends nothing (the one write asserted at the end confirms it).
@@ -541,7 +542,8 @@ describe('staff teams page: archiving and restoring', () => {
     );
     expect(writes).toEqual([]);
 
-    fireEvent.click(screen.getByRole('button', { name: "Archive Women's Soccer" }));
+    fireEvent.click(screen.getByRole('button', { name: "More actions for Women's Soccer" }));
+    fireEvent.click(screen.getByRole('menuitem', { name: "Archive Women's Soccer" }));
     fireEvent.click(button(dialog("Archive Women's Soccer?"), 'Archive team'));
     await waitFor(() => expect(writes).toHaveLength(1));
     const [write] = writes;
@@ -557,7 +559,8 @@ describe('staff teams page: archiving and restoring', () => {
   it('restores an archived team', async () => {
     const writes = fakeApi();
     render(<TeamsPage />);
-    fireEvent.click(await screen.findByRole('button', { name: "Restore Men's Lacrosse" }));
+    fireEvent.click(await screen.findByRole('button', { name: "More actions for Men's Lacrosse" }));
+    fireEvent.click(screen.getByRole('menuitem', { name: "Restore Men's Lacrosse" }));
     await waitFor(() => expect(writes).toHaveLength(1));
     expect(writes[0]).toEqual({
       method: 'PATCH',

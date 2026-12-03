@@ -1,12 +1,24 @@
 import { Redirect } from 'expo-router';
-import { Tabs } from 'expo-router/js-tabs';
+import { Tabs, type BottomTabBarProps } from 'expo-router/js-tabs';
 import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { api } from '@/api';
 import { useRole } from '@/navigation/role';
 import { TABS_BY_ROLE, type TabName } from '@/navigation/tabs';
-import { layout, spacing, typography } from '@team-impact/ui-tokens';
-import { chrome, fontFor, Icon, LitEdge, useTheme, type IconName } from '@/ui';
+import { BottomChrome } from '@/components/ui';
+import { alpha, layout, radius, spacing } from '@team-impact/ui-tokens';
+import {
+  chrome,
+  gradient,
+  Icon,
+  LitEdge,
+  makeStyles,
+  Text,
+  useLightTeam,
+  useTeamLight,
+  useTheme,
+  type IconName,
+} from '@/ui';
 
 // Every tab in the app, in tab-bar order. Each role only sees the ones TABS_BY_ROLE allows.
 const ALL_TABS: { name: TabName; title: string; icon: IconName }[] = [
@@ -25,6 +37,8 @@ export default function AppTabs() {
   const theme = useTheme();
   const { role, me, ready } = useRole();
   const mustAcceptTerms = useMustAcceptTerms(me?.id ?? role);
+  // Signing out forgets the team's light, so the next person starts on the action red.
+  useLightTeam(ready && !role ? null : undefined);
   if (!ready) return null; // still asking the API whether there's a session
   if (!role) return <Redirect href="/welcome" />; // not signed in → back to the landing page
   if (mustAcceptTerms === null) return null; // still asking whether the terms changed
@@ -33,45 +47,116 @@ export default function AppTabs() {
 
   const allowed = TABS_BY_ROLE[role] ?? [];
   return (
-    <Tabs
-      screenOptions={{
-        headerShown: false,
-        sceneStyle: { backgroundColor: theme.ground },
-        tabBarActiveTintColor: theme.text.primary,
-        tabBarInactiveTintColor: theme.text.muted,
-        // Chrome: a near-opaque wash (blurred on web only) under a lit top edge.
-        tabBarBackground: () => (
-          <View style={[StyleSheet.absoluteFill, chrome(theme)]}>
-            <LitEdge />
-          </View>
-        ),
-        tabBarStyle: {
-          backgroundColor: theme.ground,
-          borderTopWidth: 0,
-          height: layout.tabBar + spacing.snug,
-          paddingTop: spacing.sm,
-        },
-        tabBarLabelStyle: {
-          fontFamily: fontFor('semibold'),
-          fontSize: typography.caption.fontSize,
-        },
-      }}
-    >
-      {ALL_TABS.map((tab) => (
-        // guard={false} hides the tab AND blocks its URL for this role.
-        <Tabs.Protected key={tab.name} guard={allowed.includes(tab.name)}>
-          <Tabs.Screen
-            name={tab.name}
-            options={{
-              title: tab.title,
-              tabBarIcon: ({ color }) => <Icon name={tab.icon} size={24} color={String(color)} />,
-            }}
-          />
-        </Tabs.Protected>
-      ))}
-    </Tabs>
+    <BottomChrome.Provider value={TAB_BAR_CLEARANCE}>
+      <Tabs
+        tabBar={(props) => <FloatingTabBar {...props} />}
+        screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: theme.ground } }}
+      >
+        {ALL_TABS.map((tab) => (
+          // guard={false} hides the tab AND blocks its URL for this role.
+          <Tabs.Protected key={tab.name} guard={allowed.includes(tab.name)}>
+            <Tabs.Screen name={tab.name} options={{ title: tab.title }} />
+          </Tabs.Protected>
+        ))}
+      </Tabs>
+    </BottomChrome.Provider>
   );
 }
+
+const ICON: Record<string, IconName> = Object.fromEntries(ALL_TABS.map((t) => [t.name, t.icon]));
+
+/**
+ * The floating tab bar: a glass bar (blurred on web only, a near-opaque wash on native) with a lit
+ * top edge and a shadow, over a scrim that fades the screen into the ground so content never peeks
+ * around it. The current tab carries a short bar in the team's light.
+ */
+function FloatingTabBar({ state, descriptors, navigation, insets }: BottomTabBarProps) {
+  const styles = useStyles();
+  const theme = useTheme();
+  const lit = useTeamLight();
+  return (
+    <View style={styles.dock} pointerEvents="box-none">
+      <View style={styles.scrim} pointerEvents="none" />
+      <View
+        accessibilityRole="tablist"
+        style={[styles.bar, chrome(theme), { marginBottom: spacing.md + insets.bottom }]}
+      >
+        <View style={styles.edge}>
+          <LitEdge />
+        </View>
+        {state.routes.map((route, i) => {
+          const on = state.index === i;
+          const title = descriptors[route.key]?.options.title ?? route.name;
+          const color = on ? theme.text.primary : theme.text.muted;
+          return (
+            <Pressable
+              key={route.key}
+              accessibilityRole="tab"
+              accessibilityLabel={title}
+              accessibilityState={{ selected: on }}
+              style={styles.item}
+              onPress={() => {
+                const e = navigation.emit({
+                  type: 'tabPress',
+                  target: route.key,
+                  canPreventDefault: true,
+                });
+                if (!on && !e.defaultPrevented) navigation.navigate(route.name, route.params);
+              }}
+            >
+              <Icon name={ICON[route.name] ?? 'home'} size={24} color={color} />
+              <Text variant="caption" weight="semibold" style={{ color }}>
+                {title}
+              </Text>
+              <View style={[styles.mark, on && { backgroundColor: lit }]} />
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+const SIDE = 12;
+const SCRIM = 170;
+const MARK = { width: 18, height: 3 };
+/** Room a scrolling screen leaves at its end so its last row clears the floating bar. */
+const TAB_BAR_CLEARANCE = layout.tabBar + spacing.md + spacing.md;
+
+const useStyles = makeStyles((t) => ({
+  dock: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  scrim: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: SCRIM,
+    ...gradient(
+      `linear-gradient(180deg, ${alpha(t.ground, 0)} 0%, ${alpha(t.ground, 0.6)} 38%, ${alpha(t.ground, 0.96)} 58%, ${t.ground} 100%)`,
+    ),
+  },
+  bar: {
+    marginHorizontal: SIDE,
+    height: layout.tabBar,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: spacing.sm,
+    borderRadius: radius.box,
+    borderWidth: 1,
+    borderColor: t.glass.light.border,
+    overflow: 'hidden',
+    boxShadow: [{ offsetX: 0, offsetY: spacing.snug, blurRadius: spacing.xl, color: t.shadow.bar }],
+  },
+  edge: { position: 'absolute', left: 0, right: 0, top: 0 },
+  item: {
+    flex: 1,
+    minHeight: layout.minTouchTarget,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing['2xs'],
+  },
+  mark: { ...MARK, borderRadius: radius.tag },
+}));
 
 /**
  * Asks the API, once per signed-in account, whether the terms changed since they accepted them.

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { College } from '@team-impact/contracts';
 import { api } from '../../api';
 import { Actions, Form, FormError, useAction } from '../../forms';
-import { Async, Button, Input, InfoPill, PageHeader, Select, Drawer, Table, Text } from '../../ui';
+import { Async, Button, Input, InfoPill, PageHeader, Select, Drawer, Table } from '../../ui';
 import { useApi } from '../../useApi';
 
 type Open = { kind: 'new' } | { kind: 'rename' | 'merge'; college: College } | null;
@@ -52,9 +52,10 @@ export const CollegesPage = () => {
                   header: 'College',
                   cell: (c) => <span className="ti-weight--semibold">{c.name}</span>,
                 },
-                { header: 'Teams', cell: (c) => teamCount(c.id), align: 'right' },
+                { header: 'Teams', width: 96, cell: (c) => teamCount(c.id), align: 'right' },
                 {
                   header: 'Actions',
+                  width: 220,
                   align: 'right',
                   cell: (c) => (
                     <Actions>
@@ -116,10 +117,10 @@ export const CollegesPage = () => {
                 <Form
                   onSubmit={() => run(() => api.staff.mergeCollege(open.college.id, into), done)}
                 >
-                  <Text color="secondary">
+                  <InfoPill label="What a merge does">
                     {open.college.name}’s teams move to the college you pick, and{' '}
                     {open.college.name} leaves the list.
-                  </Text>
+                  </InfoPill>
                   <Select
                     label="Keep this college"
                     required

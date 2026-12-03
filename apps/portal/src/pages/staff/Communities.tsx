@@ -5,6 +5,8 @@ import { Actions, Form, FormError, useAction } from '../../forms';
 import { useSession } from '../../session';
 import {
   Async,
+  Confirm,
+  RowMenu,
   Pill,
   SectionTitle,
   type PillProps,
@@ -45,6 +47,7 @@ export const CommunitiesPage = () => {
   const [into, setInto] = useState('');
   const merge = useAction();
   const remove = useAction();
+  const [removing, setRemoving] = useState<Community | null>(null);
   const userMade = (c: Community) => c.kind === 'interest' || c.kind === 'medical';
   const isPrivate = (c: Community) => (c.kind === 'interest' || c.kind === 'medical') && c.private;
 
@@ -70,6 +73,7 @@ export const CommunitiesPage = () => {
               },
               {
                 header: 'Kind',
+                width: 180,
                 cell: ({ community: c }) => (
                   <span className="ti-row ti-row--nowrap">
                     <Pill tone={KIND[c.kind].tone} label={KIND[c.kind].label} />
@@ -88,12 +92,12 @@ export const CommunitiesPage = () => {
               {
                 header: 'Findable by recruiters',
                 align: 'right',
-                width: 168,
+                width: 160,
                 cell: (r) => r.recruiterSearchOptInCount ?? '—',
               },
               {
                 header: 'Moderation',
-                width: 120,
+                width: 136,
                 cell: ({ community: c }) =>
                   c.moderation === 'approved' ? (
                     <Pill tone="act" label="Approved" />
@@ -106,7 +110,7 @@ export const CommunitiesPage = () => {
               {
                 header: 'Official',
                 align: 'right',
-                width: 176,
+                width: 190,
                 cell: (r) =>
                   r.community.kind === 'interest' && r.community.private ? (
                     <Text as="span" variant="caption" color="muted">
@@ -135,38 +139,55 @@ export const CommunitiesPage = () => {
               {
                 header: 'Actions',
                 align: 'right',
-                width: 176,
+                width: 88,
                 cell: ({ community: c }) =>
                   userMade(c) && c.moderation !== 'removed' ? (
-                    <Actions end>
-                      <Button
-                        label="Merge…"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          merge.setError(null);
-                          setInto('');
-                          setMerging(c);
-                        }}
-                      />
-                      <Button
-                        label="Remove"
-                        variant="secondary"
-                        size="sm"
-                        disabled={remove.busy}
-                        onClick={() =>
-                          window.confirm(`Remove ${c.name}? Its posts and events go with it.`) &&
-                          remove.run(() => api.staff.removeCommunity(c.id), communities.reload)
-                        }
-                      />
-                    </Actions>
+                    <RowMenu
+                      label={`More actions for ${c.name}`}
+                      items={[
+                        {
+                          label: 'Merge…',
+                          onSelect: () => {
+                            merge.setError(null);
+                            setInto('');
+                            setMerging(c);
+                          },
+                        },
+                        {
+                          label: 'Remove…',
+                          disabled: remove.busy,
+                          onSelect: () => {
+                            remove.setError(null);
+                            setRemoving(c);
+                          },
+                        },
+                      ]}
+                    />
                   ) : null,
               },
             ]}
           />
         )}
       </Async>
-      <FormError>{remove.error}</FormError>
+      <Confirm
+        open={!!removing}
+        title={`Remove ${removing?.name ?? 'community'}?`}
+        confirmLabel="Remove community"
+        busy={remove.busy}
+        error={remove.error}
+        effects={[{ tone: 'lose', icon: 'trash', text: 'Its posts and events go with it.' }]}
+        onCancel={() => setRemoving(null)}
+        onConfirm={() =>
+          removing &&
+          remove.run(
+            () => api.staff.removeCommunity(removing.id),
+            () => {
+              setRemoving(null);
+              communities.reload();
+            },
+          )
+        }
+      />
 
       <Drawer open={!!merging} title="Merge a duplicate" onClose={() => setMerging(null)}>
         {merging && communities.state.status === 'ready' && (
@@ -239,7 +260,7 @@ export const CommunitiesPage = () => {
                   { header: 'Recruiter', cell: (e) => fullName(e.recruiter) },
                   { header: 'Company', cell: (e) => e.company.name },
                   { header: 'Community', cell: (e) => e.community.name },
-                  { header: 'When', cell: (e) => `${formatDate(e.searchedAt)}` },
+                  { header: 'When', width: 120, cell: (e) => `${formatDate(e.searchedAt)}` },
                 ]}
               />
             )}

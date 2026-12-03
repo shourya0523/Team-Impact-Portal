@@ -8,6 +8,7 @@ import {
   Button,
   Card,
   CardThumb,
+  fullName,
   Icon,
   InfoPill,
   Input,
@@ -199,12 +200,13 @@ export const SearchPage = () => {
                 columns={[
                   {
                     header: 'Athlete',
-                    width: '30%',
+                    width: '26%',
                     cell: (a) => (
                       <span className="ti-cell-main">
                         <CardThumb
                           photoUrl={a.photoUrl}
                           number={a.jerseyNumber}
+                          name={fullName(a)}
                           teamColor={a.team?.color}
                         />
                         <span className="ti-cell-stack">
@@ -220,12 +222,12 @@ export const SearchPage = () => {
                     header: 'Team',
                     cell: (a) => (a.team ? `${a.team.college.name} · ${a.team.name}` : 'Alumni'),
                   },
-                  { header: 'Class', width: 96, cell: (a) => `Class of ${a.classYear}` },
+                  { header: 'Class', width: 128, cell: (a) => `Class of ${a.classYear}` },
                   { header: 'Major', cell: (a) => a.major },
-                  { header: 'Location', cell: (a) => a.city ?? '—' },
+                  { header: 'Location', width: 112, cell: (a) => a.city ?? '—' },
                   {
                     header: 'Recruiting',
-                    width: 96,
+                    width: 112,
                     cell: () => <Pill label="Open" tone="act" />,
                   },
                 ]}

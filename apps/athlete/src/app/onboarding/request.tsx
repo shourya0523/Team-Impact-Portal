@@ -16,7 +16,7 @@ import {
   resolveTeamColor,
   spacing,
 } from '@team-impact/ui-tokens';
-import { ErrorText, IconButton, Progress } from '@/components/ui';
+import { ErrorText, IconButton, Progress, Info } from '@/components/ui';
 import { useRole } from '@/navigation/role';
 import { monogram } from '@/theme';
 import { Avatar, Button, Card, Icon, Text, makeStyles, useTheme } from '@/ui';
@@ -52,7 +52,6 @@ function Choice({ label, on, onPress }: { label: string; on: boolean; onPress: (
  */
 export default function Request() {
   const styles = useStyles();
-  const theme = useTheme();
   const { teamId, teamName, division, teamColor } = useLocalSearchParams<{
     teamId: string;
     teamName: string;
@@ -209,22 +208,19 @@ export default function Request() {
               </Text>
             )}
             {role === 'athlete' && (
-              <Text variant="small" color="secondary">
+              <Info label="What the coach sees">
                 That’s all the coach needs. No resume yet; you’ll build your Impact Card after
                 you’re signed.
-              </Text>
+              </Info>
             )}
           </Card>
         )}
 
         {role === 'parent' && (
-          <View style={styles.lock}>
-            <Icon name="lock" size={18} color={theme.text.secondary} />
-            <Text variant="small" color="secondary" style={styles.grow}>
-              Your child’s profile is only ever seen by the team and family. Nothing about the team
-              shows until the coach approves you.
-            </Text>
-          </View>
+          <Info label="Who sees your child" icon="lock">
+            Your child’s profile is only ever seen by the team and family. Nothing about the team
+            shows until the coach approves you.
+          </Info>
         )}
 
         {error && <ErrorText>{error}</ErrorText>}
@@ -255,7 +251,6 @@ const useStyles = makeStyles((t) => ({
   topBar: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   section: { gap: spacing.md },
   person: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  lock: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
   grow: { flex: 1 },
   teamCard: {
     backgroundColor: colors.brand,
