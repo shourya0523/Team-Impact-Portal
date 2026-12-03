@@ -1,11 +1,15 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
+import { View } from 'react-native';
 import type { ContactSharing, MySettings, UpdateMySettingsRequest } from '@team-impact/contracts';
+import { spacing } from '@team-impact/ui-tokens';
 import { api, ApiRequestError } from '@/api';
+import { GhostCard } from '@/components/me/cards';
+import { PageTitle, SectionTitle, TopBar } from '@/components/me/parts';
 import { SwitchRow } from '@/components/SwitchRow';
 import { Async, ErrorText, Gutter, Info, Screen, SectionLabel } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
-import { Button, Card, Input, Text } from '@/ui';
+import { Button, Input, makeStyles, Text } from '@/ui';
 
 const CHANNELS: { key: keyof ContactSharing; label: string }[] = [
   { key: 'email', label: 'Email' },
@@ -21,16 +25,17 @@ function Sharing({
   onChange: (patch: Partial<ContactSharing>) => void;
 }) {
   return (
-    <Card>
+    <View>
       {CHANNELS.map((c) => (
         <SwitchRow
           key={c.key}
+          bleed
           label={c.label}
           value={value[c.key]}
           onChange={(on) => onChange({ [c.key]: on })}
         />
       ))}
-    </Card>
+    </View>
   );
 }
 
@@ -54,7 +59,7 @@ function ContactForm({
       },
     }).then(() => setSaved(true));
   return (
-    <Card>
+    <Gutter gap="snug">
       <Input
         label="Email"
         value={email}
@@ -70,21 +75,39 @@ function ContactForm({
         autoCapitalize="none"
         placeholder="linkedin.com/in/you"
       />
-      <Button
-        label={saved ? 'Saved' : 'Save details'}
-        variant="secondary"
-        size="sm"
-        onPress={save}
+      <Button label={saved ? 'Saved' : 'Save details'} variant="secondary" onPress={save} />
+    </Gutter>
+  );
+}
+
+/** Before the first card (mock-up HfRecruitingNoCard): the ghost card and why it comes first. */
+function NoCard() {
+  const mine = useApi(() => api.myCard());
+  return (
+    <>
+      <GhostCard
+        season={mine.state.status === 'ready' ? mine.state.data.currentSeason : undefined}
       />
-    </Card>
+      <SectionTitle title="Your Impact Card comes first" accent="first" />
+      <Gutter>
+        <Info label="Why build a card first">
+          Families and recruiters reach you through the details on your card. Build it, then choose
+          who sees what here.
+        </Info>
+        {/* Inline, not pinned: the tab bar's scrim would dim a bar pinned above it. */}
+        <Button label="Build my card" onPress={() => router.push('/card')} />
+      </Gutter>
+    </>
   );
 }
 
 /**
  * "/me/recruiting": which details families on the team see, which recruiters see, and the
- * open-to-recruiting switch (PRD A2, A5). Athletes only; the API refuses everyone else.
+ * open-to-recruiting switch (PRD A2, A5; mock-ups HfRecruiting, HfRecruitingNoCard). Athletes
+ * only; the API refuses everyone else.
  */
 export default function Recruiting() {
+  const styles = useStyles();
   const { state } = useApi(() => api.settings());
   const [override, setOverride] = useState<MySettings | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -104,40 +127,32 @@ export default function Recruiting() {
     );
 
   return (
-    <Screen eyebrow="Me" title="Contacts and recruiting" back>
+    <Screen title="Contacts and recruiting" bar={<TopBar title="Me" />}>
+      <PageTitle eyebrow="Me" title="Contacts and recruiting" accent="recruiting" />
       <Async state={state}>
         {(loaded) => {
           const s = override ?? loaded;
-          if (!s.contact || !s.familiesSee || !s.recruitersSee) {
-            return (
-              <Gutter>
-                <Card>
-                  <Text weight="semibold">Your Impact Card comes first</Text>
-                  <Info label="How contacts work">
-                    Families and recruiters reach you through the details on your card. Build it,
-                    then choose who sees what here.
-                  </Info>
-                  <Button label="Build my card" onPress={() => router.push('/card')} />
-                </Card>
-              </Gutter>
-            );
-          }
+          if (!s.contact || !s.familiesSee || !s.recruitersSee) return <NoCard />;
           return (
-            <Gutter>
-              <Info label="How people reach you">
-                There’s no messaging in the app: people reach you through the details you share.
-                Teen teammates never see them.
-              </Info>
+            <>
+              <Gutter>
+                <Info label="No messaging in the app">
+                  People reach you through the details you share. Teen teammates never see them.
+                </Info>
+              </Gutter>
 
               <SectionLabel>Your details</SectionLabel>
               <ContactForm contact={s.contact} onSave={update} />
 
-              <SectionLabel>Families on your team see</SectionLabel>
-              <Sharing value={s.familiesSee} onChange={(p) => update({ familiesSee: p })} />
+              <View style={styles.group}>
+                <SectionLabel>Families on your team see</SectionLabel>
+                <Sharing value={s.familiesSee} onChange={(p) => update({ familiesSee: p })} />
+              </View>
 
-              <SectionLabel>Recruiting</SectionLabel>
-              <Card>
+              <View style={styles.group}>
+                <SectionLabel>Recruiting</SectionLabel>
                 <SwitchRow
+                  bleed
                   label="Open to recruiting"
                   detail={
                     s.openToRecruiting.reason ??
@@ -149,24 +164,34 @@ export default function Recruiting() {
                   disabled={!s.openToRecruiting.allowed && !s.openToRecruiting.on}
                   onChange={(on) => update({ openToRecruiting: on })}
                 />
-              </Card>
+              </View>
 
-              <SectionLabel>Recruiters see</SectionLabel>
-              <Text variant="small" color="secondary">
-                Only while you’re open to recruiting.
-              </Text>
-              <Sharing value={s.recruitersSee} onChange={(p) => update({ recruitersSee: p })} />
+              <View style={styles.group}>
+                <SectionLabel>Recruiters see</SectionLabel>
+                <Gutter>
+                  <Text variant="small" color="secondary">
+                    Only while you’re open to recruiting.
+                  </Text>
+                </Gutter>
+                <Sharing value={s.recruitersSee} onChange={(p) => update({ recruitersSee: p })} />
+              </View>
 
-              {error && <ErrorText>{error}</ErrorText>}
-              <Button
-                label="Privacy and search"
-                variant="secondary"
-                onPress={() => router.push('/me/privacy')}
-              />
-            </Gutter>
+              <Gutter>
+                {error && <ErrorText>{error}</ErrorText>}
+                <Button
+                  label="Privacy and search"
+                  variant="secondary"
+                  onPress={() => router.push('/me/privacy')}
+                />
+              </Gutter>
+            </>
           );
         }}
       </Async>
     </Screen>
   );
 }
+
+const useStyles = makeStyles(() => ({
+  group: { gap: spacing.snug, marginTop: spacing.sm },
+}));

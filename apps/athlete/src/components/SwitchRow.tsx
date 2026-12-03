@@ -13,6 +13,7 @@ export function SwitchRow({
   onChange,
   disabled,
   flag,
+  bleed,
 }: {
   label: string;
   detail?: string;
@@ -21,6 +22,11 @@ export function SwitchRow({
   value: boolean;
   onChange: (next: boolean) => void;
   disabled?: boolean;
+  /**
+   * A full-width settings row (mock-up `toggle`): edge to edge with a hairline above it, the label
+   * at 17. Without it the row sits inside a card, as on the resume review.
+   */
+  bleed?: boolean;
 }) {
   const styles = useStyles();
   return (
@@ -31,15 +37,17 @@ export function SwitchRow({
       accessibilityLabel={flag ? `${label}, ${flag}` : label}
       accessibilityHint={detail}
       accessibilityState={{ checked: value, disabled: !!disabled }}
-      style={[styles.row, disabled && styles.disabled]}
+      style={[styles.row, bleed && styles.bleed, disabled && styles.disabled]}
     >
       <View style={styles.text}>
         <View style={styles.label}>
-          <Text weight="semibold">{label}</Text>
+          <Text variant={bleed ? 'lead' : 'body'} weight="semibold">
+            {label}
+          </Text>
           {flag && <Pill tone="attention" label={flag} />}
         </View>
         {detail && (
-          <Text variant="small" color="secondary">
+          <Text variant="small" color={bleed ? 'muted' : 'secondary'}>
             {detail}
           </Text>
         )}
@@ -49,12 +57,18 @@ export function SwitchRow({
   );
 }
 
-const useStyles = makeStyles(() => ({
+const useStyles = makeStyles((t) => ({
   row: {
     minHeight: layout.minTouchTarget,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
+  },
+  bleed: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.snug + spacing['2xs'],
+    borderTopWidth: 1,
+    borderTopColor: t.hairline,
   },
   text: { flex: 1, gap: spacing.xs },
   label: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' },

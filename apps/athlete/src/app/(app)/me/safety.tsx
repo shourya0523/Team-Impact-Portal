@@ -1,15 +1,16 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import type { MyReport } from '@team-impact/contracts';
-import { spacing } from '@team-impact/ui-tokens';
+import { layout, spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { ROLE_LABEL, shortDate } from '@/components/format';
+import { Crest, DangerButton, initials, PageTitle, TopBar } from '@/components/me/parts';
 import { REASON_LABEL } from '@/components/Report';
 import { Async, ErrorText, Gutter, Screen, SectionLabel } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
-import { Avatar, Pill, Button, Card, Text } from '@/ui';
+import { Button, GlassPanel, Icon, makeStyles, Pill, Text, useTheme } from '@/ui';
 
 const TARGET_LABEL: Record<MyReport['target']['kind'], string> = {
   post: 'A post',
@@ -21,6 +22,7 @@ const TARGET_LABEL: Record<MyReport['target']['kind'], string> = {
 
 /** Who you've blocked (P2). Unblocking brings their posts back for both of you. */
 function Blocked() {
+  const styles = useStyles();
   const { state, reload } = useApi(() => api.blocks());
   const [error, setError] = useState<string | null>(null);
   const unblock = (userId: string) =>
@@ -28,20 +30,24 @@ function Blocked() {
   return (
     <Async state={state}>
       {(blocks) => (
-        <Card>
+        <View>
           {blocks.length === 0 ? (
-            <Text variant="small" color="secondary">
+            <Text color="secondary" style={styles.empty}>
               You haven’t blocked anyone. Block someone from the flag on their post.
             </Text>
           ) : (
-            blocks.map((b) => (
-              <View key={b.user.id} style={styles.row}>
-                <Avatar name={`${b.user.firstName} ${b.user.lastName}`} role={b.user.role} />
+            blocks.map((b, i) => (
+              <View key={b.user.id} style={[styles.row, i > 0 && styles.top]}>
+                <Crest
+                  label={initials(b.user.firstName, b.user.lastName)}
+                  size={layout.avatar.md}
+                  uri={b.user.avatarUrl}
+                />
                 <View style={styles.grow}>
-                  <Text weight="semibold">
+                  <Text variant="lead" weight="semibold">
                     {b.user.firstName} {b.user.lastName}
                   </Text>
-                  <Text variant="caption" weight="medium" color="muted">
+                  <Text variant="small" color="muted">
                     {ROLE_LABEL[b.user.role]} · blocked {shortDate(b.blockedAt)}
                   </Text>
                 </View>
@@ -54,8 +60,12 @@ function Blocked() {
               </View>
             ))
           )}
-          {error && <ErrorText>{error}</ErrorText>}
-        </Card>
+          {error && (
+            <Gutter>
+              <ErrorText>{error}</ErrorText>
+            </Gutter>
+          )}
+        </View>
       )}
     </Async>
   );
@@ -63,34 +73,38 @@ function Blocked() {
 
 /** What you've reported and whether staff have looked at it yet (never their decision). */
 function Reports() {
+  const styles = useStyles();
+  const theme = useTheme();
   const { state } = useApi(() => api.myReports());
   return (
     <Async state={state}>
       {(reports) => (
-        <Card>
+        <View>
           {reports.length === 0 ? (
-            <Text variant="small" color="secondary">
+            <Text color="secondary" style={styles.empty}>
               No reports. Use the flag on a post, community or profile if something isn’t right.
             </Text>
           ) : (
-            reports.map((r) => (
-              <View key={r.id} style={styles.row}>
+            reports.map((r, i) => (
+              <View key={r.id} style={[styles.row, i > 0 && styles.top]}>
+                <Icon name="flag" size={26} color={theme.text.muted} />
                 <View style={styles.grow}>
-                  <Text weight="semibold">
+                  <Text variant="lead" weight="semibold">
                     {TARGET_LABEL[r.target.kind]} · {REASON_LABEL[r.reason]}
                   </Text>
-                  <Text variant="caption" weight="medium" color="muted">
+                  <Text variant="small" color="muted">
                     Sent {shortDate(r.createdAt)}
                   </Text>
                 </View>
+                {/* Waiting on staff, or looked at: never their decision. */}
                 <Pill
                   label={r.status === 'open' ? 'Under review' : 'Reviewed'}
-                  tone={r.status === 'open' ? 'attention' : 'neutral'}
+                  tone={r.status === 'open' ? 'warn' : 'good'}
                 />
               </View>
             ))
           )}
-        </Card>
+        </View>
       )}
     </Async>
   );
@@ -98,6 +112,7 @@ function Reports() {
 
 /** P3: hidden at once, erased after 30 days. Asks twice. */
 function DeleteAccount() {
+  const styles = useStyles();
   const { role, setRole, setMe } = useRole();
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -105,11 +120,9 @@ function DeleteAccount() {
 
   if (role === 'staff') {
     return (
-      <Card>
-        <Text variant="small" color="secondary">
-          Staff accounts are closed by Team Impact, not from the app.
-        </Text>
-      </Card>
+      <GlassPanel style={styles.panel}>
+        <Text color="secondary">Staff accounts are closed by Team Impact, not from the app.</Text>
+      </GlassPanel>
     );
   }
 
@@ -129,8 +142,10 @@ function DeleteAccount() {
   };
 
   return (
-    <Card>
-      <Text weight="semibold">Delete my account</Text>
+    <GlassPanel style={styles.panel}>
+      <Text variant="lead" weight="semibold">
+        Delete my account
+      </Text>
       <Text variant="small" color="secondary">
         Your profile, posts and card disappear right away and are erased for good after 30 days.
         {role === 'parent' ? ' Your children’s profiles are deleted with your account.' : ''}
@@ -140,41 +155,56 @@ function DeleteAccount() {
           <Button
             label="Keep account"
             variant="secondary"
+            size="sm"
             stretch
             onPress={() => setConfirming(false)}
           />
-          <Button label="Delete for good" stretch disabled={busy} onPress={remove} />
+          <DangerButton label="Delete for good" disabled={busy} onPress={remove} />
         </View>
       ) : (
         <Button label="Delete account" variant="secondary" onPress={() => setConfirming(true)} />
       )}
       {error && <ErrorText>{error}</ErrorText>}
-    </Card>
+    </GlassPanel>
   );
 }
 
-/** "/me/safety": blocked people, your reports, and deleting your account (PRD §9). */
+/** "/me/safety": blocked people, your reports, and deleting your account (PRD §9; HfSafety). */
 export default function Safety() {
+  const styles = useStyles();
   return (
-    <Screen eyebrow="Me" title="Safety" back>
-      <SectionLabel>Blocked</SectionLabel>
-      <Gutter>
+    <Screen title="Safety" bar={<TopBar title="Me" />}>
+      <PageTitle eyebrow="Me" title="Safety" accent />
+      <View style={styles.section}>
+        <SectionLabel>Blocked</SectionLabel>
         <Blocked />
-      </Gutter>
-      <SectionLabel>Your reports</SectionLabel>
-      <Gutter>
+      </View>
+      <View style={styles.section}>
+        <SectionLabel>Your reports</SectionLabel>
         <Reports />
-      </Gutter>
-      <SectionLabel>Account</SectionLabel>
-      <Gutter>
-        <DeleteAccount />
-      </Gutter>
+      </View>
+      <View style={styles.section}>
+        <SectionLabel>Account</SectionLabel>
+        <Gutter>
+          <DeleteAccount />
+        </Gutter>
+      </View>
     </Screen>
   );
 }
 
-const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+const useStyles = makeStyles((t) => ({
+  section: { gap: spacing.xs, marginTop: spacing.sm },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.snug,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.snug,
+  },
+  top: { borderTopWidth: 1, borderTopColor: t.hairline },
   grow: { flex: 1 },
+  empty: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
+  panel: { padding: spacing.md, gap: spacing.snug },
   buttons: { flexDirection: 'row', gap: spacing.sm },
-});
+}));

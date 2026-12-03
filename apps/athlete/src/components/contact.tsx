@@ -1,7 +1,8 @@
 import { Linking } from 'react-native';
 import type { ContactSharing, SharedContact } from '@team-impact/contracts';
 import { track } from '@/api';
-import { Text } from '@/ui';
+import { Text, type IconName } from '@/ui';
+import { LinkRow } from './me/parts';
 
 /** `tel:` links want digits (and a leading +) only: "+1 (617) 555-0100" dials as "+16175550100". */
 const dialable = (phone: string) => phone.replace(/[^+\d]/g, '');
@@ -53,3 +54,53 @@ export function ContactLinks({ contact, ownerId }: { contact: SharedContact; own
 /** True when there is at least one channel to show. */
 export const hasContact = (contact: SharedContact) =>
   !!(contact.email || contact.phone || contact.linkedinUrl);
+
+/** A LinkedIn URL as people read it: "linkedin.com/in/samortiz", no scheme or "www.". */
+const readableUrl = (url: string) =>
+  url
+    .replace(/^https?:\/\//i, '')
+    .replace(/^www\./i, '')
+    .replace(/\/$/, '');
+
+const CHANNEL_ROW: Record<keyof ContactSharing, { icon: IconName; label: string }> = {
+  email: { icon: 'mail', label: 'Email' },
+  phone: { icon: 'bubble', label: 'Phone' },
+  linkedin: { icon: 'briefcase', label: 'LinkedIn' },
+};
+
+/**
+ * The same shared details as full-width rows (mock-up profile "Contact"): the value, what it is,
+ * a chevron; a tap opens it and logs `contact.viewed`. Like `ContactLinks`, only what the API sent.
+ */
+export function ContactRows({ contact, ownerId }: { contact: SharedContact; ownerId: string }) {
+  const rows = [
+    contact.email && {
+      channel: 'email' as const,
+      value: contact.email,
+      url: `mailto:${contact.email}`,
+    },
+    contact.phone && {
+      channel: 'phone' as const,
+      value: contact.phone,
+      url: `tel:${dialable(contact.phone)}`,
+    },
+    contact.linkedinUrl && {
+      channel: 'linkedin' as const,
+      value: readableUrl(contact.linkedinUrl),
+      url: openableUrl(contact.linkedinUrl),
+    },
+  ].filter((r): r is { channel: keyof ContactSharing; value: string; url: string } => !!r);
+  return rows.map((r) => (
+    <LinkRow
+      key={r.channel}
+      icon={CHANNEL_ROW[r.channel].icon}
+      title={r.value}
+      sub={CHANNEL_ROW[r.channel].label}
+      accessibilityRole="link"
+      onPress={() => {
+        track({ name: 'contact.viewed', properties: { channel: r.channel }, subjectId: ownerId });
+        void Linking.openURL(r.url);
+      }}
+    />
+  ));
+}
