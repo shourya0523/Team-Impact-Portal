@@ -94,6 +94,11 @@ export const Community = z.discriminatedUnion('kind', [
     ...communityBase,
     kind: z.literal('medical'),
     ...userMade,
+    /**
+     * Null for everyone but the creator: the creator is always a member, so naming them to anyone
+     * else would show a medical community's membership (PRD §5).
+     */
+    createdBy: UserSummary.nullable(),
     myMembership: z.object(membership).nullable(),
   }),
   z.object({

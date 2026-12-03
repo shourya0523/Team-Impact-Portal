@@ -230,8 +230,12 @@ export class MockWorld {
         return { ...base, kind: 'team', teamId: c.teamId, myMembership: joined };
       case 'team_impact':
         return { ...base, kind: 'team_impact', myMembership: joined };
-      case 'medical':
-        return { ...base, kind: 'medical', ...this.userMade(c, u), myMembership: joined };
+      case 'medical': {
+        // Only the creator is told it's theirs: the creator is always a member (PRD §5).
+        const made = this.userMade(c, u);
+        const createdBy = c.createdById === u.id ? made.createdBy : null;
+        return { ...base, kind: 'medical', ...made, createdBy, myMembership: joined };
+      }
       case 'interest':
         return {
           ...base,

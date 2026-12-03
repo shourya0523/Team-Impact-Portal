@@ -91,6 +91,22 @@ describe('community members: who is listed', () => {
     expect((await teen.get(`/communities/${MEDICAL}/members`)).status).toBe(404);
   });
 
+  it('never names a medical community’s creator to anyone but the creator', async () => {
+    // Lisa created it; Jordan is a member; Priya and the coach aren't; staff run the platform.
+    for (const role of ['athlete', 'alumni_athlete', 'coach', 'staff'] as const) {
+      const { get } = await signIn(role);
+      const one = await get(`/communities/${MEDICAL}`);
+      expect(one.status, role).toBe(200);
+      expect(one.body.createdBy, role).toBeNull();
+      const listed = (await get('/communities')).body.find((c: { id: string }) => c.id === MEDICAL);
+      expect(listed?.createdBy ?? null, role).toBeNull();
+      expect(JSON.stringify(one.body), role).not.toContain(USERS.lisa.id);
+      await close?.();
+    }
+    const lisa = await signIn('parent');
+    expect((await lisa.get(`/communities/${MEDICAL}`)).body.createdBy.id).toBe(USERS.lisa.id);
+  });
+
   it('hides medical communities entirely when the switch is off', async () => {
     const { get } = await signIn('parent', { ...FLAGS, medicalCommunities: false });
     expect((await get(`/communities/${MEDICAL}/members`)).status).toBe(404);

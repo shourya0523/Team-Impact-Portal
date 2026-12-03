@@ -1147,6 +1147,13 @@ describe('push text', () => {
     expect(w.notifications[0]!.text).toContain(c.name);
   });
 
+  it('never names a medical community’s creator, even to the member they let in', () => {
+    const w = withPhone();
+    notifyJoinApproved(w, community(w, MEDICAL), USERS.jordan.id, w.user(USERS.lisa.id)!);
+    expect(w.notifications[0]).toMatchObject({ kind: 'join_approved', actorId: null });
+    expect(w.notifications[0]!.text).not.toContain('Lisa');
+  });
+
   it('keeps a medical community discreet even when it isn’t private', () => {
     const w = withPhone();
     Object.assign(community(w, MEDICAL), { private: false });

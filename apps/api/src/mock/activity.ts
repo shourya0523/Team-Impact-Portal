@@ -241,8 +241,10 @@ export const notifyJoinApproved = (
   notify(world, {
     userId,
     kind: 'join_approved',
-    actorId: approver.id,
-    text: `${name(approver)} let you into ${c.name}`,
+    // A medical community's creator stays unnamed, even to the member they let in (PRD §5).
+    ...(c.kind === 'medical'
+      ? { actorId: null, text: `Your request to join ${c.name} was approved` }
+      : { actorId: approver.id, text: `${name(approver)} let you into ${c.name}` }),
     target: { kind: 'community', id: c.id },
     communityId: c.id,
   });

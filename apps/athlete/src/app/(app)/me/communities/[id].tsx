@@ -197,7 +197,7 @@ export default function CommunityDetail() {
   const reportable =
     loaded &&
     (loaded.kind === 'interest' || loaded.kind === 'medical') &&
-    loaded.createdBy.id !== me?.id;
+    loaded.createdBy?.id !== me?.id;
 
   return (
     <View style={styles.screen}>
@@ -209,7 +209,9 @@ export default function CommunityDetail() {
           const official = x.kind === 'interest' && x.official;
           const userMade = x.kind === 'interest' || x.kind === 'medical' ? x : null;
           const isPrivate = userMade?.private ?? false;
-          const isCreator = !!me && userMade?.createdBy.id === me.id;
+          const isCreator = !!me && userMade?.createdBy?.id === me.id;
+          // A medical community's creator is named to nobody but themselves (PRD §5).
+          const approver = userMade?.createdBy?.firstName;
           // A new community waits for Team Impact to check its name and description; until then
           // only its creator (and staff) can see it, so there's no one to post to or join with.
           const held = x.moderation !== 'approved';
@@ -318,11 +320,11 @@ export default function CommunityDetail() {
                   <>
                     <Info label="Who can see this" icon="lock">
                       Private community. Posts and members are for members only;{' '}
-                      {userMade?.createdBy.firstName} approves new members.
+                      {approver ?? 'the organiser'} approves new members.
                     </Info>
                     {userMade?.myJoinRequest && (
                       <StatusNote icon="clock" tone="warn">
-                        You asked to join. {userMade.createdBy.firstName} will let you in.
+                        You asked to join. {approver ?? 'The organiser'} will let you in.
                       </StatusNote>
                     )}
                   </>
