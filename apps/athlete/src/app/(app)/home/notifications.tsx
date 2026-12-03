@@ -1,14 +1,16 @@
 import { router } from 'expo-router';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import type { Notification, NotificationKind } from '@team-impact/contracts';
-import { colors, radius, spacing } from '@team-impact/ui-tokens';
+import { colors, layout, spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
+import { TopBar } from '@/components/feed/chrome';
 import { shortDate } from '@/components/format';
-import { Async, Gutter, Screen } from '@/components/ui';
+import { TitleBlock } from '@/components/stage';
+import { Async, EmptyState, Gutter, Screen } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
-import { Button, Card, Icon, Text, type IconName, makeStyles, useTheme } from '@/ui';
+import { Button, Icon, Text, type IconName, makeStyles, useTheme } from '@/ui';
 
-const TILE = 40;
+const TILE = layout.avatar.md;
 const DOT = 10;
 
 const ICON: Record<NotificationKind, IconName> = {
@@ -29,13 +31,44 @@ const open = (n: Notification) => {
   }
 };
 
+/** One notification (mock-up `notif`): a round icon, the line (bold while unread), when, a dot. */
+function NotificationRow({ n, onPress }: { n: Notification; onPress: () => void }) {
+  const styles = useStyles();
+  const theme = useTheme();
+  const announcement = n.kind === 'announcement';
+  const iconColor = announcement
+    ? colors.white
+    : n.kind === 'join_approved'
+      ? theme.stage.good
+      : theme.text.primary;
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${n.text} ${shortDate(n.createdAt)}${n.read ? '' : ', unread'}`}
+      style={({ pressed }) => [styles.row, pressed && { backgroundColor: theme.tint.pressed }]}
+    >
+      <View style={[styles.tile, announcement && styles.tileAction]}>
+        <Icon name={ICON[n.kind]} size={22} color={iconColor} />
+      </View>
+      <View style={styles.grow}>
+        <Text weight={n.read ? 'regular' : 'semibold'} numberOfLines={3}>
+          {n.text}
+        </Text>
+        <Text color="muted">{shortDate(n.createdAt)}</Text>
+      </View>
+      <View style={[styles.dot, !n.read && styles.dotOn]} />
+    </Pressable>
+  );
+}
+
 /**
  * "/home/notifications": join approvals, replies to your posts, events in your communities and
- * Team Impact announcements, newest first. Which kinds arrive follows your notification settings.
+ * Team Impact announcements, newest first (mock-up HfNotifications). Which kinds arrive follows
+ * your notification settings.
  */
 export default function Notifications() {
   const styles = useStyles();
-  const theme = useTheme();
   const { state, reload } = useApi(() => api.notifications());
 
   const tap = (n: Notification) => {
@@ -45,58 +78,44 @@ export default function Notifications() {
 
   return (
     <Screen
-      eyebrow="Home"
       title="Notifications"
-      back
-      right={
-        state.status === 'ready' && state.data.unreadCount > 0 ? (
-          <Button
-            label="Mark all read"
-            variant="secondary"
-            size="sm"
-            onPress={() => void api.markNotificationsRead().then(reload)}
-          />
-        ) : undefined
+      bar={
+        <TopBar
+          back="Home"
+          fallback="/home"
+          right={
+            state.status === 'ready' && state.data.unreadCount > 0 ? (
+              <Button
+                label="Mark all read"
+                variant="ghost"
+                size="sm"
+                icon="check"
+                onPress={() => void api.markNotificationsRead().then(reload)}
+              />
+            ) : undefined
+          }
+        />
       }
     >
+      <TitleBlock eyebrow="Home" title="Notifications" accent="Notifications" />
+      <Async state={state}>
+        {(list) =>
+          list.items.length ? (
+            <View style={styles.list}>
+              {list.items.map((n) => (
+                <NotificationRow key={n.id} n={n} onPress={() => tap(n)} />
+              ))}
+            </View>
+          ) : (
+            <Gutter>
+              <EmptyState title="All caught up">
+                Replies, approvals, events and announcements show up here.
+              </EmptyState>
+            </Gutter>
+          )
+        }
+      </Async>
       <Gutter>
-        <Async state={state}>
-          {(list) =>
-            list.items.length ? (
-              list.items.map((n) => (
-                <Card key={n.id} onPress={() => tap(n)} label={n.text}>
-                  <View style={styles.row}>
-                    <View style={[styles.tile, n.kind === 'announcement' && styles.tileAction]}>
-                      <Icon
-                        name={ICON[n.kind]}
-                        size={18}
-                        color={n.kind === 'announcement' ? colors.white : theme.text.primary}
-                      />
-                    </View>
-                    <View style={styles.grow}>
-                      <Text weight={n.read ? 'regular' : 'semibold'} numberOfLines={3}>
-                        {n.text}
-                      </Text>
-                      <Text variant="caption" weight="medium" color="muted">
-                        {shortDate(n.createdAt)}
-                      </Text>
-                    </View>
-                    {!n.read && <View style={styles.dot} accessibilityLabel="Unread" />}
-                  </View>
-                </Card>
-              ))
-            ) : (
-              <View style={styles.empty}>
-                <Text variant="display" size="xs" color="ink">
-                  All caught up
-                </Text>
-                <Text variant="small" color="secondary" style={styles.center}>
-                  Replies, approvals, events and announcements show up here.
-                </Text>
-              </View>
-            )
-          }
-        </Async>
         <Button
           label="Notification settings"
           variant="secondary"
@@ -108,26 +127,26 @@ export default function Notifications() {
 }
 
 const useStyles = makeStyles((t) => ({
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  grow: { flex: 1, gap: spacing.xs },
-  center: { textAlign: 'center' },
+  list: { marginBottom: spacing.sm },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.snug + spacing['2xs'],
+    borderTopWidth: 1,
+    borderTopColor: t.hairline,
+  },
+  grow: { flex: 1, gap: spacing['2xs'] },
   tile: {
     width: TILE,
     height: TILE,
-    borderRadius: radius.control,
-    backgroundColor: t.tint.pressed,
+    borderRadius: TILE / 2,
+    backgroundColor: t.stage.panel,
     alignItems: 'center',
     justifyContent: 'center',
   },
   tileAction: { backgroundColor: colors.action },
-  dot: { width: DOT, height: DOT, borderRadius: DOT / 2, backgroundColor: colors.action },
-  empty: {
-    borderWidth: 2,
-    borderStyle: 'dashed',
-    borderColor: t.hairline,
-    borderRadius: radius.box,
-    padding: spacing.lg,
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
+  dot: { width: DOT, height: DOT, borderRadius: DOT / 2 },
+  dotOn: { backgroundColor: colors.action },
 }));

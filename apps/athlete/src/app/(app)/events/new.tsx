@@ -4,7 +4,9 @@ import { StyleSheet, View } from 'react-native';
 import { canCreateEventIn } from '@team-impact/contracts';
 import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
-import { CommunityPicker } from '@/components/activity';
+import { FormActions, TopBar } from '@/components/feed/chrome';
+import { IconField, WherePicker } from '@/components/feed/form';
+import { TitleBlock } from '@/components/stage';
 import { Async, ErrorText, Gutter, Screen, Info } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
@@ -24,7 +26,7 @@ const toInstant = (date: string, time: string) => {
 /**
  * "/events/new": an event in one community, so team events stay inside the team. Parents and
  * teens can't create events. The event waits for review before members see it, and it always
- * shows who made it and their role. `?communityId=` preselects one.
+ * shows who made it and their role. `?communityId=` preselects one. Mock-up HfEventNew.
  */
 export default function CreateEvent() {
   const { role } = useRole();
@@ -44,7 +46,8 @@ export default function CreateEvent() {
   const set = (k: keyof typeof form) => (v: string) => setForm({ ...form, [k]: v });
 
   return (
-    <Screen eyebrow="Events" title="New event" back>
+    <Screen title="New event" bar={<TopBar close fallback="/events" />}>
+      <TitleBlock eyebrow="Events" title="New event" accent="event" />
       <Async state={state}>
         {(all) => {
           const options = role ? all.filter((x) => canCreateEventIn(role, x)) : [];
@@ -87,61 +90,80 @@ export default function CreateEvent() {
               .finally(() => setBusy(false));
           };
           return (
-            <Gutter gap="lg">
-              <View style={styles.block}>
-                <Text weight="semibold">Where it’s shared</Text>
-                <CommunityPicker options={options} value={communityId} onChange={setPicked} />
-              </View>
-              <Input label="Title" value={form.title} onChangeText={set('title')} maxLength={120} />
-              <Input
-                label="Date"
-                value={form.date}
-                onChangeText={set('date')}
-                placeholder="2026-11-01"
-                autoCapitalize="none"
-              />
-              <View style={styles.row}>
-                <View style={styles.grow}>
+            <>
+              <Gutter gap="lg">
+                <WherePicker
+                  label="Where it’s shared"
+                  options={options}
+                  value={communityId}
+                  onChange={setPicked}
+                />
+                <View style={styles.fields}>
                   <Input
-                    label="Starts"
-                    value={form.start}
-                    onChangeText={set('start')}
-                    placeholder="18:30"
+                    label="Title"
+                    value={form.title}
+                    onChangeText={set('title')}
+                    maxLength={120}
+                  />
+                  <IconField
+                    icon="calendar"
+                    label="Date"
+                    value={form.date}
+                    onChangeText={set('date')}
+                    placeholder="2026-11-01"
+                    autoCapitalize="none"
+                  />
+                  <View style={styles.row}>
+                    <View style={styles.grow}>
+                      <Input
+                        label="Starts"
+                        value={form.start}
+                        onChangeText={set('start')}
+                        placeholder="18:30"
+                      />
+                    </View>
+                    <View style={styles.grow}>
+                      <Input
+                        label="Ends (optional)"
+                        value={form.end}
+                        onChangeText={set('end')}
+                        placeholder="20:00"
+                      />
+                    </View>
+                  </View>
+                  <Text variant="small" color="muted">
+                    Use a date like 2026-11-01 and a time like 18:30.
+                  </Text>
+                  <IconField
+                    icon="pin"
+                    label="Place"
+                    value={form.location}
+                    onChangeText={set('location')}
+                    maxLength={200}
+                  />
+                  <Input
+                    label="Details (optional)"
+                    value={form.details}
+                    onChangeText={set('details')}
+                    multiline
+                    numberOfLines={4}
+                    maxLength={2000}
+                    textAlignVertical="top"
                   />
                 </View>
-                <View style={styles.grow}>
-                  <Input
-                    label="Ends (optional)"
-                    value={form.end}
-                    onChangeText={set('end')}
-                    placeholder="20:00"
-                  />
-                </View>
-              </View>
-              <Input
-                label="Place"
-                value={form.location}
-                onChangeText={set('location')}
-                maxLength={200}
-              />
-              <Input
-                label="Details (optional)"
-                value={form.details}
-                onChangeText={set('details')}
-                multiline
-                maxLength={2000}
-                textAlignVertical="top"
-              />
-              <Info label="Before it appears">
-                Members see your name and role on the event. It’s checked before it appears.
-              </Info>
-              {error && <ErrorText>{error}</ErrorText>}
-              <Button
-                label={busy ? 'Creating…' : 'Create event'}
-                disabled={busy || !form.title.trim() || !form.location.trim() || !communityId}
-                onPress={submit}
-              />
-            </Gutter>
+                <Info label="How you are protected" icon="shield">
+                  Members see your name and role on the event. It’s checked before it appears.
+                </Info>
+                {error && <ErrorText>{error}</ErrorText>}
+              </Gutter>
+              <FormActions>
+                <Button
+                  label={busy ? 'Creating…' : 'Create event'}
+                  disabled={busy || !form.title.trim() || !form.location.trim() || !communityId}
+                  onPress={submit}
+                />
+              </FormActions>
+            </>
           );
         }}
       </Async>
@@ -150,7 +172,7 @@ export default function CreateEvent() {
 }
 
 const styles = StyleSheet.create({
-  block: { gap: spacing.sm },
-  row: { flexDirection: 'row', gap: spacing.sm },
+  fields: { gap: spacing.snug + spacing['2xs'] },
+  row: { flexDirection: 'row', gap: spacing.snug },
   grow: { flex: 1 },
 });

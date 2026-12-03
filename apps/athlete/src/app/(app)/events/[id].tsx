@@ -1,15 +1,28 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import type { CalendarEvent, RsvpStatus } from '@team-impact/contracts';
-import { spacing } from '@team-impact/ui-tokens';
+import { layout, spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { HeldNote } from '@/components/activity';
-import { dateTime, ROLE_LABEL, shortDate } from '@/components/format';
+import { TopBar } from '@/components/feed/chrome';
+import { monthDay, ROLE_LABEL } from '@/components/format';
+import { blockable, ReportButton } from '@/components/Report';
+import { Ticket } from '@/components/stage';
 import { Async, ErrorText, Gutter, Screen, Segmented, SectionLabel } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
-import { Avatar, Pill, Card, Icon, Text, useTheme } from '@/ui';
+import {
+  Icon,
+  LitEdge,
+  makeStyles,
+  Pill,
+  RingAvatar,
+  Text,
+  useStage,
+  type IconName,
+  type PillTone,
+} from '@/ui';
 
 const ANSWERS: { value: RsvpStatus; label: string }[] = [
   { value: 'going', label: 'Going' },
@@ -17,43 +30,100 @@ const ANSWERS: { value: RsvpStatus; label: string }[] = [
   { value: 'not_going', label: 'Can’t go' },
 ];
 
-const STATUS_LABEL: Record<RsvpStatus, string> = {
-  going: 'Going',
-  maybe: 'Maybe',
-  not_going: 'Can’t go',
+const STATUS: Record<RsvpStatus, { label: string; tone: PillTone }> = {
+  going: { label: 'Going', tone: 'good' },
+  maybe: { label: 'Maybe', tone: 'warn' },
+  not_going: { label: 'Can’t go', tone: 'attention' },
 };
 
-/** The organizer's RSVP list. */
+const name = (u: { firstName: string; lastName: string }) => `${u.firstName} ${u.lastName}`;
+const leads = (role: string) => role === 'coach' || role === 'staff';
+
+/** "Sat, Oct 17 · 1:00 PM – 3:00 PM"; an end on another day carries its own date. */
+const when = (e: CalendarEvent) => {
+  const s = monthDay(e.startsAt);
+  const day = (d: typeof s) =>
+    `${d.weekday}, ${d.month.charAt(0)}${d.month.slice(1).toLowerCase()} ${d.day}`;
+  const start = `${day(s)} · ${s.time}`;
+  if (!e.endsAt) return start;
+  const end = monthDay(e.endsAt);
+  return `${start} – ${day(end) === day(s) ? end.time : `${day(end)} · ${end.time}`}`;
+};
+
+/** "Home game vs Bates" in Tufts' community → TUFTS vs BATES; anything else keeps its title. */
+const matchUp = (e: CalendarEvent) => {
+  const m = e.title.match(/\bvs\.?\s+(.+)$/i);
+  if (!m) return { title: e.title };
+  return { home: e.community.name.split(' ')[0]!, away: m[1]!.trim() };
+};
+
+/** A detail line (mock-up `row`): an accent icon, the line, and an optional note under it. */
+function Line({ icon, title, sub }: { icon: IconName; title: string; sub?: string | null }) {
+  const styles = useStyles();
+  const stage = useStage();
+  return (
+    <View style={styles.line}>
+      <Icon name={icon} size={24} color={stage.accent} />
+      <View style={styles.grow}>
+        <Text variant="title" weight="semibold">
+          {title}
+        </Text>
+        {sub ? <Text color="muted">{sub}</Text> : null}
+      </View>
+    </View>
+  );
+}
+
+/** The organizer's RSVP list (mock-up "WHO'S COMING · 14"). */
 function Attendees({ eventId }: { eventId: string }) {
+  const styles = useStyles();
+  const stage = useStage();
   const { state } = useApi(() => api.attendees(eventId), [eventId]);
   return (
     <Async state={state}>
       {(list) => (
-        <Card>
-          <Text weight="semibold">Who’s coming · {list.length}</Text>
-          {list.map((a) => (
-            <View key={a.user.id} style={styles.person}>
-              <Avatar name={`${a.user.firstName} ${a.user.lastName}`} role={a.user.role} />
+        <View>
+          <Text variant="display" size="sm" style={styles.h2}>
+            Who’s coming ·{' '}
+            <Text
+              variant="display"
+              size="sm"
+              accessibilityRole="none"
+              style={{ color: stage.accent }}
+            >
+              {list.length}
+            </Text>
+          </Text>
+          {list.map((a, i) => (
+            <View key={a.user.id} style={[styles.person, i > 0 && styles.rule]}>
+              <RingAvatar
+                name={name(a.user)}
+                uri={a.user.avatarUrl}
+                lead={leads(a.user.role)}
+                size={layout.avatar.md - spacing.xs}
+              />
               <View style={styles.grow}>
-                <Text weight="semibold">
-                  {a.user.firstName} {a.user.lastName}
+                <Text variant="title" weight="semibold" numberOfLines={1}>
+                  {name(a.user)}
                 </Text>
-                <Text variant="caption" weight="medium" color="muted">
-                  {ROLE_LABEL[a.user.role]} · {shortDate(a.respondedAt)}
-                </Text>
+                <Text color="muted">{ROLE_LABEL[a.user.role]}</Text>
               </View>
-              <Pill label={STATUS_LABEL[a.status]} />
+              <Pill label={STATUS[a.status].label} tone={STATUS[a.status].tone} />
             </View>
           ))}
-        </Card>
+        </View>
       )}
     </Async>
   );
 }
 
-/** "/events/[id]": what, when, where, who made it (and their role), RSVP, and the organizer's list. */
+/**
+ * "/events/[id]": what, when, where, who made it (and their role), RSVP, and the organizer's list
+ * (mock-up HfEvent). Anyone but the organizer can report the event from the top bar.
+ */
 export default function EventDetail() {
-  const theme = useTheme();
+  const styles = useStyles();
+  const stage = useStage();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { me } = useRole();
   const { state } = useApi(() => api.event(id), [id]);
@@ -63,73 +133,127 @@ export default function EventDetail() {
   const answer = (status: RsvpStatus) =>
     api.rsvp(id, status).then(setOverride, (e: Error) => setError(e.message));
 
+  const loaded = state.status === 'ready' ? (override ?? state.data) : null;
+  const isHost = !!me && !!loaded && loaded.host.id === me.id;
+
   return (
-    <Async state={state}>
-      {(loaded) => {
-        const e = override ?? loaded;
-        const held = e.moderation !== 'approved';
-        const isHost = !!me && e.host.id === me.id;
-        return (
-          <Screen eyebrow={e.community.name} title={e.title} back>
-            <Gutter>
-              {held && <HeldNote what="event" />}
-              <Card>
-                <View style={styles.line}>
-                  <Icon name="calendar" size={18} color={theme.text.primary} />
-                  <Text weight="semibold" style={styles.grow}>
-                    {dateTime(e.startsAt)}
-                    {e.endsAt ? ` – ${dateTime(e.endsAt)}` : ''}
+    <Screen
+      title={loaded?.title ?? 'Event'}
+      bar={
+        <TopBar
+          back="Events"
+          fallback="/events"
+          right={
+            // Team Impact's own events in its own community are official: no report (PRD v2.4).
+            loaded &&
+            !isHost &&
+            !(loaded.host.role === 'staff' && loaded.community.kind === 'team_impact') && (
+              <ReportButton
+                quiet
+                target={{ kind: 'event', id: loaded.id }}
+                author={blockable(loaded.host, loaded.community.kind)}
+              />
+            )
+          }
+        />
+      }
+    >
+      <Async state={state}>
+        {() => {
+          const e = loaded!;
+          const held = e.moderation !== 'approved';
+          const eyebrow = when(e).toUpperCase();
+          return (
+            <>
+              <View style={styles.hero}>
+                <View style={styles.heroText}>
+                  <Text variant="eyebrow" style={{ color: stage.accent }}>
+                    {e.community.name}
+                  </Text>
+                  <Text variant="display" size="xl">
+                    {e.title}
                   </Text>
                 </View>
-                <View style={styles.line}>
-                  <Icon name="pin" size={18} color={theme.text.primary} />
-                  <Text style={styles.grow}>{e.location}</Text>
+                <LitEdge height={3} />
+              </View>
+              {held && (
+                <Gutter>
+                  <HeldNote what="event" />
+                </Gutter>
+              )}
+              <Gutter>
+                <Ticket
+                  eyebrow={eyebrow}
+                  {...matchUp(e)}
+                  accessibilityLabel={`${e.title}. ${when(e)}`}
+                />
+              </Gutter>
+              <View>
+                <Line icon="calendar" title={when(e)} />
+                <View style={styles.rule}>
+                  <Line icon="pin" title={e.location} sub={e.details} />
                 </View>
-                {e.details && <Text color="secondary">{e.details}</Text>}
-                <View style={styles.person}>
-                  <Avatar name={`${e.host.firstName} ${e.host.lastName}`} role={e.host.role} />
+                <View style={[styles.person, styles.rule]}>
+                  <RingAvatar
+                    name={name(e.host)}
+                    uri={e.host.avatarUrl}
+                    lead={leads(e.host.role)}
+                    size={layout.avatar.md}
+                  />
                   <View style={styles.grow}>
-                    <Text weight="semibold">
-                      {e.host.firstName} {e.host.lastName}
+                    <Text variant="title" weight="semibold">
+                      {name(e.host)}
                     </Text>
-                    <Text variant="caption" weight="medium" color="muted">
-                      Organizer · {ROLE_LABEL[e.host.role]}
-                    </Text>
+                    <Text color="muted">Organizer · {ROLE_LABEL[e.host.role]}</Text>
                   </View>
                 </View>
-                <Text variant="small" color="secondary">
+                <Text color="muted" style={styles.going}>
                   {e.goingCount} going
                 </Text>
-              </Card>
-            </Gutter>
-            {!held && (
-              <>
-                <SectionLabel>Are you going?</SectionLabel>
-                <Gutter>
-                  <Segmented
-                    label="Your RSVP"
-                    options={ANSWERS}
-                    value={e.myRsvp ?? ('' as RsvpStatus)}
-                    onChange={answer}
-                  />
-                  {error && <ErrorText>{error}</ErrorText>}
-                </Gutter>
-              </>
-            )}
-            {isHost && (
-              <Gutter>
-                <Attendees eventId={e.id} />
-              </Gutter>
-            )}
-          </Screen>
-        );
-      }}
-    </Async>
+              </View>
+              {!held && (
+                <View style={styles.rsvp}>
+                  <SectionLabel>Are you going?</SectionLabel>
+                  <Gutter>
+                    <Segmented
+                      label="Your RSVP"
+                      options={ANSWERS}
+                      value={e.myRsvp ?? ('' as RsvpStatus)}
+                      onChange={answer}
+                    />
+                    {error && <ErrorText>{error}</ErrorText>}
+                  </Gutter>
+                </View>
+              )}
+              {isHost && <Attendees eventId={e.id} />}
+            </>
+          );
+        }}
+      </Async>
+    </Screen>
   );
 }
 
-const styles = StyleSheet.create({
-  line: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  person: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+const useStyles = makeStyles((t) => ({
   grow: { flex: 1 },
-});
+  hero: { gap: spacing.md },
+  heroText: { paddingHorizontal: spacing.md, gap: spacing.xs },
+  line: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.snug,
+  },
+  rule: { borderTopWidth: 1, borderTopColor: t.hairline },
+  person: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.snug,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.snug,
+  },
+  going: { paddingLeft: spacing.md + layout.avatar.md + spacing.snug },
+  rsvp: { gap: spacing.sm },
+  h2: { paddingHorizontal: spacing.md, paddingTop: spacing.sm, paddingBottom: spacing.sm },
+}));

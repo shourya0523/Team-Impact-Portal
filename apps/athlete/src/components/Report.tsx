@@ -7,11 +7,13 @@ import {
   type ReportReason,
   type Role,
 } from '@team-impact/contracts';
-import { colors, layout, radius, spacing } from '@team-impact/ui-tokens';
+import { layout, radius, spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { describeError } from '@/api/errors';
+import { DangerButton } from '@/components/feed/form';
+import { TitledSheet } from '@/components/feed/sheet';
 import { ErrorText, IconButton } from '@/components/ui';
-import { Button, Input, Sheet, Text, makeStyles } from '@/ui';
+import { Button, Input, Text, makeStyles } from '@/ui';
 
 export const REASON_LABEL: Record<ReportReason, string> = {
   bullying: 'Bullying or harassment',
@@ -42,7 +44,9 @@ const WHAT: Record<CreateReportRequest['target']['kind'], string> = {
   community: 'community',
 };
 
-const DOT = 20;
+/** The radio ring and its dot (mock-up `reason`). */
+const RADIO = 24;
+const RADIO_DOT = 10;
 
 /** What the form did: a report hides that one item for you, a block everything by its author. */
 export type ReportAction = 'report' | 'block';
@@ -116,10 +120,10 @@ export function ReportForm({
   }
   return (
     <>
-      <Text variant="small" color="secondary">
+      <Text color="secondary">
         Reports are private. The person you report never learns who sent it.
       </Text>
-      <View accessibilityRole="radiogroup" style={styles.reasons}>
+      <View accessibilityRole="radiogroup" accessibilityLabel="Reason" style={styles.reasons}>
         {REPORT_REASONS.map((r) => {
           const on = reason === r;
           return (
@@ -128,12 +132,18 @@ export function ReportForm({
               onPress={() => setReason(r)}
               accessibilityRole="radio"
               accessibilityState={{ checked: on }}
-              style={[styles.reason, on && styles.reasonOn]}
+              style={({ pressed }) => [
+                styles.reason,
+                on && styles.reasonOn,
+                pressed && !on && styles.reasonPressed,
+              ]}
             >
-              <View style={[styles.dot, on && styles.dotOn]} />
-              <Text weight={on ? 'semibold' : 'regular'} color={on ? 'ink' : 'ink'}>
+              <Text weight="semibold" style={styles.grow}>
                 {REASON_LABEL[r]}
               </Text>
+              <View style={[styles.radio, on && styles.radioOn]}>
+                {on && <View style={styles.radioDot} />}
+              </View>
             </Pressable>
           );
         })}
@@ -148,12 +158,7 @@ export function ReportForm({
       {error && <ErrorText>{error}</ErrorText>}
       <Button label="Send report" disabled={!reason || busy} onPress={send} />
       {author && (
-        <Button
-          label={`Block ${author.name}`}
-          variant="secondary"
-          disabled={busy}
-          onPress={block}
-        />
+        <DangerButton label={`Block ${author.name}`} icon="block" disabled={busy} onPress={block} />
       )}
     </>
   );
@@ -176,9 +181,14 @@ export function ReportSheet({
     setActed(null);
   };
   return (
-    <Sheet visible={visible} title={`Report this ${WHAT[props.target.kind]}`} onClose={close}>
+    <TitledSheet
+      visible={visible}
+      title={`Report this ${WHAT[props.target.kind]}`}
+      accent={WHAT[props.target.kind]}
+      onClose={close}
+    >
       {visible && <ReportForm {...props} onDone={setActed} onClose={close} />}
-    </Sheet>
+    </TitledSheet>
   );
 }
 
@@ -199,24 +209,35 @@ export function ReportButton(props: ReportProps) {
 }
 
 const useStyles = makeStyles((t) => ({
-  reasons: { gap: spacing.xs },
+  reasons: { gap: spacing.tight },
   reason: {
-    minHeight: layout.minTouchTarget,
+    minHeight: layout.minTouchTarget + spacing['2xs'],
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: spacing.snug + spacing['2xs'],
     borderRadius: radius.control,
     borderWidth: 1,
-    borderColor: t.hairline,
+    borderColor: t.stage.panelEdge,
+    backgroundColor: t.stage.panel,
   },
-  reasonOn: { borderColor: t.text.primary, backgroundColor: t.tint.pressed },
-  dot: {
-    width: DOT,
-    height: DOT,
-    borderRadius: DOT / 2,
+  reasonOn: { borderColor: t.text.primary },
+  reasonPressed: { backgroundColor: t.tint.pressed },
+  grow: { flex: 1 },
+  radio: {
+    width: RADIO,
+    height: RADIO,
+    borderRadius: RADIO / 2,
     borderWidth: 2,
     borderColor: t.text.muted,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  dotOn: { borderColor: t.text.primary, backgroundColor: colors.brand },
+  radioOn: { borderColor: t.text.primary },
+  radioDot: {
+    width: RADIO_DOT,
+    height: RADIO_DOT,
+    borderRadius: RADIO_DOT / 2,
+    backgroundColor: t.text.primary,
+  },
 }));
