@@ -32,7 +32,7 @@ describe('team colour', () => {
 describe('readable team colour', () => {
   /** The rule from PRD §3: white or ink text reaches 4.5:1 on it. */
   const bestText = (hex: string) =>
-    Math.max(contrastRatio(colors.surface, hex), contrastRatio(colors.ink, hex));
+    Math.max(contrastRatio(colors.white, hex), contrastRatio(colors.ink, hex));
 
   it('is exported for the portal, the athlete app and the API', () => {
     expect(fromIndex).toBe(isReadableTeamColor);
@@ -54,7 +54,7 @@ describe('readable team colour', () => {
 
   it('accepts the greys just either side of the unreadable band', () => {
     // #767676 is the lightest grey white text passes on; #7E7E7E the darkest ink passes on.
-    expect(contrastRatio(colors.surface, '#767676')).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(colors.white, '#767676')).toBeGreaterThanOrEqual(4.5);
     expect(isReadableTeamColor('#767676')).toBe(true);
     expect(contrastRatio(colors.ink, '#7E7E7E')).toBeGreaterThanOrEqual(4.5);
     expect(isReadableTeamColor('#7E7E7E')).toBe(true);

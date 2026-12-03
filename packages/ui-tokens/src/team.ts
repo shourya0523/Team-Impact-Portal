@@ -18,7 +18,7 @@ export const onTeamColor = readableOn;
  */
 export function isReadableTeamColor(hex: string): boolean {
   return (
-    Math.max(contrastRatio(colors.surface, hex), contrastRatio(colors.ink, hex)) >=
+    Math.max(contrastRatio(colors.white, hex), contrastRatio(colors.ink, hex)) >=
     contrastThreshold.normalText
   );
 }

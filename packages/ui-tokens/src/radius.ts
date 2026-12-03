@@ -1,10 +1,8 @@
-/** Corner radii. `card` is the Impact Card. */
+/** Corner radii: tags 4, controls 6, containers 10. Circles are only for avatars and dots (size / 2). */
 export const radius = {
-  sm: 10,
-  md: 12,
-  lg: 14,
-  xl: 16,
-  card: 18,
+  tag: 4,
+  control: 6,
+  box: 10,
 } as const;
 
 export type Radius = typeof radius;
