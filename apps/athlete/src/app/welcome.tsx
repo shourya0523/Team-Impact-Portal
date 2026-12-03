@@ -1,79 +1,104 @@
 import { router } from 'expo-router';
-import { Text as RNText, ScrollView, View } from 'react-native';
+import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { spacing } from '@team-impact/ui-tokens';
-import { Button, Logo, Text, makeStyles } from '@/ui';
+import { BrandRow, Col, FlowScreen, FlowTitle } from '@/components/start/kit';
+import { Button, LitEdge, Logo, Text, makeStyles, useTheme } from '@/ui';
 
-/** "/welcome": the landing page every user starts from. */
+/** The hero band under the brand row (the mock-up's team photo). */
+const HERO = 330;
+
+/**
+ * "/welcome": the landing page every user starts from (mock-up HfWelcome): the brand on the navy
+ * ground, the hero band, "Your team. Your people." and the two ways in.
+ */
 export default function Welcome() {
   const styles = useStyles();
+  const theme = useTheme();
   const insets = useSafeAreaInsets();
   return (
-    <ScrollView
-      style={styles.screen}
-      contentContainerStyle={[
-        styles.content,
-        { paddingTop: insets.top + spacing.xl, paddingBottom: insets.bottom + spacing.lg },
-      ]}
+    <FlowScreen
+      title="Welcome"
+      ground="navy"
+      footer={
+        <>
+          <Button label="Create an account" onPress={() => router.push('/sign-up')} />
+          <Button
+            label="Scan a team QR code"
+            variant="secondary"
+            icon="qr"
+            onPress={() => router.push('/scan')}
+          />
+        </>
+      }
     >
-      <Logo size="md" variant="dark" />
+      <View style={[styles.brand, { paddingTop: insets.top + spacing.lg }]}>
+        <BrandRow big />
+      </View>
+      {/* The mock-up has a team photo here; the app has no licensed photo yet, so the band shows
+          the crest on the team ground until one is added to assets. */}
       <View style={styles.hero}>
-        <Text variant="display" size="xl" color="ink">
-          Your team.{'\n'}
-          {/* A plain nested span: it inherits the headline's type, and stays inside one heading. */}
-          <RNText style={styles.accent}>Your people.</RNText>
-        </Text>
-        <Text color="secondary">
-          The Team IMPACT app keeps teams, families and coaches together, and gives every athlete a
-          Impact Card.
-        </Text>
+        <Logo size="lg" variant={theme.name === 'dark' ? 'dark' : 'light'} />
+        <View style={styles.edge}>
+          <LitEdge height={3} />
+        </View>
       </View>
-      <View style={styles.actions}>
-        <Button label="Create an account" size="lg" onPress={() => router.push('/sign-up')} />
-        <Button
-          label="Scan a team QR code"
-          variant="ghost"
-          icon="qr"
-          size="lg"
-          onPress={() => router.push('/scan')}
+      <View style={styles.copy}>
+        <FlowTitle
+          text={'Your team.\nYour people.'}
+          accent="Your people."
+          size="xxl"
+          ground="navy"
         />
-        {__DEV__ && (
-          <View style={styles.dev}>
-            <Button
-              label="Mock sign-in"
-              variant="secondary"
-              size="sm"
-              onPress={() => router.push('/dev-sign-in')}
-            />
-            <View style={styles.row}>
-              <Button
-                label="Card demo"
-                variant="ghost"
-                size="sm"
-                stretch
-                onPress={() => router.push('/dev/card-demo')}
-              />
-              <Button
-                label="Tokens"
-                variant="ghost"
-                size="sm"
-                stretch
-                onPress={() => router.push('/dev/tokens')}
-              />
-            </View>
-          </View>
-        )}
+        <Col>
+          <Text variant="lead">
+            The Team IMPACT app keeps teams, families and coaches together, and gives every athlete
+            an Impact Card.
+          </Text>
+        </Col>
       </View>
-    </ScrollView>
+      {__DEV__ && (
+        <Col gap="sm" style={styles.dev}>
+          <Button
+            label="Mock sign-in"
+            variant="secondary"
+            size="sm"
+            onPress={() => router.push('/dev-sign-in')}
+          />
+          <View style={styles.row}>
+            <Button
+              label="Card demo"
+              variant="ghost"
+              size="sm"
+              stretch
+              onPress={() => router.push('/dev/card-demo')}
+            />
+            <Button
+              label="Tokens"
+              variant="ghost"
+              size="sm"
+              stretch
+              onPress={() => router.push('/dev/tokens')}
+            />
+          </View>
+        </Col>
+      )}
+    </FlowScreen>
   );
 }
 
 const useStyles = makeStyles((t) => ({
-  screen: { backgroundColor: t.ground },
-  content: { flexGrow: 1, padding: spacing.lg, gap: spacing.lg },
-  hero: { flex: 1, justifyContent: 'center', gap: spacing.md },
-  accent: { color: t.attention.text },
-  actions: { gap: spacing.sm },
-  dev: { gap: spacing.sm, marginTop: spacing.sm },
+  brand: { paddingHorizontal: spacing.md, paddingBottom: spacing.md + spacing['2xs'] },
+  hero: {
+    height: HERO,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: t.stage.panel,
+    borderTopWidth: 1,
+    borderTopColor: t.stage.panelEdge,
+  },
+  edge: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  copy: { gap: spacing.sm, paddingTop: spacing.lg },
+  dev: { marginTop: spacing.lg },
   row: { flexDirection: 'row', gap: spacing.sm },
 }));

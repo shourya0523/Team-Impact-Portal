@@ -1,19 +1,22 @@
 import { Redirect, router } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   CURRENT_TERMS_VERSION,
   LEGAL_DOCUMENT_IDS,
   LEGAL_DOCUMENT_NAMES,
   LEGAL_DOCUMENTS,
 } from '@team-impact/contracts';
-import { spacing } from '@team-impact/ui-tokens';
+import { layout, spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { CheckRow, errorMessage } from '@/components/signup';
-import { ErrorText, Gutter, Screen, Info } from '@/components/ui';
+import { Panel, PanelLabel } from '@/components/start/controls';
+import { BrandRow, Col, FlowScreen, FlowTitle, useTone } from '@/components/start/kit';
+import { ErrorText } from '@/components/ui';
 import { useRole } from '@/navigation/role';
 import { firstTab } from '@/navigation/tabs';
-import { Button, Card, Text } from '@/ui';
+import { Button, Text, makeStyles } from '@/ui';
 
 /**
  * "/terms-update": the Terms, Privacy Policy or Acceptable Use Policy changed since this account
@@ -22,6 +25,9 @@ import { Button, Card, Text } from '@/ui';
  * the only other way on.
  */
 export default function TermsUpdate() {
+  const styles = useStyles();
+  const tone = useTone('navy');
+  const insets = useSafeAreaInsets();
   const { role, ready, setMe, setRole } = useRole();
   const [acceptTerms, setAcceptTerms] = useState(false);
   const [parentAgreed, setParentAgreed] = useState(false);
@@ -57,53 +63,74 @@ export default function TermsUpdate() {
   };
 
   return (
-    <Screen eyebrow="Before you carry on" title="Our terms have changed">
-      <Gutter gap="md">
-        <Text color="secondary">
-          We’ve updated the Team IMPACT {LEGAL_DOCUMENT_NAMES}. Please read them and agree to keep
-          using the app.
-        </Text>
-        <Card>
-          <Text variant="eyebrow" color="secondary">
-            What changed
+    <FlowScreen
+      title="Our terms have changed"
+      ground="navy"
+      footer={
+        <>
+          <Button
+            label={sending ? 'Saving…' : 'Agree and continue'}
+            disabled={!acceptTerms || sending || (isTeen && !parentAgreed)}
+            onPress={accept}
+          />
+          <Button label="Sign out" variant="ghost" onPress={signOut} />
+        </>
+      }
+    >
+      <View style={[styles.brand, { paddingTop: insets.top + spacing.lg }]}>
+        <BrandRow />
+      </View>
+      <View style={styles.page}>
+        <FlowTitle
+          eyebrow="Before you carry on"
+          text="Our terms have changed"
+          accent="changed"
+          ground="navy"
+        />
+        <Col>
+          <Text variant="lead">
+            We’ve updated the Team IMPACT {LEGAL_DOCUMENT_NAMES}. Please read them and agree to keep
+            using the app.
           </Text>
-          <View accessibilityRole="list" style={styles.list}>
+        </Col>
+        <Panel style={styles.panel}>
+          <PanelLabel color={tone.muted}>What changed</PanelLabel>
+          <View accessibilityRole="list">
             {LEGAL_DOCUMENT_IDS.map((doc) => (
-              <Text key={doc} variant="small" accessibilityRole="text">
-                {LEGAL_DOCUMENTS[doc].title}
-              </Text>
+              <View key={doc} style={styles.doc}>
+                <Text variant="lead" weight="semibold" accessibilityRole="text">
+                  {LEGAL_DOCUMENTS[doc].title}
+                </Text>
+              </View>
             ))}
           </View>
-          <Info label="What the terms cover">
-            Version {CURRENT_TERMS_VERSION}. They say what you can post, who sees your details, and
-            how to report, block or delete your account.
-          </Info>
-        </Card>
-        {isTeen && (
+          <Text variant="small" weight="medium" style={{ color: tone.muted }}>
+            Version {CURRENT_TERMS_VERSION}
+          </Text>
+        </Panel>
+        <Col gap="none">
+          {isTeen && (
+            <CheckRow
+              label="A parent or guardian agreed to the new terms with me"
+              checked={parentAgreed}
+              onToggle={() => setParentAgreed((v) => !v)}
+            />
+          )}
           <CheckRow
-            label="A parent or guardian agreed to the new terms with me"
-            checked={parentAgreed}
-            onToggle={() => setParentAgreed((v) => !v)}
+            label={`I agree to the ${LEGAL_DOCUMENT_NAMES}`}
+            checked={acceptTerms}
+            onToggle={() => setAcceptTerms((v) => !v)}
           />
-        )}
-        <CheckRow
-          label={`I agree to the ${LEGAL_DOCUMENT_NAMES}`}
-          checked={acceptTerms}
-          onToggle={() => setAcceptTerms((v) => !v)}
-        />
-        <Button
-          label={sending ? 'Saving…' : 'Agree and continue'}
-          size="lg"
-          disabled={!acceptTerms || sending || (isTeen && !parentAgreed)}
-          onPress={accept}
-        />
-        {error && <ErrorText>{error}</ErrorText>}
-        <Button label="Sign out" variant="secondary" onPress={signOut} />
-      </Gutter>
-    </Screen>
+          {error && <ErrorText>{error}</ErrorText>}
+        </Col>
+      </View>
+    </FlowScreen>
   );
 }
 
-const styles = StyleSheet.create({
-  list: { gap: spacing.sm },
-});
+const useStyles = makeStyles(() => ({
+  brand: { paddingHorizontal: spacing.md },
+  page: { gap: spacing.sm + spacing['2xs'], paddingTop: spacing.xl + spacing.xs },
+  panel: { marginTop: spacing.sm, gap: spacing.xs },
+  doc: { minHeight: layout.minTouchTarget, justifyContent: 'center' },
+}));

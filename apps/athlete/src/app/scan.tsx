@@ -1,60 +1,62 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 import { codeFromScan, type QrCodePreview } from '@team-impact/contracts';
-import { spacing } from '@team-impact/ui-tokens';
+import { layout, radius, spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { shortDate } from '@/components/format';
 import { NOT_A_CODE, qrProblem, type QrProblem } from '@/components/join';
 import { QrScanner } from '@/components/QrScanner';
-import { ErrorText, Gutter, Screen, Info } from '@/components/ui';
+import { Field, Panel, PanelLabel } from '@/components/start/controls';
+import { Col, Crest, FlowBar, FlowScreen, FlowTitle } from '@/components/start/kit';
+import { ErrorText, Info } from '@/components/ui';
 import { useRole } from '@/navigation/role';
 import { firstTab } from '@/navigation/tabs';
-import { Button, Card, Icon, Input, TeamAvatar, Text, useTheme } from '@/ui';
+import { monogram } from '@/theme';
+import { Button, Icon, Text, makeStyles, useLightTeam, useStage, useTheme } from '@/ui';
 
 const teamLabel = (p: QrCodePreview) => `${p.team.college.name.split(' ')[0]} ${p.team.name}`;
 
-/** A dead or bad code: what happened and what to do next, never a dead end. */
-function ProblemCard({
-  problem,
-  signedIn,
-  onOther,
-  onRetry,
-  onEnter,
-}: {
-  problem: QrProblem;
-  signedIn: boolean;
-  onOther: () => void;
-  onRetry: () => void;
-  onEnter: () => void;
-}) {
+const CREST = layout.avatar.lg - spacing.sm;
+
+/** A dead or bad code (mock-up HfScanProblem): what happened, in the attention tint. */
+function ProblemCard({ problem }: { problem: QrProblem }) {
+  const styles = useStyles();
   const theme = useTheme();
   return (
-    <Card style={styles.problem} accessibilityRole="alert">
-      <View style={styles.problemHead}>
-        <Icon name="flag" size={20} color={theme.attention.text} />
-        <Text weight="semibold" style={styles.grow}>
-          {problem.title}
-        </Text>
-      </View>
-      <Text variant="small" color="secondary">
-        {problem.body}
+    <View style={styles.problem} accessibilityRole="alert">
+      <Icon name="flag" size={30} color={theme.attention.text} />
+      <Text variant="display" size="md">
+        {problem.title}
       </Text>
-      {problem.next === 'retry' && <Button label="Try again" onPress={onRetry} />}
-      {problem.next === 'enter' && <Button label="Enter the app" onPress={onEnter} />}
-      {problem.next === 'other' && (
-        <>
-          <Button label="Try another code" onPress={onOther} />
-          {signedIn && (
-            <Button
-              label="Find your team instead"
-              variant="secondary"
-              onPress={() => router.push('/onboarding/find-team')}
-            />
-          )}
-        </>
-      )}
-    </Card>
+      <Text weight="medium">{problem.body}</Text>
+    </View>
+  );
+}
+
+/** The team behind a live code (mock-up `foundcard`). */
+function FoundCard({ preview }: { preview: QrCodePreview }) {
+  const styles = useStyles();
+  const theme = useTheme();
+  const name = teamLabel(preview);
+  return (
+    <Panel lit>
+      <PanelLabel color={theme.stage.good}>Code found</PanelLabel>
+      <View style={styles.team}>
+        <Crest text={monogram(name)} size={CREST} tone="accent" />
+        <View style={styles.grow}>
+          <Text variant="display" size="md">
+            {name}
+          </Text>
+          <Text variant="small" weight="medium" color="muted">
+            {preview.team.sport} · Division {preview.team.division}
+          </Text>
+        </View>
+      </View>
+      <Text variant="small" weight="medium" color="muted">
+        Shared by Coach {preview.sharedBy.lastName} · expires {shortDate(preview.expiresAt)}
+      </Text>
+    </Panel>
   );
 }
 
@@ -65,7 +67,9 @@ function ProblemCard({
  * signing up.
  */
 export default function ScanQR() {
+  const styles = useStyles();
   const theme = useTheme();
+  const stage = useStage();
   const params = useLocalSearchParams<{ code?: string }>();
   const { me, role, setMe } = useRole();
   const [typed, setTyped] = useState(params.code ?? '');
@@ -76,7 +80,7 @@ export default function ScanQR() {
   const [problem, setProblem] = useState<QrProblem | null>(null);
   /** How the code comes in. The camera is the default; typing is the fallback, and the only way
    *  in when the camera is blocked or missing. */
-  const [mode, setMode] = useState<'camera' | 'typing'>('camera');
+  const [mode, setMode] = useState<'camera' | 'typing'>(params.code ? 'typing' : 'camera');
   /**
    * Counts lookups, so only the latest one's answer is used: an older, slower response (a link's
    * code, then a scan) must not replace a newer one. Starting over or a bad scan counts too.
@@ -156,134 +160,180 @@ export default function ScanQR() {
   };
 
   const canJoin = role === 'athlete' || role === 'parent' || role === 'teen';
+  // The code's team lights the stage while it's on screen.
+  useLightTeam(preview ? preview.team.color : undefined);
+
+  const typing = mode === 'typing';
+  const fieldState = preview ? 'ok' : problem && typed.trim() ? 'error' : undefined;
+
+  const footer = problem ? (
+    <>
+      {problem.next === 'retry' && (
+        <Button label="Try again" onPress={() => (preview ? join() : lookUp())} />
+      )}
+      {problem.next === 'enter' && (
+        <Button label="Enter the app" onPress={() => role && router.replace(firstTab(role))} />
+      )}
+      {problem.next === 'other' && (
+        <>
+          <Button label="Try another code" onPress={startOver} />
+          {/* Signed out, finding a team starts with an account. */}
+          <Button
+            label="Find your team instead"
+            variant="secondary"
+            onPress={() => router.push(me ? '/onboarding/find-team' : '/sign-up')}
+          />
+        </>
+      )}
+    </>
+  ) : preview ? (
+    <>
+      {me && canJoin && (
+        <Button
+          label={busy ? 'Joining…' : `Join ${teamLabel(preview)}`}
+          disabled={busy}
+          onPress={join}
+        />
+      )}
+      {!me && code && (
+        <Button
+          label="Create an account to join"
+          onPress={() => router.push({ pathname: '/sign-up', params: { qr: code } })}
+        />
+      )}
+      <Button label="Use a different code" variant="secondary" onPress={startOver} />
+    </>
+  ) : !typing ? (
+    <Button label="Type the code instead" variant="secondary" onPress={() => setMode('typing')} />
+  ) : undefined;
 
   return (
-    <Screen eyebrow="Fast lane" title="Scan a team QR code" back>
-      <Gutter gap="md">
+    <FlowScreen title="Scan a team QR code" bar={<FlowBar />} footer={footer}>
+      <View style={styles.page}>
+        <FlowTitle eyebrow="Fast lane" text="Scan a team QR code" accent="QR code" size="lg" />
+
         {/* The camera hides while a lookup runs: it switches off, and comes back fresh after
             "Try another code". `paused` only matters if it ever stays on screen. */}
-        {!preview && !problem && mode === 'camera' && !busy && (
-          <QrScanner paused={busy} onScan={onScan} onTypeInstead={() => setMode('typing')} />
-        )}
-
-        {!preview && !problem && mode === 'camera' && busy && (
-          <ActivityIndicator color={theme.text.primary} accessibilityLabel="Looking up the code" />
-        )}
-
-        {!preview && !problem && mode === 'typing' && (
-          <>
-            <Info label="About codes">
-              Type the code printed under the coach’s QR. Codes last up to a week, and the coach can
-              turn one off at any time.
-            </Info>
-            <Input
-              label="Team code"
-              value={typed}
-              onChangeText={setTyped}
-              autoCapitalize="characters"
-              autoCorrect={false}
-              editable={!busy}
-              onSubmitEditing={() => lookUp()}
-            />
+        {!preview && !problem && !typing && (
+          <Col>
             {busy ? (
               <ActivityIndicator
                 color={theme.text.primary}
                 accessibilityLabel="Looking up the code"
               />
             ) : (
-              <Button
-                label="Find team"
-                size="lg"
-                disabled={!typed.trim()}
-                onPress={() => lookUp()}
-              />
+              <QrScanner paused={busy} onScan={onScan} />
             )}
-            <Button
-              label="Scan with the camera instead"
-              variant="secondary"
-              icon="qr"
-              onPress={() => setMode('camera')}
-            />
+          </Col>
+        )}
+
+        {typing && (
+          <>
+            <Col gap="sm">
+              <Text>Type the code printed under the coach’s QR.</Text>
+              <Info label="About team codes">
+                Codes last up to a week, and the coach can turn one off at any time.
+              </Info>
+            </Col>
+            <Col gap="sm" style={styles.below}>
+              <Field
+                label="Team code"
+                value={typed}
+                onChangeText={setTyped}
+                autoCapitalize="characters"
+                autoCorrect={false}
+                editable={!busy}
+                state={fieldState}
+                onSubmitEditing={() => lookUp()}
+              />
+              {busy ? (
+                <ActivityIndicator
+                  color={theme.text.primary}
+                  accessibilityLabel="Looking up the code"
+                />
+              ) : (
+                !problem && (
+                  <View style={styles.pair}>
+                    <Button
+                      label="Find team"
+                      variant="secondary"
+                      size="sm"
+                      stretch
+                      disabled={!typed.trim()}
+                      onPress={() => lookUp()}
+                    />
+                    <Button
+                      label="Use the camera"
+                      variant="ghost"
+                      size="sm"
+                      stretch
+                      onPress={() => {
+                        startOver();
+                        setMode('camera');
+                      }}
+                    />
+                  </View>
+                )
+              )}
+            </Col>
           </>
         )}
 
-        {preview && (
-          <Card style={styles.team}>
-            <TeamAvatar name={preview.team.name} teamColor={preview.team.color} size="lg" />
-            <View style={styles.grow}>
-              <Text variant="eyebrow" color="ink">
-                Code found
-              </Text>
-              <Text variant="display" size="xs" color="ink">
-                {teamLabel(preview)}
-              </Text>
-              <Text variant="small" color="secondary">
-                {preview.team.sport} · Division {preview.team.division}
-              </Text>
-              <Text variant="caption" weight="medium" color="muted">
-                Shared by Coach {preview.sharedBy.lastName} · expires {shortDate(preview.expiresAt)}
-              </Text>
-            </View>
-          </Card>
-        )}
-
+        {preview && <FoundCard preview={preview} />}
         {problem && (
-          <ProblemCard
-            problem={problem}
-            signedIn={!!me}
-            onOther={startOver}
-            onRetry={() => (preview ? join() : lookUp())}
-            onEnter={() => role && router.replace(firstTab(role))}
-          />
+          <Col>
+            <ProblemCard problem={problem} />
+          </Col>
         )}
 
         {preview && !problem && me && canJoin && (
-          <>
-            <Text color="secondary">A coach’s code skips the wait. You join straight away.</Text>
-            <Button
-              label={busy ? 'Joining…' : `Join ${teamLabel(preview)}`}
-              size="lg"
-              disabled={busy}
-              onPress={join}
-            />
-          </>
+          <Col>
+            <Text>
+              A coach’s code{' '}
+              <Text weight="semibold" style={{ color: stage.accent }}>
+                skips the wait
+              </Text>
+              . You join straight away.
+            </Text>
+          </Col>
         )}
 
         {preview && me && !canJoin && (
-          <ErrorText>Team codes are for athletes, parents and teammates.</ErrorText>
+          <Col>
+            <ErrorText>Team codes are for athletes, parents and teammates.</ErrorText>
+          </Col>
         )}
 
         {preview && !me && code && (
-          <>
-            <Text color="secondary">
-              Create your account first. You’ll come straight back here and join.
-            </Text>
-            <Button
-              label="Create an account to join"
-              size="lg"
-              onPress={() => router.push({ pathname: '/sign-up', params: { qr: code } })}
-            />
+          <Col>
+            <Text>Create your account first. You’ll come straight back here and join.</Text>
             {__DEV__ && (
               <Button
                 label="Mock sign-in"
-                variant="secondary"
+                variant="ghost"
+                size="sm"
                 onPress={() => router.push('/dev-sign-in')}
               />
             )}
-          </>
+          </Col>
         )}
-
-        {preview && !problem && (
-          <Button label="Use a different code" variant="secondary" onPress={startOver} />
-        )}
-      </Gutter>
-    </Screen>
+      </View>
+    </FlowScreen>
   );
 }
 
-const styles = StyleSheet.create({
-  team: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  grow: { flex: 1, gap: spacing.xs },
-  problem: { gap: spacing.sm },
-  problemHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-});
+const useStyles = makeStyles((t) => ({
+  page: { gap: spacing.md, paddingTop: spacing.snug + spacing['2xs'] },
+  below: { marginTop: spacing.xs },
+  pair: { flexDirection: 'row', gap: spacing.sm + spacing['2xs'] },
+  team: { flexDirection: 'row', alignItems: 'center', gap: spacing.snug + spacing['2xs'] },
+  grow: { flex: 1 },
+  problem: {
+    gap: spacing.sm,
+    padding: spacing.md,
+    borderRadius: radius.box,
+    backgroundColor: t.attention.tint,
+    borderWidth: 1,
+    borderColor: t.attention.tintBorder,
+  },
+}));
