@@ -2,4 +2,6 @@
 
 - `signed-out-sideline.webp`: Team Impact photo, supplied by the project owner (1304 x 1278 WebP,
   used at its original size). Background of the portal's signed-out pages only (sign-in, sign-up,
-  terms), under the navy wash. Not used in the athlete app or in any signed-in view.
+  terms), under the navy wash. A resized JPEG copy is the athlete app's welcome hero
+  (`apps/athlete/assets/welcome-sideline.jpg`); the owner confirmed consent. Not used in any
+  signed-in view.

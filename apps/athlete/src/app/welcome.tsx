@@ -1,9 +1,13 @@
 import { router } from 'expo-router';
-import { View } from 'react-native';
+import { Image, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { spacing } from '@team-impact/ui-tokens';
 import { BrandRow, Col, FlowTitle } from '@/components/start/kit';
-import { Button, LitEdge, Logo, Text, makeStyles, useTheme } from '@/ui';
+import { Button, LitEdge, Text, makeStyles } from '@/ui';
+
+// Team Impact photo supplied by the project owner, who confirmed consent for its use here.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const HERO_PHOTO = require('../../assets/welcome-sideline.jpg') as number;
 import { Screen } from '@/components/ui';
 
 /** The hero band under the brand row (the mock-up's team photo). */
@@ -15,7 +19,6 @@ const HERO = 330;
  */
 export default function Welcome() {
   const styles = useStyles();
-  const theme = useTheme();
   const insets = useSafeAreaInsets();
   return (
     <Screen
@@ -37,10 +40,13 @@ export default function Welcome() {
       <View style={[styles.brand, { paddingTop: insets.top + spacing.lg }]}>
         <BrandRow big />
       </View>
-      {/* The mock-up has a team photo here; the app has no licensed photo yet, so the band shows
-          the crest on the team ground until one is added to assets. */}
       <View style={styles.hero}>
-        <Logo size="lg" variant={theme.name === 'dark' ? 'dark' : 'light'} />
+        <Image
+          source={HERO_PHOTO}
+          resizeMode="cover"
+          style={styles.photo}
+          accessibilityLabel="A Team IMPACT athlete with their team on the sideline"
+        />
         <View style={styles.edge}>
           <LitEdge height={3} />
         </View>
@@ -93,12 +99,12 @@ const useStyles = makeStyles((t) => ({
   brand: { paddingHorizontal: spacing.md, paddingBottom: spacing.md + spacing['2xs'] },
   hero: {
     height: HERO,
-    alignItems: 'center',
-    justifyContent: 'center',
+    overflow: 'hidden',
     backgroundColor: t.stage.panel,
     borderTopWidth: 1,
     borderTopColor: t.stage.panelEdge,
   },
+  photo: { width: '100%', height: '100%' },
   edge: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   copy: { gap: spacing.sm, paddingTop: spacing.lg },
   dev: { marginTop: spacing.lg },
