@@ -33,6 +33,7 @@ export const textColor = (theme: Theme, color: TextColor): string =>
 type Weight = 'regular' | 'medium' | 'semibold';
 type DisplaySize = keyof typeof typography.display;
 type DecorSize = keyof typeof typography.decor;
+type NumeralSize = keyof typeof typography.numeral;
 
 /** Font family for a token weight, or the display face. */
 export const fontFor = (weight: Weight | 'display') =>
@@ -59,22 +60,36 @@ export function typeStyle(t: TypeStyle, weight?: Weight): TextStyle {
 export type TextProps = RNTextProps & {
   /**
    * `display` is the title face; `lead` is post body (17), `body` names and copy (16), `small`
-   * meta (14), `caption` the floor (13). `decor` is the oversized monogram behind content.
+   * meta (14), `caption` the floor (13). `label` is chips and nav rows (15), `title` an
+   * emphasised single line (18). `decor` is the oversized monogram behind content.
    */
-  variant?: 'display' | 'decor' | 'numeral' | 'lead' | 'body' | 'small' | 'caption' | 'eyebrow';
+  variant?:
+    | 'display'
+    | 'decor'
+    | 'numeral'
+    | 'title'
+    | 'lead'
+    | 'body'
+    | 'label'
+    | 'small'
+    | 'caption'
+    | 'eyebrow';
   /** Size step for `display` (xl–xs; a screen title is at most xl, 40), `decor` and `numeral`. */
-  size?: DisplaySize | DecorSize;
+  size?: DisplaySize | DecorSize | NumeralSize;
   /** UI weight; ignored for display, decor, numeral and eyebrow. */
   weight?: Weight;
   color?: TextColor;
 };
 
-const pick = (variant: NonNullable<TextProps['variant']>, size: DisplaySize | DecorSize) => {
+const pick = (
+  variant: NonNullable<TextProps['variant']>,
+  size: DisplaySize | DecorSize | NumeralSize,
+) => {
   if (variant === 'display')
     return typography.display[size as DisplaySize] ?? typography.display.md;
   if (variant === 'decor') return typography.decor[size as DecorSize] ?? typography.decor.md;
   if (variant === 'numeral')
-    return typography.numeral[size as keyof typeof typography.numeral] ?? typography.numeral.md;
+    return typography.numeral[size as NumeralSize] ?? typography.numeral.md;
   return typography[variant];
 };
 

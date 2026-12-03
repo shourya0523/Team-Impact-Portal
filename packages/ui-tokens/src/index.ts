@@ -41,6 +41,6 @@ export {
   uiPairs,
   type ColorPair,
 } from './accessibility';
-export { isReadableTeamColor, resolveTeamColor, onTeamColor } from './team';
+export { isReadableTeamColor, resolveTeamColor, onTeamColor, teamGlow, teamLight } from './team';
 export { resolveTheme, themePreferences, type ThemePreference } from './theme';
 export { tokensToCss } from './css';

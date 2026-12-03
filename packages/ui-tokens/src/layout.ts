@@ -29,6 +29,28 @@ export const layout = {
   logoAspectRatio: 1473 / 1693,
   /** Largest reading width on the portal and on tablet. */
   maxContentWidth: 720,
+  /** Width of a lit border (mock-up LITBORDER): the light shows in this ring. */
+  litBorder: 1.5,
+  /** Athlete app chrome and composites (Signing Day mock-ups). */
+  app: {
+    /** Brand top bar row. */
+    topBar: 52,
+    /** Community shortcut tile (ring included) and its lock badge. */
+    tile: 60,
+    tileRing: 3,
+    tileBadge: 22,
+    /** The round "new post" button. */
+    fab: 60,
+    /** Match ticket: minimum height and the tear-off stub's width. */
+    ticket: 86,
+    ticketStub: 78,
+    /** Byline avatar with its ring. */
+    byline: 36,
+    /** A full-bleed post photo. */
+    photo: 420,
+    /** Card screen action tiles (Edit, Export, Seasons, Recruiting). */
+    actionTile: 68,
+  },
   /** Backdrop blur radius and saturation of every glass surface. */
   blur: 22,
   saturate: 1.5,

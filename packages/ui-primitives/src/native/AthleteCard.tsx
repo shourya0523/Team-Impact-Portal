@@ -1,12 +1,9 @@
 import { useEffect, useId, useMemo, type Ref } from 'react';
 import {
-  Image,
   StyleSheet,
-  Text,
   View,
   type AccessibilityActionEvent,
   type StyleProp,
-  type TextStyle,
   type ViewStyle,
 } from 'react-native';
 import { Gesture, GestureDetector, type GestureTouchEvent } from 'react-native-gesture-handler';
@@ -25,6 +22,7 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { Platform } from 'react-native';
 import { scheduleOnRN } from 'react-native-worklets';
 import {
   degreesPerPixel,
@@ -33,25 +31,18 @@ import {
   isFrontVisible,
   settleAngle,
 } from '../athlete-card/flip';
-import { describeCard, prepareCard, useFlipState, type PreparedCard } from '../athlete-card/model';
-import { useCardPalette, type CardPalette } from '../athlete-card/palette';
-import { backArt, frontArt, svgSafeId } from '../athlete-card/patterns';
+import { describeCard, prepareCard, useFlipState } from '../athlete-card/model';
+import type { CardPalette } from '../athlete-card/palette';
+import { svgSafeId } from '../athlete-card/patterns';
 import {
   CARD_WIDTH,
-  NAME_LINE_HEIGHT,
   cardColors as c,
   cardHeightFor,
-  cardLayout as l,
   cardMotion,
-  cardShadow,
   cardShine,
-  cardText,
-  displayFont,
   gradientLine,
   holoStops,
-  withAlpha,
-  type CardTextStyle,
-  type CardTextVariant,
+  impact,
 } from '../athlete-card/spec';
 import {
   dealStart,
@@ -62,9 +53,10 @@ import {
   type Attitude,
 } from '../athlete-card/tilt';
 import type { AthleteCardData } from '../athlete-card/types';
-import teamImpactLogo from '../../assets/team-impact-logo.png';
-import { CardArt, PhotoBleed } from './CardArt';
-import { samplePhoto } from './samplePhoto';
+import { BackFace, Foil, FrontFace, Holo } from './ImpactFaces';
+
+/** Drop shadow under the card (mock-up: `drop-shadow(0 24px 40px rgba(0,0,0,0.6))`). */
+const cardShadow = `0px 24px 40px ${impact.colors.shadeInner}`;
 
 export type CardSide = 'front' | 'back';
 
@@ -76,7 +68,7 @@ export interface AthleteCardProps {
   flipped?: boolean;
   defaultFlipped?: boolean;
   onFlippedChange?: (flipped: boolean) => void;
-  /** Skip photo sampling, e.g. when the palette was computed once and stored with the profile. */
+  /** No longer used: the approved card takes its colours from the team, not the photo. */
   palette?: CardPalette;
   /** Tilt (up to `tilt.maxDegrees`) and holo shine under the finger. Off by default (Signing Day v2: no tilt); never on under Reduce Motion. */
   tilt?: boolean;
@@ -101,6 +93,7 @@ export interface AthleteCardFaceProps {
   athlete: AthleteCardData;
   side?: CardSide;
   width?: number;
+  /** No longer used: the approved card takes its colours from the team, not the photo. */
   palette?: CardPalette;
   style?: StyleProp<ViewStyle>;
   /** The flat face's host view, e.g. for `captureRef` from react-native-view-shot. */
@@ -114,15 +107,18 @@ const tiltSpring = { ...cardMotion.spring };
 const followTiming = { duration: cardMotion.followDuration };
 const shineTiming = { duration: cardMotion.shineFade };
 
-/** Shared by the interactive card and the flat face: display data, colours, art and styles. */
-const useCardModel = (athlete: AthleteCardData, width: number, paletteOverride?: CardPalette) => {
+/** Shared by the interactive card and the flat face: display data and styles. */
+const useCardModel = (athlete: AthleteCardData, width: number) => {
   const card = useMemo(() => prepareCard(athlete), [athlete]);
-  const palette = useCardPalette(card.photoUri, paletteOverride, samplePhoto);
-  const front = useMemo(() => frontArt(card.seed, palette), [card.seed, palette]);
-  const back = useMemo(() => backArt(card.seed, palette), [card.seed, palette]);
   const styles = useMemo(() => createStyles(width / CARD_WIDTH), [width]);
-  return { card, palette, front, back, styles };
+  return { card, styles };
 };
+
+/** A CSS gradient as a view background: `backgroundImage` on web, React Native's own on native. */
+const gradient = (css: string): ViewStyle =>
+  Platform.OS === 'web'
+    ? ({ backgroundImage: css } as ViewStyle)
+    : { experimental_backgroundImage: css };
 
 /**
  * The Impact Card, a trading-card-style athlete card: the rookie front (photo, number, name, team, class/major/division)
@@ -137,15 +133,15 @@ export const AthleteCard = ({
   flipped,
   defaultFlipped,
   onFlippedChange,
-  palette: paletteOverride,
   tilt = false,
   gyro = true,
   dealIn = true,
   reduceMotion,
   style,
 }: AthleteCardProps) => {
-  const { card, palette, front, back, styles } = useCardModel(athlete, width, paletteOverride);
+  const { card, styles } = useCardModel(athlete, width);
   const height = cardHeightFor(width);
+  const live = !reduceMotion;
   const [isFlipped, setFlipped] = useFlipState(flipped, defaultFlipped, onFlippedChange);
   const tiltOn = tilt && !reduceMotion;
 
@@ -331,19 +327,28 @@ export const AthleteCard = ({
         style={[style, { width, height }, cardStyle]}
       >
         {tiltOn && gyro && <GyroTilt pose={gyroPose} />}
+        <View
+          pointerEvents="none"
+          style={[
+            styles.halo,
+            gradient(
+              `radial-gradient(closest-side, ${card.teamGlow} 0%, ${impact.colors.clear} 100%)`,
+            ),
+          ]}
+        />
         <Animated.View style={[styles.face, frontStyle]} pointerEvents="none">
-          <View style={styles.clip}>
-            <CardArt art={front} />
-            <FrontFace card={card} palette={palette} s={styles} />
+          <Foil card={card} width={width} height={height} animate={live}>
+            <FrontFace card={card} width={width} />
+            <Holo width={width} height={height} animate={live} />
             {tiltOn && <Shine side="front" {...shine} />}
-          </View>
+          </Foil>
         </Animated.View>
         <Animated.View style={[styles.face, backStyle]} pointerEvents="none">
-          <View style={styles.clip}>
-            <CardArt art={back} />
-            <BackFace card={card} palette={palette} s={styles} hint="Swipe or tap to flip ↻" />
+          <Foil card={card} width={width} height={height} animate={live}>
+            <BackFace card={card} width={width} />
+            <Holo width={width} height={impact.holoBack * (width / CARD_WIDTH)} animate={live} />
             {tiltOn && <Shine side="back" {...shine} />}
-          </View>
+          </Foil>
         </Animated.View>
       </Animated.View>
     </GestureDetector>
@@ -403,12 +408,12 @@ export const AthleteCardFace = ({
   athlete,
   side = 'front',
   width = CARD_WIDTH,
-  palette: paletteOverride,
   style,
   ref,
 }: AthleteCardFaceProps) => {
-  const { card, palette, front, back, styles } = useCardModel(athlete, width, paletteOverride);
+  const { card, styles } = useCardModel(athlete, width);
   const isBack = side === 'back';
+  const height = cardHeightFor(width);
   return (
     <View
       ref={ref}
@@ -416,14 +421,11 @@ export const AthleteCardFace = ({
       accessible
       accessibilityRole="image"
       accessibilityLabel={describeCard(card, isBack)}
-      style={[style, { width, height: cardHeightFor(width) }, styles.flat]}
+      style={[style, { width, height }, styles.flat]}
     >
-      <CardArt art={isBack ? back : front} />
-      {isBack ? (
-        <BackFace card={card} palette={palette} s={styles} hint={card.seasonLine} />
-      ) : (
-        <FrontFace card={card} palette={palette} s={styles} />
-      )}
+      <Foil card={card} width={width} height={height} animate={false}>
+        {isBack ? <BackFace card={card} width={width} /> : <FrontFace card={card} width={width} />}
+      </Foil>
     </View>
   );
 };
@@ -515,360 +517,20 @@ const shineStyles = StyleSheet.create({
   layer: { position: 'absolute', left: 0, top: 0 },
 });
 
-type Styles = ReturnType<typeof createStyles>;
-interface FaceProps {
-  card: PreparedCard;
-  palette: CardPalette;
-  s: Styles;
-}
-
-/** Team colour stripe across the top edge (decorative). */
-const Stripe = ({ card, s }: { card: PreparedCard; s: Styles }) => (
-  <View style={[s.stripe, { backgroundColor: card.teamColor }]} pointerEvents="none" />
-);
-
-/**
- * Rookie-card front from the Signing Day mockups: team stripe, jersey number over the photo,
- * name, position and team, then class, major and division.
- */
-const FrontFace = ({ card, palette, s }: FaceProps) => {
-  const fit = card.nameFit;
-  const nameSize = {
-    fontSize: fit.fontSize * s.k,
-    lineHeight: fit.fontSize * NAME_LINE_HEIGHT * s.k,
-  };
-  return (
-    <View style={s.fill}>
-      <PhotoBleed uri={card.photoUri} palette={palette} />
-      <View style={s.photoWindow}>
-        {!card.photoUri && (
-          <View style={s.placeholder}>
-            <Text style={s.initials}>{card.initials}</Text>
-          </View>
-        )}
-        {card.jerseyDigits && (
-          <Text style={s.jersey} importantForAccessibility="no">
-            {card.jerseyDigits}
-          </Text>
-        )}
-        <Image
-          source={teamImpactLogo}
-          style={s.logo}
-          resizeMode="contain"
-          accessibilityLabel="Team Impact"
-          accessibilityIgnoresInvertColors
-        />
-      </View>
-
-      <View style={s.lower}>
-        <View style={s.rookieTop}>
-          {fit.lines.map((line, i) => (
-            <Text
-              key={i}
-              style={[s.rookieName, nameSize]}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.8}
-            >
-              {line}
-            </Text>
-          ))}
-          {card.rookieLine.length > 0 && (
-            <Text style={s.rookieLine} numberOfLines={1}>
-              {card.rookieLine}
-            </Text>
-          )}
-        </View>
-
-        {card.rookieStats.length > 0 && (
-          <View style={s.rookieRow}>
-            {card.rookieStats.map((stat) => (
-              <View key={stat.label} style={s.rookieCell}>
-                <Text style={[s.statLabel, { color: c.yellow }]} numberOfLines={1}>
-                  {stat.label}
-                </Text>
-                <Text style={[s.rookieValue, s.onDark]} numberOfLines={1}>
-                  {stat.value}
-                </Text>
-              </View>
-            ))}
-          </View>
-        )}
-      </View>
-      <Stripe card={card} s={s} />
-    </View>
-  );
-};
-
-/** Back: who they are, experience rows, skills, about, facts and (when shared) contact. */
-const BackFace = ({ card, palette, s, hint }: FaceProps & { hint: string | null }) => {
-  const chips = [...card.skills, ...card.interests];
-  return (
-    <View style={s.fill}>
-      <View style={s.content}>
-        <View style={s.backHeader}>
-          {card.photoUri ? (
-            <Image
-              source={{ uri: card.photoUri }}
-              style={s.avatar}
-              resizeMode="cover"
-              accessibilityIgnoresInvertColors
-            />
-          ) : (
-            <View style={[s.avatar, s.avatarPlaceholder, { backgroundColor: palette.glow }]}>
-              <Text style={[s.badgeNumber, s.onDark]}>{card.initials}</Text>
-            </View>
-          )}
-          <View style={s.flex}>
-            <Text style={[s.eyebrow, { color: c.yellow }]}>Off the field</Text>
-            <Text style={[s.name, s.onDark]} numberOfLines={1} adjustsFontSizeToFit>
-              {card.fullName}
-            </Text>
-            {card.personalLine.length > 0 && (
-              <Text style={[s.subtle, s.onDarkMuted]} numberOfLines={1}>
-                {card.personalLine}
-              </Text>
-            )}
-          </View>
-        </View>
-
-        {card.experience.length > 0 && (
-          <View style={s.section}>
-            <Text style={[s.eyebrow, { color: palette.band }]}>Experience</Text>
-            {card.experience.map((entry, i) => (
-              <View key={`${i}-${entry.role}`} style={s.entry}>
-                <View style={[s.entryBar, { backgroundColor: palette.band }]} />
-                <Text style={[s.entryTitle, s.flex, { color: c.ink }]} numberOfLines={1}>
-                  {entry.role}
-                  {entry.organization ? (
-                    <Text style={[s.entryMeta, { color: c.inkMuted }]}>
-                      {' '}
-                      · {entry.organization}
-                    </Text>
-                  ) : null}
-                </Text>
-                {entry.period ? (
-                  <Text style={[s.entryMeta, { color: c.inkMuted }]} numberOfLines={1}>
-                    {entry.period}
-                  </Text>
-                ) : null}
-              </View>
-            ))}
-          </View>
-        )}
-
-        {chips.length > 0 && (
-          <View style={s.chipRow}>
-            {chips.map((chip, i) => (
-              <Text
-                key={`${i}-${chip}`}
-                style={[s.chip, s.chipOnLight, { color: palette.band, borderColor: palette.band }]}
-                numberOfLines={1}
-              >
-                {chip}
-              </Text>
-            ))}
-          </View>
-        )}
-
-        {card.bio && (
-          <View style={s.section}>
-            <Text style={[s.eyebrow, { color: palette.band }]}>About</Text>
-            <Text style={[s.body, { color: c.ink }]} numberOfLines={2}>
-              {card.bio}
-            </Text>
-          </View>
-        )}
-
-        {card.facts.length > 0 && (
-          <View style={s.facts}>
-            {card.facts.map((fact) => (
-              <View key={fact.label} style={s.fact}>
-                <Text style={[s.statLabel, { color: c.inkMuted }]} numberOfLines={1}>
-                  {fact.label}
-                </Text>
-                <Text style={[s.factValue, { color: c.ink }]} numberOfLines={1}>
-                  {fact.value}
-                </Text>
-              </View>
-            ))}
-          </View>
-        )}
-
-        {card.contact.length > 0 && (
-          <View style={[s.contact, { backgroundColor: palette.band }]}>
-            {card.contact.map((line) => (
-              <View key={line.label} style={s.contactLine}>
-                <Text style={[s.statLabel, s.contactLabel, { color: c.yellow }]}>{line.label}</Text>
-                <Text style={[s.entryMeta, s.onDark, s.flex]} numberOfLines={1}>
-                  {line.value}
-                </Text>
-              </View>
-            ))}
-          </View>
-        )}
-
-        <View style={s.spacer} />
-        {hint ? <Text style={[s.footer, { color: c.inkMuted }]}>{hint}</Text> : null}
-      </View>
-      <Stripe card={card} s={s} />
-    </View>
-  );
-};
-
-const text = (variant: CardTextVariant, scale: number): TextStyle => {
-  const spec: CardTextStyle = cardText[variant];
-  return {
-    fontSize: spec.fontSize * scale,
-    lineHeight: spec.lineHeight * scale,
-    // The display face is one weight; Android would fake-bold it if a weight were set too.
-    ...(spec.display ? { fontFamily: displayFont.native } : { fontWeight: spec.fontWeight }),
-    letterSpacing: (spec.letterSpacing ?? 0) * scale,
-    textTransform: spec.uppercase ? 'uppercase' : 'none',
-  };
-};
-
-const textShadow: TextStyle = {
-  textShadowColor: withAlpha(c.ink, 0.45),
-  textShadowOffset: { width: 0, height: 2 },
-  textShadowRadius: 8,
-};
-
-// Mirrors createStyles in ../web/AthleteCard.tsx; keep the two in step.
-const createStyles = (k: number) => {
-  const photoBottom = (l.photoInset + l.photoHeight) * k;
-  const styles = StyleSheet.create({
+const createStyles = (k: number) =>
+  StyleSheet.create({
     face: {
       ...StyleSheet.absoluteFill,
-      borderRadius: l.radius * k,
+      borderRadius: impact.radius * k,
       backfaceVisibility: 'hidden',
       boxShadow: cardShadow,
     },
-    clip: { flex: 1, borderRadius: l.radius * k, overflow: 'hidden' },
-    flat: { borderRadius: l.radius * k, overflow: 'hidden' },
-    fill: { flex: 1 },
-    content: {
-      flex: 1,
-      padding: l.padding * k,
-      gap: l.gap * k,
-    },
-    spacer: { flex: 1, marginTop: -l.gap * k },
-    flex: { flex: 1, minWidth: 0 },
-    onDark: { color: c.white },
-    onDarkMuted: { color: withAlpha(c.white, 0.75) },
-    eyebrow: text('eyebrow', k),
-    stripe: { position: 'absolute', left: 0, right: 0, top: 0, height: l.stripe * k },
-
-    photoWindow: {
+    flat: { borderRadius: impact.radius * k, overflow: 'hidden' },
+    halo: {
       position: 'absolute',
-      left: l.photoInset * k,
-      right: l.photoInset * k,
-      top: l.photoInset * k,
-      height: l.photoHeight * k,
+      left: '8%',
+      right: '8%',
+      bottom: -26 * k,
+      height: 60 * k,
     },
-    placeholder: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
-    initials: { ...text('initials', k), color: withAlpha(c.white, 0.92) },
-    jersey: {
-      ...text('jersey', k),
-      ...textShadow,
-      position: 'absolute',
-      left: l.jerseyInsetX * k,
-      top: l.jerseyInsetY * k,
-      color: c.white,
-    },
-    logo: {
-      position: 'absolute',
-      right: 10 * k,
-      top: 10 * k,
-      height: l.logoHeight * k,
-      width: l.logoHeight * l.logoAspect * k,
-    },
-    badgeNumber: { ...text('badgeNumber', k), color: c.navyDeep },
-
-    lower: {
-      position: 'absolute',
-      left: l.lowerPaddingX * k,
-      right: l.lowerPaddingX * k,
-      top: photoBottom + l.lowerPaddingY * k,
-      bottom: (l.lowerPaddingY + 4) * k,
-      justifyContent: 'space-between',
-    },
-    rookieTop: { gap: l.rookieGap * k },
-    rookieName: { ...text('rookieName', k), ...textShadow, color: c.white },
-    rookieLine: { ...text('rookieLine', k), color: c.white },
-    rookieRow: {
-      flexDirection: 'row',
-      gap: 10 * k,
-      paddingTop: l.rookieRowPadding * k,
-      borderTopWidth: 1,
-      borderTopColor: withAlpha(c.white, 0.18),
-    },
-    rookieCell: { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 * k },
-    rookieValue: text('rookieValue', k),
-    subtle: text('subtle', k),
-    statLabel: text('statLabel', k),
-
-    section: { gap: 4 * k },
-    entry: { flexDirection: 'row', gap: 8 * k, alignItems: 'center' },
-    entryBar: { width: 3 * k, height: 12 * k, borderRadius: 2 * k },
-    entryTitle: text('entryTitle', k),
-    entryMeta: text('entryMeta', k),
-
-    // One row of whole chips: extras wrap onto a clipped second row rather than squashing.
-    chipRow: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: 6 * k,
-      height: (cardText.chip.lineHeight + l.chipPaddingY * 2) * k + 2,
-      overflow: 'hidden',
-    },
-    chip: {
-      ...text('chip', k),
-      paddingHorizontal: l.chipPaddingX * k,
-      paddingVertical: l.chipPaddingY * k,
-      borderRadius: l.chipRadius,
-      borderWidth: 1,
-      overflow: 'hidden',
-    },
-    chipOnLight: { backgroundColor: withAlpha(c.white, 0.6) },
-    footer: { ...text('footer', k), textAlign: 'center' },
-
-    backHeader: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 12 * k,
-      paddingRight: 8 * k,
-      height: l.backHeader * k,
-    },
-    avatar: {
-      width: l.avatar * k,
-      height: l.avatar * k,
-      borderRadius: (l.avatar * k) / 2,
-      borderWidth: l.photoBorder * k,
-      borderColor: c.white,
-    },
-    avatarPlaceholder: { alignItems: 'center', justifyContent: 'center' },
-    name: text('name', k),
-    body: text('body', k),
-    facts: { flexDirection: 'row', gap: 6 * k },
-    fact: {
-      flex: 1,
-      minWidth: 0,
-      backgroundColor: withAlpha(c.white, 0.72),
-      borderRadius: l.tileRadius * k,
-      paddingHorizontal: 10 * k,
-      paddingVertical: 7 * k,
-      gap: 2 * k,
-    },
-    factValue: text('factValue', k),
-    contact: {
-      borderRadius: l.tileRadius * k,
-      paddingHorizontal: 12 * k,
-      paddingVertical: 8 * k,
-      gap: 3 * k,
-    },
-    contactLine: { flexDirection: 'row', alignItems: 'center', gap: 10 * k },
-    contactLabel: { width: l.contactLabel * k },
   });
-  return { ...styles, k };
-};

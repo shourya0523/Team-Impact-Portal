@@ -1,5 +1,25 @@
 # Athlete card
 
+> **Current faces (approved mock-ups, `_face_front` / `_face_back`).** Both renderers now draw the
+> Impact Card from `native/ImpactFaces.tsx` and `web/ImpactFaces.tsx` (keep the two in step), sized
+> by `impact` / `impactText` in `spec.ts` on a 330 × 462 card:
+>
+> - **Frame:** a lit foil frame in accent, white and team light, which moves when motion is allowed.
+> - **Front:**
+>   - the photo in an inset window with a hairline, an inner shade and a soft team glow; with no photo it shows the initials on the glow
+>   - a header with the logo, "Impact Card", the season and the jersey number
+>   - a team-tinted glass name panel: the first name in spaced capitals, the surname in Jersey 25 fading from white to the team light, the position line, and class, major and division on one line
+> - **Back:** a solid, readable dark face with accent labels, white roles, skill chips, "Looking for", contact (when shared), a footer and a ghost number.
+> - **Holo sheen:** across the whole front, and only along the top of the back. Not drawn under reduced motion or in exports.
+>
+> `prepareCard` adds the fields these faces need (`teamLight`, `teamGlow`, `surname`, `cells`,
+> `about`, `footer`). The web PNG export (`apps/athlete/src/components/cardPng.ts`) draws the same
+> faces on a canvas.
+>
+> The photo palette, the generated art (`frontArt` / `backArt`, `CardArt`, `PhotoBleed`) and the
+> rookie layout described below are no longer drawn. They stay exported, and their tests still run,
+> until callers stop importing them. The `palette` prop is accepted and ignored.
+
 A flippable, impact-card-style athlete card. The **front** is the rookie card from the Signing
 Day mockups (TI-114): team colour stripe, jersey number over the photo, name, position and team,
 then class, major and division. The **back** has the experience rows, skills and personal info.
@@ -20,7 +40,7 @@ import { AthleteCard, sampleAthlete } from '@team-impact/ui-primitives/web';
 
 <AthleteCard
   athlete={{ ...sampleAthlete, photoUri }} // AthleteCardData, see types.ts
-  width={340} // height follows CARD_HEIGHT / CARD_WIDTH
+  width={330} // height follows CARD_HEIGHT / CARD_WIDTH
   flipped={flipped} // optional: controlled
   onFlippedChange={setFlipped} // optional
   palette={storedPalette} // optional: skip photo colour sampling

@@ -15,7 +15,6 @@ import {
   makeStyles,
   Text,
   useLightTeam,
-  useTeamLight,
   useTheme,
   type IconName,
 } from '@/ui';
@@ -68,12 +67,12 @@ const ICON: Record<string, IconName> = Object.fromEntries(ALL_TABS.map((t) => [t
 /**
  * The floating tab bar: a glass bar (blurred on web only, a near-opaque wash on native) with a lit
  * top edge and a shadow, over a scrim that fades the screen into the ground so content never peeks
- * around it. The current tab carries a short bar in the team's light.
+ * around it. The current tab carries a short accent bar (mock-up `tabbar`).
  */
 function FloatingTabBar({ state, descriptors, navigation, insets }: BottomTabBarProps) {
   const styles = useStyles();
   const theme = useTheme();
-  const lit = useTeamLight();
+  const accent = theme.stage.accent;
   return (
     <View style={styles.dock} pointerEvents="box-none">
       <View style={styles.scrim} pointerEvents="none" />
@@ -108,7 +107,7 @@ function FloatingTabBar({ state, descriptors, navigation, insets }: BottomTabBar
               <Text variant="caption" weight="semibold" style={{ color }}>
                 {title}
               </Text>
-              <View style={[styles.mark, on && { backgroundColor: lit }]} />
+              <View style={[styles.mark, on && { backgroundColor: accent }]} />
             </Pressable>
           );
         })}
@@ -143,7 +142,7 @@ const useStyles = makeStyles((t) => ({
     paddingHorizontal: spacing.sm,
     borderRadius: radius.box,
     borderWidth: 1,
-    borderColor: t.glass.light.border,
+    borderColor: t.stage.panelEdge,
     overflow: 'hidden',
     boxShadow: [{ offsetX: 0, offsetY: spacing.snug, blurRadius: spacing.xl, color: t.shadow.bar }],
   },

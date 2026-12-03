@@ -62,6 +62,10 @@ export const colors = {
     text: WHITE,
     textMuted: '#D5DCEA',
     label: '#B9C0CB',
+    /** Accent on the card's dark face: "Season 2026", the position, the back's section labels. */
+    accent: '#FF5C71',
+    /** The card's own dark ground behind the photo window and on the back's lower half. */
+    face: '#0B0D12',
     /** The Impact Card's generated art (ui-primitives athlete-card). */
     art: {
       navyDeep: '#0D2244',
@@ -129,6 +133,44 @@ export interface Theme {
   litEdge: { from: string; to: string; rest: string };
   shadow: { bar: string; panel: string; card: string };
   scrim: string;
+  /**
+   * Athlete app stage (Signing Day mock-ups): the lit ground, glass panels, lit borders and the
+   * accent that colours eyebrows and one title word. The team colour itself arrives at runtime.
+   */
+  stage: {
+    /** Accent text: eyebrows, the title's accent word, "VS", active tab mark. */
+    accent: string;
+    /** Opacity of the team's stadium light across the top of the ground. */
+    teamGlow: number;
+    /** The faint accent light low on the opposite side. */
+    accentGlow: string;
+    /** Glass panel (translucent) with its hairline and top highlight. */
+    panel: string;
+    panelEdge: string;
+    panelHighlight: string;
+    /** Fill inside a lit border: dark glass that lets the edge light bleed in. */
+    litFill: string;
+    /** A lit border or line away from its hot spot. */
+    litRest: string;
+    /** Chrome: the top bar and the floating tab bar. */
+    bar: string;
+    tabBar: string;
+    barEdge: string;
+    /** Community tile behind its monogram, and the unlit ring around it. */
+    tile: string;
+    ring: string;
+    /** Ring around an initials avatar. */
+    avatarRing: string;
+    /** Status dots: published / waiting for review. */
+    good: string;
+    warn: string;
+    /** Team Impact announcement panel and its secondary and accent text. */
+    announce: string;
+    announceMuted: string;
+    announceAccent: string;
+    /** Light-theme sheet laid over a dark photo or the card (never a dark smear on a light ground). */
+    shade: string;
+  };
   /** Opacity of a disabled control. */
   disabledOpacity: number;
 }
@@ -188,6 +230,28 @@ const dark: Theme = {
   litEdge: { from: '#6FA0FF', to: RED, rest: alpha(WHITE, 0.1) },
   shadow: { bar: alpha(BLACK, 0.6), panel: alpha(BLACK, 0.34), card: alpha(BLACK, 0.45) },
   scrim: alpha(BLACK, 0.6),
+  stage: {
+    accent: '#FF5C71',
+    teamGlow: 0.62,
+    accentGlow: alpha(ACTION, 0.3),
+    panel: alpha(WHITE, 0.08),
+    panelEdge: alpha(WHITE, 0.22),
+    panelHighlight: alpha(WHITE, 0.22),
+    litFill: alpha('#090B10', 0.8),
+    litRest: alpha(WHITE, 0.22),
+    bar: alpha('#0A0C12', 0.52),
+    tabBar: alpha('#0E1118', 0.72),
+    barEdge: alpha(WHITE, 0.22),
+    tile: '#14171D',
+    ring: alpha(WHITE, 0.28),
+    avatarRing: alpha(WHITE, 0.24),
+    good: '#7EE2A8',
+    warn: '#F2C14E',
+    announce: alpha(NAVY, 0.72),
+    announceMuted: '#C5CFE3',
+    announceAccent: '#FFC2CA',
+    shade: alpha(BLACK, 0.88),
+  },
   disabledOpacity: 0.5,
 };
 
@@ -249,6 +313,28 @@ const light: Theme = {
   litEdge: { from: BLUE_FILL, to: RED, rest: alpha(NAVY, 0.12) },
   shadow: { bar: alpha(NAVY, 0.18), panel: alpha(NAVY, 0.14), card: alpha(NAVY, 0.22) },
   scrim: alpha('#0E1F40', 0.45),
+  stage: {
+    accent: ACTION_PRESSED,
+    teamGlow: 0.2,
+    accentGlow: alpha(ACTION, 0.08),
+    panel: alpha(WHITE, 0.72),
+    panelEdge: alpha(NAVY, 0.16),
+    panelHighlight: alpha(WHITE, 0.9),
+    litFill: alpha(WHITE, 0.9),
+    litRest: alpha(NAVY, 0.16),
+    bar: alpha('#F4F7FC', 0.8),
+    tabBar: alpha(WHITE, 0.84),
+    barEdge: alpha(NAVY, 0.14),
+    tile: WHITE,
+    ring: alpha(NAVY, 0.22),
+    avatarRing: alpha(NAVY, 0.28),
+    good: '#1F8A4C',
+    warn: '#A86F00',
+    announce: alpha(NAVY, 0.94),
+    announceMuted: '#C5CFE3',
+    announceAccent: '#FFC2CA',
+    shade: alpha(BLACK, 0.7),
+  },
   disabledOpacity: 0.5,
 };
 

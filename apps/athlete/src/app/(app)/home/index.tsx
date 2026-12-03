@@ -1,17 +1,18 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
-import type { Community, FeedScope } from '@team-impact/contracts';
-import { alpha, colors, radius, spacing } from '@team-impact/ui-tokens';
+import { View } from 'react-native';
+import type { CalendarEvent, Community, FeedScope } from '@team-impact/contracts';
+import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
+import { monthDay } from '@/components/format';
 import { PostCard } from '@/components/post-card';
+import { BrandBar, CommunityTiles, Fab, Ticket, type Tile } from '@/components/stage';
 import { FeedSkeleton } from '@/components/post-skeleton';
 import {
   Async,
   Chip,
   EmptyState,
   Gutter,
-  IconButton,
   PageFooter,
   RefreshError,
   ScreenList,
@@ -20,12 +21,9 @@ import { useApi } from '@/hooks/useApi';
 import { useRefreshOnPostsChanged } from '@/hooks/postsChanged';
 import { usePaged } from '@/hooks/usePaged';
 import { useRole } from '@/navigation/role';
-import { KIND_STYLE, monogram } from '@/theme';
-import { Avatar, Icon, Text, makeStyles, useTheme } from '@/ui';
+import { monogram } from '@/theme';
+import { makeStyles } from '@/ui';
 
-const BUBBLE = 64;
-const LOCK = 22;
-const FAB = 60;
 /** What each chip says when it has no posts; `find` offers a way to join communities. */
 const EMPTY: Record<FeedScope, { title: string; body: string; find: boolean }> = {
   all: {
@@ -49,62 +47,62 @@ const isPrivate = (x: Community) =>
 
 /**
  * A row of shortcuts to the communities you're in, medical ones included (PRD v2.3): only you see
- * this row, so it shows your own memberships. Private communities carry a small lock.
+ * this row, so it shows your own memberships. Private communities carry a small lock. Your team
+ * and Team Impact get the lit ring.
  */
-function CommunityBubbles({ communities }: { communities: Community[] }) {
-  const styles = useStyles();
-  const theme = useTheme();
-  const shown = communities.filter((x) => x.myMembership);
+function useCommunityTiles(communities: Community[]): Tile[] {
   const open = (id: string) => router.push({ pathname: '/me/communities/[id]', params: { id } });
+  return [
+    ...communities
+      .filter((x) => x.myMembership)
+      .map((x) => ({
+        id: x.id,
+        label:
+          x.kind === 'team_impact'
+            ? 'Team Impact'
+            : x.kind === 'team'
+              ? 'My team'
+              : x.name.split(' ')[0]!,
+        mono: x.kind === 'team_impact' ? 'TI' : monogram(x.name, x.kind === 'team'),
+        lit: x.kind === 'team' || x.kind === 'team_impact',
+        locked: isPrivate(x),
+        onPress: () => open(x.id),
+      })),
+    {
+      id: 'more',
+      label: 'Find more',
+      icon: 'plus' as const,
+      onPress: () => router.push('/me/communities'),
+    },
+  ];
+}
+
+/** "Home game vs Bates" in Tufts' feed → TUFTS vs BATES; anything else keeps its title. */
+const matchUp = (e: CalendarEvent) => {
+  const m = e.title.match(/\bvs\.?\s+(.+)$/i);
+  if (!m) return { title: e.title };
+  return { home: e.community.name.split(' ')[0]!, away: m[1]!.trim() };
+};
+
+/** The next thing on your calendar, as a ticket. Nothing upcoming, no ticket. */
+function NextUp({ events }: { events: CalendarEvent[] }) {
+  const styles = useStyles();
+  const now = Date.now();
+  const next = events
+    .filter((e) => new Date(e.startsAt).getTime() >= now && e.moderation === 'approved')
+    .sort((a, b) => a.startsAt.localeCompare(b.startsAt))[0];
+  if (!next) return null;
+  const d = monthDay(next.startsAt);
+  const eyebrow = `Next up · ${d.weekday} ${d.time} · ${next.location}`;
   return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={styles.bubbles}
-      accessibilityLabel="Your communities"
-    >
-      {shown.map((x) => {
-        const k = KIND_STYLE[x.kind];
-        const label = x.kind === 'team' ? 'My team' : x.name.split(' ')[0]!;
-        return (
-          <Pressable
-            key={x.id}
-            onPress={() => open(x.id)}
-            accessibilityRole="button"
-            accessibilityLabel={x.name}
-            style={styles.bubble}
-          >
-            <View style={[styles.ring, { borderColor: colors.action }]}>
-              <View style={[styles.bubbleFill, { backgroundColor: k.band }]}>
-                <Text variant="display" size="xs" color={k.onBand} accessibilityRole="none">
-                  {x.kind === 'team_impact' ? 'TI' : monogram(x.name, x.kind === 'team')}
-                </Text>
-              </View>
-              {isPrivate(x) && (
-                <View style={styles.lockBadge}>
-                  <Icon name="lock" size={11} color={theme.text.primary} strokeWidth={2.8} />
-                </View>
-              )}
-            </View>
-            <Text variant="caption" weight="semibold" numberOfLines={1}>
-              {x.kind === 'team_impact' ? 'Team Impact' : label}
-            </Text>
-          </Pressable>
-        );
-      })}
-      <Pressable
-        onPress={() => router.push('/me/communities')}
-        accessibilityRole="button"
-        style={styles.bubble}
-      >
-        <View style={[styles.ring, styles.more]}>
-          <Icon name="plus" size={24} color={theme.text.secondary} />
-        </View>
-        <Text variant="caption" weight="semibold">
-          Find more
-        </Text>
-      </Pressable>
-    </ScrollView>
+    <View style={styles.gutter}>
+      <Ticket
+        eyebrow={eyebrow}
+        {...matchUp(next)}
+        accessibilityLabel={`${eyebrow}. ${next.title}`}
+        onPress={() => router.push({ pathname: '/events/[id]', params: { id: next.id } })}
+      />
+    </View>
   );
 }
 
@@ -121,48 +119,29 @@ export default function Home() {
   const feed = usePaged((cursor) => api.feed(cursor, filter), [filter]);
   useRefreshOnPostsChanged(feed.refresh);
   const communities = useApi(() => api.communities());
+  const events = useApi(() => api.events());
+  const tiles = useCommunityTiles(
+    communities.state.status === 'ready' ? communities.state.data : [],
+  );
   const canPost = role !== 'parent' && role !== 'recruiter';
 
   return (
     <ScreenList
-      eyebrow="Team IMPACT"
       title="Home"
-      right={
-        <View style={styles.actions}>
-          <IconButton
-            icon="bell"
-            label="Notifications"
-            dot
-            onPress={() => router.push('/home/notifications')}
-          />
-          {me && (
-            <Pressable
-              onPress={() => router.push('/me')}
-              accessibilityRole="button"
-              accessibilityLabel="Your profile"
-            >
-              <Avatar name={`${me.firstName} ${me.lastName}`} role={me.role} />
-            </Pressable>
+      bleed
+      bar={
+        <BrandBar
+          me={me && { name: `${me.firstName} ${me.lastName}`, photoUrl: me.avatarUrl }}
+          unread
+        >
+          {communities.state.status === 'ready' && role !== 'recruiter' && (
+            <CommunityTiles tiles={tiles} label="Your communities" />
           )}
-        </View>
+        </BrandBar>
       }
-      floating={
-        canPost && (
-          <Pressable
-            onPress={() => router.push('/home/compose')}
-            accessibilityRole="button"
-            accessibilityLabel="New post"
-            style={styles.fab}
-          >
-            <Icon name="plus" size={26} color={colors.white} strokeWidth={2.4} />
-          </Pressable>
-        )
-      }
+      floating={canPost && <Fab label="New post" onPress={() => router.push('/home/compose')} />}
       top={
         <>
-          {communities.state.status === 'ready' && role !== 'recruiter' && (
-            <CommunityBubbles communities={communities.state.data} />
-          )}
           <View style={styles.chips}>
             <Chip label="All" selected={filter === 'all'} onPress={() => setFilter('all')} />
             <Chip label="My team" selected={filter === 'team'} onPress={() => setFilter('team')} />
@@ -172,6 +151,9 @@ export default function Home() {
               onPress={() => setFilter('communities')}
             />
           </View>
+          {events.state.status === 'ready' && role !== 'recruiter' && (
+            <NextUp events={events.state.data} />
+          )}
           <RefreshError failure={feed.failure} onRetry={feed.refresh} />
         </>
       }
@@ -180,8 +162,9 @@ export default function Home() {
       onEndReached={feed.loadMore}
       refreshing={feed.refreshing}
       onRefresh={() => {
-        // A community joined elsewhere shows in the bubbles too.
+        // A community joined elsewhere shows in the tiles too.
         communities.reload();
+        events.reload();
         feed.refresh();
       }}
       empty={
@@ -214,61 +197,7 @@ export default function Home() {
   );
 }
 
-const useStyles = makeStyles((t) => ({
-  bubbles: { paddingHorizontal: spacing.md, gap: spacing.md },
-  bubble: { width: BUBBLE, alignItems: 'center', gap: spacing.xs },
-  ring: {
-    width: BUBBLE,
-    height: BUBBLE,
-    borderRadius: BUBBLE / 2,
-    borderWidth: 3,
-    padding: spacing.xs,
-  },
-  more: {
-    borderStyle: 'dashed',
-    borderColor: t.text.muted,
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  bubbleFill: {
-    flex: 1,
-    borderRadius: BUBBLE / 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  lockBadge: {
-    position: 'absolute',
-    right: -4,
-    bottom: -4,
-    width: LOCK,
-    height: LOCK,
-    borderRadius: LOCK / 2,
-    backgroundColor: t.glass.dark.top,
-    borderWidth: 1,
-    borderColor: t.hairline,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+const useStyles = makeStyles(() => ({
   chips: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.md },
-  actions: { flexDirection: 'row', gap: spacing.sm },
-  fab: {
-    position: 'absolute',
-    right: spacing.md,
-    bottom: spacing.md,
-    width: FAB,
-    height: FAB,
-    borderRadius: radius.box,
-    backgroundColor: colors.action,
-    alignItems: 'center',
-    justifyContent: 'center',
-    boxShadow: [
-      {
-        offsetX: 0,
-        offsetY: spacing.sm,
-        blurRadius: spacing.lg,
-        color: alpha(colors.action, 0.35),
-      },
-    ],
-  },
+  gutter: { paddingHorizontal: spacing.md },
 }));

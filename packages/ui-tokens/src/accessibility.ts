@@ -1,5 +1,6 @@
 /** WCAG helpers and the list of every text/background pair the design system uses, in both themes. */
 import { alpha, colors, themes, type Theme } from './colors';
+import { teamLight } from './team';
 
 export const contrastThreshold = {
   /** WCAG 1.4.3 AA, normal text. */
@@ -149,6 +150,28 @@ function themeTextPairs(t: Theme): ColorPair[] {
     text(`${n}: link on a selected row`, t.act.text, s.selected),
     text(`${n}: muted text on a selected row`, t.text.muted, s.selected),
     text(`${n}: error text on error tint`, t.attention.text, s.errorTint),
+    // App stage (Signing Day mock-ups): accent words, glass panels, lit-border fills, announcements.
+    ...(
+      [
+        ['ground', s.appGround],
+        ['glass panel', over(t.stage.panel, s.appGround)],
+        ['lit fill', over(t.stage.litFill, s.appGround)],
+        ['top bar', over(t.stage.bar, s.appGround)],
+        ['tab bar', over(t.stage.tabBar, s.appGround)],
+      ] as const
+    ).flatMap(([label, bg]) => [
+      text(`${n}: accent text on ${label}`, t.stage.accent, bg),
+      text(`${n}: primary text on ${label}`, t.text.primary, bg),
+      text(`${n}: muted text on ${label}`, t.text.muted, bg),
+    ]),
+    text(`${n}: white on announcement`, colors.white, over(t.stage.announce, s.appGround)),
+    text(`${n}: muted on announcement`, t.stage.announceMuted, over(t.stage.announce, s.appGround)),
+    text(
+      `${n}: accent on announcement`,
+      t.stage.announceAccent,
+      over(t.stage.announce, s.appGround),
+    ),
+    text(`${n}: primary text on community tile`, t.text.primary, t.stage.tile),
     // App: a selected chip or segment is the inverse of the ground.
     text(`${n}: selected chip label on inverse fill`, t.ground, t.text.primary),
     // Disabled controls are exempt from WCAG contrast, but their label stays legible as large text.
@@ -183,6 +206,9 @@ function themeUiPairs(t: Theme): ColorPair[] {
       s.ground,
     ),
     uiPair(`${n}: lit edge (blue end) on ground`, t.litEdge.from, s.ground),
+    uiPair(`${n}: status dot (good) on pill`, t.stage.good, s.pill),
+    uiPair(`${n}: status dot (warn) on pill`, t.stage.warn, s.pill),
+    uiPair(`${n}: default team light on app ground`, teamLight(null, t.ground), s.appGround),
     // App switch: the off track is the field border, the on track is the action red.
     uiPair(`${n}: switch off track on app ground`, t.field.border, s.appGround),
     uiPair(`${n}: switch on track on app ground`, colors.action, s.appGround),
@@ -201,6 +227,9 @@ export const textPairs: readonly ColorPair[] = [
   text('card text on card surface', colors.card.text, colors.card.surface),
   text('card textMuted on card surface', colors.card.textMuted, colors.card.surface),
   text('card label on card surface', colors.card.label, colors.card.surface),
+  text('card accent on card face', colors.card.accent, colors.card.face),
+  text('card accent on card raised surface', colors.card.accent, colors.card.surfaceRaised),
+  text('card textMuted on card raised surface', colors.card.textMuted, colors.card.surfaceRaised),
   text('card text on card raised surface', colors.card.text, colors.card.surfaceRaised),
   // App community cover bands (apps/athlete/src/theme.ts): dark fills in both themes.
   text('white on medical band', colors.white, colors.card.art.navyDeep),

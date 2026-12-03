@@ -1,15 +1,30 @@
 import { router } from 'expo-router';
-import { Linking, Pressable, View } from 'react-native';
+import { Image, Linking, Pressable, View } from 'react-native';
 import type { Post } from '@team-impact/contracts';
-import { colors, layout, radius, spacing } from '@team-impact/ui-tokens';
+import { alpha, colors, layout, radius, spacing } from '@team-impact/ui-tokens';
 import { Rally } from '@/components/activity';
 import { ROLE_LABEL, shortDate } from '@/components/format';
 import { blockable, ReportButton, type ReportAction } from '@/components/Report';
 import { useRole } from '@/navigation/role';
 import { monogram } from '@/theme';
-import { Avatar, Pill, Card, Icon, Text, makeStyles, useTheme } from '@/ui';
+import {
+  Button,
+  GlassPanel,
+  gradient,
+  Icon,
+  LitBorder,
+  LitEdge,
+  Logo,
+  makeStyles,
+  Pill,
+  RingAvatar,
+  Text,
+  useStage,
+  useTheme,
+} from '@/ui';
 
-const TILE = 40;
+const TILE = layout.app.byline;
+const SHORT_HEADLINE = 32;
 
 /**
  * The posts a report or block takes out of a list: a report hides that one post for you, a block
@@ -24,18 +39,17 @@ type Remove = (drop: (p: Post) => boolean) => void;
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-/** Opens the post with its comments. */
+/** Opens the post with its comments: a speech bubble and the count, no box (mock-up feed row). */
 function CommentsButton({ post }: { post: Post }) {
   const styles = useStyles();
-  const theme = useTheme();
   return (
     <Pressable
       onPress={() => router.push({ pathname: '/home/posts/[id]', params: { id: post.id } })}
       accessibilityRole="button"
-      style={styles.action}
+      style={({ pressed }) => [styles.action, pressed && styles.pressed]}
     >
-      <Icon name="bubble" size={16} color={theme.text.primary} />
-      <Text variant="small" weight="semibold">
+      <Icon name="bubble" size={22} />
+      <Text variant="body" weight="semibold">
         {plural(post.commentCount, 'comment')}
       </Text>
     </Pressable>
@@ -46,53 +60,145 @@ function CommentsButton({ post }: { post: Post }) {
 const reportable = (post: Post, myId: string | undefined) =>
   !post.official && post.author.id !== myId;
 
-/** From Team Impact, not the staff member who wrote it. */
-function Announcement({ post, onRemove }: { post: Post; onRemove?: Remove }) {
+/** An announcement's first sentence is its headline; the rest is the body. */
+const headline = (text: string) => {
+  const m = text.match(/^(.+?[.!?])(\s+[\s\S]*)?$/);
+  if (!m || m[1]!.length > 80) return { title: null, body: text };
+  return { title: m[1]!, body: m[2]?.trim() || null };
+};
+
+/** Rally and comments under a post; recruiters only read (the API refuses their Rally). */
+function Actions({ post, report }: { post: Post; report?: React.ReactNode }) {
   const styles = useStyles();
-  const { role, me } = useRole();
+  const { role } = useRole();
   return (
-    <View style={styles.announcement}>
-      <View style={styles.byline}>
-        <View style={styles.megaphone}>
-          <Icon name="horn" size={18} color={colors.white} />
-        </View>
-        <View style={styles.grow}>
-          <Text weight="semibold" color="onFill">
-            Team IMPACT
-          </Text>
-          <Text variant="caption" weight="medium" color="onFillMuted">
-            Announcement · {shortDate(post.createdAt)}
-          </Text>
-        </View>
-        {reportable(post, me?.id) && (
-          <ReportButton
-            target={{ kind: 'post', id: post.id }}
-            onDone={(action) => onRemove?.(removedBy(post, action))}
-          />
-        )}
-      </View>
-      <Text
-        variant="display"
-        size="xs"
-        color="onFill"
-        accessibilityRole="none"
-        style={styles.mixedCase}
-      >
-        {post.text}
-      </Text>
-      <View style={styles.actions}>
-        {role !== 'recruiter' && <Rally post={post} />}
-        {role !== 'recruiter' && <CommentsButton post={post} />}
-      </View>
+    <View style={styles.actions}>
+      {role !== 'recruiter' && <Rally post={post} plain />}
+      {role !== 'recruiter' && <CommentsButton post={post} />}
+      <View style={styles.grow} />
+      {report}
     </View>
   );
 }
 
 /**
- * One post as the home feed and community pages show it: author, where and when, report and
- * block, rally and comments. `showCommunity` is off on a community's own page, where naming the
- * community again is noise. After a report or block, `onRemove` gets which posts to drop from the
- * list, so it updates on the device instead of loading again.
+ * From Team Impact, not the staff member who wrote it (mock-up `announcement`): a lit-border panel
+ * in navy with the logo, a headline in the display face with its last word in the pale accent,
+ * then the rest.
+ */
+function Announcement({ post, onRemove }: { post: Post; onRemove?: Remove }) {
+  const styles = useStyles();
+  const theme = useTheme();
+  const { me } = useRole();
+  const { title, body } = headline(post.text);
+  const words = title?.split(' ') ?? [];
+  // Short headlines get the mock-up's 30; longer ones step down so they stay two lines.
+  const size = (title?.length ?? 0) <= SHORT_HEADLINE ? 'md' : 'sm';
+  return (
+    <View style={styles.boxed}>
+      <LitBorder fill={theme.stage.announce} contentStyle={styles.announcement}>
+        <View style={styles.byline}>
+          <Logo size="xs" variant="dark" />
+          <View style={styles.grow}>
+            <Text weight="semibold" color="onFill">
+              Team IMPACT
+            </Text>
+            <Text variant="small" style={{ color: theme.stage.announceMuted }}>
+              Announcement · {shortDate(post.createdAt)}
+            </Text>
+          </View>
+          <Icon name="horn" size={24} color={theme.stage.announceAccent} />
+        </View>
+        {title && (
+          <Text variant="display" size={size} color="onFill" accessibilityRole="none">
+            {words.slice(0, -1).join(' ')}
+            {words.length > 1 ? ' ' : ''}
+            <Text
+              variant="display"
+              size={size}
+              accessibilityRole="none"
+              style={{ color: theme.stage.announceAccent }}
+            >
+              {words.at(-1)}
+            </Text>
+          </Text>
+        )}
+        {body && <Text color="onFill">{body}</Text>}
+        <Actions
+          post={post}
+          report={
+            reportable(post, me?.id) && (
+              <ReportButton
+                quiet
+                target={{ kind: 'post', id: post.id }}
+                onDone={(action) => onRemove?.(removedBy(post, action))}
+              />
+            )
+          }
+        />
+      </LitBorder>
+    </View>
+  );
+}
+
+/** A job or internship (mock-up `opportunity`): a glass panel with the role, closing date, Apply. */
+function Opportunity({
+  post,
+  report,
+}: {
+  post: Post & { kind: 'opportunity' };
+  report: React.ReactNode;
+}) {
+  const styles = useStyles();
+  const stage = useStage();
+  const o = post.opportunity;
+  return (
+    <View style={styles.boxed}>
+      <GlassPanel style={styles.opportunity}>
+        <View style={styles.byline}>
+          <View style={styles.company}>
+            <Text variant="numeral" size="sm">
+              {monogram(o.company.name)}
+            </Text>
+          </View>
+          <View style={styles.grow}>
+            <Text weight="semibold" numberOfLines={1}>
+              {o.company.name}
+            </Text>
+            <Text variant="small" color="muted" numberOfLines={1}>
+              Opportunity · {shortDate(post.createdAt)}
+            </Text>
+          </View>
+          {report}
+        </View>
+        {post.moderation !== 'approved' && <Pill label="Waiting for review" tone="warn" />}
+        <View style={styles.opportunityRow}>
+          <Icon name="briefcase" size={24} color={stage.accent} />
+          <View style={styles.grow}>
+            <Text variant="title">{o.title}</Text>
+            <Text variant="small" color="muted">
+              {o.closesOn ? `Closes ${shortDate(o.closesOn)}` : 'Open'}
+            </Text>
+          </View>
+        </View>
+        <Button
+          label="Apply"
+          size="sm"
+          accessibilityRole="link"
+          onPress={() => Linking.openURL(o.link)}
+        />
+      </GlassPanel>
+    </View>
+  );
+}
+
+/**
+ * One post as the home feed and community pages show it (mock-up feed row): a full-width row under
+ * a hairline with the byline (ring avatar, name, role pill, where and when), a full-bleed photo
+ * when there is one, the text, then Rally, comments and the report flag. `showCommunity` is off on
+ * a community's own page, where naming the community again is noise. After a report or block,
+ * `onRemove` gets which posts to drop from the list, so it updates on the device instead of
+ * loading again.
  */
 export function PostCard({
   post,
@@ -105,162 +211,131 @@ export function PostCard({
 }) {
   const styles = useStyles();
   const theme = useTheme();
-  const { role, me } = useRole();
+  const { me } = useRole();
   if (post.kind === 'announcement') return <Announcement post={post} onRemove={onRemove} />;
+  const report = reportable(post, me?.id) && (
+    <ReportButton
+      quiet
+      target={{ kind: 'post', id: post.id }}
+      author={blockable(post.author, post.community.kind)}
+      onDone={(action) => onRemove?.(removedBy(post, action))}
+    />
+  );
+  if (post.kind === 'opportunity') return <Opportunity post={post} report={report} />;
   const where = !showCommunity
     ? null
     : post.community.kind === 'team'
       ? `Team only · ${post.community.name}`
       : `in ${post.community.name}`;
+  const name = `${post.author.firstName} ${post.author.lastName}`;
+  const lead = post.author.role === 'coach' || post.author.role === 'staff';
   return (
-    <Card>
-      <View style={styles.byline}>
-        {post.kind === 'opportunity' ? (
-          <View style={styles.company}>
-            <Text variant="small" weight="semibold" color="onFill">
-              {monogram(post.opportunity.company.name)}
-            </Text>
-          </View>
-        ) : (
-          <Avatar
-            name={`${post.author.firstName} ${post.author.lastName}`}
-            role={post.author.role}
-          />
-        )}
-        <View style={styles.bylineText}>
+    <View style={styles.row}>
+      <View style={[styles.byline, styles.rowByline]}>
+        <RingAvatar name={name} uri={post.author.avatarUrl} lead={lead} />
+        <View style={styles.grow}>
           <View style={styles.nameRow}>
-            <Text weight="semibold">
-              {post.kind === 'opportunity'
-                ? post.opportunity.company.name
-                : `${post.author.firstName} ${post.author.lastName}`}
+            <Text weight="semibold" numberOfLines={1} style={styles.shrink}>
+              {name}
             </Text>
-            {post.kind === 'post' && post.author.role !== 'athlete' && (
-              <Pill label={ROLE_LABEL[post.author.role]} />
+            {post.author.role !== 'athlete' && (
+              <Pill label={ROLE_LABEL[post.author.role]} tone={lead ? 'attention' : 'neutral'} />
             )}
           </View>
           <View style={styles.meta}>
             {where && post.community.kind === 'team' && (
-              <Icon name="lock" size={12} color={theme.text.muted} strokeWidth={2.4} />
+              <Icon name="lock" size={14} color={theme.text.muted} strokeWidth={2.4} />
             )}
-            <Text variant="caption" weight="medium" color="muted" numberOfLines={1}>
-              {post.kind === 'opportunity' ? 'Opportunity · ' : ''}
+            <Text variant="small" color="muted" numberOfLines={1} style={styles.shrink}>
               {where ? `${where} · ` : ''}
               {shortDate(post.createdAt)}
             </Text>
           </View>
         </View>
-        {reportable(post, me?.id) && (
-          <ReportButton
-            target={{ kind: 'post', id: post.id }}
-            author={blockable(post.author, post.community.kind)}
-            onDone={(action) => onRemove?.(removedBy(post, action))}
+      </View>
+      {post.imageUrl && (
+        <View style={styles.photo}>
+          <Image
+            source={{ uri: post.imageUrl, height: layout.app.photo }}
+            style={styles.photoImage}
+            resizeMode="cover"
+            accessibilityIgnoresInvertColors
+            accessibilityLabel="Photo"
           />
-        )}
-      </View>
-      {post.moderation !== 'approved' && <Pill label="Waiting for review" tone="attention" />}
-      {post.kind === 'opportunity' ? (
-        <View style={styles.opportunity}>
-          <View style={styles.briefcase}>
-            <Icon name="briefcase" size={20} color={colors.role.recruiter} />
+          <View
+            pointerEvents="none"
+            style={[
+              styles.photoShade,
+              gradient(
+                `linear-gradient(180deg, ${alpha(colors.black, 0)} 55%, ${theme.stage.shade} 100%)`,
+              ),
+            ]}
+          />
+          <View style={styles.photoEdge}>
+            <LitEdge height={3} />
           </View>
-          <View style={styles.grow}>
-            <Text variant="display" size="xs" accessibilityRole="none">
-              {post.opportunity.title}
-            </Text>
-            <Text variant="caption" weight="medium" color="muted">
-              {post.opportunity.closesOn
-                ? `Closes ${shortDate(post.opportunity.closesOn)}`
-                : 'Open'}
-            </Text>
-          </View>
-          <Pressable
-            onPress={() => Linking.openURL(post.opportunity.link)}
-            accessibilityRole="link"
-            style={styles.apply}
-          >
-            <Text variant="small" weight="semibold" color="onFill">
-              Apply
-            </Text>
-          </Pressable>
         </View>
-      ) : (
-        <Text variant="lead">{post.text}</Text>
       )}
-      <View style={styles.actions}>
-        {/* Recruiters only read: the API refuses their Rally, and the post page sits under the Home
-            tab, which they don't have. */}
-        {role !== 'recruiter' && <Rally post={post} />}
-        {role !== 'recruiter' && <CommentsButton post={post} />}
+      <View style={[styles.body, post.imageUrl && styles.bodyAfterPhoto]}>
+        {post.moderation !== 'approved' && <Pill label="Waiting for review" tone="warn" />}
+        {post.text ? <Text variant={post.imageUrl ? 'body' : 'lead'}>{post.text}</Text> : null}
       </View>
-    </Card>
+      <Actions post={post} report={report} />
+    </View>
   );
 }
 
 const useStyles = makeStyles((t) => ({
-  byline: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  bylineText: { flex: 1, gap: spacing.xs },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  meta: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  actions: { flexDirection: 'row', gap: spacing.sm },
   grow: { flex: 1 },
-  // Announcements are sentences: condensed display face, but not shouted in caps.
-  mixedCase: { textTransform: 'none' },
-  announcement: {
-    backgroundColor: colors.brand,
-    borderRadius: radius.box,
-    padding: spacing.md,
-    gap: spacing.md,
+  shrink: { flexShrink: 1 },
+  pressed: { opacity: 0.7 },
+  // Feed rows are full width, split by hairlines; only announcements and opportunities are boxed.
+  row: { borderTopWidth: 1, borderTopColor: t.hairline },
+  boxed: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
+  byline: { flexDirection: 'row', alignItems: 'center', gap: spacing.snug },
+  rowByline: {
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.snug,
+    paddingBottom: spacing.sm + spacing['2xs'],
   },
-  megaphone: {
-    width: TILE,
-    height: TILE,
-    borderRadius: radius.tag,
-    backgroundColor: colors.action,
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  meta: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  photo: { height: layout.app.photo, backgroundColor: t.stage.tile },
+  photoImage: { width: '100%', height: '100%' },
+  photoShade: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 },
+  photoEdge: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  body: { paddingHorizontal: spacing.md, gap: spacing.sm },
+  bodyAfterPhoto: { paddingTop: spacing.snug },
+  actions: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: spacing.lg,
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.xs,
+  },
+  action: {
+    minHeight: layout.minTouchTarget,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.tight,
+  },
+  announcement: {
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.snug + spacing['2xs'],
+    paddingBottom: spacing.tight,
+    gap: spacing.snug,
   },
   company: {
     width: TILE,
     height: TILE,
-    borderRadius: radius.tag,
-    backgroundColor: colors.role.recruiter,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  opportunity: {
-    borderRadius: radius.box,
-    backgroundColor: t.ground,
-    padding: spacing.md,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-  },
-  briefcase: {
-    width: TILE,
-    height: TILE,
     borderRadius: radius.control,
-    backgroundColor: t.glass.dark.top,
+    backgroundColor: t.stage.tile,
     borderWidth: 1,
-    borderColor: t.hairline,
+    borderColor: t.stage.panelEdge,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  apply: {
-    minHeight: layout.buttonHeight.sm,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.control,
-    backgroundColor: colors.action,
-    justifyContent: 'center',
-  },
-  action: {
-    minHeight: layout.minTouchTarget,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.control,
-    borderWidth: 1,
-    borderColor: t.hairline,
-    backgroundColor: t.glass.dark.top,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-  },
+  opportunity: { padding: spacing.md, gap: spacing.snug },
+  opportunityRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.snug },
 }));

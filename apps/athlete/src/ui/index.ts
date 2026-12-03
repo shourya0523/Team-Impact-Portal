@@ -4,10 +4,14 @@ export { Card, type CardProps } from './Card';
 export { FadeSlideIn } from './FadeSlideIn';
 export { Icon, type IconName } from './Icon';
 export { Input, type InputProps } from './Input';
+export { GlassPanel } from './GlassPanel';
+export { LitBorder, type LitBorderProps } from './LitBorder';
 export { LitEdge } from './LitEdge';
 export { Logo, type LogoProps } from './Logo';
 export { Pill, type PillProps, type PillTone } from './Pill';
+export { RingAvatar } from './RingAvatar';
 export { Sheet, type SheetProps } from './Sheet';
+export { StageLight } from './StageLight';
 export { Switch } from './Switch';
 export { Text, fontFor, textColor, typeStyle, type TextColor, type TextProps } from './Text';
 export { nativeFont, useAppFonts } from './fonts';
@@ -17,10 +21,14 @@ export {
   chrome,
   control,
   gradient,
+  LIGHT_REST,
+  lightAt,
   makeStyles,
+  panel,
   reading,
   useLightTeam,
   useScrollLight,
+  useStage,
   useTeamLight,
   useTheme,
   useThemePreference,

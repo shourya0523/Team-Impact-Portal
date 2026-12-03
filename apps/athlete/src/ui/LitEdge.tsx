@@ -1,28 +1,42 @@
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
-import { makeStyles, useScrollLight, useTeamLight } from './theme';
+import { gradient, LIGHT_REST, makeStyles, useScrollLight, useStage, useTheme } from './theme';
 import { useReducedMotion } from './useReducedMotion';
 
-const HEIGHT = 2;
-/** The glow is this share of the edge's width. */
-const GLOW = 0.45;
+/** Half the hot spot's width: accent in the middle, team light either side, then the rest colour. */
+const SPAN = 220;
 
 /**
- * The lit top edge of chrome and hero surfaces: a hairline with a glow in the team colour (the
- * action red until the app knows the team) that slides as the screen scrolls. It reads one shared value on the UI thread, so
- * scrolling never re-renders React; under reduced motion the glow stays put.
+ * A lit line (mock-up `LIT`): a hairline in the rest colour with a hot spot (accent at its centre,
+ * the team light either side) that slides with the stage light as the screen scrolls. The hot spot
+ * is one static gradient moved with `translateX` from the shared light value: no re-render. Under
+ * reduced motion it stays where the light rests.
  */
-export function LitEdge({ color }: { color?: string }) {
+export function LitEdge({ height = 2, color }: { height?: number; color?: string }) {
   const styles = useStyles();
-  const team = useTeamLight();
+  const stage = useStage();
+  const rest = useTheme().stage.litRest;
   const light = useScrollLight();
   const reduced = useReducedMotion();
-  const glow = useAnimatedStyle(() => ({
-    left: `${(reduced ? 0.3 : light.value) * (1 - GLOW) * 100}%`,
+  const [width, setWidth] = useState(0);
+  const team = color ?? stage.light;
+  const spot = useAnimatedStyle(() => ({
+    transform: [{ translateX: (reduced ? LIGHT_REST : light.value) * width - SPAN }],
   }));
   return (
-    <View style={styles.edge}>
-      <Animated.View style={[styles.glow, { backgroundColor: color ?? team }, glow]} />
+    <View style={[styles.edge, { height }]} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+      {width > 0 && (
+        <Animated.View
+          style={[
+            styles.spot,
+            gradient(
+              `linear-gradient(90deg, ${rest} 0%, ${team} 27%, ${stage.accent} 50%, ${team} 73%, ${rest} 100%)`,
+            ),
+            spot,
+          ]}
+        />
+      )}
     </View>
   );
 }
@@ -30,9 +44,8 @@ export function LitEdge({ color }: { color?: string }) {
 const useStyles = makeStyles((t) => ({
   edge: {
     pointerEvents: 'none',
-    height: HEIGHT,
-    backgroundColor: t.litEdge.rest,
+    backgroundColor: t.stage.litRest,
     overflow: 'hidden',
   },
-  glow: { ...StyleSheet.absoluteFill, right: undefined, width: `${GLOW * 100}%` },
+  spot: { ...StyleSheet.absoluteFill, right: undefined, width: SPAN * 2 },
 }));

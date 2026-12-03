@@ -2,10 +2,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { Platform, StyleSheet, useColorScheme, type ViewStyle } from 'react-native';
 import { useSharedValue, type SharedValue } from 'react-native-reanimated';
 import {
-  colors,
   layout,
-  readableAccent,
   resolveTeamColor,
+  teamGlow,
+  teamLight,
   resolveTheme,
   themes,
   type Theme,
@@ -18,7 +18,10 @@ type ThemeState = {
   theme: Theme;
   preference: ThemePreference;
   setPreference: (preference: ThemePreference) => void;
-  /** 0 to 1, moved by the scrolling screen; lit edges read it on the UI thread (no re-render). */
+  /**
+   * Where the stage light stands across the screen, 0 (left) to 1 (right). The scrolling screen
+   * moves it; the ground light and lit edges read it on the UI thread (no re-render).
+   */
   light: SharedValue<number>;
   /** The signed-in person's team colour once a screen has learned it (null: the action red). */
   team: string | null;
@@ -35,7 +38,7 @@ const ThemeContext = createContext<ThemeState | null>(null);
  */
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const system = useColorScheme();
-  const light = useSharedValue(0.3);
+  const light = useSharedValue(LIGHT_REST);
   const [preference, setPref] = useState<ThemePreference>('system');
   const [ready, setReady] = useState(false);
   const [team, setTeam] = useState<string | null>(null);
@@ -76,18 +79,42 @@ export const useThemePreference = () => {
 
 export const useScrollLight = () => useThemeState().light;
 
-/** Contrast the lit colour must reach against the ground (a UI graphic, not text). */
-const LIT_MIN = 3.2;
+/** Where the light rests before anything scrolls: left of centre, as in the mock-ups. */
+export const LIGHT_REST = 0.3;
+/** How far the light swings either side of centre, and how many points of scroll make a radian. */
+const LIGHT_SWING = 0.38;
+const LIGHT_PERIOD = 170;
+const LIGHT_PHASE = Math.asin((LIGHT_REST - 0.5) / LIGHT_SWING);
+
+/** The light's position for a scroll offset: it drifts sideways and back as the screen moves. */
+export const lightAt = (scrollY: number) => {
+  'worklet';
+  return 0.5 + LIGHT_SWING * Math.sin(scrollY / LIGHT_PERIOD + LIGHT_PHASE);
+};
 
 /**
  * The colour that lights the app: the team's own, lifted (dark) or deepened (light) until it shows
- * on the ground, or the action red while no screen has told the theme which team this is.
+ * on the ground. Until a screen has told the theme which team this is, brand navy (never red).
  */
 export const useTeamLight = () => {
   const { theme, team } = useThemeState();
+  return useMemo(() => teamLight(team, theme.ground), [team, theme.ground]);
+};
+
+/**
+ * Everything the stage needs: the team light (lit edges, rings), the team glow (the stadium light
+ * across the top of the ground, the card's halo) and the accent (eyebrows, one title word).
+ */
+export const useStage = () => {
+  const { theme, team } = useThemeState();
   return useMemo(
-    () => (team ? readableAccent(team, theme.ground, LIT_MIN) : colors.action),
-    [team, theme.ground],
+    () => ({
+      light: teamLight(team, theme.ground),
+      glow: teamGlow(team, theme.stage.teamGlow),
+      accent: theme.stage.accent,
+      accentGlow: theme.stage.accentGlow,
+    }),
+    [team, theme],
   );
 };
 
@@ -121,6 +148,16 @@ export const reading = (theme: Theme): ViewStyle => ({
   borderColor: theme.glass.dark.border,
 });
 
+/** Glass panel (mock-up SURF): translucent white with a hairline and a lit top edge. No blur. */
+export const panel = (theme: Theme): ViewStyle => ({
+  backgroundColor: theme.stage.panel,
+  borderWidth: 1,
+  borderColor: theme.stage.panelEdge,
+  boxShadow: [
+    { offsetX: 0, offsetY: 1, blurRadius: 0, color: theme.stage.panelHighlight, inset: true },
+  ],
+});
+
 /** Controls: light glass, no blur. */
 export const control = (theme: Theme): ViewStyle => ({
   backgroundColor: theme.glass.light.top,
@@ -132,14 +169,13 @@ export const control = (theme: Theme): ViewStyle => ({
  * Chrome and overlays (tab bar, sheets): the one place blur is used, and only on web where the
  * compositor does it. Native gets a near-opaque wash instead of a live blur.
  */
-export const chrome = (theme: Theme): ViewStyle => ({
-  backgroundColor: theme.wash.strong,
-  ...(Platform.OS === 'web'
+export const chrome = (theme: Theme, kind: 'bar' | 'tab' = 'tab'): ViewStyle =>
+  Platform.OS === 'web'
     ? ({
+        backgroundColor: kind === 'bar' ? theme.stage.bar : theme.stage.tabBar,
         backdropFilter: `blur(${layout.blur}px) saturate(${layout.saturate})`,
       } as ViewStyle)
-    : null),
-});
+    : { backgroundColor: theme.wash.strong };
 
 /**
  * A CSS gradient as a view background: `backgroundImage` on web, React Native's own gradient

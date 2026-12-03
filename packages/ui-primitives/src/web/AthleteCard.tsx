@@ -11,25 +11,17 @@ import {
 } from 'react';
 import { easing } from '@team-impact/ui-tokens';
 import { degreesPerPixel, edgeAmount, isBackAt, settleAngle } from '../athlete-card/flip';
-import { describeCard, prepareCard, useFlipState, type PreparedCard } from '../athlete-card/model';
-import { useCardPalette, type CardPalette } from '../athlete-card/palette';
-import { backArt, frontArt } from '../athlete-card/patterns';
+import { describeCard, prepareCard, useFlipState } from '../athlete-card/model';
+import type { CardPalette } from '../athlete-card/palette';
 import {
   CARD_WIDTH,
-  NAME_LINE_HEIGHT,
-  cardColors as c,
   cardHeightFor,
-  cardLayout as l,
   cardMotion,
-  cardShadow,
   cardShine,
-  cardText,
-  displayFont,
   holoStops,
-  webFontFamily,
+  impact,
+  impactFonts,
   withAlpha,
-  type CardTextStyle,
-  type CardTextVariant,
 } from '../athlete-card/spec';
 import {
   FLAT_POSE,
@@ -43,9 +35,10 @@ import {
   type TiltPose,
 } from '../athlete-card/tilt';
 import type { AthleteCardData } from '../athlete-card/types';
-import teamImpactLogo from '../../assets/team-impact-logo.png';
-import { CardArt, PhotoBleed } from './CardArt';
-import { samplePhoto } from './samplePhoto';
+import { BackFace, Foil, FrontFace, Holo } from './ImpactFaces';
+
+/** Drop shadow under the card (mock-up: `drop-shadow(0 24px 40px rgba(0,0,0,0.6))`). */
+const cardShadow = `0 24px 40px ${impact.colors.shadeInner}`;
 
 export type CardSide = 'front' | 'back';
 
@@ -57,7 +50,7 @@ export interface AthleteCardProps {
   flipped?: boolean;
   defaultFlipped?: boolean;
   onFlippedChange?: (flipped: boolean) => void;
-  /** Skip photo sampling, e.g. when the palette was computed once and stored with the profile. */
+  /** No longer used: the approved card takes its colours from the team, not the photo. */
   palette?: CardPalette;
   /** Tilt (up to `tilt.maxDegrees`) and holo shine under the pointer. Off by default (Signing Day v2: no tilt); never on under Reduce Motion. */
   tilt?: boolean;
@@ -76,6 +69,7 @@ export interface AthleteCardFaceProps {
   athlete: AthleteCardData;
   side?: CardSide;
   width?: number;
+  /** No longer used: the approved card takes its colours from the team, not the photo. */
   palette?: CardPalette;
   className?: string;
   style?: CSSProperties;
@@ -125,14 +119,11 @@ interface Drag {
   active: boolean;
 }
 
-/** Shared by the interactive card and the flat face: display data, colours, art and styles. */
-const useCardModel = (athlete: AthleteCardData, width: number, paletteOverride?: CardPalette) => {
+/** Shared by the interactive card and the flat face: display data and styles. */
+const useCardModel = (athlete: AthleteCardData, width: number) => {
   const card = useMemo(() => prepareCard(athlete), [athlete]);
-  const palette = useCardPalette(card.photoUri, paletteOverride, samplePhoto);
-  const front = useMemo(() => frontArt(card.seed, palette), [card.seed, palette]);
-  const back = useMemo(() => backArt(card.seed, palette), [card.seed, palette]);
   const s = useMemo(() => createStyles(width / CARD_WIDTH), [width]);
-  return { card, palette, front, back, s };
+  return { card, s };
 };
 
 /**
@@ -147,14 +138,14 @@ export const AthleteCard = ({
   flipped,
   defaultFlipped,
   onFlippedChange,
-  palette: paletteOverride,
   tilt = false,
   gyro = true,
   dealIn = true,
   className,
   style,
 }: AthleteCardProps) => {
-  const { card, palette, front, back, s } = useCardModel(athlete, width, paletteOverride);
+  const { card, s } = useCardModel(athlete, width);
+  const height = cardHeightFor(width);
   const [isFlipped, setFlipped] = useFlipState(flipped, defaultFlipped, onFlippedChange);
   const reduceMotion = useReducedMotion();
   const tiltOn = tilt && !reduceMotion;
@@ -382,7 +373,8 @@ export const AthleteCard = ({
     setFlipped(!isFlipped);
   };
 
-  const radius = l.radius * (width / CARD_WIDTH);
+  const radius = impact.radius * (width / CARD_WIDTH);
+  const live = !reduceMotion;
   return (
     <div
       role="button"
@@ -400,16 +392,24 @@ export const AthleteCard = ({
       className={className}
       style={{
         width,
-        height: cardHeightFor(width),
+        height,
+        position: 'relative',
         cursor: 'grab',
         touchAction: 'pan-y',
         borderRadius: radius,
-        fontFamily: webFontFamily,
+        fontFamily: impactFonts.web.ui,
         WebkitTapHighlightColor: 'transparent',
         userSelect: 'none',
         ...style,
       }}
     >
+      <div
+        aria-hidden
+        style={{
+          ...s.halo,
+          backgroundImage: `radial-gradient(closest-side, ${card.teamGlow} 0%, ${impact.colors.clear} 100%)`,
+        }}
+      />
       <div ref={dealRef} style={s.fill}>
         <div
           ref={tiltRef}
@@ -436,18 +436,26 @@ export const AthleteCard = ({
               }}
             >
               <div style={s.face} aria-hidden={isFlipped} data-face="front">
-                <CardArt art={front} />
-                <FrontFace card={card} palette={palette} s={s} />
-                {tiltOn && <Shine side="front" radius={radius} />}
+                <Foil card={card} width={width} height={height} animate={live}>
+                  <FrontFace card={card} width={width} />
+                  <Holo width={width} height={height} animate={live} />
+                  {tiltOn && <Shine side="front" radius={radius} />}
+                </Foil>
               </div>
               <div
                 style={{ ...s.face, transform: 'rotateY(180deg)' }}
                 aria-hidden={!isFlipped}
                 data-face="back"
               >
-                <CardArt art={back} />
-                <BackFace card={card} palette={palette} s={s} hint="Swipe or tap to flip ↻" />
-                {tiltOn && <Shine side="back" radius={radius} />}
+                <Foil card={card} width={width} height={height} animate={live}>
+                  <BackFace card={card} width={width} />
+                  <Holo
+                    width={width}
+                    height={impact.holoBack * (width / CARD_WIDTH)}
+                    animate={live}
+                  />
+                  {tiltOn && <Shine side="back" radius={radius} />}
+                </Foil>
               </div>
             </div>
           </div>
@@ -465,12 +473,12 @@ export const AthleteCardFace = ({
   athlete,
   side = 'front',
   width = CARD_WIDTH,
-  palette: paletteOverride,
   className,
   style,
 }: AthleteCardFaceProps) => {
-  const { card, palette, front, back, s } = useCardModel(athlete, width, paletteOverride);
+  const { card, s } = useCardModel(athlete, width);
   const isBack = side === 'back';
+  const height = cardHeightFor(width);
   return (
     <div
       role="img"
@@ -480,17 +488,14 @@ export const AthleteCardFace = ({
       style={{
         ...s.flatFace,
         width,
-        height: cardHeightFor(width),
-        fontFamily: webFontFamily,
+        height,
+        fontFamily: impactFonts.web.ui,
         ...style,
       }}
     >
-      <CardArt art={isBack ? back : front} />
-      {isBack ? (
-        <BackFace card={card} palette={palette} s={s} hint={card.seasonLine} />
-      ) : (
-        <FrontFace card={card} palette={palette} s={s} />
-      )}
+      <Foil card={card} width={width} height={height} animate={false}>
+        {isBack ? <BackFace card={card} width={width} /> : <FrontFace card={card} width={width} />}
+      </Foil>
     </div>
   );
 };
@@ -531,378 +536,25 @@ const Shine = ({ side, radius }: { side: CardSide; radius: number }) => {
   );
 };
 
-type Styles = ReturnType<typeof createStyles>;
-interface FaceProps {
-  card: PreparedCard;
-  palette: CardPalette;
-  s: Styles;
-}
-
-/** Team colour stripe across the top edge (decorative). */
-const Stripe = ({ card, s }: { card: PreparedCard; s: Styles }) => (
-  <div aria-hidden style={{ ...s.stripe, backgroundColor: card.teamColor }} />
-);
-
-/**
- * Rookie-card front from the Signing Day mockups: team stripe, jersey number over the photo,
- * name, position and team, then class, major and division.
- */
-const FrontFace = ({ card, palette, s }: FaceProps) => {
-  const k = s.k;
-  const fit = card.nameFit;
-  return (
-    <>
-      <PhotoBleed uri={card.photoUri} palette={palette} />
-      <div style={s.photoWindow}>
-        {!card.photoUri && (
-          <div style={s.placeholder}>
-            <span style={s.initials}>{card.initials}</span>
-          </div>
-        )}
-        {card.jerseyDigits && (
-          <div aria-hidden style={s.jersey}>
-            {card.jerseyDigits}
-          </div>
-        )}
-        <img src={teamImpactLogo} alt="Team Impact" draggable={false} style={s.logo} />
-      </div>
-
-      <div style={s.lower}>
-        <div style={s.rookieTop}>
-          <div
-            style={{
-              ...s.rookieName,
-              fontSize: fit.fontSize * k,
-              lineHeight: `${fit.fontSize * NAME_LINE_HEIGHT * k}px`,
-            }}
-          >
-            {fit.lines.map((line, i) => (
-              <div key={i} style={s.ellipsis}>
-                {line}
-              </div>
-            ))}
-          </div>
-          {card.rookieLine && (
-            <div style={{ ...s.rookieLine, ...s.ellipsis }}>{card.rookieLine}</div>
-          )}
-        </div>
-
-        {card.rookieStats.length > 0 && (
-          <div style={s.rookieRow}>
-            {card.rookieStats.map((stat) => (
-              <div key={stat.label} style={s.rookieCell}>
-                <div style={{ ...s.statLabel, color: c.yellow, ...s.ellipsis }}>{stat.label}</div>
-                <div style={{ ...s.rookieValue, ...s.onDark, ...s.ellipsis }}>{stat.value}</div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-      <Stripe card={card} s={s} />
-    </>
-  );
-};
-
-/** Back: who they are, experience rows, skills, about, facts and (when shared) contact. */
-const BackFace = ({ card, palette, s, hint }: FaceProps & { hint: string | null }) => {
-  const chips = [...card.skills, ...card.interests];
-  return (
-    <>
-      <div style={s.content}>
-        <div style={s.backHeader}>
-          {card.photoUri ? (
-            <img
-              src={card.photoUri}
-              alt=""
-              draggable={false}
-              style={{ ...s.avatar, objectFit: 'cover' }}
-            />
-          ) : (
-            <div style={{ ...s.avatar, ...s.avatarPlaceholder, backgroundColor: palette.glow }}>
-              <span style={{ ...s.badgeNumber, ...s.onDark }}>{card.initials}</span>
-            </div>
-          )}
-          <div style={s.flex}>
-            <div style={{ ...s.eyebrow, color: c.yellow }}>Off the field</div>
-            <div style={{ ...s.name, ...s.onDark, ...s.ellipsis }}>{card.fullName}</div>
-            {card.personalLine.length > 0 && (
-              <div style={{ ...s.subtle, ...s.onDarkMuted, ...s.ellipsis }}>
-                {card.personalLine}
-              </div>
-            )}
-          </div>
-        </div>
-
-        {card.experience.length > 0 && (
-          <div style={s.section}>
-            <div style={{ ...s.eyebrow, color: palette.band }}>Experience</div>
-            {card.experience.map((entry, i) => (
-              <div key={`${i}-${entry.role}`} style={s.entry}>
-                <div style={{ ...s.entryBar, backgroundColor: palette.band }} />
-                <div style={{ ...s.entryTitle, color: c.ink, ...s.flex, ...s.ellipsis }}>
-                  {entry.role}
-                  {entry.organization && (
-                    <span style={{ ...s.entryMeta, color: c.inkMuted }}>
-                      {' '}
-                      · {entry.organization}
-                    </span>
-                  )}
-                </div>
-                {entry.period && (
-                  <div style={{ ...s.entryMeta, color: c.inkMuted, whiteSpace: 'nowrap' }}>
-                    {entry.period}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-
-        {chips.length > 0 && (
-          <div style={s.chipRow}>
-            {chips.map((chip, i) => (
-              <span
-                key={`${i}-${chip}`}
-                style={{
-                  ...s.chip,
-                  ...s.chipOnLight,
-                  color: palette.band,
-                  borderColor: palette.band,
-                }}
-              >
-                {chip}
-              </span>
-            ))}
-          </div>
-        )}
-
-        {card.bio && (
-          <div style={s.section}>
-            <div style={{ ...s.eyebrow, color: palette.band }}>About</div>
-            <div style={{ ...s.body, color: c.ink, ...clamp(2) }}>{card.bio}</div>
-          </div>
-        )}
-
-        {card.facts.length > 0 && (
-          <div style={s.facts}>
-            {card.facts.map((fact) => (
-              <div key={fact.label} style={s.fact}>
-                <div style={{ ...s.statLabel, color: c.inkMuted, ...s.ellipsis }}>{fact.label}</div>
-                <div style={{ ...s.factValue, color: c.ink, ...s.ellipsis }}>{fact.value}</div>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {card.contact.length > 0 && (
-          <div style={{ ...s.contact, backgroundColor: palette.band }}>
-            {card.contact.map((line) => (
-              <div key={line.label} style={s.contactLine}>
-                <span style={{ ...s.statLabel, ...s.contactLabel, color: c.yellow }}>
-                  {line.label}
-                </span>
-                <span style={{ ...s.entryMeta, ...s.onDark, ...s.flex, ...s.ellipsis }}>
-                  {line.value}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-
-        <div style={s.spacer} />
-        {hint && <div style={{ ...s.footer, color: c.inkMuted }}>{hint}</div>}
-      </div>
-      <Stripe card={card} s={s} />
-    </>
-  );
-};
-
-const clamp = (lines: number): CSSProperties => ({
-  display: '-webkit-box',
-  WebkitLineClamp: lines,
-  WebkitBoxOrient: 'vertical',
-  overflow: 'hidden',
-});
-
-const text = (variant: CardTextVariant, scale: number): CSSProperties => {
-  const spec: CardTextStyle = cardText[variant];
-  return {
-    margin: 0,
-    fontSize: spec.fontSize * scale,
-    lineHeight: `${spec.lineHeight * scale}px`,
-    fontWeight: Number(spec.fontWeight),
-    letterSpacing: (spec.letterSpacing ?? 0) * scale,
-    textTransform: spec.uppercase ? 'uppercase' : 'none',
-    ...(spec.display ? { fontFamily: displayFont.web } : null),
-  };
-};
-
-const textShadow = `0 2px 8px ${withAlpha(c.ink, 0.45)}`;
-
 // Mirrors createStyles in ../native/AthleteCard.tsx; keep the two in step.
-const createStyles = (k: number) => {
-  const column: CSSProperties = { display: 'flex', flexDirection: 'column' };
-  const row: CSSProperties = { display: 'flex', flexDirection: 'row' };
-  const center: CSSProperties = { ...row, alignItems: 'center', justifyContent: 'center' };
-  const photoBottom = (l.photoInset + l.photoHeight) * k;
-  const styles = {
+const createStyles = (k: number) =>
+  ({
     fill: { width: '100%', height: '100%' },
     face: {
-      ...column,
       position: 'absolute',
       inset: 0,
-      borderRadius: l.radius * k,
-      overflow: 'hidden',
+      borderRadius: impact.radius * k,
       backfaceVisibility: 'hidden',
       WebkitBackfaceVisibility: 'hidden',
       boxShadow: cardShadow,
     },
-    flatFace: {
-      ...column,
-      position: 'relative',
-      borderRadius: l.radius * k,
-      overflow: 'hidden',
-    },
-    content: {
-      ...column,
-      position: 'relative',
-      flex: 1,
-      boxSizing: 'border-box',
-      padding: l.padding * k,
-      gap: l.gap * k,
-    },
-    spacer: { flex: 1, marginTop: -l.gap * k },
-    flex: { flex: 1, minWidth: 0 },
-    ellipsis: { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
-    onDark: { color: c.white },
-    onDarkMuted: { color: withAlpha(c.white, 0.75) },
-    eyebrow: text('eyebrow', k),
-    stripe: {
+    flatFace: { position: 'relative', borderRadius: impact.radius * k, overflow: 'hidden' },
+    halo: {
       position: 'absolute',
-      left: 0,
-      right: 0,
-      top: 0,
-      height: l.stripe * k,
+      left: '8%',
+      right: '8%',
+      bottom: -26 * k,
+      height: 60 * k,
       pointerEvents: 'none',
     },
-
-    photoWindow: {
-      position: 'absolute',
-      left: l.photoInset * k,
-      right: l.photoInset * k,
-      top: l.photoInset * k,
-      height: l.photoHeight * k,
-    },
-    placeholder: { ...center, position: 'absolute', inset: 0 },
-    initials: { ...text('initials', k), color: withAlpha(c.white, 0.92) },
-    jersey: {
-      ...text('jersey', k),
-      position: 'absolute',
-      left: l.jerseyInsetX * k,
-      top: l.jerseyInsetY * k,
-      color: c.white,
-      textShadow,
-    },
-    logo: {
-      position: 'absolute',
-      right: 10 * k,
-      top: 10 * k,
-      display: 'block',
-      height: l.logoHeight * k,
-      width: l.logoHeight * l.logoAspect * k,
-      filter: `drop-shadow(0 2px 4px ${withAlpha(c.ink, 0.35)})`,
-    },
-    badgeNumber: { ...text('badgeNumber', k), color: c.navyDeep },
-
-    lower: {
-      ...column,
-      position: 'absolute',
-      left: l.lowerPaddingX * k,
-      right: l.lowerPaddingX * k,
-      top: photoBottom + l.lowerPaddingY * k,
-      bottom: (l.lowerPaddingY + 4) * k,
-      justifyContent: 'space-between',
-    },
-    rookieTop: { ...column, gap: l.rookieGap * k, minWidth: 0 },
-    rookieName: { ...text('rookieName', k), color: c.white, textShadow },
-    rookieLine: { ...text('rookieLine', k), color: c.white },
-    rookieRow: {
-      ...row,
-      gap: 10 * k,
-      paddingTop: l.rookieRowPadding * k,
-      borderTop: `1px solid ${withAlpha(c.white, 0.18)}`,
-    },
-    rookieCell: { ...column, flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 * k },
-    rookieValue: text('rookieValue', k),
-    subtle: text('subtle', k),
-    statLabel: text('statLabel', k),
-
-    section: { ...column, gap: 4 * k },
-    entry: { ...row, gap: 8 * k, alignItems: 'center', minWidth: 0 },
-    entryBar: { width: 3 * k, height: 12 * k, flexShrink: 0, borderRadius: 2 * k },
-    entryTitle: text('entryTitle', k),
-    entryMeta: text('entryMeta', k),
-
-    // One row of whole chips: extras wrap onto a clipped second row rather than squashing.
-    chipRow: {
-      ...row,
-      flexWrap: 'wrap',
-      gap: 6 * k,
-      flexShrink: 0,
-      height: (cardText.chip.lineHeight + l.chipPaddingY * 2) * k + 2,
-      overflow: 'hidden',
-    },
-    chip: {
-      ...text('chip', k),
-      padding: `${l.chipPaddingY * k}px ${l.chipPaddingX * k}px`,
-      borderRadius: l.chipRadius,
-      borderWidth: 1,
-      borderStyle: 'solid',
-      whiteSpace: 'nowrap',
-    },
-    chipOnLight: { backgroundColor: withAlpha(c.white, 0.6) },
-    footer: { ...text('footer', k), textAlign: 'center' },
-
-    backHeader: {
-      ...row,
-      alignItems: 'center',
-      gap: 12 * k,
-      paddingRight: 8 * k,
-      height: l.backHeader * k,
-      flexShrink: 0,
-    },
-    avatar: {
-      width: l.avatar * k,
-      height: l.avatar * k,
-      flexShrink: 0,
-      boxSizing: 'border-box',
-      borderRadius: '50%',
-      border: `${l.photoBorder * k}px solid ${c.white}`,
-    },
-    avatarPlaceholder: center,
-    name: text('name', k),
-    body: text('body', k),
-    facts: { ...row, gap: 6 * k, flexShrink: 0 },
-    fact: {
-      ...column,
-      boxSizing: 'border-box',
-      flex: 1,
-      minWidth: 0,
-      backgroundColor: withAlpha(c.white, 0.72),
-      borderRadius: l.tileRadius * k,
-      padding: `${7 * k}px ${10 * k}px`,
-      gap: 2 * k,
-    },
-    factValue: text('factValue', k),
-    contact: {
-      ...column,
-      flexShrink: 0,
-      borderRadius: l.tileRadius * k,
-      padding: `${8 * k}px ${12 * k}px`,
-      gap: 3 * k,
-    },
-    contactLine: { ...row, alignItems: 'center', gap: 10 * k, minWidth: 0 },
-    contactLabel: { width: l.contactLabel * k, flexShrink: 0 },
-  } satisfies Record<string, CSSProperties>;
-  return { ...styles, k };
-};
+  }) satisfies Record<string, CSSProperties>;

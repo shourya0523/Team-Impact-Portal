@@ -11,7 +11,16 @@ import { Icon, Text, makeStyles, useTheme } from '@/ui';
  * Rally, the platform's reaction. Optimistic: the count moves at once and settles on the API's
  * answer. Held posts can't be rallied, so the button is off for them.
  */
-export function Rally({ post, onChange }: { post: Post; onChange?: (p: Post) => void }) {
+export function Rally({
+  post,
+  onChange,
+  plain,
+}: {
+  post: Post;
+  onChange?: (p: Post) => void;
+  /** The feed row's style (mock-up): a horn, "Rally ·" and the count in the jersey face, no box. */
+  plain?: boolean;
+}) {
   const styles = useStyles();
   const theme = useTheme();
   const [state, setState] = useState({ on: post.likedByMe, count: post.likeCount });
@@ -34,17 +43,48 @@ export function Rally({ post, onChange }: { post: Post; onChange?: (p: Post) => 
       accessibilityRole="button"
       accessibilityLabel={`Rally, ${state.count}`}
       accessibilityState={{ selected: state.on, disabled: held }}
-      style={[styles.action, state.on ? styles.rallied : null, held && styles.disabled]}
+      style={[
+        plain ? styles.plainAction : styles.action,
+        !plain && state.on ? styles.rallied : null,
+        held && styles.disabled,
+      ]}
     >
-      <Icon
-        name="heart"
-        size={16}
-        color={state.on ? theme.attention.text : theme.text.primary}
-        filled={state.on}
-      />
-      <Text variant="small" weight="semibold" color={state.on ? 'attention' : 'ink'}>
-        Rally · {state.count}
-      </Text>
+      {plain ? (
+        <>
+          <Icon
+            name="horn"
+            size={26}
+            color={state.on ? theme.stage.accent : theme.text.primary}
+            filled={state.on}
+          />
+          <Text
+            variant="body"
+            weight="semibold"
+            style={state.on ? { color: theme.stage.accent } : null}
+          >
+            Rally ·{' '}
+            <Text
+              variant="numeral"
+              size="count"
+              style={state.on ? { color: theme.stage.accent } : null}
+            >
+              {state.count}
+            </Text>
+          </Text>
+        </>
+      ) : (
+        <>
+          <Icon
+            name="heart"
+            size={16}
+            color={state.on ? theme.attention.text : theme.text.primary}
+            filled={state.on}
+          />
+          <Text variant="small" weight="semibold" color={state.on ? 'attention' : 'ink'}>
+            Rally · {state.count}
+          </Text>
+        </>
+      )}
     </Pressable>
   );
 }
@@ -133,6 +173,12 @@ const useStyles = makeStyles((t) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
+  },
+  plainAction: {
+    minHeight: layout.minTouchTarget,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.tight,
   },
   rallied: { backgroundColor: t.attention.tint, borderColor: t.attention.tint },
   disabled: { opacity: 0.4 },

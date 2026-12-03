@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
-import { resolveTeamColor } from '@team-impact/ui-tokens';
+import { resolveTeamColor, teamGlow, teamLight } from '@team-impact/ui-tokens';
 import { fitName, type NameFit } from './fit';
-import { CARD_WIDTH, cardLayout } from './spec';
+import { CARD_WIDTH, cardLayout, impact } from './spec';
 import type { AthleteCardData, AthleteStat, ResumeEntry } from './types';
 
 /** The card has a fixed size, so lists are capped rather than allowed to overflow. */
@@ -64,6 +64,20 @@ export interface PreparedCard {
   rookieStats: AthleteStat[];
   /** "Season 2026", or null. */
   seasonLine: string | null;
+  /** Impact Card (approved design): the team's light (foil, surname gradient) and glow (panel, halo). */
+  teamLight: string;
+  teamGlow: string;
+  /** Position (accent) and "Tufts Women's Soccer" on the name panel; either may be empty. */
+  position: string;
+  teamLabel: string;
+  /** The surname's size on the name panel, and whether it must be squeezed to fit at the minimum. */
+  surname: { fontSize: number; squeeze: boolean };
+  /** "CLASS 2027 · MAJOR Economics · DIV III": class, major, division with short labels. */
+  cells: AthleteStat[];
+  /** Back: the free-text block, labelled "Looking for" when that is what it says, else "About". */
+  about: { label: string; text: string } | null;
+  /** Back footer: city, hometown, pronouns; else the season. */
+  footer: string | null;
 }
 
 /** "Midfielder" -> "MI", "Point Guard" -> "PG". Prefer passing `positionShort`. */
@@ -90,6 +104,15 @@ const clean = (value: string | number | null | undefined) =>
 /** "Northeastern University" -> "Northeastern", as on the Signing Day mockup. */
 const shortSchool = (school: string | undefined) => school?.replace(/\s+University$/i, '').trim();
 
+/** "Tufts Women's Soccer": the school's short name before the team's, unless the team name has it. */
+const teamLabelFor = (athlete: AthleteCardData) => {
+  const team = clean(athlete.teamName) || clean(athlete.sport);
+  const school = shortSchool(athlete.school) ?? '';
+  return school && !team.toLowerCase().includes(school.toLowerCase())
+    ? joinDefined([school, team], ' ')
+    : team;
+};
+
 /** Class, major and division when given; otherwise the caller's first stats (older callers). */
 const rookieStatsFor = (athlete: AthleteCardData): AthleteStat[] => {
   const classYear = clean(athlete.classYear);
@@ -108,6 +131,18 @@ const rookieStatsFor = (athlete: AthleteCardData): AthleteStat[] => {
     .filter((stat) => stat.label !== '' && stat.value !== '')
     .slice(0, CARD_LIMITS.stats);
 };
+
+const SHORT_LABEL: Record<string, string> = { Division: 'Div' };
+
+/** Largest surname size that fits the name panel on one line (Jersey 25), squeezed past the minimum. */
+const fitSurname = (lastName: string) => {
+  const { maxSize, minSize, charWidth, room } = impact.surname;
+  const chars = Math.max(1, [...lastName].length);
+  const size = Math.floor(room / (chars * charWidth));
+  return { fontSize: Math.max(minSize, Math.min(maxSize, size)), squeeze: size < minSize };
+};
+
+const LOOKING_FOR = /^looking for:\s*/i;
 
 export const prepareCard = (athlete: AthleteCardData): PreparedCard => {
   const { personal, resume } = athlete;
@@ -165,6 +200,29 @@ export const prepareCard = (athlete: AthleteCardData): PreparedCard => {
     ),
     rookieStats: rookieStatsFor(athlete),
     seasonLine: season ? `Season ${season}` : null,
+    teamLight: teamLight(athlete.teamColor),
+    teamGlow: teamGlow(athlete.teamColor),
+    position: clean(athlete.position),
+    teamLabel: teamLabelFor(athlete),
+    surname: fitSurname(lastName),
+    cells: rookieStatsFor(athlete).map((stat) => ({
+      label: SHORT_LABEL[stat.label] ?? stat.label,
+      value: stat.value,
+    })),
+    about: personal.bio?.trim()
+      ? LOOKING_FOR.test(personal.bio.trim())
+        ? { label: 'Looking for', text: personal.bio.trim().replace(LOOKING_FOR, '') }
+        : { label: 'About', text: personal.bio.trim() }
+      : null,
+    footer:
+      joinDefined(
+        [
+          ...personal.facts.map((fact) => fact.value),
+          personal.hometown ? `Hometown ${personal.hometown.trim()}` : null,
+          personal.pronouns,
+        ],
+        ' · ',
+      ) || (season ? `Season ${season}` : null),
   };
 };
 

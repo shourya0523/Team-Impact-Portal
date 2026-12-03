@@ -1,477 +1,549 @@
 import type { CardFace } from '@team-impact/contracts';
-import { alpha } from '@team-impact/ui-tokens';
+import { getAssetByID } from '@react-native/assets-registry/registry';
 import {
   CARD_HEIGHT,
   CARD_WIDTH,
-  NAME_LINE_HEIGHT,
-  backArt,
-  brandPalette,
-  cardColors,
-  cardLayout,
-  cardText,
-  displayFont,
-  frontArt,
-  photoBleed,
+  foilGradient,
+  foilSpan,
+  impact,
+  impactFonts,
+  impactText,
   prepareCard,
-  webFontFamily,
-  type CardFaceArt,
-  type CardPalette,
+  teamImpactLogo,
   type CardSide,
-  type CardTextStyle,
-  type CardTextVariant,
+  type ImpactTextVariant,
   type PreparedCard,
 } from '@team-impact/ui-primitives/native';
 import { exportCardData } from '@/components/cardExport';
 
 /**
- * Web-only PNG export of either card face (TI-114). The same generated artwork as the card
- * primitive (`frontArt` / `backArt`), the photo and the team stripe are drawn as an SVG and
- * rasterised on a <canvas>; the text is then drawn with the canvas text API so it uses the app's
- * loaded fonts and is cut to fit. The layout mirrors the flat card face (`AthleteCardFace`), and
- * there is no tilt or shine here, so neither can end up in the image. Native apps capture the
- * flat face itself instead (`cardShare.ts`).
+ * Web-only PNG export of either card face (TI-114), drawn straight onto a <canvas> to the same
+ * spec as the flat card face (`AthleteCardFace` / `ImpactFaces`): the foil frame, the photo window
+ * with its shade and the team's glow, the header and the glass name panel on the front; the dark
+ * readable back. The foil is drawn still and there is no holo sheen, tilt or shine, so no motion
+ * effect can end up in the image. Native apps capture the flat face itself (`cardShare.ts`).
  *
  * Callers pass a face from `POST /cards/me/export`, which never carries contact details and only
  * exists for athletes' published cards, so a child's or teen's profile can't end up in an export.
  */
 
-/** Values go into SVG attributes: escape them so they can only ever be data. */
-const xml = (s: string) =>
-  s.replace(
-    /[<>&'"]/g,
-    (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' })[c]!,
-  );
-
 const W = CARD_WIDTH;
 const H = CARD_HEIGHT;
-const L = cardLayout;
-const PHOTO_BOTTOM = L.photoInset + L.photoHeight;
-const DISPLAY_FAMILY = `${displayFont.native}, ${displayFont.web}`;
+const c = impact.colors;
+const LOGO_ASPECT = 1295 / 1499;
+/** The face inside the foil frame. */
+const F = impact.foil;
+const IW = W - F * 2;
+const IH = H - F * 2;
 
-const artLayers = (art: CardFaceArt) => {
-  const layer = (l: (typeof art.layers)[number]) =>
-    `<path d="${l.d}" fill="${l.fill ?? 'none'}"${l.stroke ? ` stroke="${l.stroke}"` : ''}${
-      l.strokeWidth ? ` stroke-width="${l.strokeWidth}"` : ''
-    }${l.strokeLinecap ? ` stroke-linecap="${l.strokeLinecap}"` : ''} opacity="${l.opacity}"/>`;
-  const plain = art.layers
-    .filter((l) => !l.clipped || !art.clip)
-    .map(layer)
-    .join('');
-  const clipped = art.clip
-    ? art.layers
-        .filter((l) => l.clipped)
-        .map(layer)
-        .join('')
-    : '';
-  return `${plain}${clipped ? `<g clip-path="url(#tiArtClip)">${clipped}</g>` : ''}`;
+type Ctx = CanvasRenderingContext2D;
+type Stops = readonly (readonly [number, string])[];
+
+const family = (variant: ImpactTextVariant) => {
+  const face = impactText[variant].face;
+  if (face === 'numeral') return `${impactFonts.native.numeral}, ${impactFonts.web.numeral}`;
+  if (face === 'display') return `${impactFonts.native.display}, ${impactFonts.web.display}`;
+  const t = impactText[variant];
+  const native =
+    'weight' in t && t.weight === 500 ? impactFonts.native.ui500 : impactFonts.native.ui700;
+  return `${native}, ${impactFonts.web.ui}`;
 };
 
-/** The front photo bleeding into the card, as `PhotoBleed` draws it (mask, scrim, frame line). */
-const photoSvg = (photo: string | null, palette: CardPalette) => {
-  const b = photoBleed;
-  const inset = L.photoInset;
-  return `<defs>
-<linearGradient id="tiPhotoV" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="black"/><stop offset="${b.topFade}" stop-color="white"/><stop offset="${b.bottomFadeStart}" stop-color="white"/><stop offset="1" stop-color="black"/></linearGradient>
-<linearGradient id="tiPhotoH" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="black" stop-opacity="1"/><stop offset="${b.sideFade}" stop-color="black" stop-opacity="0"/><stop offset="${1 - b.sideFade}" stop-color="black" stop-opacity="0"/><stop offset="1" stop-color="black" stop-opacity="1"/></linearGradient>
-<mask id="tiPhotoMask" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${b.height}"><rect width="${W}" height="${b.height}" fill="url(#tiPhotoV)"/><rect width="${W}" height="${b.height}" fill="url(#tiPhotoH)"/></mask>
-<linearGradient id="tiPhotoFill" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${palette.glow}"/><stop offset="1" stop-color="${palette.base}"/></linearGradient>
-<linearGradient id="tiScrim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${palette.deep}" stop-opacity="0"/><stop offset="${(b.scrimPeak - b.scrimStart) / (1 - b.scrimStart)}" stop-color="${palette.deep}" stop-opacity="${b.scrimOpacity}"/><stop offset="1" stop-color="${palette.deep}" stop-opacity="0"/></linearGradient>
-</defs>
-<g mask="url(#tiPhotoMask)">${
-    photo
-      ? `<image href="${xml(photo)}" x="0" y="0" width="${W}" height="${b.height}" preserveAspectRatio="xMidYMid slice"/>`
-      : `<rect width="${W}" height="${b.height}" fill="url(#tiPhotoFill)"/>`
-  }</g>
-<rect y="${b.height * b.scrimStart}" width="${W}" height="${b.height * (1 - b.scrimStart)}" fill="url(#tiScrim)"/>
-<rect x="${inset}" y="${inset}" width="${W - inset * 2}" height="${L.photoHeight}" rx="${L.photoRadius}" fill="none" stroke="${cardColors.yellow}" stroke-width="${b.frameWidth}" opacity="${b.frameOpacity}"/>`;
-};
-
-/** Everything but the text: art, photo (front) and the team stripe, clipped to the card shape. */
-export const cardSvg = (
-  card: PreparedCard,
-  side: CardSide,
-  photo: string | null,
-  palette: CardPalette = brandPalette,
-) => {
-  const art = side === 'front' ? frontArt(card.seed, palette) : backArt(card.seed, palette);
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
-<defs>
-<clipPath id="tiShape"><rect width="${W}" height="${H}" rx="${L.radius}"/></clipPath>
-<linearGradient id="tiArtBg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${art.gradient[0]}"/><stop offset="1" stop-color="${art.gradient[1]}"/></linearGradient>
-${art.glow ? `<radialGradient id="tiArtGlow" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="${art.glow.color}" stop-opacity="${art.glow.opacity}"/><stop offset="1" stop-color="${art.glow.color}" stop-opacity="0"/></radialGradient>` : ''}
-${art.clip ? `<clipPath id="tiArtClip"><path d="${art.clip}"/></clipPath>` : ''}
-</defs>
-<g clip-path="url(#tiShape)">
-<rect width="${W}" height="${H}" fill="url(#tiArtBg)"/>
-${art.glow ? `<circle cx="${art.glow.cx}" cy="${art.glow.cy}" r="${art.glow.r}" fill="url(#tiArtGlow)"/>` : ''}
-${artLayers(art)}
-${side === 'front' ? photoSvg(photo, palette) : ''}
-<rect width="${W}" height="${L.stripe}" fill="${xml(card.teamColor)}"/>
-</g>
-</svg>`;
+const font = (variant: ImpactTextVariant, size?: number) => {
+  const t = impactText[variant];
+  const weight = t.face === 'display' ? 900 : 'weight' in t ? t.weight : 400;
+  return `${weight} ${size ?? t.fontSize}px ${family(variant)}`;
 };
 
 interface TextOptions {
-  variant: CardTextVariant;
-  color: string;
-  /** Overrides the variant's size, e.g. the fitted name. */
-  size?: number;
+  variant: ImpactTextVariant;
+  color: string | CanvasGradient;
   maxWidth: number;
   align?: CanvasTextAlign;
+  size?: number;
+  lineHeight?: number;
+  spacing?: number;
   shadow?: boolean;
 }
 
-/** Draws one line, vertically centred on `y`, cut with "…" so it never overflows `maxWidth`. */
-const drawText = (
-  ctx: CanvasRenderingContext2D,
-  value: string,
-  x: number,
-  y: number,
-  { variant, color, size, maxWidth, align = 'left', shadow = false }: TextOptions,
-) => {
-  const spec: CardTextStyle = cardText[variant];
-  const px = size ?? spec.fontSize;
-  const family = spec.display ? DISPLAY_FAMILY : webFontFamily;
-  ctx.font = `${spec.fontWeight} ${px}px ${family}`;
-  ctx.fillStyle = color;
-  ctx.textAlign = align;
-  ctx.textBaseline = 'middle';
-  if ('letterSpacing' in ctx) ctx.letterSpacing = `${spec.letterSpacing ?? 0}px`;
-  ctx.shadowColor = shadow ? alpha(cardColors.ink, 0.45) : 'transparent';
-  ctx.shadowBlur = shadow ? 8 : 0;
-  ctx.shadowOffsetY = shadow ? 2 : 0;
-  let line = spec.uppercase ? value.toUpperCase() : value;
-  if (ctx.measureText(line).width > maxWidth) {
+/** Sets the font and returns the line as drawn (capitals, cut with "…" to `maxWidth`). */
+const fit = (ctx: Ctx, value: string, o: TextOptions) => {
+  const t = impactText[o.variant];
+  ctx.font = font(o.variant, o.size);
+  if ('letterSpacing' in ctx)
+    ctx.letterSpacing = `${o.spacing ?? ('letterSpacing' in t ? t.letterSpacing : 0)}px`;
+  let line = 'uppercase' in t && t.uppercase ? value.toUpperCase() : value;
+  if (ctx.measureText(line).width > o.maxWidth) {
     const chars = [...line];
-    while (chars.length > 1 && ctx.measureText(`${chars.join('').trimEnd()}…`).width > maxWidth) {
+    while (chars.length > 1 && ctx.measureText(`${chars.join('').trimEnd()}…`).width > o.maxWidth) {
       chars.pop();
     }
     line = `${chars.join('').trimEnd()}…`;
   }
-  ctx.fillText(line, x, y);
+  return line;
+};
+
+/** One line whose line box starts at `top`; returns the width drawn. */
+const text = (ctx: Ctx, value: string, x: number, top: number, o: TextOptions) => {
+  const line = fit(ctx, value, o);
+  const lh = o.lineHeight ?? impactText[o.variant].lineHeight;
+  ctx.fillStyle = o.color;
+  ctx.textAlign = o.align ?? 'left';
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor = o.shadow ? c.textShadow : 'transparent';
+  ctx.shadowBlur = o.shadow ? 10 : 0;
+  ctx.shadowOffsetY = o.shadow ? 1 : 0;
+  ctx.fillText(line, x, top + lh / 2);
   ctx.shadowColor = 'transparent';
+  return ctx.measureText(line).width;
 };
 
-/** Splits `value` into at most `lines` lines of `maxWidth`, the last one cut with "…". */
-const wrapText = (
-  ctx: CanvasRenderingContext2D,
-  value: string,
-  variant: CardTextVariant,
+/** Runs of differently coloured text on one line (e.g. "Midfielder · Tufts Women's Soccer"). */
+const runs = (
+  ctx: Ctx,
+  parts: readonly { value: string; color: string; variant: ImpactTextVariant }[],
+  x: number,
+  top: number,
   maxWidth: number,
-  lines: number,
 ) => {
-  const spec = cardText[variant];
-  ctx.font = `${spec.fontWeight} ${spec.fontSize}px ${webFontFamily}`;
-  const out: string[] = [];
-  let current = '';
-  for (const word of value.split(/\s+/).filter(Boolean)) {
-    const next = current ? `${current} ${word}` : word;
-    if (current && ctx.measureText(next).width > maxWidth) {
-      out.push(current);
-      current = word;
-    } else current = next;
+  let at = x;
+  for (const part of parts) {
+    const room = x + maxWidth - at;
+    if (room <= 0) break;
+    at += text(ctx, part.value, at, top, {
+      variant: part.variant,
+      color: part.color,
+      maxWidth: room,
+    });
   }
-  if (current) out.push(current);
-  if (out.length > lines) out.splice(lines - 1, out.length, out.slice(lines - 1).join(' '));
-  return out;
 };
 
-const lineHeight = (variant: CardTextVariant) => cardText[variant].lineHeight;
-
-/** Rookie front: jersey number, crest wordmark, name, position/team, class/major/division. */
-const drawFront = (ctx: CanvasRenderingContext2D, card: PreparedCard) => {
-  const window = { x: L.photoInset, y: L.photoInset, w: W - L.photoInset * 2 };
-  if (!card.photoUri) {
-    drawText(ctx, card.initials, W / 2, window.y + L.photoHeight / 2, {
-      variant: 'initials',
-      color: alpha(cardColors.white, 0.92),
-      maxWidth: window.w,
-      align: 'center',
-    });
-  }
-  if (card.jerseyDigits) {
-    drawText(
-      ctx,
-      card.jerseyDigits,
-      window.x + L.jerseyInsetX,
-      window.y + L.jerseyInsetY + lineHeight('jersey') / 2,
-      { variant: 'jersey', color: cardColors.white, maxWidth: window.w / 2, shadow: true },
-    );
-  }
-  drawText(ctx, 'Team IMPACT', window.x + window.w - L.jerseyInsetX, window.y + L.jerseyInsetX, {
-    variant: 'eyebrow',
-    color: cardColors.yellow,
-    maxWidth: window.w / 2,
-    align: 'right',
-    shadow: true,
-  });
-
-  const left = L.lowerPaddingX;
-  const width = W - L.lowerPaddingX * 2;
-  let y = PHOTO_BOTTOM + L.lowerPaddingY;
-  const fit = card.nameFit;
-  const nameLine = fit.fontSize * NAME_LINE_HEIGHT;
-  for (const line of fit.lines) {
-    drawText(ctx, line, left, y + nameLine / 2, {
-      variant: 'rookieName',
-      size: fit.fontSize,
-      color: cardColors.white,
-      maxWidth: width,
-      shadow: true,
-    });
-    y += nameLine;
-  }
-  if (card.rookieLine) {
-    y += L.rookieGap;
-    drawText(ctx, card.rookieLine, left, y + lineHeight('rookieLine') / 2, {
-      variant: 'rookieLine',
-      color: cardColors.white,
-      maxWidth: width,
-    });
-  }
-
-  if (card.rookieStats.length === 0) return;
-  // The row sits on the bottom edge, cells sized like the renderers' flex row: by content,
-  // sharing out spare room or shrinking in proportion when there isn't enough.
-  const gap = L.rookieGap * 2.5;
-  const labelH = lineHeight('statLabel');
-  const valueH = lineHeight('rookieValue');
-  const rowTop = H - (L.lowerPaddingY + 4) - (L.rookieRowPadding + labelH + 2 + valueH);
-  ctx.fillStyle = alpha(cardColors.white, 0.18);
-  ctx.fillRect(left, rowTop, width, 1);
-  const measure = (value: string, variant: CardTextVariant) => {
-    const spec: CardTextStyle = cardText[variant];
-    ctx.font = `${spec.fontWeight} ${spec.fontSize}px ${webFontFamily}`;
-    return ctx.measureText(spec.uppercase ? value.toUpperCase() : value).width;
-  };
-  const basis = card.rookieStats.map((s) =>
-    Math.max(measure(s.label, 'statLabel'), measure(s.value, 'rookieValue')),
-  );
-  const room = width - gap * (basis.length - 1);
-  const total = basis.reduce((a, b) => a + b, 0);
-  const widths =
-    total <= room
-      ? basis.map((b) => b + (room - total) / basis.length)
-      : basis.map((b) => (b / total) * room);
-  let x = left;
-  card.rookieStats.forEach((stat, i) => {
-    const w = widths[i] ?? 0;
-    drawText(ctx, stat.label, x, rowTop + L.rookieRowPadding + labelH / 2, {
-      variant: 'statLabel',
-      color: cardColors.yellow,
-      maxWidth: w,
-    });
-    drawText(ctx, stat.value, x, rowTop + L.rookieRowPadding + labelH + 2 + valueH / 2, {
-      variant: 'rookieValue',
-      color: cardColors.white,
-      maxWidth: w,
-    });
-    x += w + gap;
-  });
-};
-
-const roundRect = (
-  ctx: CanvasRenderingContext2D,
+/** A CSS `linear-gradient(<deg>)` over a box, as a canvas gradient. */
+const linear = (
+  ctx: Ctx,
   x: number,
   y: number,
   w: number,
   h: number,
-  r: number,
+  deg: number,
+  stops: Stops,
 ) => {
-  ctx.beginPath();
-  if (typeof ctx.roundRect === 'function') ctx.roundRect(x, y, w, h, r);
-  else ctx.rect(x, y, w, h);
+  const a = (deg * Math.PI) / 180;
+  const dx = Math.sin(a);
+  const dy = -Math.cos(a);
+  const half = Math.abs((w / 2) * dx) + Math.abs((h / 2) * dy);
+  const cx = x + w / 2;
+  const cy = y + h / 2;
+  const g = ctx.createLinearGradient(
+    cx - dx * half,
+    cy - dy * half,
+    cx + dx * half,
+    cy + dy * half,
+  );
+  for (const [offset, color] of stops) g.addColorStop(offset, color);
+  return g;
 };
 
-/** Back: avatar, name, experience rows, skills, about, facts and the season. No contact. */
-const drawBack = (
-  ctx: CanvasRenderingContext2D,
-  card: PreparedCard,
-  palette: CardPalette,
-  avatar: HTMLImageElement | null,
+/** A CSS `radial-gradient(<rx> <ry> at <cx> <cy>)` (an ellipse) filled over a box. */
+const ellipse = (
+  ctx: Ctx,
+  box: { x: number; y: number; w: number; h: number },
+  centre: { x: number; y: number },
+  rx: number,
+  ry: number,
+  stops: Stops,
 ) => {
-  const pad = L.padding;
-  const inner = W - pad * 2;
-  const headerMid = pad + L.backHeader / 2;
-  const r = L.avatar / 2;
-  const cx = pad + r;
   ctx.save();
   ctx.beginPath();
-  ctx.arc(cx, headerMid, r, 0, Math.PI * 2);
-  ctx.fillStyle = palette.glow;
-  ctx.fill();
-  if (avatar) {
-    ctx.clip();
-    const s = Math.max(L.avatar / avatar.width, L.avatar / avatar.height);
-    const dw = avatar.width * s;
-    const dh = avatar.height * s;
-    ctx.drawImage(avatar, cx - dw / 2, headerMid - dh / 2, dw, dh);
-  }
+  ctx.rect(box.x, box.y, box.w, box.h);
+  ctx.clip();
+  ctx.translate(centre.x, centre.y);
+  ctx.scale(1, ry / rx);
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
+  for (const [offset, color] of stops) g.addColorStop(offset, color);
+  ctx.fillStyle = g;
+  ctx.fillRect(-rx, -rx, rx * 2, rx * 2);
   ctx.restore();
+};
+
+const rounded = (ctx: Ctx, x: number, y: number, w: number, h: number, r: number) => {
   ctx.beginPath();
-  ctx.arc(cx, headerMid, r - L.photoBorder / 2, 0, Math.PI * 2);
-  ctx.strokeStyle = cardColors.white;
-  ctx.lineWidth = L.photoBorder;
-  ctx.stroke();
-  if (!avatar) {
-    drawText(ctx, card.initials, cx, headerMid, {
-      variant: 'badgeNumber',
-      color: cardColors.white,
-      maxWidth: L.avatar,
-      align: 'center',
-    });
-  }
+  ctx.roundRect(x, y, w, h, r);
+};
 
-  const textX = pad + L.avatar + L.gap;
-  const textW = W - pad - 8 - textX;
-  const stack = [
-    { value: 'Off the field', variant: 'eyebrow' as const, color: cardColors.yellow },
-    { value: card.fullName, variant: 'name' as const, color: cardColors.white },
-    ...(card.personalLine
-      ? [
-          {
-            value: card.personalLine,
-            variant: 'subtle' as const,
-            color: alpha(cardColors.white, 0.75),
-          },
-        ]
-      : []),
+/** The foil frame (still) and the dark face inside it; leaves the context clipped to the face. */
+const frame = (ctx: Ctx, card: PreparedCard) => {
+  rounded(ctx, 0, 0, W, H, impact.radius);
+  ctx.clip();
+  // The same layer the live card slides, at rest: `foilSpan` cards wide from the left edge.
+  const stops = [...foilStops(card)];
+  ctx.fillStyle = linear(ctx, 0, 0, W * foilSpan, H, 115, stops);
+  ctx.fillRect(0, 0, W, H);
+  rounded(ctx, F, F, IW, IH, impact.radius - F);
+  ctx.clip();
+  ctx.fillStyle = c.face;
+  ctx.fillRect(F, F, IW, IH);
+};
+
+/** The foil's colour stops, read back from the shared CSS gradient so the two can't drift. */
+const foilStops = (card: PreparedCard): Stops => {
+  const css = foilGradient(c.accent, card.teamLight);
+  const body = css.slice(css.indexOf(',') + 1, css.lastIndexOf(')'));
+  return body.split(/,(?![^(]*\))/).map((part) => {
+    const m = part.trim().match(/^(.*)\s+([\d.]+)%$/);
+    return [Number(m?.[2] ?? 0) / 100, (m?.[1] ?? part).trim()] as const;
+  });
+};
+
+const drawImageCover = (
+  ctx: Ctx,
+  image: HTMLImageElement,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+) => {
+  const scale = Math.max(w / image.naturalWidth, h / image.naturalHeight);
+  const sw = w / scale;
+  const sh = h / scale;
+  ctx.drawImage(
+    image,
+    (image.naturalWidth - sw) / 2,
+    (image.naturalHeight - sh) / 2,
+    sw,
+    sh,
+    x,
+    y,
+    w,
+    h,
+  );
+};
+
+const drawFront = (
+  ctx: Ctx,
+  card: PreparedCard,
+  photo: HTMLImageElement | null,
+  logo: HTMLImageElement | null,
+) => {
+  const w = impact.window;
+  const box = { x: F + w.inset, y: F + w.inset, w: IW - w.inset * 2, h: IH - w.inset * 2 };
+
+  // Photo window.
+  ctx.save();
+  rounded(ctx, box.x, box.y, box.w, box.h, w.radius);
+  ctx.clip();
+  if (photo) drawImageCover(ctx, photo, box.x, box.y, box.w, box.h);
+  else {
+    ctx.fillStyle = linear(ctx, box.x, box.y, box.w, box.h, 160, [
+      [0, card.teamGlow],
+      [0.78, c.face],
+    ]);
+    ctx.fillRect(box.x, box.y, box.w, box.h);
+    text(
+      ctx,
+      card.initials,
+      box.x + box.w / 2,
+      box.y + (box.h * 0.7 - impactText.initials.lineHeight) / 2,
+      {
+        variant: 'initials',
+        color: c.hairline,
+        maxWidth: box.w,
+        align: 'center',
+      },
+    );
+  }
+  ctx.fillStyle = linear(ctx, box.x, box.y, box.w, box.h, 180, [
+    [0, c.shadeTop],
+    [0.3, c.clear],
+    [0.6, c.shadeMid],
+    [1, c.shadeBottom],
+  ]);
+  ctx.fillRect(box.x, box.y, box.w, box.h);
+  ctx.globalCompositeOperation = 'soft-light';
+  const glow: Stops = [
+    [0, card.teamGlow],
+    [0.55, c.clear],
   ];
-  let y = headerMid - stack.reduce((sum, t) => sum + lineHeight(t.variant), 0) / 2;
-  for (const t of stack) {
-    drawText(ctx, t.value, textX, y + lineHeight(t.variant) / 2, {
-      variant: t.variant,
-      color: t.color,
-      maxWidth: textW,
+  ellipse(ctx, box, { x: box.x, y: box.y }, box.w * 1.1, box.h * 0.8, glow);
+  ellipse(ctx, box, { x: box.x + box.w, y: box.y + box.h }, box.w * 1.1, box.h * 0.8, glow);
+  ctx.globalCompositeOperation = 'source-over';
+  // Inner shade and hairline.
+  ctx.beginPath();
+  ctx.rect(box.x - 100, box.y - 100, box.w + 200, box.h + 200);
+  ctx.roundRect(box.x, box.y, box.w, box.h, w.radius);
+  ctx.shadowColor = c.shadeInner;
+  ctx.shadowBlur = w.shade;
+  ctx.fillStyle = c.face;
+  ctx.fill('evenodd');
+  ctx.shadowColor = 'transparent';
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = c.hairline;
+  rounded(ctx, box.x, box.y, box.w, box.h, w.radius);
+  ctx.stroke();
+  ctx.restore();
+
+  // Header: logo, "Impact Card" and the season, jersey number on the right.
+  const hd = impact.header;
+  const mid = F + hd.top + impactText.jersey.lineHeight / 2;
+  const left = F + hd.x;
+  if (logo) ctx.drawImage(logo, left, mid - hd.logo / 2, hd.logo * LOGO_ASPECT, hd.logo);
+  const textLeft = left + hd.logo * LOGO_ASPECT + hd.gap;
+  const block =
+    impactText.headerTitle.lineHeight + (card.seasonLine ? impactText.headerSeason.lineHeight : 0);
+  const numberRight = F + IW - hd.numberRight;
+  text(ctx, 'Impact Card', textLeft, mid - block / 2, {
+    variant: 'headerTitle',
+    color: c.white,
+    maxWidth: numberRight - textLeft,
+    shadow: true,
+  });
+  if (card.seasonLine) {
+    text(ctx, card.seasonLine, textLeft, mid - block / 2 + impactText.headerTitle.lineHeight, {
+      variant: 'headerSeason',
+      color: c.accent,
+      maxWidth: numberRight - textLeft,
+      shadow: true,
     });
-    y += lineHeight(t.variant);
+  }
+  if (card.jerseyDigits) {
+    text(ctx, card.jerseyDigits, numberRight, F + hd.top, {
+      variant: 'jersey',
+      color: c.white,
+      maxWidth: IW / 2,
+      align: 'right',
+      shadow: true,
+    });
   }
 
-  y = pad + L.backHeader + L.gap;
-  const eyebrow = (label: string) => {
-    drawText(ctx, label, pad, y + lineHeight('eyebrow') / 2, {
-      variant: 'eyebrow',
-      color: palette.band,
-      maxWidth: inner,
-    });
-    y += lineHeight('eyebrow') + L.rookieGap;
+  // Glass name panel, laid out from the bottom up.
+  const p = impact.panel;
+  const surnameLine = card.surname.fontSize * 0.82;
+  const cellsBlock =
+    card.cells.length > 0 ? p.gap + 3 + p.rule + 1 + impactText.cells.lineHeight : 0;
+  const posBlock = card.position || card.teamLabel ? p.gap + impactText.posLine.lineHeight : 0;
+  const ph = p.padY * 2 + impactText.firstName.lineHeight + surnameLine + posBlock + cellsBlock;
+  const px = F + p.inset;
+  const pw = IW - p.inset * 2;
+  const py = F + IH - p.inset - ph;
+  ctx.save();
+  rounded(ctx, px, py, pw, ph, p.radius);
+  ctx.fillStyle = linear(ctx, px, py, pw, ph, 165, [
+    [0, card.teamGlow],
+    [0.72, c.panelBase],
+  ]);
+  ctx.fill();
+  ctx.clip();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = c.panelEdge;
+  ctx.stroke();
+  ctx.fillStyle = c.panelHighlight;
+  ctx.fillRect(px, py, pw, 1);
+  ctx.restore();
+
+  const x = px + p.padX;
+  const room = pw - p.padX * 2;
+  let y = py + p.padY;
+  text(ctx, card.firstName, x, y, { variant: 'firstName', color: c.soft, maxWidth: room });
+  y += impactText.firstName.lineHeight;
+  const size = card.surname.fontSize;
+  ctx.save();
+  const surname = fit(ctx, card.lastName, {
+    variant: 'jersey',
+    color: c.white,
+    maxWidth: Infinity,
+    size,
+    spacing: size * 0.04,
+  });
+  const natural = ctx.measureText(surname.toUpperCase()).width;
+  if (natural > room) {
+    ctx.translate(x, 0);
+    ctx.scale(room / natural, 1);
+    ctx.translate(-x, 0);
+  }
+  ctx.fillStyle = linear(ctx, x, y, room, surnameLine, 180, [
+    [0, c.white],
+    [0.4, c.white],
+    [1, card.teamLight],
+  ]);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillText(surname.toUpperCase(), x, y + size * 0.8);
+  ctx.restore();
+  y += surnameLine;
+  if (posBlock) {
+    y += p.gap;
+    const parts = [
+      ...(card.position
+        ? [{ value: card.position, color: c.accent, variant: 'posLine' as const }]
+        : []),
+      ...(card.position && card.teamLabel
+        ? [{ value: ' · ', color: c.white, variant: 'posLine' as const }]
+        : []),
+      ...(card.teamLabel
+        ? [{ value: card.teamLabel, color: c.white, variant: 'posLine' as const }]
+        : []),
+    ];
+    runs(ctx, parts, x, y, room);
+    y += impactText.posLine.lineHeight;
+  }
+  if (cellsBlock) {
+    y += p.gap + 3;
+    ctx.fillStyle = c.rule;
+    ctx.fillRect(x, y, room, 1);
+    y += 1 + p.rule;
+    runs(
+      ctx,
+      card.cells.flatMap((cell, i) => [
+        ...(i > 0 ? [{ value: ' · ', color: c.dot, variant: 'cells' as const }] : []),
+        { value: `${cell.label} `, color: c.soft, variant: 'cellLabel' as const },
+        { value: cell.value, color: c.white, variant: 'cells' as const },
+      ]),
+      x,
+      y,
+      room,
+    );
+  }
+};
+
+const drawBack = (ctx: Ctx, card: PreparedCard, logo: HTMLImageElement | null) => {
+  const b = impact.back;
+  ctx.fillStyle = linear(ctx, F, F, IW, IH, 160, [
+    [0, c.backTop],
+    [0.62, c.face],
+  ]);
+  ctx.fillRect(F, F, IW, IH);
+  if (card.jerseyDigits) {
+    const g = impactText.ghost;
+    text(
+      ctx,
+      card.jerseyDigits,
+      F + IW - impact.ghost.right,
+      F + IH - impact.ghost.bottom - g.lineHeight,
+      {
+        variant: 'ghost',
+        color: c.ghost,
+        maxWidth: IW * 2,
+        align: 'right',
+      },
+    );
+  }
+  const x = F + b.padX;
+  const room = IW - b.padX * 2;
+  let y = F + b.padY;
+  const logoW = b.logo * LOGO_ASPECT;
+  text(ctx, card.fullName, x, y, {
+    variant: 'backName',
+    color: c.white,
+    maxWidth: room - logoW - 8,
+  });
+  if (logo)
+    ctx.drawImage(
+      logo,
+      x + room - logoW,
+      y + (impactText.backName.lineHeight - b.logo) / 2,
+      logoW,
+      b.logo,
+    );
+  y += impactText.backName.lineHeight;
+  const label = (value: string) => {
+    y += b.gap + 4;
+    text(ctx, value, x, y, { variant: 'backLabel', color: c.accent, maxWidth: room });
+    y += impactText.backLabel.lineHeight;
   };
-
-  if (card.experience.length > 0) {
-    eyebrow('Experience');
-    const rowH = lineHeight('entryTitle');
-    for (const entry of card.experience) {
-      const mid = y + rowH / 2;
-      ctx.fillStyle = palette.band;
-      roundRect(ctx, pad, mid - 6, 3, 12, 2);
-      ctx.fill();
-      ctx.font = `${cardText.entryMeta.fontWeight} ${cardText.entryMeta.fontSize}px ${webFontFamily}`;
-      const periodW = entry.period ? ctx.measureText(entry.period).width : 0;
-      const titleX = pad + 3 + 8;
-      const titleW = inner - 11 - (periodW ? periodW + 8 : 0);
-      const title = entry.organization ? `${entry.role} · ${entry.organization}` : entry.role;
-      drawText(ctx, title, titleX, mid, {
-        variant: 'entryTitle',
-        color: cardColors.ink,
-        maxWidth: titleW,
-      });
-      if (entry.period) {
-        drawText(ctx, entry.period, W - pad, mid, {
-          variant: 'entryMeta',
-          color: cardColors.inkMuted,
-          maxWidth: periodW,
-          align: 'right',
-        });
+  const rows = card.experience.slice(0, card.contact.length > 0 ? 2 : 3);
+  if (rows.length > 0) {
+    label('Experience');
+    for (const entry of rows) {
+      y += b.gap;
+      ctx.fillStyle = c.backRule;
+      ctx.fillRect(x, y, room, 1);
+      y += 1 + b.row;
+      text(ctx, entry.role, x, y, { variant: 'role', color: c.white, maxWidth: room });
+      y += impactText.role.lineHeight;
+      const org = [entry.organization, entry.period].filter(Boolean).join(' · ');
+      if (org) {
+        y += 2;
+        text(ctx, org, x, y, { variant: 'org', color: c.soft, maxWidth: room });
+        y += impactText.org.lineHeight;
       }
-      y += rowH + L.rookieGap;
+      y += b.row;
     }
-    y += L.gap - L.rookieGap;
   }
-
   const chips = [...card.skills, ...card.interests];
   if (chips.length > 0) {
-    const chipH = cardText.chip.lineHeight + L.chipPaddingY * 2;
-    let x = pad;
-    ctx.font = `${cardText.chip.fontWeight} ${cardText.chip.fontSize}px ${webFontFamily}`;
+    label('Skills');
+    y += b.gap;
+    let cx = x;
     for (const chip of chips) {
-      const w = ctx.measureText(chip).width + L.chipPaddingX * 2;
-      if (x + w > W - pad) break; // one row of whole chips, like the renderers
-      roundRect(ctx, x, y, w, chipH, chipH / 2);
-      ctx.fillStyle = alpha(cardColors.white, 0.6);
+      const value = fit(ctx, chip, {
+        variant: 'chip',
+        color: c.white,
+        maxWidth: room - b.chipPadX * 2,
+      });
+      const cw = ctx.measureText(value).width + b.chipPadX * 2 + 2;
+      if (cx > x && cx + cw > x + room) break;
+      rounded(ctx, cx + 0.5, y + 0.5, cw - 1, b.chip - 1, 4);
+      ctx.fillStyle = c.chip;
       ctx.fill();
-      ctx.strokeStyle = palette.band;
+      ctx.strokeStyle = c.chipEdge;
       ctx.lineWidth = 1;
       ctx.stroke();
-      drawText(ctx, chip, x + w / 2, y + chipH / 2, {
+      text(ctx, value, cx + b.chipPadX + 1, y + (b.chip - impactText.chip.lineHeight) / 2, {
         variant: 'chip',
-        color: palette.band,
-        maxWidth: w,
-        align: 'center',
+        color: c.white,
+        maxWidth: room,
       });
-      x += w + L.rookieGap * 1.5;
+      cx += cw + b.chipGap;
     }
-    y += chipH + L.gap;
+    y += b.chip;
   }
-
-  if (card.bio) {
-    eyebrow('About');
-    for (const line of wrapText(ctx, card.bio, 'body', inner, 2)) {
-      drawText(ctx, line, pad, y + lineHeight('body') / 2, {
-        variant: 'body',
-        color: cardColors.ink,
-        maxWidth: inner,
-      });
-      y += lineHeight('body');
+  const footerTop = F + IH - b.padY - impactText.footer.lineHeight - 8 - 1;
+  if (card.about) {
+    label(card.about.label);
+    y += b.gap;
+    ctx.font = font('about');
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+    const words = card.about.text.split(/\s+/).filter(Boolean);
+    const lines: string[] = [];
+    let current = '';
+    for (const word of words) {
+      const next = current ? `${current} ${word}` : word;
+      if (current && ctx.measureText(next).width > room) {
+        lines.push(current);
+        current = word;
+      } else current = next;
     }
-    y += L.gap;
+    if (current) lines.push(current);
+    const shown = lines.slice(0, 2);
+    if (lines.length > 2) shown[1] = `${shown[1]} ${lines.slice(2).join(' ')}`;
+    for (const line of shown) {
+      if (y + impactText.about.lineHeight > footerTop) break;
+      text(ctx, line, x, y, { variant: 'about', color: c.white, maxWidth: room });
+      y += impactText.about.lineHeight;
+    }
   }
-
-  if (card.facts.length > 0) {
-    const tileGap = L.rookieGap * 1.5;
-    const tileW = (inner - tileGap * (card.facts.length - 1)) / card.facts.length;
-    const tileH = 7 + lineHeight('statLabel') + 2 + lineHeight('factValue') + 7;
-    card.facts.forEach((fact, i) => {
-      const x = pad + i * (tileW + tileGap);
-      roundRect(ctx, x, y, tileW, tileH, L.tileRadius);
-      ctx.fillStyle = alpha(cardColors.white, 0.72);
-      ctx.fill();
-      drawText(ctx, fact.label, x + 10, y + 7 + lineHeight('statLabel') / 2, {
-        variant: 'statLabel',
-        color: cardColors.inkMuted,
-        maxWidth: tileW - 20,
-      });
-      drawText(
-        ctx,
-        fact.value,
-        x + 10,
-        y + 7 + lineHeight('statLabel') + 2 + lineHeight('factValue') / 2,
-        { variant: 'factValue', color: cardColors.ink, maxWidth: tileW - 20 },
-      );
-    });
-  }
-
-  if (card.seasonLine) {
-    drawText(ctx, card.seasonLine, W / 2, H - pad - lineHeight('footer') / 2, {
+  if (card.footer) {
+    ctx.fillStyle = c.backRule;
+    ctx.fillRect(x, footerTop, room, 1);
+    text(ctx, card.footer, x, footerTop + 1 + 8, {
       variant: 'footer',
-      color: cardColors.inkMuted,
-      maxWidth: inner,
-      align: 'center',
+      color: c.soft,
+      maxWidth: room,
     });
   }
 };
 
-const loadImage = (src: string, crossOrigin = false) =>
+const loadImage = (src: string) =>
   new Promise<HTMLImageElement>((resolve, reject) => {
     const image = new Image();
-    if (crossOrigin) image.crossOrigin = 'anonymous';
     image.onload = () => resolve(image);
     image.onerror = () => reject(new Error('Couldn’t draw the card'));
     image.src = src;
   });
 
 /**
- * The photo as a data URL, so it can sit inside the SVG and the canvas stays exportable. A photo
- * served without CORS can't be read; the card then shows initials, as it does with no photo.
+ * The photo as a data URL, so the canvas stays exportable. A photo served without CORS can't be
+ * read; the card then shows initials, as it does with no photo.
  */
 const photoDataUrl = async (url: string | null) => {
   if (!url) return null;
@@ -491,11 +563,29 @@ const photoDataUrl = async (url: string | null) => {
   }
 };
 
-/** Waits (briefly) for the display font so the name isn't drawn in a fallback face. */
+/** The bundled logo's URL on the web (Metro registers images as asset ids). */
+const logoUrl = () => {
+  const source: unknown = teamImpactLogo;
+  if (typeof source === 'string') return source;
+  if (source && typeof source === 'object' && 'uri' in source && typeof source.uri === 'string') {
+    return source.uri;
+  }
+  if (typeof source !== 'number') return null;
+  const asset = getAssetByID(source);
+  if (!asset) return null;
+  const scale = asset.scales?.[0] && asset.scales[0] !== 1 ? `@${asset.scales[0]}x` : '';
+  return `${asset.httpServerLocation}/${asset.name}${scale}.${asset.type}`;
+};
+
+/** Waits (briefly) for the card's faces so nothing is drawn in a fallback font. */
 const fontsReady = async () => {
   try {
     await Promise.race([
-      document.fonts?.load(`${cardText.rookieName.fontWeight} 34px ${DISPLAY_FAMILY}`),
+      Promise.all([
+        document.fonts?.load(font('jersey', 40)),
+        document.fonts?.load(font('backName')),
+        document.fonts?.load(font('posLine')),
+      ]),
       new Promise((resolve) => setTimeout(resolve, 1500)),
     ]);
   } catch {
@@ -506,14 +596,11 @@ const fontsReady = async () => {
 /** Renders one face at `scale`× and resolves a PNG data URL. Web only. */
 export const cardPng = async (face: CardFace, side: CardSide = 'front', scale = 3) => {
   const card = prepareCard(exportCardData(face));
-  const palette = brandPalette;
-  const photo = await photoDataUrl(card.photoUri);
-  const preparedCard = { ...card, photoUri: photo };
-  const [art, avatar] = await Promise.all([
-    loadImage(
-      `data:image/svg+xml;charset=utf-8,${encodeURIComponent(cardSvg(preparedCard, side, photo, palette))}`,
-    ),
-    side === 'back' && photo ? loadImage(photo).catch(() => null) : Promise.resolve(null),
+  const photoUrl = side === 'front' ? await photoDataUrl(card.photoUri) : null;
+  const logoSrc = logoUrl();
+  const [photo, logo] = await Promise.all([
+    photoUrl ? loadImage(photoUrl).catch(() => null) : Promise.resolve(null),
+    logoSrc ? loadImage(logoSrc).catch(() => null) : Promise.resolve(null),
     fontsReady(),
   ]);
   const canvas = document.createElement('canvas');
@@ -522,9 +609,9 @@ export const cardPng = async (face: CardFace, side: CardSide = 'front', scale = 
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas isn’t available here');
   ctx.scale(scale, scale);
-  ctx.drawImage(art, 0, 0, W, H);
-  if (side === 'front') drawFront(ctx, preparedCard);
-  else drawBack(ctx, preparedCard, palette, avatar);
+  frame(ctx, card);
+  if (side === 'front') drawFront(ctx, card, photo, logo);
+  else drawBack(ctx, card, logo);
   return canvas.toDataURL('image/png');
 };
 
