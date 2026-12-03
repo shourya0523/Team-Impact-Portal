@@ -19,6 +19,15 @@ export function Pill({ label, tone = 'neutral', live }: PillProps) {
   );
 }
 
+/** A number that needs you: the red accent. Used in the nav and beside report totals. */
+export function Count({ n, label }: { n: number; label?: string }) {
+  return (
+    <span className="ti-count" aria-label={label}>
+      {n}
+    </span>
+  );
+}
+
 /** Rules and disclaimers live behind this pill, never as a paragraph in the layout. */
 export function InfoPill({
   label,

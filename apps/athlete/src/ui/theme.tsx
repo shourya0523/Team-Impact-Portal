@@ -2,7 +2,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { Platform, StyleSheet, useColorScheme, type ViewStyle } from 'react-native';
 import { useSharedValue, type SharedValue } from 'react-native-reanimated';
 import {
+  colors,
   layout,
+  readableAccent,
+  resolveTeamColor,
   resolveTheme,
   themes,
   type Theme,
@@ -17,6 +20,9 @@ type ThemeState = {
   setPreference: (preference: ThemePreference) => void;
   /** 0 to 1, moved by the scrolling screen; lit edges read it on the UI thread (no re-render). */
   light: SharedValue<number>;
+  /** The signed-in person's team colour once a screen has learned it (null: the action red). */
+  team: string | null;
+  setTeam: (color: string | null) => void;
   /** False until the saved choice is read, so the app never flashes the wrong theme. */
   ready: boolean;
 };
@@ -32,6 +38,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const light = useSharedValue(0.3);
   const [preference, setPref] = useState<ThemePreference>('system');
   const [ready, setReady] = useState(false);
+  const [team, setTeam] = useState<string | null>(null);
 
   useEffect(() => {
     void loadThemePreference().then((saved) => {
@@ -47,8 +54,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   const name = resolveTheme(preference, system === 'light' ? 'light' : 'dark');
   const value = useMemo(
-    () => ({ theme: themes[name], preference, setPreference, light, ready }),
-    [name, preference, setPreference, light, ready],
+    () => ({ theme: themes[name], preference, setPreference, light, ready, team, setTeam }),
+    [name, preference, setPreference, light, ready, team],
   );
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
@@ -68,6 +75,32 @@ export const useThemePreference = () => {
 };
 
 export const useScrollLight = () => useThemeState().light;
+
+/** Contrast the lit colour must reach against the ground (a UI graphic, not text). */
+const LIT_MIN = 3.2;
+
+/**
+ * The colour that lights the app: the team's own, lifted (dark) or deepened (light) until it shows
+ * on the ground, or the action red while no screen has told the theme which team this is.
+ */
+export const useTeamLight = () => {
+  const { theme, team } = useThemeState();
+  return useMemo(
+    () => (team ? readableAccent(team, theme.ground, LIT_MIN) : colors.action),
+    [team, theme.ground],
+  );
+};
+
+/**
+ * A screen that already holds its team's colour (roster, card, profile) hands it to the theme, so
+ * lit edges and the ground light use it from then on. No request is made for it.
+ */
+export const useLightTeam = (color: string | null | undefined) => {
+  const { setTeam } = useThemeState();
+  useEffect(() => {
+    if (color !== undefined) setTeam(color ? resolveTeamColor(color) : null);
+  }, [color, setTeam]);
+};
 
 /**
  * A stylesheet that follows the theme: built once per theme and reused, so a theme switch costs
@@ -107,3 +140,12 @@ export const chrome = (theme: Theme): ViewStyle => ({
       } as ViewStyle)
     : null),
 });
+
+/**
+ * A CSS gradient as a view background: `backgroundImage` on web, React Native's own gradient
+ * support on native. Static paint, no extra view library.
+ */
+export const gradient = (css: string): ViewStyle =>
+  Platform.OS === 'web'
+    ? ({ backgroundImage: css } as ViewStyle)
+    : { experimental_backgroundImage: css };

@@ -2,19 +2,25 @@ import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { IconButton } from './Button';
 import { Text } from './Text';
 
+const FOCUSABLE =
+  'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex]:not([tabindex="-1"])';
+
 export type DrawerProps = {
   open: boolean;
   title: string;
   onClose: () => void;
   children: ReactNode;
+  /** Fixed action bar under the body (a confirm's Cancel and its one filled button). */
+  foot?: ReactNode;
 };
 
 /**
- * Modal side panel (glass, lit top edge). Esc, the scrim or the close button closes it. While it is
+ * Modal side panel (glass, lit top edge). Esc, the scrim or the close button closes it; Tab stays
+ * inside it and focus returns to where it was. While it is
  * open its action is the view's one primary: the page's own primary steps down (see ui.css).
  * It slides in; under reduced motion it only fades.
  */
-export function Drawer({ open, title, onClose, children }: DrawerProps) {
+export function Drawer({ open, title, onClose, children, foot }: DrawerProps) {
   const titleId = useId();
   const panel = useRef<HTMLDivElement>(null);
 
@@ -23,7 +29,21 @@ export function Drawer({ open, title, onClose, children }: DrawerProps) {
     const previous = document.activeElement as HTMLElement | null;
     panel.current?.focus();
     document.body.dataset.drawerOpen = 'true';
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') return onClose();
+      if (e.key !== 'Tab' || !panel.current) return;
+      // Focus trap: Tab wraps between the panel's first and last control.
+      const stops = panel.current.querySelectorAll<HTMLElement>(FOCUSABLE);
+      const first = stops[0];
+      const last = stops[stops.length - 1];
+      if (!first || !last) return e.preventDefault();
+      const at = document.activeElement;
+      const outside = !panel.current.contains(at) || at === panel.current;
+      if (e.shiftKey ? at === first || outside : at === last) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      }
+    };
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('keydown', onKey);
@@ -52,6 +72,7 @@ export function Drawer({ open, title, onClose, children }: DrawerProps) {
           <IconButton icon="close" label="Close" onClick={onClose} />
         </div>
         <div className="ti-drawer__body">{children}</div>
+        {foot && <div className="ti-drawer__foot">{foot}</div>}
       </div>
     </>
   );

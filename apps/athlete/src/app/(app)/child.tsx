@@ -4,9 +4,9 @@ import { View } from 'react-native';
 import type { ChildProfile } from '@team-impact/contracts';
 import { spacing } from '@team-impact/ui-tokens';
 import { api, ApiRequestError } from '@/api';
-import { Async, ErrorText, Gutter, Screen, SectionLabel } from '@/components/ui';
+import { Async, ErrorText, Gutter, Screen, SectionLabel, Info } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
-import { Avatar, Button, Card, Icon, Input, TeamAvatar, Text, makeStyles, useTheme } from '@/ui';
+import { Avatar, Button, Card, Input, TeamAvatar, Text, makeStyles, useLightTeam } from '@/ui';
 
 /** The parent edits what the team sees: first name, age and an optional interests bio (PRD F3). */
 function ChildCard({ child }: { child: ChildProfile }) {
@@ -125,18 +125,15 @@ function ChildCard({ child }: { child: ChildProfile }) {
 
 /** "/child": the parent runs their child's profile. Children never sign in. */
 export default function ChildProfileScreen() {
-  const styles = useStyles();
-  const theme = useTheme();
   const { state } = useApi(() => api.children());
+  // A parent's team is their child's: its colour lights the app once the children have loaded.
+  useLightTeam(state.status === 'ready' ? state.data[0]?.team?.color : undefined);
   return (
     <Screen eyebrow="Your family" title="Child profile">
       <Gutter>
-        <Card style={[styles.row, styles.tint]}>
-          <Icon name="lock" size={18} color={theme.text.primary} />
-          <Text variant="small" color="ink" style={styles.grow}>
-            Visible only to your team and family. Never in search, recruiter views or card exports.
-          </Text>
-        </Card>
+        <Info label="Who sees this profile" icon="lock">
+          Visible only to your team and family. Never in search, recruiter views or card exports.
+        </Info>
       </Gutter>
       <SectionLabel>Your children</SectionLabel>
       <Async state={state}>
@@ -156,9 +153,8 @@ export default function ChildProfileScreen() {
   );
 }
 
-const useStyles = makeStyles((t) => ({
+const useStyles = makeStyles(() => ({
   block: { gap: spacing.sm },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  tint: { backgroundColor: t.tint.pressed, borderColor: t.tint.pressed },
   grow: { flex: 1, gap: spacing.xs },
 }));

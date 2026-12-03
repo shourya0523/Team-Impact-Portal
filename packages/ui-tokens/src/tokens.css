@@ -145,6 +145,7 @@
   --ti-shadow-glass-light: inset 0 1px 0 var(--ti-glass-light-highlight), 0 10px 28px var(--ti-shadow-panel);
   --ti-shadow-glass-dark: inset 0 1px 0 var(--ti-glass-dark-highlight), 0 16px 40px var(--ti-shadow-panel);
   --ti-shadow-bar-down: inset 0 1px 0 var(--ti-glass-light-highlight), 0 12px 24px -8px var(--ti-shadow-bar);
+  --ti-shadow-bar-up: 0 -12px 24px -8px var(--ti-shadow-bar);
   --ti-shadow-thumb: 0 6px 14px var(--ti-shadow-card);
   --ti-shadow-fill-act: inset 0 1px 0 var(--ti-glass-light-highlight), 0 8px 22px var(--ti-act-fill-shadow);
   --ti-shadow-fill-attention: inset 0 1px 0 var(--ti-glass-light-highlight), 0 8px 22px var(--ti-attention-fill-shadow);

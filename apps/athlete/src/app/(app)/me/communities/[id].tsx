@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { FlatList, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Stack } from 'expo-router';
@@ -10,17 +10,19 @@ import { describeError } from '@/api/errors';
 import { KIND_LABEL, ROLE_LABEL, shortDate } from '@/components/format';
 import { HeldNote } from '@/components/activity';
 import { ReportButton } from '@/components/Report';
+import { SwitchRow } from '@/components/SwitchRow';
 import { CommunityEvents, CommunityMembers } from '@/components/community-tabs';
 import { PostCard } from '@/components/post-card';
 import { FeedSkeleton } from '@/components/post-skeleton';
 import {
   Async,
+  BottomChrome,
   EmptyState,
   ErrorText,
   IconButton,
+  Info,
   PageFooter,
   RefreshError,
-  SCROLL_END,
   Segmented,
 } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
@@ -40,9 +42,6 @@ const TABS: { value: Tab; label: string }[] = [
 ];
 /** Joining or leaving changes what the Events and Members tabs may show, so they reload. */
 const tabKey = (x: Community) => `${x.id}:${x.myMembership ? 'in' : 'out'}`;
-const SWITCH_W = 56;
-const SWITCH_H = 32;
-const KNOB = 26;
 
 /** "Recruiters can find me through this community": separate from joining (PRD §7). */
 function Findable({
@@ -52,38 +51,21 @@ function Findable({
   community: Community & { kind: 'interest' };
   onChange: (c: Community) => void;
 }) {
-  const styles = useStyles();
-  const theme = useTheme();
   const on = community.myMembership?.recruiterSearchOptIn ?? false;
   const [error, setError] = useState<string | null>(null);
   const toggle = () =>
     api.setFindable(community.id, !on).then(onChange, (e: Error) => setError(describeError(e)));
   return (
     <Card>
-      <View style={styles.findable}>
-        <View style={styles.findableText}>
-          <Text weight="semibold">Recruiters can find me through this community</Text>
-          <Text variant="small" color="secondary">
-            Separate from joining. Only your published Impact Card shows, and every search like this
-            is logged. Turn it off anytime.
-          </Text>
-        </View>
-        <Pressable
-          onPress={toggle}
-          accessibilityRole="switch"
-          accessibilityState={{ checked: on }}
-          accessibilityLabel="Recruiters can find me through this community"
-          style={[
-            styles.switch,
-            {
-              backgroundColor: on ? theme.text.primary : theme.text.muted,
-              alignItems: on ? 'flex-end' : 'flex-start',
-            },
-          ]}
-        >
-          <View style={styles.knob} />
-        </Pressable>
-      </View>
+      <SwitchRow
+        label="Recruiters can find me through this community"
+        value={on}
+        onChange={toggle}
+      />
+      <Info label="How this works">
+        Separate from joining. Only your published Impact Card shows, and every search like this is
+        logged. Turn it off anytime.
+      </Info>
       {error && <ErrorText>{error}</ErrorText>}
     </Card>
   );
@@ -143,6 +125,7 @@ export default function CommunityDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { role, me } = useRole();
   const insets = useSafeAreaInsets();
+  const chromeInset = useContext(BottomChrome);
   const community = useApi(() => api.community(id), [id]);
   const posts = usePaged((cursor) => api.communityPosts(id, cursor), [id]);
   useRefreshOnPostsChanged(posts.refresh);
@@ -294,13 +277,10 @@ export default function CommunityDetail() {
                 )}
 
                 {x.kind === 'medical' && x.myMembership && (
-                  <Card style={[styles.note, styles.noteTint]}>
-                    <Icon name="lock" size={18} color={theme.text.primary} />
-                    <Text variant="small" color="ink" style={styles.grow}>
-                      Your membership is private. It never shows on your profile, in search or to
-                      recruiters.
-                    </Text>
-                  </Card>
+                  <Info label="Membership privacy" icon="lock">
+                    Your membership is private. It never shows on your profile, in search or to
+                    recruiters.
+                  </Info>
                 )}
 
                 {isPrivate && !x.myMembership && (
@@ -388,7 +368,7 @@ export default function CommunityDetail() {
               onEndReached={onPosts ? posts.loadMore : undefined}
               refreshing={posts.refreshing}
               onRefresh={refresh}
-              contentContainerStyle={styles.scroll}
+              contentContainerStyle={[styles.scroll, { paddingBottom: spacing.xl + chromeInset }]}
             />
           );
         }}
@@ -399,7 +379,7 @@ export default function CommunityDetail() {
 
 const useStyles = makeStyles((t) => ({
   screen: { flex: 1, backgroundColor: t.ground },
-  scroll: { paddingBottom: SCROLL_END, gap: spacing.md },
+  scroll: { gap: spacing.md },
   gutter: { paddingHorizontal: spacing.md },
   bare: { paddingHorizontal: spacing.md, paddingBottom: spacing.md },
   cover: {
@@ -432,16 +412,5 @@ const useStyles = makeStyles((t) => ({
   person: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   grow: { flex: 1 },
   note: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center' },
-  noteTint: { backgroundColor: t.tint.pressed, borderColor: t.tint.pressed },
   tabs: { marginTop: spacing.xs },
-  findable: { flexDirection: 'row', gap: spacing.md, alignItems: 'flex-start' },
-  findableText: { flex: 1, gap: spacing.xs },
-  switch: {
-    width: SWITCH_W,
-    height: SWITCH_H,
-    borderRadius: SWITCH_H / 2,
-    padding: (SWITCH_H - KNOB) / 2,
-    justifyContent: 'center',
-  },
-  knob: { width: KNOB, height: KNOB, borderRadius: KNOB / 2, backgroundColor: t.glass.dark.top },
 }));

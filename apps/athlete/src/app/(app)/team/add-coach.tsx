@@ -5,7 +5,7 @@ import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { dateTime, shortDate } from '@/components/format';
 import { fullName, NoTeam, useTeamId } from '@/components/team';
-import { Async, ErrorText, Gutter, Screen, SectionLabel } from '@/components/ui';
+import { Async, ErrorText, Gutter, Screen, SectionLabel, Info } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { Button, Card, Icon, Input, Text, useTheme } from '@/ui';
 
@@ -63,10 +63,10 @@ export default function AddCoach() {
         <>
           <Gutter>
             <Card>
-              <Text color="secondary">
+              <Info label="How invites work">
                 We’ll email them a link to join as a coach. It works once, for that email, for 7
                 days. Coaches approve requests, remove members and make QR codes.
-              </Text>
+              </Info>
               <Input
                 label="Their email"
                 placeholder="coach@college.edu"

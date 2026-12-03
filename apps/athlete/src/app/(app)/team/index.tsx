@@ -24,7 +24,7 @@ import {
 import { Async, ErrorText, Gutter, Screen, Segmented } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
-import { Pill, Button, Card, Text } from '@/ui';
+import { Pill, Button, Card, Text, useLightTeam } from '@/ui';
 
 type Tab = 'athletes' | 'families' | 'coaches' | 'teens';
 type Decision = DecideJoinRequest['decision'];
@@ -295,6 +295,8 @@ export default function TeamScreen() {
 
   const loaded = roster.state.status === 'ready' ? roster.state.data : null;
   const waiting = loaded?.pendingRequestCount ?? 0;
+  // The roster carries the team's colour: from here on it lights the app's edges and ground.
+  useLightTeam(loaded ? loaded.team.color : undefined);
 
   return (
     <Screen

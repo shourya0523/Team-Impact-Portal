@@ -5,7 +5,7 @@ import { canCreateEventIn } from '@team-impact/contracts';
 import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { CommunityPicker } from '@/components/activity';
-import { Async, ErrorText, Gutter, Screen } from '@/components/ui';
+import { Async, ErrorText, Gutter, Screen, Info } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
 import { Button, Input, Text } from '@/ui';
@@ -132,9 +132,9 @@ export default function CreateEvent() {
                 maxLength={2000}
                 textAlignVertical="top"
               />
-              <Text variant="small" color="secondary">
+              <Info label="Before it appears">
                 Members see your name and role on the event. It’s checked before it appears.
-              </Text>
+              </Info>
               {error && <ErrorText>{error}</ErrorText>}
               <Button
                 label={busy ? 'Creating…' : 'Create event'}

@@ -44,6 +44,7 @@ Run typecheck, lint and test before pushing.
 - No hardcoded hex or magic spacing/radius/font sizes in apps: ESLint fails them (root `eslint.config.mjs`). Runtime data such as team colours goes in a fixture with a scoped disable
 - Every text/background pair must be AA in both themes; add new pairs to `textPairs` / `uiPairs` so the contrast test covers them
 - Honour reduced motion (no stamp, sheen or press scale; movement becomes a fade)
+- Portal: destructive actions confirm in the shared `Confirm` side panel (never `window.confirm`); table rows show at most two actions plus a `RowMenu`, and tables are fixed-layout with column widths so they fit 1280. App: one `Switch`, and lit edges take the team colour through `useLightTeam` / `useTeamLight`
 - The athlete app uses Expo Router (`src/app/`). Primitives built from tokens live in `src/ui`; app-level composites (screen header, chips, cards with actions) in `src/components`
 
 ## Conventions

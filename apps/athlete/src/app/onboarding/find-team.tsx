@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { College, TeamSummary } from '@team-impact/contracts';
 import { api } from '@/api';
 import { colors, layout, radius, spacing, typography } from '@team-impact/ui-tokens';
-import { Async, Chip, Progress } from '@/components/ui';
+import { Async, Chip, Progress, Info } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { monogram } from '@/theme';
 import { useRole } from '@/navigation/role';
@@ -240,10 +240,10 @@ export default function FindTeam() {
               );
             }}
           </Async>
-          <Text variant="small" color="secondary" style={styles.note}>
+          <Info label="How joining works">
             Nothing about a team shows until a coach says yes. Have the coach’s QR code? Scanning it
             gets you in straight away.
-          </Text>
+          </Info>
           <Button
             label="Have a QR code from the coach? Scan it"
             variant="secondary"
@@ -280,7 +280,6 @@ const useStyles = makeStyles((t) => ({
     minHeight: layout.buttonHeight.md,
   },
   list: { padding: spacing.md, gap: spacing.md },
-  note: { paddingHorizontal: spacing.sm },
   grow: { flex: 1 },
   college: { padding: spacing.none, gap: spacing.none, overflow: 'hidden' },
   collegeHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md },

@@ -113,10 +113,10 @@ export default function Recruiting() {
               <Gutter>
                 <Card>
                   <Text weight="semibold">Your Impact Card comes first</Text>
-                  <Text variant="small" color="secondary">
+                  <Info label="How contacts work">
                     Families and recruiters reach you through the details on your card. Build it,
                     then choose who sees what here.
-                  </Text>
+                  </Info>
                   <Button label="Build my card" onPress={() => router.push('/card')} />
                 </Card>
               </Gutter>

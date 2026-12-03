@@ -11,6 +11,9 @@ import { Text } from './ui';
  * Small helpers for the portal's write forms (staff tools, recruiter lists): one busy flag and
  * one error line per action, a labelled textarea, and a form laid out like the drawer content.
  */
+/** Fired on `window` after any action saves, so chrome that counts things (the nav) can refresh. */
+export const CHANGED = 'ti:changed';
+
 export const useAction = () => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -18,7 +21,10 @@ export const useAction = () => {
     setBusy(true);
     setError(null);
     return action()
-      .then(() => after?.())
+      .then(() => {
+        after?.();
+        window.dispatchEvent(new Event(CHANGED));
+      })
       .catch((e: Error) => setError(e.message))
       .finally(() => setBusy(false));
   };

@@ -1,19 +1,21 @@
 import { router, Stack } from 'expo-router';
-import { useState, type ReactElement, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, View } from 'react-native';
+import { createContext, useContext, useState, type ReactElement, type ReactNode } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedScrollHandler } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, layout, radius, spacing } from '@team-impact/ui-tokens';
+import { alpha, colors, layout, radius, spacing } from '@team-impact/ui-tokens';
 import { describeError, isNotFound } from '@/api/errors';
 import type { Loadable } from '@/hooks/useApi';
 import {
   Button,
   control,
+  gradient,
   Icon,
   makeStyles,
   reading,
   Text,
   useScrollLight,
+  useTeamLight,
   useTheme,
   type IconName,
 } from '@/ui';
@@ -23,8 +25,8 @@ import {
  * condensed uppercase title), so the stack's native header is hidden on them.
  */
 
-/** Room under scrolling content for the tab bar and the floating compose button. */
-export const SCROLL_END = spacing['4xl'] + spacing.xl;
+/** Room under scrolling content, before whatever floating chrome adds (see BottomChrome). */
+const SCROLL_END = spacing.xl;
 
 type ScreenProps = {
   eyebrow?: string;
@@ -65,17 +67,62 @@ const useLightOnScroll = () => {
   });
 };
 
+/**
+ * How much of the bottom of the screen floating chrome covers (the tab bar): 0 outside the tabs.
+ * Scrolling screens end that much lower and floating buttons sit that much higher.
+ */
+export const BottomChrome = createContext(0);
+
 /** Same top and bottom room on every screen, scrolling or list. */
 const useScreenContent = () => {
   const insets = useSafeAreaInsets();
-  return { paddingTop: insets.top + spacing.md, paddingBottom: SCROLL_END, gap: spacing.md };
+  const chromeInset = useContext(BottomChrome);
+  return {
+    paddingTop: insets.top + spacing.md,
+    paddingBottom: SCROLL_END + chromeInset,
+    gap: spacing.md,
+  };
 };
+
+const GLOW = 320;
+
+/**
+ * The ground light: a soft glow in the team's light at the top of every screen. One static view
+ * (no blur, no animation), behind the content.
+ */
+function GroundLight() {
+  const lit = useTeamLight();
+  return (
+    <View
+      pointerEvents="none"
+      style={[
+        StyleSheet.absoluteFill,
+        { height: GLOW },
+        gradient(
+          `radial-gradient(ellipse at 30% 0%, ${alpha(lit, 0.22)} 0%, ${alpha(lit, 0)} 70%)`,
+        ),
+      ]}
+    />
+  );
+}
+
+/** Lifts a screen's floating button (the home "+") clear of the tab bar. */
+function Floating({ children }: { children: ReactNode }) {
+  const chromeInset = useContext(BottomChrome);
+  if (!children) return null;
+  return (
+    <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { bottom: chromeInset }]}>
+      {children}
+    </View>
+  );
+}
 
 export function Screen({ children, ...props }: ScreenProps & { children?: ReactNode }) {
   const styles = useStyles();
   return (
     <View style={styles.screen}>
       <Stack.Screen options={{ headerShown: false, title: props.title }} />
+      <GroundLight />
       <Animated.ScrollView
         contentContainerStyle={useScreenContent()}
         onScroll={useLightOnScroll()}
@@ -84,7 +131,7 @@ export function Screen({ children, ...props }: ScreenProps & { children?: ReactN
         <ScreenHeader {...props} />
         {children}
       </Animated.ScrollView>
-      {props.floating}
+      <Floating>{props.floating}</Floating>
     </View>
   );
 }
@@ -120,6 +167,7 @@ export function ScreenList<T extends { id: string }>({
   return (
     <View style={styles.screen}>
       <Stack.Screen options={{ headerShown: false, title: props.title }} />
+      <GroundLight />
       <Animated.FlatList
         onScroll={onScroll}
         scrollEventThrottle={16}
@@ -141,7 +189,7 @@ export function ScreenList<T extends { id: string }>({
         onRefresh={onRefresh}
         contentContainerStyle={useScreenContent()}
       />
-      {props.floating}
+      <Floating>{props.floating}</Floating>
     </View>
   );
 }
@@ -206,7 +254,7 @@ export function Chip({
       accessibilityState={{ selected }}
       style={[styles.chip, selected ? styles.chipOn : styles.chipOff]}
     >
-      <Text variant="small" weight="semibold" color={selected ? 'ink' : 'secondary'}>
+      <Text variant="small" weight="semibold" style={selected ? styles.onInverse : undefined}>
         {label}
       </Text>
     </Pressable>
@@ -238,7 +286,7 @@ export function Segmented<T extends string>({
             accessibilityState={{ selected: on }}
             style={[styles.segment, on && styles.segmentOn]}
           >
-            <Text variant="small" weight="semibold" color={on ? 'ink' : 'secondary'}>
+            <Text variant="small" weight="semibold" style={on ? styles.onInverse : undefined}>
               {o.label}
             </Text>
           </Pressable>
@@ -252,7 +300,16 @@ export function Segmented<T extends string>({
  * Rules and disclaimers live behind this pill, never as a paragraph in the layout: tap to read,
  * tap again to tuck it away.
  */
-export function Info({ label, children }: { label: string; children: ReactNode }) {
+export function Info({
+  label,
+  icon = 'info',
+  children,
+}: {
+  label: string;
+  /** `lock` for a privacy promise. */
+  icon?: IconName;
+  children: ReactNode;
+}) {
   const styles = useStyles();
   const [open, setOpen] = useState(false);
   return (
@@ -263,7 +320,7 @@ export function Info({ label, children }: { label: string; children: ReactNode }
         accessibilityState={{ expanded: open }}
         style={styles.infoPill}
       >
-        <Icon name="info" size={16} />
+        <Icon name={icon} size={16} />
         <Text variant="small" weight="semibold">
           {label}
         </Text>
@@ -493,8 +550,10 @@ const useStyles = makeStyles((t) => ({
     borderRadius: radius.control,
     justifyContent: 'center',
   },
-  chipOn: { backgroundColor: t.tint.pressed, borderWidth: 1, borderColor: t.text.primary },
-  chipOff: control(t),
+  // Selected chips and segments invert: the text colour as the fill, the ground as the label.
+  chipOn: { backgroundColor: t.text.primary, borderWidth: 1, borderColor: t.text.primary },
+  chipOff: { borderWidth: 1, borderColor: t.glass.light.border },
+  onInverse: { color: t.ground },
   segmented: {
     flexDirection: 'row',
     gap: spacing.xs,
@@ -502,7 +561,7 @@ const useStyles = makeStyles((t) => ({
     borderRadius: radius.box,
     ...control(t),
   },
-  segmentOn: { backgroundColor: t.tint.pressed },
+  segmentOn: { backgroundColor: t.text.primary },
   segment: {
     flex: 1,
     minHeight: layout.chipHeight,

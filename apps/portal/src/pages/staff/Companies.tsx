@@ -67,7 +67,7 @@ export const CompaniesPage = () => {
               { header: 'Recruiters', cell: (c) => c.recruiterCount, align: 'right', width: 104 },
               {
                 header: 'Status',
-                width: 128,
+                width: 152,
                 cell: (c) =>
                   c.status === 'active' ? (
                     <Pill tone="act" label="Active" />

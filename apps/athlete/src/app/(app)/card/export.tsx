@@ -13,7 +13,7 @@ import { api } from '@/api';
 import { exportCardData, fileNameFor } from '@/components/cardExport';
 import { cardPng, download } from '@/components/cardPng';
 import { shareCardFace } from '@/components/cardShare';
-import { Async, ErrorText, Gutter, Screen, SectionLabel } from '@/components/ui';
+import { Async, ErrorText, Gutter, Screen, SectionLabel, Info } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
 import { Button, Card, Icon, Text, useTheme } from '@/ui';
@@ -58,10 +58,10 @@ function ExportSides() {
     <Async state={state}>
       {({ face, fileName }) => (
         <Gutter>
-          <Text color="secondary">
+          <Info label="What gets exported">
             Both sides of your published card, without your contact details.{' '}
             {Platform.OS === 'web' ? 'Download them' : 'Share them'} anywhere.
-          </Text>
+          </Info>
           {Platform.OS === 'web' ? (
             SIDES.map((side) => (
               <WebSide key={side} face={face} side={side} fileName={fileName} width={previewW} />

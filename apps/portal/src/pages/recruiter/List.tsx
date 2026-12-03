@@ -10,6 +10,7 @@ import { Actions, Form, FormError, Textarea, useAction } from '../../forms';
 import { useSession } from '../../session';
 import {
   Async,
+  Confirm,
   Button,
   CardThumb,
   formatDate,
@@ -25,7 +26,7 @@ import { useApi } from '../../useApi';
 
 type Available = Extract<RecruiterListEntry, { available: true }>;
 
-type Open = { kind: 'rename' } | { kind: 'note'; entry: Available } | null;
+type Open = { kind: 'rename' } | { kind: 'delete' } | { kind: 'note'; entry: Available } | null;
 
 /** The owner renames and deletes a list; once they've left, anyone at the company can. */
 export const canManage = (list: RecruiterList, meId: string | undefined) =>
@@ -87,6 +88,35 @@ const NoteForm = ({
   );
 };
 
+/** The one "delete this list?" question, asked from the lists table and from the list itself. */
+export const DeleteList = ({
+  list,
+  busy,
+  error,
+  onCancel,
+  onConfirm,
+}: {
+  list: Pick<RecruiterList, 'id' | 'name'> | null;
+  busy: boolean;
+  error: string | null;
+  onCancel: () => void;
+  onConfirm: (list: Pick<RecruiterList, 'id' | 'name'>) => void;
+}) => (
+  <Confirm
+    open={!!list}
+    title={`Delete ${list?.name ?? 'list'}?`}
+    confirmLabel="Delete list"
+    busy={busy}
+    error={error}
+    effects={[
+      { tone: 'lose', icon: 'trash', text: 'The list is deleted for everyone at your company.' },
+      { tone: 'keep', text: 'Notes on its athletes are kept.' },
+    ]}
+    onCancel={onCancel}
+    onConfirm={() => list && onConfirm(list)}
+  />
+);
+
 /**
  * R6: one list's athletes, who added them, and the company's latest note on each. Athletes who've
  * left the employer portal show as "no longer available", with nothing about who they were.
@@ -133,17 +163,14 @@ export const ListPage = () => {
                         onClick={() => setOpen({ kind: 'rename' })}
                       />
                       <Button
-                        label="Delete list"
-                        variant="secondary"
+                        label="Delete list…"
+                        variant="ghost"
                         size="sm"
                         disabled={action.busy}
-                        onClick={() =>
-                          window.confirm(`Delete ${list.name}? Notes on its athletes are kept.`) &&
-                          action.run(
-                            () => api.deleteList(list.id),
-                            () => navigate('/lists'),
-                          )
-                        }
+                        onClick={() => {
+                          action.setError(null);
+                          setOpen({ kind: 'delete' });
+                        }}
                       />
                     </Actions>
                   )
@@ -163,6 +190,7 @@ export const ListPage = () => {
                           <CardThumb
                             photoUrl={e.card.photoUrl}
                             number={e.card.jerseyNumber}
+                            name={fullName(e.card)}
                             teamColor={e.card.team?.color}
                           />
                           <Link
@@ -178,18 +206,24 @@ export const ListPage = () => {
                   },
                   {
                     header: 'Team',
+                    width: 140,
                     cell: (e) => (e.available ? (e.card.team?.name ?? 'Alumni') : '—'),
                   },
-                  { header: 'Major', cell: (e) => (e.available ? e.card.major : '—') },
+                  {
+                    header: 'Major',
+                    width: 120,
+                    cell: (e) => (e.available ? e.card.major : '—'),
+                  },
                   {
                     header: 'Added',
+                    width: 200,
                     cell: (e) =>
                       `${e.addedBy ? fullName(e.addedBy) : 'A former colleague'}, ${formatDate(e.addedAt)}`,
                   },
                   {
                     header: 'Latest note',
                     cell: (e) => (e.available ? (e.latestNote?.text ?? '—') : '—'),
-                    width: '28%',
+                    width: '22%',
                   },
                   {
                     header: 'Actions',
@@ -226,6 +260,18 @@ export const ListPage = () => {
               >
                 {open?.kind === 'rename' && <ListSettings list={list} onDone={done} />}
               </Drawer>
+              <DeleteList
+                list={open?.kind === 'delete' ? list : null}
+                busy={action.busy}
+                error={action.error}
+                onCancel={() => setOpen(null)}
+                onConfirm={() =>
+                  action.run(
+                    () => api.deleteList(list.id),
+                    () => navigate('/lists'),
+                  )
+                }
+              />
               <Drawer
                 open={open?.kind === 'note'}
                 title={open?.kind === 'note' ? `Note on ${fullName(open.entry.card)}` : 'Note'}

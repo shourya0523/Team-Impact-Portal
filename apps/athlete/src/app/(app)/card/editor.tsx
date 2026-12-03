@@ -14,7 +14,7 @@ import {
 import { spacing } from '@team-impact/ui-tokens';
 import { api, ApiRequestError } from '@/api';
 import { FIELD_LABEL } from '@/components/cardData';
-import { Async, Chip, ErrorText, Gutter, Screen, SectionLabel } from '@/components/ui';
+import { Async, Chip, ErrorText, Gutter, Screen, SectionLabel, Info } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
 import { Avatar, Button, Card, Input, Text, type InputProps } from '@/ui';
@@ -373,13 +373,13 @@ function Editor({
       {field('lookingFor', { placeholder: 'Finance internships, Boston', multiline: true })}
 
       <Card>
-        <Text variant="small" color="secondary">
+        <Info label="Saving and publishing">
           {`Saved as your ${season} season card. ${
             hasCard
               ? 'Saving keeps changes private; publishing shows them wherever your card appears.'
               : 'Nobody sees it until you publish.'
           } No health details, please.`}
-        </Text>
+        </Info>
       </Card>
       {error && <ErrorText>{error}</ErrorText>}
       <View style={styles.actions}>

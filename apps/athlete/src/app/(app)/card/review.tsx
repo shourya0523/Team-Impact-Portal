@@ -6,9 +6,9 @@ import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { entryText, FIELD_LABEL, fieldText } from '@/components/cardData';
 import { SwitchRow } from '@/components/SwitchRow';
-import { Async, ErrorText, Gutter, Screen, SectionLabel } from '@/components/ui';
+import { Async, ErrorText, Gutter, Screen, SectionLabel, Info } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
-import { Pill, Button, Card, Icon, Text, makeStyles, useTheme } from '@/ui';
+import { Pill, Button, Card, Text, makeStyles } from '@/ui';
 
 /** Switch key for one proposed experience entry. */
 const entryKey = (i: number) => `experience.${i}`;
@@ -30,7 +30,6 @@ const FAILED_BECAUSE: Record<NonNullable<ResumeExtraction['failReason']>, string
  */
 function Review({ extraction }: { extraction: ResumeExtraction }) {
   const styles = useStyles();
-  const theme = useTheme();
   const entries = extraction.fields.experience ?? [];
   const fieldKeys = extraction.needsReview.filter((k) => k !== 'experience');
   const [accepted, setAccepted] = useState<Set<string>>(
@@ -88,22 +87,19 @@ function Review({ extraction }: { extraction: ResumeExtraction }) {
 
   return (
     <Gutter>
-      <Card style={styles.note}>
-        <Icon name="lock" size={18} color={theme.text.primary} />
-        <Text variant="small" color="ink" style={styles.grow}>
-          Check each field. Only what you accept goes into your card, and it stays private until you
-          publish.
-        </Text>
-      </Card>
+      <Info label="How review works" icon="lock">
+        Check each field. Only what you accept goes into your card, and it stays private until you
+        publish.
+      </Info>
       <View style={styles.badges}>
         <Pill tone="attention" label="Unconfirmed" />
         <Pill label={extraction.fileName} />
       </View>
       {(extraction.check.length > 0 || extraction.checkEntries.length > 0) && (
-        <Text variant="small" color="secondary">
+        <Info label="About Check">
           We’re less sure of anything marked Check, so it starts off. Turn it on only if it’s right;
           you can fix it on the next screen.
-        </Text>
+        </Info>
       )}
       {fieldKeys.length > 0 && (
         <Card>
@@ -122,10 +118,10 @@ function Review({ extraction }: { extraction: ResumeExtraction }) {
       {entries.length > 0 && (
         <>
           <SectionLabel>{FIELD_LABEL.experience}</SectionLabel>
-          <Text variant="small" color="secondary">
+          <Info label="About entries">
             Accept each entry you want on your card. Accepted entries replace the experience on your
             card; you can edit or reorder them next.
-          </Text>
+          </Info>
           <Card>
             {entries.map((e, i) => (
               <SwitchRow
@@ -178,15 +174,7 @@ export default function CardReview() {
   );
 }
 
-const useStyles = makeStyles((t) => ({
-  note: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-    alignItems: 'center',
-    backgroundColor: t.tint.pressed,
-    borderColor: t.tint.pressed,
-  },
-  grow: { flex: 1 },
+const useStyles = makeStyles(() => ({
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   actions: { flexDirection: 'row', gap: spacing.sm },
 }));

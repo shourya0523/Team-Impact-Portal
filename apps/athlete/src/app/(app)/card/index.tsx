@@ -5,7 +5,7 @@ import { AthleteCard } from '@team-impact/ui-primitives/native';
 import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { toCardData } from '@/components/cardData';
-import { Async, ErrorText, Gutter, Screen, SectionLabel } from '@/components/ui';
+import { Async, ErrorText, Gutter, Screen, SectionLabel, Info } from '@/components/ui';
 import { shortDate } from '@/components/format';
 import { useApi } from '@/hooks/useApi';
 import {
@@ -18,6 +18,7 @@ import {
   type IconName,
   makeStyles,
   useTheme,
+  useLightTeam,
 } from '@/ui';
 
 /** Widest the card gets on tablets and web. */
@@ -61,6 +62,8 @@ export default function CardHome() {
   const reduceMotion = useReducedMotion();
   const { state, reload } = useApi(() => api.myCard());
   const [error, setError] = useState<string | null>(null);
+  // The card names its team, colour included: light the app with it.
+  useLightTeam(state.status === 'ready' ? state.data.card?.team?.color : undefined);
   const cardWidth = Math.min(width - spacing.md * 2, MAX_CARD_WIDTH);
 
   const done = {
@@ -142,10 +145,10 @@ export default function CardHome() {
             {draft && (
               <Card>
                 <Text weight="semibold">You have unpublished changes</Text>
-                <Text variant="small" color="secondary">
+                <Info label="Who sees drafts">
                   Only you see them. Publishing updates the card your team
                   {card?.visibility.openToRecruiting ? ' and recruiters' : ''} see.
-                </Text>
+                </Info>
                 <View style={styles.actions}>
                   <Button
                     label="Keep editing"
@@ -163,11 +166,11 @@ export default function CardHome() {
                 <Text weight="semibold">
                   {card.visibility.published ? 'Visible to your team' : 'Only you see this card'}
                 </Text>
-                <Text variant="small" color="secondary">
+                <Info label="Publishing and unpublishing">
                   {card.visibility.published
                     ? 'Unpublishing hides it from everyone else right away, recruiters included, and turns recruiting off. You keep the card and its seasons.'
                     : 'Publish it to show it to your team. Turn recruiting on afterwards if you want recruiters to find you.'}
-                </Text>
+                </Info>
                 <Button
                   label={card.visibility.published ? 'Unpublish' : 'Publish'}
                   variant={card.visibility.published ? 'secondary' : 'primary'}

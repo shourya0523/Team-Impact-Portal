@@ -5,8 +5,8 @@ import { RESUME_UPLOAD_LIMITS } from '@team-impact/contracts';
 import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { pickResume, type PickedResume, type ResumeKind } from '@/components/resumeFile';
-import { ErrorText, Gutter, Screen, SectionLabel } from '@/components/ui';
-import { Pill, Button, Card, Icon, Input, Text, makeStyles, useTheme } from '@/ui';
+import { ErrorText, Gutter, Screen, SectionLabel, Info } from '@/components/ui';
+import { Pill, Button, Input, Text, makeStyles } from '@/ui';
 
 const MB = 1024 * 1024;
 
@@ -17,7 +17,6 @@ const MB = 1024 * 1024;
  */
 export default function UploadResume() {
   const styles = useStyles();
-  const theme = useTheme();
   const [file, setFile] = useState<PickedResume | null>(null);
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -46,14 +45,11 @@ export default function UploadResume() {
   return (
     <Screen eyebrow="Impact Card" title="Upload resume" back>
       <Gutter>
-        <Card style={styles.note}>
-          <Icon name="lock" size={18} color={theme.text.primary} />
-          <Text variant="small" color="ink" style={styles.grow}>
-            We read your resume and suggest card fields. Nothing shows on your card, or to anyone,
-            until you check and confirm it. We don’t keep addresses or birthdates, and the file is
-            deleted after reading.
-          </Text>
-        </Card>
+        <Info label="What happens to your resume" icon="lock">
+          We read your resume and suggest card fields. Nothing shows on your card, or to anyone,
+          until you check and confirm it. We don’t keep addresses or birthdates, and the file is
+          deleted after reading.
+        </Info>
 
         <SectionLabel>File</SectionLabel>
         <View style={styles.row}>
@@ -119,14 +115,6 @@ export default function UploadResume() {
   );
 }
 
-const useStyles = makeStyles((t) => ({
-  note: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-    alignItems: 'center',
-    backgroundColor: t.tint.pressed,
-    borderColor: t.tint.pressed,
-  },
-  grow: { flex: 1 },
+const useStyles = makeStyles(() => ({
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
 }));

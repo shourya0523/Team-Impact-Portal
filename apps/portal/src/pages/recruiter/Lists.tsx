@@ -16,13 +16,14 @@ import {
   Table,
 } from '../../ui';
 import { useApi } from '../../useApi';
-import { canManage } from './List';
+import { canManage, DeleteList } from './List';
 import { LIST_COLORS } from './listColors';
 
 /** R6: every list at the recruiter's company, shared with all their colleagues. */
 export const ListsPage = () => {
   const { me } = useSession();
   const { state, reload } = useApi(() => api.lists());
+  const [deleting, setDeleting] = useState<{ id: string; name: string } | null>(null);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
   const [note, setNote] = useState('');
@@ -52,7 +53,21 @@ export const ListsPage = () => {
         }
         action={<Button label="New list" icon="plus" onClick={() => setCreating(true)} />}
       />
-      <FormError>{remove.error}</FormError>
+      <DeleteList
+        list={deleting}
+        busy={remove.busy}
+        error={remove.error}
+        onCancel={() => setDeleting(null)}
+        onConfirm={(l) =>
+          remove.run(
+            () => api.deleteList(l.id),
+            () => {
+              setDeleting(null);
+              reload();
+            },
+          )
+        }
+      />
       <Async state={state}>
         {(lists) => (
           <Table
@@ -79,18 +94,18 @@ export const ListsPage = () => {
               {
                 header: '',
                 align: 'right',
-                width: 96,
+                width: 120,
                 cell: (l) =>
                   canManage(l, me?.id) ? (
                     <Button
-                      label="Delete"
+                      label="Delete…"
                       variant="ghost"
                       size="sm"
                       disabled={remove.busy}
-                      onClick={() =>
-                        window.confirm(`Delete ${l.name}? Notes on its athletes are kept.`) &&
-                        remove.run(() => api.deleteList(l.id), reload)
-                      }
+                      onClick={() => {
+                        remove.setError(null);
+                        setDeleting(l);
+                      }}
                     />
                   ) : null,
               },

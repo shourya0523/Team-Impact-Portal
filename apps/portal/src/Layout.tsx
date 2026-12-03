@@ -2,8 +2,20 @@ import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import type { Role } from '@team-impact/contracts';
 import { themePreferences, type ThemePreference } from '@team-impact/ui-tokens';
+import { api } from './api';
+import { CHANGED } from './forms';
 import { useSession } from './session';
-import { Avatar, fullName, Icon, IconButton, Logo, Text, useTheme, type IconName } from './ui';
+import {
+  Avatar,
+  Count,
+  fullName,
+  Icon,
+  IconButton,
+  Logo,
+  Text,
+  useTheme,
+  type IconName,
+} from './ui';
 
 /** Each role's sidebar. A role never gets a link to a page its routes would refuse. */
 const NAV: Partial<Record<Role, { to: string; label: string; icon: IconName }[]>> = {
@@ -22,6 +34,12 @@ const NAV: Partial<Record<Role, { to: string; label: string; icon: IconName }[]>
     { to: '/staff/posts', label: 'Posts', icon: 'edit' },
     { to: '/staff/events', label: 'Events', icon: 'calendar' },
   ],
+};
+
+const COUNT_NAME: Record<string, string> = {
+  '/lists': 'lists',
+  '/staff/recruiters': 'waiting for approval',
+  '/staff/moderation': 'open reports',
 };
 
 const SECTION_NAME: Partial<Record<Role, string>> = {
@@ -57,6 +75,44 @@ const useScrollLight = () => {
       if (frame) cancelAnimationFrame(frame);
     };
   }, []);
+};
+
+/**
+ * The numbers that need someone, beside their nav item: a recruiter's lists, and for staff the
+ * recruiters waiting and the open reports. Each is the length of a list the pages already load;
+ * they refresh on navigation and after any saved action. A failed request just shows no number.
+ */
+const useNavCounts = (role: Role | undefined, pathname: string) => {
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  useEffect(() => {
+    if (role !== 'recruiter' && role !== 'staff') return;
+    let live = true;
+    const load = () => {
+      const jobs: [string, Promise<number>][] =
+        role === 'recruiter'
+          ? [['/lists', api.lists().then((l) => l.length)]]
+          : [
+              ['/staff/recruiters', api.staff.recruiterSignUps().then((r) => r.length)],
+              [
+                '/staff/moderation',
+                api.staff.tickets().then((t) => t.filter((x) => x.status === 'open').length),
+              ],
+            ];
+      for (const [to, job] of jobs) {
+        job.then(
+          (n) => live && setCounts((c) => (c[to] === n ? c : { ...c, [to]: n })),
+          () => undefined,
+        );
+      }
+    };
+    load();
+    window.addEventListener(CHANGED, load);
+    return () => {
+      live = false;
+      window.removeEventListener(CHANGED, load);
+    };
+  }, [role, pathname]);
+  return counts;
 };
 
 /** Settings menu in the top bar: the theme choice (System follows the device). */
@@ -115,6 +171,7 @@ export const Layout = () => {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   useScrollLight();
+  const counts = useNavCounts(me?.role, pathname);
   if (!me) return null;
 
   const items = NAV[me.role] ?? [];
@@ -140,6 +197,9 @@ export const Layout = () => {
             <NavLink key={item.to} to={item.to} className="ti-nav__item">
               <Icon name={item.icon} size={18} />
               {item.label}
+              {counts[item.to] ? (
+                <Count n={counts[item.to]!} label={`${counts[item.to]} ${COUNT_NAME[item.to]}`} />
+              ) : null}
             </NavLink>
           ))}
         </nav>

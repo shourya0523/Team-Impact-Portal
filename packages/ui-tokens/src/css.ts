@@ -80,6 +80,7 @@ const recipes: Vars = [
     '--ti-shadow-bar-down',
     'inset 0 1px 0 var(--ti-glass-light-highlight), 0 12px 24px -8px var(--ti-shadow-bar)',
   ],
+  ['--ti-shadow-bar-up', '0 -12px 24px -8px var(--ti-shadow-bar)'],
   ['--ti-shadow-thumb', '0 6px 14px var(--ti-shadow-card)'],
   [
     '--ti-shadow-fill-act',

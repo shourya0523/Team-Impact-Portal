@@ -17,6 +17,9 @@ import { api } from '../../api';
 import { Actions, Form, FormError, useAction } from '../../forms';
 import {
   Async,
+  Confirm,
+  IconButton,
+  RowMenu,
   Pill,
   type PillProps,
   Button,
@@ -394,10 +397,12 @@ const Coaches = ({ team }: { team: Team }) => {
               ) : (
                 <Text color="muted">No coach yet.</Text>
               )}
-              <Text id={ruleId} variant="caption" color="muted">
-                A live team always keeps at least one coach. Add another before removing the last
-                one.
-              </Text>
+              <InfoPill label="Last coach rule">
+                <span id={ruleId}>
+                  A live team always keeps at least one coach. Add another before removing the last
+                  one.
+                </span>
+              </InfoPill>
               <Text weight="semibold">Invites</Text>
               {invites.length === 0 && <Text color="muted">No invites sent.</Text>}
               {invites.map((i) => {
@@ -468,22 +473,6 @@ const Coaches = ({ team }: { team: Team }) => {
   );
 };
 
-/** Archiving closes things restoring doesn't reopen, so it asks first. */
-const ArchiveTeam = ({ team, onDone }: { team: Team; onDone: () => void }) => {
-  const { busy, error, run } = useAction();
-  return (
-    <Form onSubmit={() => run(() => api.staff.archiveTeam(team.id), onDone)}>
-      <Text>
-        {team.name} leaves the join search. Its pending join requests are declined, and its QR codes
-        are turned off for good: restoring the team won’t bring them back. Members keep the team,
-        its community and its roster.
-      </Text>
-      <FormError>{error}</FormError>
-      <Button type="submit" label="Archive team" disabled={busy} />
-    </Form>
-  );
-};
-
 type Open = { kind: 'new' } | { kind: 'edit' | 'coaches' | 'archive'; team: Team } | null;
 
 /** S2, S7, S8: every team, creating one, editing, archiving and restoring, and its coaches. */
@@ -524,58 +513,49 @@ export const TeamsPage = () => {
                       text={`${t.gender === 'women' ? 'W' : 'M'}${t.sport[0] ?? ''}`}
                       teamColor={t.color}
                     />
-                    <span className="ti-weight--semibold">{t.name}</span>
+                    <span className="ti-weight--semibold ti-ellipsis">{t.name}</span>
                   </span>
                 ),
               },
-              { header: 'College', cell: (t) => t.college.name },
-              { header: 'Sport', cell: (t) => `${t.sport} · Division ${t.division}` },
-              { header: 'Members', cell: (t) => t.memberCount, align: 'right' },
+              { header: 'College', width: 136, cell: (t) => t.college.name },
+              { header: 'Sport', width: 168, cell: (t) => `${t.sport} · Division ${t.division}` },
+              { header: 'Members', width: 92, cell: (t) => t.memberCount, align: 'right' },
               {
                 header: 'Status',
+                width: 172,
                 cell: (t) => <Pill tone={STATUS[t.status].tone} label={STATUS[t.status].label} />,
               },
-              { header: 'Created', cell: (t) => formatDate(t.createdAt) },
+              { header: 'Created', width: 120, cell: (t) => formatDate(t.createdAt) },
               {
                 header: 'Actions',
+                width: 120,
                 align: 'right',
                 cell: (t) => (
-                  <Actions>
-                    <Button
-                      label="Coaches"
-                      variant="ghost"
-                      size="sm"
-                      aria-label={`Coaches of ${t.name}`}
+                  <Actions end>
+                    <IconButton
+                      icon="people"
+                      label={`Coaches of ${t.name}`}
                       onClick={() => setOpen({ kind: 'coaches', team: t })}
                     />
-                    <Button
-                      label="Edit"
-                      variant="ghost"
-                      size="sm"
-                      aria-label={`Edit ${t.name}`}
-                      onClick={() => openTeam(t)}
+                    <IconButton icon="edit" label={`Edit ${t.name}`} onClick={() => openTeam(t)} />
+                    <RowMenu
+                      label={`More actions for ${t.name}`}
+                      items={[
+                        t.status === 'archived'
+                          ? {
+                              label: 'Restore',
+                              name: `Restore ${t.name}`,
+                              disabled: busy,
+                              onSelect: () =>
+                                run(() => api.staff.updateTeam(t.id, { archived: false }), reload),
+                            }
+                          : {
+                              label: 'Archive…',
+                              name: `Archive ${t.name}`,
+                              onSelect: () => setOpen({ kind: 'archive', team: t }),
+                            },
+                      ]}
                     />
-                    {t.status === 'archived' ? (
-                      <Button
-                        label="Restore"
-                        aria-label={`Restore ${t.name}`}
-                        variant="secondary"
-                        size="sm"
-                        disabled={busy}
-                        onClick={() =>
-                          run(() => api.staff.updateTeam(t.id, { archived: false }), reload)
-                        }
-                      />
-                    ) : (
-                      <Button
-                        label="Archive"
-                        aria-label={`Archive ${t.name}`}
-                        variant="secondary"
-                        size="sm"
-                        disabled={busy}
-                        onClick={() => setOpen({ kind: 'archive', team: t })}
-                      />
-                    )}
                   </Actions>
                 ),
               },
@@ -615,13 +595,30 @@ export const TeamsPage = () => {
       >
         {open?.kind === 'coaches' && <Coaches team={open.team} />}
       </Drawer>
-      <Drawer
+      {/* Archiving closes things restoring doesn't reopen, so it asks first. */}
+      <Confirm
         open={open?.kind === 'archive'}
         title={sheetTeam ? `Archive ${sheetTeam.name}?` : 'Archive team?'}
-        onClose={close}
-      >
-        {open?.kind === 'archive' && <ArchiveTeam team={open.team} onDone={done} />}
-      </Drawer>
+        confirmLabel="Archive team"
+        busy={busy}
+        error={error}
+        effects={[
+          {
+            tone: 'note',
+            icon: 'search',
+            text: `${sheetTeam?.name ?? 'The team'} leaves the join search.`,
+          },
+          { tone: 'lose', text: 'Its pending join requests are declined.' },
+          {
+            tone: 'lose',
+            icon: 'qr',
+            text: 'Its QR codes are turned off for good: restoring the team won’t bring them back.',
+          },
+          { tone: 'keep', text: 'Members keep the team, its community and its roster.' },
+        ]}
+        onCancel={close}
+        onConfirm={() => sheetTeam && run(() => api.staff.archiveTeam(sheetTeam.id), done)}
+      />
     </>
   );
 };

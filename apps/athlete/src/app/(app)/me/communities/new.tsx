@@ -5,7 +5,7 @@ import type { CreatableCommunityKind } from '@team-impact/contracts';
 import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { creatableKinds } from '@/components/format';
-import { Async, ErrorText, Gutter, Screen, Segmented } from '@/components/ui';
+import { Async, ErrorText, Gutter, Screen, Segmented, Info } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
 import { Button, Input, Text } from '@/ui';
@@ -100,11 +100,11 @@ export default function CreateCommunity() {
                   value={access}
                   onChange={setAccess}
                 />
-                <Text variant="small" color="secondary">
+                <Info label="Open or private">
                   {access === 'open'
                     ? 'Anyone who can join sees its posts and joins straight away.'
                     : 'People can find it by name, but posts, events and members are for members only. You approve who joins. A private community can’t become official. You can’t change this later.'}
-                </Text>
+                </Info>
               </View>
               <Text variant="small" color="secondary">
                 The name and description are checked before others can find it.

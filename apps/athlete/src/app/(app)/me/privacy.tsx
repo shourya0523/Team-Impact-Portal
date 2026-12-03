@@ -1,27 +1,19 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import type { MySettings } from '@team-impact/contracts';
-import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { SwitchRow } from '@/components/SwitchRow';
 import { Async, ErrorText, Gutter, Info, Screen, SectionLabel } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
-import { Button, Card, Icon, Text, makeStyles, useTheme } from '@/ui';
+import { Button, Card, Text } from '@/ui';
 
-/** A rule of what the app never shows, with a lock. */
-function Assurance({ children }: { children: string }) {
-  const styles = useStyles();
-  const theme = useTheme();
-  return (
-    <Card style={styles.note}>
-      <Icon name="lock" size={18} color={theme.text.primary} />
-      <Text variant="small" color="ink" style={styles.grow}>
-        {children}
-      </Text>
-    </Card>
-  );
-}
+/** A rule of what the app never shows: behind a lock pill, not a paragraph. */
+const Assurance = ({ children }: { children: string }) => (
+  <Info label="Who can see this" icon="lock">
+    {children}
+  </Info>
+);
 
 /**
  * "/me/privacy": who can see you, and being searchable through official communities (TI-116).
@@ -128,14 +120,3 @@ export default function Privacy() {
     </Screen>
   );
 }
-
-const useStyles = makeStyles((t) => ({
-  note: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-    alignItems: 'center',
-    backgroundColor: t.tint.pressed,
-    borderColor: t.tint.pressed,
-  },
-  grow: { flex: 1 },
-}));

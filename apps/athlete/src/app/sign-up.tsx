@@ -20,7 +20,7 @@ import {
   isCompleteDate,
   OptionRow,
 } from '@/components/signup';
-import { ErrorText, Gutter, Progress, Screen } from '@/components/ui';
+import { ErrorText, Gutter, Progress, Screen, Info } from '@/components/ui';
 import { useRole } from '@/navigation/role';
 import { firstTab } from '@/navigation/tabs';
 import { Button, Card, Input, Text } from '@/ui';
@@ -180,10 +180,10 @@ export default function SignUp() {
               ))}
             </View>
             <Card>
-              <Text variant="small" color="secondary">
+              <Info label="Coach or recruiter?">
                 Coaches join from the invite Team IMPACT emails them. Recruiters sign up on the Team
                 IMPACT portal with their work email.
-              </Text>
+              </Info>
             </Card>
             <Button
               label="Continue"
@@ -263,10 +263,10 @@ export default function SignUp() {
                   </Text>
                 ))}
               </View>
-              <Text variant="small" color="secondary">
+              <Info label="What the terms cover">
                 Version {CURRENT_TERMS_VERSION}. They say what you can post, who sees your details,
                 and how to report, block or delete your account.
-              </Text>
+              </Info>
             </Card>
             <CheckRow
               label={`I agree to the ${LEGAL_DOCUMENT_NAMES}`}

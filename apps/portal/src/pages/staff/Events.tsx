@@ -122,8 +122,8 @@ export const EventsPage = () => {
             columns={[
               { header: 'Event', cell: (e) => e.title, width: '40%' },
               { header: 'Community', cell: (e) => e.community.name },
-              { header: 'Starts', cell: (e) => formatDate(e.startsAt) },
-              { header: 'Going', cell: (e) => e.goingCount, align: 'right' },
+              { header: 'Starts', width: 184, cell: (e) => formatDate(e.startsAt) },
+              { header: 'Going', width: 96, cell: (e) => e.goingCount, align: 'right' },
             ]}
           />
         )}
