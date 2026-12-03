@@ -427,6 +427,16 @@ export default function TeamScreen() {
                   </StatusNote>
                 </Gutter>
               )}
+              {parent && (
+                <Gutter>
+                  <Button
+                    label="Leave team"
+                    variant="secondary"
+                    size="sm"
+                    onPress={() => router.push('/team/leave')}
+                  />
+                </Gutter>
+              )}
             </>
           )
         }
