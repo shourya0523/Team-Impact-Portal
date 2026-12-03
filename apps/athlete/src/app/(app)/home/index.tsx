@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import type { CalendarEvent, Community, FeedScope } from '@team-impact/contracts';
@@ -123,6 +123,11 @@ export default function Home() {
   const tiles = useCommunityTiles(
     communities.state.status === 'ready' ? communities.state.data : [],
   );
+  // The bell's dot means something unread; checked again whenever Home is back in view, so it
+  // clears after reading them on the notifications screen.
+  const notifications = useApi(() => api.notifications());
+  useFocusEffect(notifications.reload);
+  const unread = notifications.state.status === 'ready' ? notifications.state.data.unreadCount : 0;
   const canPost = role !== 'parent' && role !== 'recruiter';
 
   return (
@@ -132,7 +137,7 @@ export default function Home() {
       bar={
         <BrandBar
           me={me && { name: `${me.firstName} ${me.lastName}`, photoUrl: me.avatarUrl }}
-          unread
+          unread={unread}
         >
           {communities.state.status === 'ready' && role !== 'recruiter' && (
             <CommunityTiles tiles={tiles} label="Your communities" />

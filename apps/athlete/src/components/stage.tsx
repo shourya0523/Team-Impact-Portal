@@ -141,13 +141,14 @@ export function SectionTitle({ title, accent }: { title: string; accent?: string
 }
 
 /** Bell (with an unread dot) as the top bar draws it: no box, just the glyph. */
-export function BellButton({ dot, onPress }: { dot?: boolean; onPress: () => void }) {
+export function BellButton({ unread = 0, onPress }: { unread?: number; onPress: () => void }) {
   const styles = useStyles();
+  const dot = unread > 0;
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={dot ? 'Notifications, new' : 'Notifications'}
+      accessibilityLabel={dot ? `Notifications, ${unread} unread` : 'Notifications'}
       style={({ pressed }) => [styles.bell, pressed && styles.pressed]}
     >
       <Icon name="bell" size={24} />
@@ -167,7 +168,8 @@ export function BrandBar({
   children,
 }: {
   me?: { name: string; photoUrl?: string | null } | null;
-  unread?: boolean;
+  /** How many notifications are unread; the bell shows a dot when there are any. */
+  unread?: number;
   children?: ReactNode;
 }) {
   const styles = useStyles();
@@ -182,7 +184,7 @@ export function BrandBar({
             Team Impact
           </Text>
         </View>
-        <BellButton dot={unread} onPress={() => router.push('/home/notifications')} />
+        <BellButton unread={unread} onPress={() => router.push('/home/notifications')} />
         {me && (
           <Pressable
             onPress={() => router.push('/me')}
