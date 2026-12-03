@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ClassYear, Id, PersonName, Timestamp } from './common';
 import { ContactDetails, ContactSharing, SharedContact } from './contacts';
+import { CARD_HEALTH_TEXT_MESSAGE, mentionsCondition } from './health-text';
 import { TeamSummary } from './teams';
 
 export const REGIONS = ['northeast', 'midwest', 'south', 'west'] as const;
@@ -50,7 +51,23 @@ const cardFieldShape = {
 export const CardFields = z.object(cardFieldShape);
 export type CardFields = z.infer<typeof CardFields>;
 
-export const CreateCardRequest = CardFields.partial({
+/** Card text as the athlete writes it: refused if it names a condition, so it's never stored. */
+const noCondition = <T extends z.ZodString>(text: T) =>
+  text.refine((t) => !mentionsCondition(t), CARD_HEALTH_TEXT_MESSAGE);
+
+/**
+ * The card's fields as the athlete sends them (draft, publish, resume confirm, resume reading).
+ * The athlete's own words (position, skills, what they're looking for) can't name a condition.
+ * Major and experience aren't checked: they name studies and jobs, which can be medical.
+ */
+export const CardFieldsInput = z.object({
+  ...cardFieldShape,
+  position: noCondition(z.string().trim().max(40)).nullable(),
+  skills: z.array(noCondition(z.string().trim().min(1).max(40))).max(20),
+  lookingFor: noCondition(z.string().trim().max(300)).nullable(),
+});
+
+export const CreateCardRequest = CardFieldsInput.partial({
   jerseyNumber: true,
   position: true,
   hometown: true,
@@ -75,7 +92,7 @@ export const CardPhotoUpload = z
   .regex(/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/]+=*$/, 'Use a JPEG or PNG photo.');
 
 /** Any card field, plus the photo; `photoUrl: null` removes the photo. */
-export const UpdateCardRequest = CardFields.partial().extend({
+export const UpdateCardRequest = CardFieldsInput.partial().extend({
   photoUrl: CardPhotoUpload.nullable().optional(),
 });
 export type UpdateCardRequest = z.infer<typeof UpdateCardRequest>;

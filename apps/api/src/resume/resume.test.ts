@@ -167,6 +167,32 @@ describe('guardrails', () => {
   });
 });
 
+describe('health details never start accepted', () => {
+  it('drops a condition from skills and from what the athlete is looking for', async () => {
+    const reading = await readResumeText(
+      [
+        'Sam Rivera',
+        'Denver, CO',
+        '',
+        'EDUCATION',
+        'University of Denver',
+        'B.A. Finance  Class of 2027',
+        '',
+        'SKILLS',
+        'Excel, Asthma management, Python',
+        '',
+        'Looking for: a sales internship. I manage type 1 diabetes.',
+      ].join('\n'),
+      {},
+      NOW,
+    );
+    expect(reading.fields.skills).toEqual(['Excel', 'Python']);
+    const text = JSON.stringify(reading);
+    expect(text).not.toContain('diabetes');
+    expect(text).not.toContain('Asthma');
+  });
+});
+
 describe('contact details never start accepted', () => {
   it('drops emails, phones, links and handles from a skills list', async () => {
     const reading = await readResumeText(

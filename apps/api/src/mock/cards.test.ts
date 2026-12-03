@@ -157,6 +157,50 @@ describe('cards: experience entries (TI-150)', () => {
   });
 });
 
+describe('cards: no health details (athlete smoke test B2)', () => {
+  const HEALTH = 'Please leave out health details';
+
+  it('refuses card text that names a condition, so it is never saved or published', async () => {
+    const w = await world();
+    const jordan = await w.as('athlete');
+    const recruiter = await w.as('recruiter');
+    const lookingFor = 'Finance internship, summer 2027. I manage type 1 diabetes.';
+    const draft = await jordan.put('/cards/me', { lookingFor });
+    expect(draft.status).toBe(400);
+    expect(draft.text).toContain(HEALTH);
+    expect((await jordan.put('/cards/me', { skills: ['Excel', 'Asthma'] })).status).toBe(400);
+    await jordan.post('/cards/me/publish');
+    expect((await jordan.get('/cards/me')).text).not.toContain('diabetes');
+    expect((await recruiter.get('/search/athletes')).text).not.toContain('diabetes');
+
+    // Medical studies and jobs are career facts, not health details.
+    const ok = await jordan.put('/cards/me', {
+      skills: ['Physical therapy', 'Excel'],
+      lookingFor: 'Hospital administration internships',
+    });
+    expect(ok.status).toBe(200);
+  });
+
+  it('leaves health text out of a resume reading, and refuses it on confirm', async () => {
+    const w = await world();
+    const jordan = await w.as('athlete');
+    const upload = await jordan.post('/cards/me/resume', {
+      fileName: 'resume.pdf',
+      mimeType: 'application/pdf',
+      sizeBytes: 20_000,
+      text: 'Looking for: Finance internship. I manage type 1 diabetes.\nSkills: Excel, SQL',
+    });
+    expect(upload.status).toBe(200);
+    expect(upload.text).not.toContain('diabetes');
+    const confirm = await jordan.post('/cards/me/resume/confirm', {
+      draftId: upload.body.id,
+      fields: { lookingFor: 'Finance internship. I manage type 1 diabetes.' },
+    });
+    expect(confirm.status).toBe(400);
+    expect(confirm.text).toContain(HEALTH);
+  });
+});
+
 describe('cards: unpublish', () => {
   it('takes the card out of recruiter search, cards and lists at once', async () => {
     const w = await world();

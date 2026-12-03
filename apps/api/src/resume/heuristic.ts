@@ -1,4 +1,10 @@
-import { CardFields, ExperienceEntry, MAX_EXPERIENCE_ENTRIES } from '@team-impact/contracts';
+import {
+  CardFields,
+  CardFieldsInput,
+  ExperienceEntry,
+  MAX_EXPERIENCE_ENTRIES,
+  mentionsCondition,
+} from '@team-impact/contracts';
 import { findDateRange, findGradYear, formatPeriod, recencyOf } from './dates';
 import {
   CITY_STATE,
@@ -34,7 +40,8 @@ const titleCase = (s: string) =>
     : s;
 
 const valid = <K extends keyof CardFields>(key: K, value: unknown): CardFields[K] | null => {
-  const ok = CardFields.shape[key].safeParse(value);
+  // The input schema: text that names a condition is never offered to the athlete or stored.
+  const ok = CardFieldsInput.shape[key].safeParse(value);
   return ok.success ? (ok.data as CardFields[K]) : null;
 };
 
@@ -373,7 +380,8 @@ const skills = (sections: Section[], out: FieldCandidates) => {
       .replace(/^[A-Za-z &/]{2,30}:\s*/, '')
       .split(/\s*[,;•|]\s*/)
       .map((s) => clean(s).replace(/\.$/, ''))
-      .filter((s) => s.length >= 1 && s.length <= 40 && s.split(' ').length <= 5),
+      .filter((s) => s.length >= 1 && s.length <= 40 && s.split(' ').length <= 5)
+      .filter((s) => !mentionsCondition(s)),
   );
   const unique = [...new Map(items.map((s) => [s.toLowerCase(), s])).values()].slice(0, 20);
   const value = unique.length > 0 ? valid('skills', unique) : null;

@@ -4,12 +4,13 @@ import { router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import {
+  CARD_HEALTH_TEXT_MESSAGE,
   MAX_EXPERIENCE_ENTRIES,
   REGIONS,
+  UpdateCardRequest,
   type ExperienceEntry,
   type MyCardState,
   type Region,
-  type UpdateCardRequest,
 } from '@team-impact/contracts';
 import { radius, spacing } from '@team-impact/ui-tokens';
 import { api, ApiRequestError } from '@/api';
@@ -224,12 +225,24 @@ function Editor({
   };
 
   const save = (thenPublish: boolean) => {
-    setBusy(true);
     setIssues({});
     setError(null);
+    const request = toRequest(form, region, experience);
+    // Health details are caught here too, so they never leave the phone; the API refuses them as
+    // well. Other problems are left to the API, which explains them field by field.
+    const checked = UpdateCardRequest.safeParse(request);
+    const health = checked.success
+      ? []
+      : checked.error.issues.filter((i) => i.message === CARD_HEALTH_TEXT_MESSAGE);
+    if (health.length > 0) {
+      setIssues(Object.fromEntries(health.map((i) => [String(i.path[0]), i.message])));
+      setError(CARD_HEALTH_TEXT_MESSAGE);
+      return;
+    }
+    setBusy(true);
     return api
       .saveCardDraft({
-        ...toRequest(form, region, experience),
+        ...request,
         ...(photoChanged && { photoUrl: photo }),
       })
       .then(() => (thenPublish ? api.publishCard() : undefined))

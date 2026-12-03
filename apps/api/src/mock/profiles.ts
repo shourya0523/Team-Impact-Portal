@@ -1,7 +1,9 @@
 import {
   can,
   canBeOpenToRecruiting,
+  CARD_HEALTH_TEXT_MESSAGE,
   CardFields,
+  CardFieldsInput,
   type CardVersion,
   type ChildProfile,
   consentFlags,
@@ -303,7 +305,8 @@ export const publishCard = (world: MockWorld, u: MockUser, now: string): string 
   const base = face
     ? Object.fromEntries(Object.keys(CardFields.shape).map((k) => [k, face[k]]))
     : { firstName: u.firstName, lastName: u.lastName, skills: [] };
-  const parsed = CardFields.safeParse({
+  // The input schema, so a card never publishes health details, even from an older draft.
+  const parsed = CardFieldsInput.safeParse({
     jerseyNumber: null,
     position: null,
     hometown: null,
@@ -316,7 +319,7 @@ export const publishCard = (world: MockWorld, u: MockUser, now: string): string 
   });
   if (!parsed.success) {
     const missing = parsed.error.issues[0];
-    return missing?.message.startsWith('Add')
+    return missing?.message.startsWith('Add') || missing?.message === CARD_HEALTH_TEXT_MESSAGE
       ? missing.message
       : `Check ${String(missing?.path[0] ?? 'your card')} before publishing.`;
   }
@@ -476,7 +479,8 @@ export const extractResume = (
               ? raw.replace(/^#/, '')
               : raw;
     if (Array.isArray(value) && value.length === 0) continue;
-    const ok = CardFields.shape[key].safeParse(value);
+    // Resume text that names a condition is left out, never offered to the athlete or stored.
+    const ok = CardFieldsInput.shape[key].safeParse(value);
     if (ok.success) fields[key] = ok.data;
   }
   const keys = EXTRACTABLE_CARD_FIELDS.filter((k) => k in fields);

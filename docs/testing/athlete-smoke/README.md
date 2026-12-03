@@ -69,6 +69,10 @@ Gomez}` and `memberCount: 2` to every non-teen, non-recruiter account. The creat
   (`lookingFor: "…I manage type 1 diabetes."`). The only guard is the hint "No health details,
   please." Card fields skip moderation entirely.
 - **Screenshot:** `02-health-text-published.jpg`
+- **Status:** Fixed. Position, skills and "Looking for" can't name a condition, diagnosis or
+  medication: the app and the API refuse it on save, publish and resume confirm, and the resume
+  reader leaves such text out. Major and experience aren't checked, since medical studies and jobs
+  are career facts (`mentionsCondition` in `packages/contracts/src/health-text.ts`).
 
 ### B3 · P1 · Resume reader merges jobs into one wrong entry, with no "Check" flag
 

@@ -1,4 +1,10 @@
-import { CardFields, ExperienceEntry, MAX_EXPERIENCE_ENTRIES } from '@team-impact/contracts';
+import {
+  CardFields,
+  CardFieldsInput,
+  ExperienceEntry,
+  MAX_EXPERIENCE_ENTRIES,
+  mentionsCondition,
+} from '@team-impact/contracts';
 import { z } from 'zod';
 import { findDateRange, findGradYear, formatPeriod, recencyOf } from './dates';
 import { regionOfState } from './gazetteer';
@@ -186,7 +192,8 @@ const scalar = <K extends keyof CardFields>(
 ): { value: CardFields[K]; confidence: number } | undefined => {
   if (ref.value === null || ref.line === null || !grounded(ref.value, lines, ref.line))
     return undefined;
-  const ok = CardFields.shape[key].safeParse(clean(ref.value));
+  // The input schema: text that names a condition is never offered to the athlete or stored.
+  const ok = CardFieldsInput.shape[key].safeParse(clean(ref.value));
   return ok.success ? { value: ok.data as CardFields[K], confidence: 0.8 } : undefined;
 };
 
@@ -266,8 +273,9 @@ export const fromOutput = (out: Output, lines: Line[], now: Date): FieldCandidat
 
   const skills = out.skills
     .map(clean)
-    .filter((s) => s.length > 0 && s.length <= 40 && grounded(s, lines, 0, lines.length));
-  const parsedSkills = CardFields.shape.skills.safeParse([...new Set(skills)].slice(0, 20));
+    .filter((s) => s.length > 0 && s.length <= 40 && grounded(s, lines, 0, lines.length))
+    .filter((s) => !mentionsCondition(s));
+  const parsedSkills = CardFieldsInput.shape.skills.safeParse([...new Set(skills)].slice(0, 20));
   if (parsedSkills.success && parsedSkills.data.length > 0) {
     fields.skills = { value: parsedSkills.data, confidence: 0.75 };
   }

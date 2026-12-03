@@ -10,9 +10,10 @@ export const HEALTH_TEXT_MESSAGE =
   'Please leave out health details. Share what they’d like the team to know, like favourite positions, teams or hobbies.';
 
 // Word stems, each matched as a whole word with an optional ending (`allerg` matches "allergy",
-// "allergies", "allergic"). Kept to words that rarely mean anything else in a sports bio.
-const STEMS = [
-  // Diagnosis, conditions and disability in general
+// "allergies", "allergic"). Kept to words that rarely mean anything else in a bio.
+
+/** Conditions, diagnoses and medication: about someone's own health wherever they appear. */
+const CONDITIONS = [
   'diagnos(?:is|es|ed|e)',
   'disorders?',
   'syndromes?',
@@ -21,9 +22,6 @@ const STEMS = [
   'chronic',
   'disabilit(?:y|ies)',
   'disabled',
-  'medical',
-  'medically',
-  // Specific conditions
   'epilep(?:sy|tic)',
   'seizures?',
   'diabet(?:es|ic)',
@@ -51,7 +49,6 @@ const STEMS = [
   'muscular dystrophy',
   'heart (?:condition|defect|disease)',
   'concussions?',
-  // Treatment and care
   'medications?',
   'medicines?',
   'meds',
@@ -59,6 +56,15 @@ const STEMS = [
   'inhalers?',
   'epipens?',
   'insulin',
+];
+
+/**
+ * Care and treatment. About a child they can only mean the child's own health, but on an Impact
+ * Card they are also studies and jobs ("Physical therapy major", "Surgical unit intern").
+ */
+const CARE = [
+  'medical',
+  'medically',
   'chemo(?:therapy)?',
   'radiation therapy',
   'dialysis',
@@ -69,7 +75,16 @@ const STEMS = [
   'therap(?:y|ies|ist)',
 ];
 
-const HEALTH_WORDS = new RegExp(`\\b(?:${STEMS.join('|')})\\b`, 'i');
+const words = (stems: string[]) => new RegExp(`\\b(?:${stems.join('|')})\\b`, 'i');
+const CONDITION_WORDS = words(CONDITIONS);
+const HEALTH_WORDS = words([...CONDITIONS, ...CARE]);
 
-/** True when `text` looks like it holds health or diagnosis details. */
+/** True when `text` looks like it holds health or diagnosis details, care and treatment included. */
 export const mentionsHealth = (text: string): boolean => HEALTH_WORDS.test(text);
+
+/** True when `text` names a condition, diagnosis or medication: for career text such as a card. */
+export const mentionsCondition = (text: string): boolean => CONDITION_WORDS.test(text);
+
+/** What the athlete sees when card text names a condition. */
+export const CARD_HEALTH_TEXT_MESSAGE =
+  'Please leave out health details. Your card is about your sport, studies and career.';

@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   canBeOpenToRecruiting,
   ConfirmResumeRequest,
+  CARD_HEALTH_TEXT_MESSAGE,
   HEALTH_TEXT_MESSAGE,
+  mentionsCondition,
   mentionsHealth,
+  UpdateCardRequest,
   Profile,
   ProfileCommunity,
   ResumeUploadRequest,
@@ -66,6 +69,33 @@ describe('profiles contract', () => {
     expect(mentionsHealth('Loves the Meadowlands and medleys')).toBe(false);
     expect(mentionsHealth('Played in the Hospitality Cup')).toBe(false);
     expect(mentionsHealth('Was in hospital last month')).toBe(true);
+  });
+
+  it('refuses a condition in the athlete’s own card text, but not medical studies or jobs', () => {
+    const refused = (fields: object) => {
+      const result = UpdateCardRequest.safeParse(fields);
+      return !result.success && result.error.issues[0]?.message === CARD_HEALTH_TEXT_MESSAGE;
+    };
+    // Athlete smoke test B2.
+    expect(
+      refused({ lookingFor: 'Finance internship, summer 2027. I manage type 1 diabetes.' }),
+    ).toBe(true);
+    expect(refused({ skills: ['Excel', 'Asthma management'] })).toBe(true);
+    expect(refused({ position: 'Goalkeeper (epileptic)' })).toBe(true);
+    // A career profile names medical studies and jobs: those stay.
+    expect(
+      UpdateCardRequest.safeParse({
+        major: 'Pre-medical studies',
+        position: 'Midfielder',
+        skills: ['Physical therapy', 'Surgical scheduling', 'CPR'],
+        lookingFor: 'Hospital administration internships in Boston',
+        experience: [
+          { role: 'Therapy aide', organization: 'Boston Medical Center', period: '2025' },
+        ],
+      }).success,
+    ).toBe(true);
+    expect(mentionsCondition('Physical therapy')).toBe(false);
+    expect(mentionsHealth('Physical therapy')).toBe(true);
   });
 
   it('lets only card holders be open to recruiting', () => {
