@@ -1,54 +1,69 @@
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, spacing } from '@team-impact/ui-tokens';
+import { spacing } from '@team-impact/ui-tokens';
 import { errorMessage } from '@/components/signup';
-import { Progress } from '@/components/ui';
+import { Panel } from '@/components/start/controls';
+import {
+  Badge,
+  BrandRow,
+  Col,
+  FlowScreen,
+  FlowTitle,
+  StatusLine,
+  StepBars,
+  useTone,
+} from '@/components/start/kit';
 import { api } from '@/api';
 import { useRole } from '@/navigation/role';
 import { Button, Icon, Text, makeStyles, useTheme } from '@/ui';
 
-const DOT = 24;
+const DOT = 28;
+const RAIL = 22;
 /** How often the screen asks whether the coach has approved, while it's open. */
 const POLL_MS = 15_000;
-const CHECK = 64;
+const CHECK = 72;
 
+/** One step of the request (mock-up `stepper`): done (green), now (white ring), next (dashed). */
 function Step({
   title,
   note,
   state,
+  last,
 }: {
   title: string;
   note: string;
   state: 'done' | 'now' | 'next';
+  last?: boolean;
 }) {
   const styles = useStyles();
   const theme = useTheme();
+  const tone = useTone('navy');
   return (
     <View style={styles.step}>
       <View style={styles.rail}>
-        {state === 'done' ? (
-          <View style={[styles.dot, { backgroundColor: theme.glass.dark.top }]}>
-            <Icon name="check" size={14} color={theme.text.primary} strokeWidth={3.4} />
-          </View>
-        ) : (
-          <View style={[styles.dot, state === 'now' ? styles.dotNow : styles.dotNext]} />
-        )}
-        {state !== 'next' && (
-          <View
-            style={[
-              styles.line,
-              { backgroundColor: state === 'done' ? theme.text.muted : theme.text.primary },
-            ]}
-          />
-        )}
+        <View
+          style={[
+            styles.dot,
+            state === 'done' && styles.dotDone,
+            state === 'now' && styles.dotNow,
+            state === 'next' && styles.dotNext,
+          ]}
+        >
+          {state === 'done' && <Icon name="check" size={16} color={theme.ground} strokeWidth={3} />}
+        </View>
+        {!last && <View style={styles.line} />}
       </View>
       <View style={styles.stepText}>
-        <Text weight="semibold" color={state === 'next' ? 'secondary' : 'ink'}>
+        <Text
+          variant="lead"
+          weight="semibold"
+          style={state === 'next' ? { color: tone.muted } : null}
+        >
           {title}
         </Text>
-        <Text variant="caption" color={state === 'next' ? 'secondary' : 'secondary'}>
+        <Text variant="small" weight="medium" style={{ color: tone.muted }}>
           {note}
         </Text>
       </View>
@@ -62,6 +77,7 @@ function Step({
  */
 export default function Pending() {
   const styles = useStyles();
+  const theme = useTheme();
   const { teamName, teamId } = useLocalSearchParams<{ teamName?: string; teamId?: string }>();
   const { me, setMe } = useRole();
   const insets = useSafeAreaInsets();
@@ -110,80 +126,79 @@ export default function Pending() {
   }, [check]);
 
   return (
-    <View style={styles.screen}>
-      <Stack.Screen options={{ headerShown: false }} />
-      <ScrollView contentContainerStyle={[styles.content, { paddingTop: insets.top + spacing.lg }]}>
-        <Progress step={3} total={3} />
-        <View style={styles.hero}>
-          <View style={styles.check}>
-            <Icon name="check" size={30} color={colors.white} strokeWidth={3} />
-          </View>
-          <Text variant="display" size="xl" color="ink">
-            Request{'\n'}sent
-          </Text>
-          <Text color="secondary">
-            The coach has your request to join {teamName ?? 'the team'}. We’ll tell you the moment
+    <FlowScreen
+      title="Request sent"
+      ground="navy"
+      footer={
+        <>
+          <Button
+            label={checking ? 'Checking…' : 'Check again'}
+            disabled={checking}
+            onPress={() => void check(true)}
+          />
+          <Button
+            label="Have the coach’s QR? Scan it"
+            variant="secondary"
+            icon="qr"
+            onPress={() => router.push('/scan')}
+          />
+        </>
+      }
+    >
+      <View style={[styles.head, { paddingTop: insets.top + spacing.md + spacing.xs }]}>
+        <BrandRow />
+        <StepBars step={3} total={3} ground="navy" />
+      </View>
+      <View style={styles.badge}>
+        <Badge icon="check" size={CHECK} />
+      </View>
+      <View style={styles.copy}>
+        <FlowTitle text="Request sent" accent="sent" ground="navy" />
+        <Col>
+          <Text variant="lead">
+            The coach has your request to join {teamName || 'the team'}. We’ll tell you the moment
             it’s approved.
           </Text>
-        </View>
-        <View>
-          <Step title="Request sent" note="Just now" state="done" />
-          <Step title="Coach reviews it" note="Usually within a day or two" state="now" />
-          <Step title="You’re on the team" note="Roster, feed and events open up" state="next" />
-        </View>
-        <View style={styles.grow} />
-        {note && (
-          <Text color="secondary" accessibilityRole="alert">
-            {note}
-          </Text>
-        )}
-        {error && (
-          <Text weight="semibold" color="ink" accessibilityRole="alert">
-            Couldn’t check: {error}
-          </Text>
-        )}
-        <Button
-          label={checking ? 'Checking…' : 'Check again'}
-          variant="secondary"
-          size="lg"
-          disabled={checking}
-          onPress={() => void check(true)}
-        />
-        <Button
-          label="Have the coach’s QR? Scan it"
-          variant="ghost"
-          size="lg"
-          onPress={() => router.push('/scan')}
-        />
-      </ScrollView>
-    </View>
+        </Col>
+      </View>
+      <Panel style={styles.steps}>
+        <Step title="Request sent" note="Just now" state="done" />
+        <Step title="Coach reviews it" note="Usually within a day or two" state="now" />
+        <Step title="You’re on the team" note="Roster, feed and events open up" state="next" last />
+      </Panel>
+      {(note || error) && (
+        <Col style={styles.status}>
+          {note && <StatusLine icon="clock">{note}</StatusLine>}
+          {error && (
+            <StatusLine icon="warn" color={theme.attention.text}>
+              Couldn’t check: {error}
+            </StatusLine>
+          )}
+        </Col>
+      )}
+    </FlowScreen>
   );
 }
 
 const useStyles = makeStyles((t) => ({
-  screen: { flex: 1, backgroundColor: t.ground },
-  content: { flexGrow: 1, padding: spacing.lg, gap: spacing.lg },
-  hero: { marginTop: spacing['2xl'], gap: spacing.sm },
-  check: {
-    width: CHECK,
-    height: CHECK,
-    borderRadius: CHECK / 2,
-    backgroundColor: colors.action,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  step: { flexDirection: 'row', gap: spacing.md },
+  head: { paddingHorizontal: spacing.md, gap: spacing.snug + spacing['2xs'] },
+  badge: { paddingHorizontal: spacing.md, paddingTop: spacing.xl - spacing.xs },
+  copy: { gap: spacing.sm, paddingTop: spacing.lg - spacing['2xs'] },
+  steps: { marginTop: spacing.lg + spacing.xs, paddingBottom: spacing['2xs'], gap: spacing.none },
+  status: { marginTop: spacing.snug },
+  step: { flexDirection: 'row', gap: spacing.snug + spacing['2xs'] },
   rail: { alignItems: 'center' },
-  stepText: { paddingTop: spacing.xs },
+  stepText: { flex: 1, paddingBottom: spacing.md },
   dot: {
     width: DOT,
     height: DOT,
     borderRadius: DOT / 2,
+    borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  dotNow: { borderWidth: 3, borderColor: t.glass.dark.top },
-  dotNext: { borderWidth: 2, borderStyle: 'dashed', borderColor: t.text.muted },
-  line: { width: 2, height: 28 },
-  grow: { flex: 1 },
+  dotDone: { backgroundColor: t.stage.good, borderColor: t.stage.good },
+  dotNow: { borderColor: t.text.primary },
+  dotNext: { borderStyle: 'dashed', borderColor: t.text.muted },
+  line: { flex: 1, width: 2, minHeight: RAIL, backgroundColor: t.stage.ring },
 }));

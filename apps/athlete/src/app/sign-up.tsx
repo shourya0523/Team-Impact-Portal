@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import {
   ageBand,
   ageOn,
@@ -20,10 +20,20 @@ import {
   isCompleteDate,
   OptionRow,
 } from '@/components/signup';
-import { ErrorText, Gutter, Progress, Screen, Info } from '@/components/ui';
+import { Field, Panel, PanelLabel } from '@/components/start/controls';
+import {
+  Col,
+  FlowBar,
+  FlowScreen,
+  FlowTitle,
+  Half,
+  StatusLine,
+  StepHead,
+} from '@/components/start/kit';
+import { ErrorText, Info } from '@/components/ui';
 import { useRole } from '@/navigation/role';
 import { firstTab } from '@/navigation/tabs';
-import { Button, Card, Input, Text } from '@/ui';
+import { Button, Text, makeStyles, useStage } from '@/ui';
 
 /** Adults pick one of these; 13–17 year olds are always teammates (`teen`). */
 const ADULT_ROLES: { id: Exclude<SelfSignupRole, 'teen'>; label: string; note: string }[] = [
@@ -44,6 +54,8 @@ type Step = 'birth' | 'role' | 'teen' | 'account';
  * acceptance (TI-107).
  */
 export default function SignUp() {
+  const styles = useStyles();
+  const stage = useStage();
   const { qr } = useLocalSearchParams<{ qr?: string }>();
   const { setMe, setRole } = useRole();
   const [step, setStep] = useState<Step>('birth');
@@ -57,6 +69,8 @@ export default function SignUp() {
   const [acceptTerms, setAcceptTerms] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  /** "13 to 17?" under the birthday: a line on how teens join (the age still comes from the date). */
+  const [teenHint, setTeenHint] = useState(false);
 
   const isTeen = role === 'teen';
   const steps: Step[] = isTeen ? ['birth', 'teen', 'account'] : ['birth', 'role', 'account'];
@@ -127,48 +141,88 @@ export default function SignUp() {
   const accountReady =
     firstName.trim() && lastName.trim() && email.includes('@') && password.length >= 12;
 
+  const title = {
+    birth: { text: 'When’s your birthday?', accent: 'birthday?' },
+    role: { text: 'Who are you?', accent: 'you?' },
+    teen: { text: 'Joining as a teammate', accent: 'teammate' },
+    account: { text: 'Your account', accent: 'account' },
+  }[step];
+
+  const footer =
+    step === 'birth' ? (
+      <>
+        <Button label="Continue" disabled={!isCompleteDate(birthDate)} onPress={afterBirth} />
+        <View style={styles.pair}>
+          <Button
+            label="Under 13?"
+            variant="ghost"
+            size="sm"
+            stretch
+            onPress={() => router.replace('/onboarding/under-13')}
+          />
+          <Button
+            label="13 to 17?"
+            variant="ghost"
+            size="sm"
+            stretch
+            onPress={() => setTeenHint((v) => !v)}
+          />
+        </View>
+      </>
+    ) : step === 'role' ? (
+      <Button label="Continue" disabled={!role} onPress={() => setStep('account')} />
+    ) : step === 'teen' ? (
+      <Button label="Continue" disabled={!parentAgreed} onPress={() => setStep('account')} />
+    ) : (
+      <Button
+        label={sending ? 'Creating…' : 'Create account'}
+        disabled={!accountReady || !acceptTerms || sending || (isTeen && !parentAgreed)}
+        onPress={submit}
+      />
+    );
+
   return (
-    <Screen
-      eyebrow={`Create an account · ${steps.indexOf(step) + 1} of ${steps.length}`}
-      title={
-        step === 'birth'
-          ? 'When’s your birthday?'
-          : step === 'role'
-            ? 'Who are you?'
-            : step === 'teen'
-              ? 'Joining as a teammate'
-              : 'Your account'
-      }
-    >
-      <Gutter gap="md">
-        <Progress step={steps.indexOf(step) + 1} total={steps.length} />
+    <FlowScreen title="Create an account" bar={<FlowBar onBack={back} />} footer={footer}>
+      <View style={styles.page}>
+        <StepHead label="Create an account" step={steps.indexOf(step) + 1} total={steps.length} />
+        <FlowTitle text={title.text} accent={title.accent} />
 
         {step === 'birth' && (
           <>
-            <Text color="secondary">
-              We only use it to check your age. It’s never shown to anyone.
-            </Text>
-            <Input
-              label="Birth date (YYYY-MM-DD)"
-              value={birthDate}
-              onChangeText={(v) => setBirthDate(formatDateInput(v))}
-              placeholder="2005-04-21"
-              keyboardType="number-pad"
-              autoComplete="birthdate-full"
-              maxLength={10}
-            />
-            <Button
-              label="Continue"
-              size="lg"
-              disabled={!isCompleteDate(birthDate)}
-              onPress={afterBirth}
-            />
+            <Col>
+              <Text variant="lead" color="secondary">
+                We only use it to check your age. It’s never shown to anyone.
+              </Text>
+            </Col>
+            <Col style={styles.below}>
+              <Field
+                label="Birth date (YYYY-MM-DD)"
+                value={birthDate}
+                onChangeText={(v) => setBirthDate(formatDateInput(v))}
+                placeholder="2005-04-21"
+                keyboardType="number-pad"
+                autoComplete="birthdate-full"
+                maxLength={10}
+                right="calendar"
+                onSubmitEditing={() => isCompleteDate(birthDate) && afterBirth()}
+              />
+              {teenHint && (
+                <StatusLine icon="info">
+                  13 to 17? Put in your birthday and you’ll join as a teammate, with a parent or
+                  guardian’s OK.
+                </StatusLine>
+              )}
+            </Col>
           </>
         )}
 
         {step === 'role' && (
-          <>
-            <View accessibilityRole="radiogroup" style={styles.list}>
+          <Col>
+            <View
+              accessibilityRole="radiogroup"
+              accessibilityLabel="Who are you?"
+              style={styles.list}
+            >
               {ADULT_ROLES.map((r) => (
                 <OptionRow
                   key={r.id}
@@ -179,116 +233,113 @@ export default function SignUp() {
                 />
               ))}
             </View>
-            <Card>
-              <Info label="Coach or recruiter?">
+            <View style={styles.below}>
+              <Info label="Good to know">
                 Coaches join from the invite Team IMPACT emails them. Recruiters sign up on the Team
                 IMPACT portal with their work email.
               </Info>
-            </Card>
-            <Button
-              label="Continue"
-              size="lg"
-              disabled={!role}
-              onPress={() => setStep('account')}
-            />
-          </>
+            </View>
+          </Col>
         )}
 
         {step === 'teen' && (
           <>
-            <Text>
-              You’re 13 to 17, so you’ll join as a teammate. Teammates see their team’s feed and
-              events. Athletes’ contact details stay hidden, and you won’t show up in any search.
-            </Text>
-            <Card>
-              <Text variant="eyebrow" color="secondary">
-                Teen terms
+            <Col>
+              <Text variant="lead">
+                You’re 13 to 17, so you’ll join as a teammate. Teammates see their team’s feed and
+                events. Athletes’ contact details{' '}
+                <Text variant="lead" weight="semibold" style={{ color: stage.accent }}>
+                  stay hidden
+                </Text>
+                , and you{' '}
+                <Text variant="lead" weight="semibold" style={{ color: stage.accent }}>
+                  won’t show up in any search
+                </Text>
+                .
               </Text>
-              <Text variant="small" color="secondary">
-                A parent or guardian needs to know you’re joining and agree to the Team IMPACT{' '}
-                {LEGAL_DOCUMENT_NAMES} with you.
-              </Text>
+            </Col>
+            <Panel lit style={styles.below}>
+              <PanelLabel color={stage.accent}>Teen terms</PanelLabel>
               <CheckRow
                 label="A parent or guardian agreed to me joining"
                 checked={parentAgreed}
                 onToggle={() => setParentAgreed((v) => !v)}
               />
-            </Card>
-            <Button
-              label="Continue"
-              size="lg"
-              disabled={!parentAgreed}
-              onPress={() => setStep('account')}
-            />
+              <Info label="What they agree to">
+                A parent or guardian needs to know you’re joining and agree to the Team IMPACT{' '}
+                {LEGAL_DOCUMENT_NAMES} with you.
+              </Info>
+            </Panel>
           </>
         )}
 
         {step === 'account' && (
           <>
-            <Input
-              label="First name"
-              value={firstName}
-              onChangeText={setFirstName}
-              autoComplete="given-name"
-            />
-            <Input
-              label="Last name"
-              value={lastName}
-              onChangeText={setLastName}
-              autoComplete="family-name"
-            />
-            <Input
-              label="Email"
-              value={email}
-              onChangeText={setEmail}
-              autoComplete="email"
-              keyboardType="email-address"
-              autoCapitalize="none"
-            />
-            <Input
-              label="Password (12 characters or more)"
-              value={password}
-              onChangeText={setPassword}
-              autoComplete="new-password"
-              secureTextEntry
-            />
-            <Card>
-              <Text variant="eyebrow" color="secondary">
-                Before you join
+            <Col gap="md">
+              <Half>
+                <Field
+                  label="First name"
+                  value={firstName}
+                  onChangeText={setFirstName}
+                  autoComplete="given-name"
+                  style={styles.grow}
+                />
+                <Field
+                  label="Last name"
+                  value={lastName}
+                  onChangeText={setLastName}
+                  autoComplete="family-name"
+                  style={styles.grow}
+                />
+              </Half>
+              <Field
+                label="Email"
+                value={email}
+                onChangeText={setEmail}
+                autoComplete="email"
+                keyboardType="email-address"
+                autoCapitalize="none"
+              />
+              <Field
+                label="Password (12 characters or more)"
+                value={password}
+                onChangeText={setPassword}
+                autoComplete="new-password"
+                secureTextEntry
+              />
+            </Col>
+            <Panel style={styles.below}>
+              <PanelLabel color={stage.accent}>Before you join</PanelLabel>
+              <Text weight="semibold" accessibilityRole="text">
+                {LEGAL_DOCUMENT_IDS.map((doc) => LEGAL_DOCUMENTS[doc].title).join(' · ')}
               </Text>
-              <View accessibilityRole="list" style={styles.list}>
-                {LEGAL_DOCUMENT_IDS.map((doc) => (
-                  <Text key={doc} variant="small" accessibilityRole="text">
-                    {LEGAL_DOCUMENTS[doc].title}
-                  </Text>
-                ))}
-              </View>
-              <Info label="What the terms cover">
+              <Text variant="small" weight="medium" color="muted">
                 Version {CURRENT_TERMS_VERSION}. They say what you can post, who sees your details,
                 and how to report, block or delete your account.
-              </Info>
-            </Card>
-            <CheckRow
-              label={`I agree to the ${LEGAL_DOCUMENT_NAMES}`}
-              checked={acceptTerms}
-              onToggle={() => setAcceptTerms((v) => !v)}
-            />
-            <Button
-              label={sending ? 'Creating…' : 'Create account'}
-              size="lg"
-              disabled={!accountReady || !acceptTerms || sending || (isTeen && !parentAgreed)}
-              onPress={submit}
-            />
+              </Text>
+              <CheckRow
+                label={`I agree to the ${LEGAL_DOCUMENT_NAMES}`}
+                checked={acceptTerms}
+                onToggle={() => setAcceptTerms((v) => !v)}
+              />
+            </Panel>
           </>
         )}
 
-        {error && <ErrorText>{error}</ErrorText>}
-        <Button label="Back" variant="secondary" onPress={back} />
-      </Gutter>
-    </Screen>
+        {error && (
+          <Col>
+            <ErrorText>{error}</ErrorText>
+          </Col>
+        )}
+      </View>
+    </FlowScreen>
   );
 }
 
-const styles = StyleSheet.create({
-  list: { gap: spacing.sm },
-});
+const useStyles = makeStyles(() => ({
+  page: { gap: spacing.md },
+  list: { gap: spacing.sm + spacing['2xs'] },
+  below: { marginTop: spacing.xs },
+  grow: { flex: 1 },
+  pair: { flexDirection: 'row', gap: spacing.sm + spacing['2xs'] },
+}));
