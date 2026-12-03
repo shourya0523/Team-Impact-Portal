@@ -1,24 +1,32 @@
-import { router, Stack } from 'expo-router';
+import { Stack } from 'expo-router';
 import { createContext, useContext, useState, type ReactElement, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  View,
+  type LayoutChangeEvent,
+} from 'react-native';
 import Animated, { useAnimatedScrollHandler } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { alpha, colors, layout, radius, spacing } from '@team-impact/ui-tokens';
+import { colors, layout, radius, spacing } from '@team-impact/ui-tokens';
 import { describeError, isNotFound } from '@/api/errors';
 import type { Loadable } from '@/hooks/useApi';
 import {
   Button,
   control,
-  gradient,
   Icon,
+  lightAt,
   makeStyles,
+  panel,
   reading,
+  StageLight,
   Text,
   useScrollLight,
-  useTeamLight,
   useTheme,
   type IconName,
 } from '@/ui';
+import { BackBar, TitleBlock } from '@/components/stage';
 
 /**
  * App-level composites built on the src/ui primitives. Screens own their header (eyebrow plus a
@@ -31,41 +39,64 @@ const SCROLL_END = spacing.xl;
 type ScreenProps = {
   eyebrow?: string;
   title: string;
+  /** One word of the title drawn in the accent ("MY CARD" with "card"). */
+  accent?: string;
   right?: ReactNode;
-  /** Show a round back button before the title. */
+  /** Show the plain back bar above the title. */
   back?: boolean;
+  /**
+   * Chrome pinned over the top of the screen instead of the title block (the home brand bar). The
+   * content starts below it and scrolls under its glass.
+   */
+  bar?: ReactNode;
   /** Pinned over the content, e.g. the compose button. */
   floating?: ReactNode;
 };
 
-function ScreenHeader({ eyebrow, title, right, back }: ScreenProps) {
-  const styles = useStyles();
+function ScreenHeader({ eyebrow, title, accent, right, back, bar }: ScreenProps) {
+  if (bar) return null;
   return (
-    <View style={styles.header}>
-      {back && <IconButton icon="back" label="Back" onPress={() => router.back()} />}
-      <View style={styles.headerText}>
-        {eyebrow && (
-          <Text variant="eyebrow" color="attention">
-            {eyebrow}
-          </Text>
-        )}
-        <Text variant="display" size="lg" numberOfLines={2}>
-          {title}
-        </Text>
-      </View>
-      {right}
+    <View>
+      {back && <BackBar />}
+      <TitleBlock eyebrow={eyebrow} title={title} accent={accent} right={right} />
     </View>
   );
 }
 
-/** Scrolling one screen-length moves the lit edges across once. UI thread only: no re-render. */
-const LIGHT_TRAVEL = 600;
+/**
+ * Scrolling drifts the stage light sideways and back (`lightAt`), and every lit edge with it. UI
+ * thread only: one shared value, no re-render.
+ */
 const useLightOnScroll = () => {
   const light = useScrollLight();
   return useAnimatedScrollHandler((e) => {
-    light.value = (e.contentOffset.y % LIGHT_TRAVEL) / LIGHT_TRAVEL;
+    light.value = lightAt(e.contentOffset.y);
   });
 };
+
+/** A pinned bar's height, so the content can start below it. */
+const useBarRoom = () => {
+  const [room, setRoom] = useState(0);
+  return {
+    room,
+    onLayout: (e: LayoutChangeEvent) => setRoom(Math.round(e.nativeEvent.layout.height)),
+  };
+};
+
+function PinnedBar({
+  bar,
+  onLayout,
+}: {
+  bar: ReactNode;
+  onLayout: (e: LayoutChangeEvent) => void;
+}) {
+  const styles = useStyles();
+  return (
+    <View pointerEvents="box-none" style={styles.pinned} onLayout={onLayout}>
+      {bar}
+    </View>
+  );
+}
 
 /**
  * How much of the bottom of the screen floating chrome covers (the tab bar): 0 outside the tabs.
@@ -74,37 +105,15 @@ const useLightOnScroll = () => {
 export const BottomChrome = createContext(0);
 
 /** Same top and bottom room on every screen, scrolling or list. */
-const useScreenContent = () => {
+const useScreenContent = (barRoom: number | null) => {
   const insets = useSafeAreaInsets();
   const chromeInset = useContext(BottomChrome);
   return {
-    paddingTop: insets.top + spacing.md,
+    paddingTop: barRoom === null ? insets.top + spacing.sm : barRoom + spacing.md,
     paddingBottom: SCROLL_END + chromeInset,
     gap: spacing.md,
   };
 };
-
-const GLOW = 320;
-
-/**
- * The ground light: a soft glow in the team's light at the top of every screen. One static view
- * (no blur, no animation), behind the content.
- */
-function GroundLight() {
-  const lit = useTeamLight();
-  return (
-    <View
-      pointerEvents="none"
-      style={[
-        StyleSheet.absoluteFill,
-        { height: GLOW },
-        gradient(
-          `radial-gradient(ellipse at 30% 0%, ${alpha(lit, 0.22)} 0%, ${alpha(lit, 0)} 70%)`,
-        ),
-      ]}
-    />
-  );
-}
 
 /** Lifts a screen's floating button (the home "+") clear of the tab bar. */
 function Floating({ children }: { children: ReactNode }) {
@@ -119,18 +128,20 @@ function Floating({ children }: { children: ReactNode }) {
 
 export function Screen({ children, ...props }: ScreenProps & { children?: ReactNode }) {
   const styles = useStyles();
+  const bar = useBarRoom();
   return (
     <View style={styles.screen}>
       <Stack.Screen options={{ headerShown: false, title: props.title }} />
-      <GroundLight />
+      <StageLight />
       <Animated.ScrollView
-        contentContainerStyle={useScreenContent()}
+        contentContainerStyle={useScreenContent(props.bar ? bar.room : null)}
         onScroll={useLightOnScroll()}
         scrollEventThrottle={16}
       >
         <ScreenHeader {...props} />
         {children}
       </Animated.ScrollView>
+      {props.bar && <PinnedBar bar={props.bar} onLayout={bar.onLayout} />}
       <Floating>{props.floating}</Floating>
     </View>
   );
@@ -151,8 +162,11 @@ export function ScreenList<T extends { id: string }>({
   onEndReached,
   refreshing = false,
   onRefresh,
+  bleed,
   ...props
 }: ScreenProps & {
+  /** Items run edge to edge (feed rows split by hairlines) instead of sitting in the gutter. */
+  bleed?: boolean;
   data: readonly T[];
   renderItem: (item: T) => ReactElement;
   top?: ReactNode;
@@ -164,20 +178,22 @@ export function ScreenList<T extends { id: string }>({
 }) {
   const styles = useStyles();
   const onScroll = useLightOnScroll();
+  const bar = useBarRoom();
+  const content = useScreenContent(props.bar ? bar.room : null);
   return (
     <View style={styles.screen}>
       <Stack.Screen options={{ headerShown: false, title: props.title }} />
-      <GroundLight />
+      <StageLight />
       <Animated.FlatList
         onScroll={onScroll}
         scrollEventThrottle={16}
         data={data}
         keyExtractor={(item) => item.id}
-        renderItem={({ item }: { item: T }) => (
-          <View style={styles.gutter}>{renderItem(item)}</View>
-        )}
+        renderItem={({ item }: { item: T }) =>
+          bleed ? renderItem(item) : <View style={styles.gutter}>{renderItem(item)}</View>
+        }
         ListHeaderComponent={
-          <View style={styles.listTop}>
+          <View style={[styles.listTop, bleed && styles.listTopBleed]}>
             <ScreenHeader {...props} />
             {top}
           </View>
@@ -187,8 +203,10 @@ export function ScreenList<T extends { id: string }>({
         onEndReached={onEndReached}
         refreshing={refreshing}
         onRefresh={onRefresh}
-        contentContainerStyle={useScreenContent()}
+        contentContainerStyle={bleed ? [content, styles.bleed] : content}
+        progressViewOffset={props.bar ? bar.room : undefined}
       />
+      {props.bar && <PinnedBar bar={props.bar} onLayout={bar.onLayout} />}
       <Floating>{props.floating}</Floating>
     </View>
   );
@@ -213,11 +231,14 @@ export function IconButton({
   label,
   onPress,
   dot,
+  quiet,
 }: {
   icon: IconName;
   label: string;
   onPress: () => void;
   dot?: boolean;
+  /** No surface, a muted glyph: for a row of actions under a post. */
+  quiet?: boolean;
 }) {
   const styles = useStyles();
   const theme = useTheme();
@@ -228,10 +249,11 @@ export function IconButton({
       accessibilityLabel={label}
       style={({ pressed }) => [
         styles.iconButton,
+        quiet && styles.quiet,
         pressed && { backgroundColor: theme.tint.pressed },
       ]}
     >
-      <Icon name={icon} size={20} />
+      <Icon name={icon} size={20} color={quiet ? theme.text.muted : undefined} />
       {dot && <View style={styles.dot} />}
     </Pressable>
   );
@@ -254,7 +276,7 @@ export function Chip({
       accessibilityState={{ selected }}
       style={[styles.chip, selected ? styles.chipOn : styles.chipOff]}
     >
-      <Text variant="small" weight="semibold" style={selected ? styles.onInverse : undefined}>
+      <Text variant="label" weight="semibold" style={selected ? styles.onInverse : undefined}>
         {label}
       </Text>
     </Pressable>
@@ -296,6 +318,9 @@ export function Segmented<T extends string>({
   );
 }
 
+/** The info disclosure pill: CLAUDE.md calls it `InfoPill`. */
+export const InfoPill = (props: Parameters<typeof Info>[0]) => Info(props);
+
 /**
  * Rules and disclaimers live behind this pill, never as a paragraph in the layout: tap to read,
  * tap again to tuck it away.
@@ -311,6 +336,7 @@ export function Info({
   children: ReactNode;
 }) {
   const styles = useStyles();
+  const theme = useTheme();
   const [open, setOpen] = useState(false);
   return (
     <View style={styles.info}>
@@ -318,16 +344,17 @@ export function Info({
         onPress={() => setOpen((o) => !o)}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
-        style={styles.infoPill}
+        hitSlop={spacing.tight}
+        style={({ pressed }) => [styles.infoPill, pressed && { opacity: 0.8 }]}
       >
-        <Icon name={icon} size={16} />
+        <Icon name={icon} size={16} color={theme.stage.accent} />
         <Text variant="small" weight="semibold">
           {label}
         </Text>
-        <Icon name={open ? 'close' : 'chevron-down'} size={14} />
+        <Icon name={open ? 'close' : 'chevron-down'} size={14} color={theme.text.muted} />
       </Pressable>
       {open && (
-        <Text variant="small" color="secondary">
+        <Text variant="small" color="secondary" style={styles.infoBody}>
           {children}
         </Text>
       )}
@@ -509,15 +536,11 @@ export function Async<T>({
 
 const useStyles = makeStyles((t) => ({
   screen: { flex: 1, backgroundColor: t.ground },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-  },
-  headerText: { flex: 1, gap: spacing.xs },
+  pinned: { position: 'absolute', left: 0, right: 0, top: 0 },
   gutter: { paddingHorizontal: spacing.md },
   listTop: { gap: spacing.md },
+  listTopBleed: { marginBottom: spacing.sm },
+  bleed: { gap: 0 },
   footer: { gap: spacing.sm, alignItems: 'flex-start' },
   empty: {
     ...reading(t),
@@ -535,6 +558,7 @@ const useStyles = makeStyles((t) => ({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  quiet: { backgroundColor: 'transparent', borderWidth: 0 },
   dot: {
     position: 'absolute',
     top: 9,
@@ -552,7 +576,7 @@ const useStyles = makeStyles((t) => ({
   },
   // Selected chips and segments invert: the text colour as the fill, the ground as the label.
   chipOn: { backgroundColor: t.text.primary, borderWidth: 1, borderColor: t.text.primary },
-  chipOff: { borderWidth: 1, borderColor: t.glass.light.border },
+  chipOff: { borderWidth: 1, borderColor: t.stage.panelEdge },
   onInverse: { color: t.ground },
   segmented: {
     flexDirection: 'row',
@@ -571,14 +595,15 @@ const useStyles = makeStyles((t) => ({
   },
   info: { gap: spacing.sm, alignItems: 'flex-start' },
   infoPill: {
+    ...panel(t),
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.tight,
-    minHeight: layout.minTouchTarget,
+    minHeight: layout.pill.info + spacing.tight,
     paddingHorizontal: spacing.snug,
     borderRadius: radius.tag,
-    ...control(t),
   },
+  infoBody: { maxWidth: layout.app.photo },
   section: { paddingHorizontal: spacing.md, marginTop: spacing.xs },
   progress: { flexDirection: 'row', gap: spacing.xs, flex: 1 },
   bar: { flex: 1, height: BAR, borderRadius: BAR / 2 },

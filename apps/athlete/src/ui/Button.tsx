@@ -20,7 +20,7 @@ import {
   typography,
 } from '@team-impact/ui-tokens';
 import { Icon, type IconName } from './Icon';
-import { control, makeStyles, useTheme } from './theme';
+import { makeStyles, panel, useTheme } from './theme';
 import { Text, typeStyle } from './Text';
 import { useReducedMotion } from './useReducedMotion';
 
@@ -129,9 +129,16 @@ const useStyles = makeStyles((t) => ({
     justifyContent: 'center',
     overflow: 'hidden',
   },
-  primary: { backgroundColor: colors.action },
+  // Mock-up `btn`: a lit top edge and a soft glow in its own colour under the filled action.
+  primary: {
+    backgroundColor: colors.action,
+    boxShadow: [
+      { offsetX: 0, offsetY: 1, blurRadius: 0, color: alpha(colors.white, 0.28), inset: true },
+      { offsetX: 0, offsetY: spacing.sm, blurRadius: spacing.lg, color: alpha(colors.action, 0.3) },
+    ],
+  },
   primaryPressed: { backgroundColor: colors.actionPressed },
-  secondary: control(t),
+  secondary: panel(t),
   ghost: {},
   pressed: { backgroundColor: t.tint.pressed },
   scaled: { transform: [{ scale: press.scale }] },

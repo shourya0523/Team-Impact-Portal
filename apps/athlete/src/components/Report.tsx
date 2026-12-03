@@ -53,6 +53,8 @@ type ReportProps = {
   author?: { id: string; name: string };
   /** After a report or block, e.g. to drop the item (or its author's items) from a feed. */
   onDone?: (action: ReportAction) => void;
+  /** Just the muted flag, no surface (a post's action row). */
+  quiet?: boolean;
 };
 
 /**
@@ -189,6 +191,7 @@ export function ReportButton(props: ReportProps) {
         icon="flag"
         label={`Report this ${WHAT[props.target.kind]}`}
         onPress={() => setOpen(true)}
+        quiet={props.quiet}
       />
       <ReportSheet {...props} visible={open} onClose={() => setOpen(false)} />
     </>

@@ -83,9 +83,24 @@ export const typography = {
     xl: display(200),
   },
   /** Jersey numerals only. */
-  numeral: { sm: numeral(13), md: numeral(26), lg: numeral(56) },
+  numeral: {
+    /** Avatar initials. */
+    sm: numeral(13),
+    /** Community tile monograms, the "vs" on a match ticket. */
+    xs: numeral(16),
+    /** Counts beside a label (Rally · 3). */
+    count: numeral(17),
+    md: numeral(26),
+    /** The big figure on a ticket stub (ADMIT 1). */
+    ticket: numeral(30),
+    lg: numeral(56),
+  },
   /** Post body in the app. */
   lead: ui(17, 25),
+  /** App chips and segments. */
+  label: ui(15, 20, fontWeight.semibold),
+  /** Opportunity titles and other emphasised single lines. */
+  title: ui(18, 26, fontWeight.semibold),
   /** App body and names. */
   body: ui(16, 24),
   /** Portal body; app meta. */
