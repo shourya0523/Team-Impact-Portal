@@ -548,10 +548,9 @@ select.ti-input {
   font-size: var(--ti-type-display-xs-size);
 }
 
-/* ---------------------------------------------------------------- status pill, count, info pill, chip */
+/* ---------------------------------------------------------------- status pill, count, info pill */
 .ti-pill,
-.ti-info > summary,
-.ti-chip {
+.ti-info > summary {
   flex: none;
   box-sizing: border-box;
   display: inline-flex;
@@ -590,21 +589,6 @@ select.ti-input {
   background: inherit;
   animation: ti-pulse var(--ti-duration-pulse) ease-out infinite;
 }
-.ti-count {
-  flex: none;
-  box-sizing: border-box;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: var(--ti-size-pill-count);
-  height: var(--ti-size-pill-count);
-  padding: 0 var(--ti-space-tight);
-  border-radius: var(--ti-radius-tag);
-  background: var(--ti-fill-attention);
-  color: var(--ti-attention-fill-on);
-  font-size: var(--ti-type-caption-size);
-  font-weight: 700;
-}
 .ti-info {
   position: relative;
   flex: none;
@@ -635,11 +619,6 @@ select.ti-input {
   background: var(--ti-act-tint-soft);
   border: 1px solid var(--ti-act-tint-border);
   animation: ti-rise var(--ti-duration-small) var(--ti-ease-standard) both;
-}
-.ti-chip {
-  height: var(--ti-size-pill-info);
-  background: var(--ti-act-tint);
-  border-color: var(--ti-act-tint-border);
 }
 
 /* ---------------------------------------------------------------- table: nowrap cells with ellipsis */
@@ -726,38 +705,6 @@ select.ti-input {
   gap: var(--ti-space-sm);
   padding: var(--ti-space-snug) var(--ti-space-md);
   border-bottom: 1px solid var(--ti-hairline);
-}
-.ti-tabs {
-  display: flex;
-  align-items: center;
-  gap: var(--ti-space-lg);
-  border-bottom: 1px solid var(--ti-hairline);
-}
-.ti-tab {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ti-space-tight);
-  height: var(--ti-size-control-md);
-  padding: 0 var(--ti-space-2xs);
-  border: 0;
-  background: none;
-  color: var(--ti-text-muted);
-  font: inherit;
-  font-weight: 700;
-  cursor: pointer;
-}
-.ti-tab[aria-selected='true'] {
-  color: var(--ti-text-primary);
-}
-.ti-tab[aria-selected='true']::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -1px;
-  height: 2px;
-  background: var(--ti-lit-edge);
 }
 
 /* ---------------------------------------------------------------- chrome: glass nav + glass top bar */

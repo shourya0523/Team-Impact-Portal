@@ -10,7 +10,7 @@ import type {
   TeamSummary,
 } from '@team-impact/contracts';
 import { AthleteCard } from '@team-impact/ui-primitives/native';
-import { spacing } from '@team-impact/ui-tokens';
+import { resolveTeamColor, spacing } from '@team-impact/ui-tokens';
 import { api, track } from '@/api';
 import { toCardData } from '@/components/cardData';
 import { ROLE_LABEL, KIND_LABEL } from '@/components/format';
@@ -47,7 +47,7 @@ function Teams({ teams }: { teams: TeamSummary[] }) {
     <>
       <SectionLabel>Team</SectionLabel>
       {teams.map((t) => (
-        <Card key={t.id} style={styles.row}>
+        <Card key={t.id} style={styles.row} lit={resolveTeamColor(t.color)}>
           <TeamAvatar name={t.name} teamColor={t.color} />
           <View style={styles.grow}>
             <Text weight="semibold">{t.name}</Text>

@@ -196,6 +196,19 @@ export const textPairs: readonly ColorPair[] = [
   text('card textMuted on card surface', colors.card.textMuted, colors.card.surface),
   text('card label on card surface', colors.card.label, colors.card.surface),
   text('card text on card raised surface', colors.card.text, colors.card.surfaceRaised),
+  // App community cover bands (apps/athlete/src/theme.ts): dark fills in both themes.
+  text('white on medical band', colors.white, colors.card.art.navyDeep),
+  text('muted white on brand navy', colors.card.textMuted, colors.brand),
+  text(
+    'white on on-fill pill over action',
+    colors.white,
+    over(alpha(colors.black, 0.35), colors.action),
+  ),
+  text(
+    'white on on-fill pill over brand',
+    colors.white,
+    over(alpha(colors.black, 0.35), colors.brand),
+  ),
   text('text on default team colour', readableOn(colors.team), colors.team),
   ...(['staff', 'coach', 'athlete', 'parent', 'recruiter', 'alumni'] as const).map((r) =>
     text(`white on ${r} avatar`, colors.white, colors.role[r]),

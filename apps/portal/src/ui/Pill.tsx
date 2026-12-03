@@ -19,15 +19,6 @@ export function Pill({ label, tone = 'neutral', live }: PillProps) {
   );
 }
 
-/** A number that needs you. */
-export function Count({ value, label }: { value: number; label?: string }) {
-  return (
-    <span className="ti-count" aria-label={label}>
-      {value}
-    </span>
-  );
-}
-
 /** Rules and disclaimers live behind this pill, never as a paragraph in the layout. */
 export function InfoPill({
   label,

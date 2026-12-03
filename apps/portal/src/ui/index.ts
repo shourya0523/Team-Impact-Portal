@@ -12,7 +12,7 @@ export { Drawer, type DrawerProps } from './Drawer';
 export { Icon, type IconName } from './Icon';
 export { Input, Select, type InputProps, type SelectProps } from './Input';
 export { Logo, type LogoProps } from './Logo';
-export { Count, InfoPill, Pill, type PillProps } from './Pill';
+export { InfoPill, Pill, type PillProps } from './Pill';
 export { Text, type TextProps } from './Text';
 export { Async, PageHeader, SectionTitle, Table, formatDate, fullName, type Column } from './kit';
 export { applyTheme, readThemePreference, useTheme } from './theme';
