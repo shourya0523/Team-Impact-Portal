@@ -21,7 +21,7 @@ export const cardColors = {
   lightBlue: colors.card.art.tintDeep,
   ink: colors.ink,
   inkMuted: colors.card.art.inkMuted,
-  white: colors.surface,
+  white: colors.white,
 } as const;
 
 export const cardLayout = {
@@ -60,7 +60,7 @@ export const cardLayout = {
   nameMaxSize: 34,
   nameMinSize: 18,
   /**
-   * Average caps width of the display face as a fraction of its size. Barlow Condensed 800 is
+   * Average caps width of the display face as a fraction of its size. Big Shoulders 900 is
    * about 0.47; the extra keeps the estimate safe while the font is still loading.
    */
   nameCharWidth: 0.52,
@@ -97,7 +97,7 @@ export interface CardTextStyle {
   fontWeight: '400' | '500' | '600' | '700' | '800';
   letterSpacing?: number;
   uppercase?: boolean;
-  /** Set in the display face (Barlow Condensed 800), see `displayFont`. */
+  /** Set in the display face (Big Shoulders 900), see `displayFont`. */
   display?: boolean;
 }
 
@@ -183,12 +183,12 @@ export const withAlpha = (hex: string, alpha: number) => {
  * with it. Drawn over the face while tilting only; the flat face (PNG export) never has it.
  */
 export const cardShine = {
-  highlight: { color: colors.surface, opacity: 0.55 },
+  highlight: { color: colors.white, opacity: 0.55 },
   /** Hotspot radius as a fraction of the card's larger side. */
   highlightRadius: 0.45,
   holo: [
     { color: cardColors.blueBright, opacity: 0.45 },
-    { color: colors.surface, opacity: 0.5 },
+    { color: colors.white, opacity: 0.5 },
     { color: cardColors.yellow, opacity: 0.4 },
     { color: cardColors.red, opacity: 0.35 },
   ],
@@ -223,9 +223,9 @@ export const gradientLine = (angleDeg: number) => {
 /** The display face for the name and jersey number. */
 export const displayFont = {
   /** Family the Expo app registers in apps/athlete/src/ui/fonts.ts (iOS, Android and RN Web). */
-  native: 'BarlowCondensed_800ExtraBold',
-  /** The portal loads Barlow Condensed 800 from Google Fonts (apps/portal/index.html). */
-  web: '"Barlow Condensed", "Arial Narrow", system-ui, sans-serif',
+  native: 'BigShoulders_900Black',
+  /** The portal loads Big Shoulders Display 900 from Google Fonts (apps/portal/index.html). */
+  web: '"Big Shoulders Display", "Arial Narrow", system-ui, sans-serif',
 } as const;
 
 export const cardShadow = '0px 18px 36px rgba(13, 34, 68, 0.32)';

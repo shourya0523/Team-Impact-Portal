@@ -11,7 +11,7 @@ Sprint board.
 - `apps/portal`: React 19 + Vite
 - `apps/api`: Fastify 5 + Drizzle + postgres-js. Auth is Better Auth (TI-101): an open-source library running inside the API, with all data in our Postgres (`users` plus `auth_*` tables), argon2 passwords and HttpOnly cookie sessions. No hosted auth provider. Our product rules (age gate, recruiter domains, suspensions) live in its hooks in `apps/api/src/identity`
 - `packages/contracts`: Zod 4 schemas shared by API and clients. No OpenAPI or codegen
-- `packages/ui-tokens`: plain numbers/hex only, must work on native, RN Web and the portal. Primitives (Button, Input, Card, Avatar, Badge, Sheet) are NOT here: they need RN or the DOM, so they live in `apps/athlete/src/ui` and `apps/portal/src/ui`, built only from these tokens (matches Notion TI-12)
+- `packages/ui-tokens`: plain numbers/hex only, must work on native, RN Web and the portal. Primitives (Button, Input, Card, Avatar, Pill, Sheet/Drawer) are NOT here: they need RN or the DOM, so they live in `apps/athlete/src/ui` and `apps/portal/src/ui`, built only from these tokens (matches Notion TI-12)
 - Hosting: DigitalOcean (App Platform, Managed Postgres, Valkey, Spaces). No provider-specific primitives
 
 ## Commands
@@ -34,11 +34,16 @@ Run typecheck, lint and test before pushing.
 
 ## Design system (Signing Day, TI-72)
 
-- Tokens live in `packages/ui-tokens` (colour, type, radius, layout, motion). Read its README. Brand navy `#1E3F7B` and logo red `#EA2642` (decorative); filled actions use `action` `#E3233F`, which passes AA with white text. Change colours in `colors.ts` only
+- Tokens live in `packages/ui-tokens` (colour, themes, type, radius, layout, motion, icons). Read its README. One source of truth: tokens → generated `tokens.css` → primitives. Change colours in `colors.ts` only
+- `colors` is the fixed brand palette (navy `#1E3F7B`, logo red `#EA2642` decorative, `action` `#E3233F`, AA with white). `themes.dark` / `themes.light` hold everything that changes with the theme; dark is the default
+- Portal accents: blue (`theme.act`) is everything you act on (the one primary per view, links, selection, focus, checked); red (`theme.attention`) is attention only (counts, critical status, one title word, destructive confirm, field errors). No yellow, amber or green. The athlete app keeps the red `action` for filled actions; never repurpose `action` as the portal blue
+- Theme: follows the system, and the person can pick System / Light / Dark (portal: top-bar settings, `localStorage` `ti-theme`; app: Me tab, `src/ui/themeStore`). In the app every colour comes from `useTheme()` / `makeStyles()`; in the portal from `--ti-*` variables. The Impact Card keeps its dark face in both themes
+- Radii are only 4 / 6 / 10 (`radius.tag` / `control` / `box`); circles only for avatars and dots. Nothing smaller than 13px. One pill style (with a dot); rules and disclaimers go behind an `InfoPill`, not a subtitle
+- Glass, fills, lit edge, ground, shadows and motion are defined once (ui-tokens `css.ts`, portal `ui.css`, app `src/ui/theme.tsx`): no per-page copies. Blur only on chrome and overlays, never in rows or lists; native uses a translucent wash instead. Animate only transform and opacity; lit edges follow scroll through one CSS variable / one shared value
 - `tokens.css` is generated: run `pnpm --filter @team-impact/ui-tokens build:css` after changing tokens (a test fails if stale; it is excluded from Prettier)
 - No hardcoded hex or magic spacing/radius/font sizes in apps: ESLint fails them (root `eslint.config.mjs`). Runtime data such as team colours goes in a fixture with a scoped disable
-- Every text/background pair must be AA; add new pairs to `textPairs` / `uiPairs` so the contrast test covers them
-- Honour `useReducedMotion` (no stamp, tilt or shine; movement becomes a fade)
+- Every text/background pair must be AA in both themes; add new pairs to `textPairs` / `uiPairs` so the contrast test covers them
+- Honour reduced motion (no stamp, sheen or press scale; movement becomes a fade)
 - The athlete app uses Expo Router (`src/app/`). Primitives built from tokens live in `src/ui`; app-level composites (screen header, chips, cards with actions) in `src/components`
 
 ## Conventions

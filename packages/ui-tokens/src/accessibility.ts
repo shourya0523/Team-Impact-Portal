@@ -1,5 +1,5 @@
-/** WCAG helpers and the list of every text/background pair the design system uses. */
-import { colors } from './colors';
+/** WCAG helpers and the list of every text/background pair the design system uses, in both themes. */
+import { alpha, colors, themes, type Theme } from './colors';
 
 export const contrastThreshold = {
   /** WCAG 1.4.3 AA, normal text. */
@@ -13,12 +13,18 @@ const channel = (v: number) => {
   return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 };
 
-export function relativeLuminance(hex: string): number {
+const rgba = (hex: string): [number, number, number, number] => {
   const h = hex.replace('#', '');
-  const n = parseInt(h.length === 3 ? h.replace(/./g, '$&$&') : h, 16);
-  return (
-    0.2126 * channel((n >> 16) & 255) + 0.7152 * channel((n >> 8) & 255) + 0.0722 * channel(n & 255)
-  );
+  const full = h.length === 3 ? h.replace(/./g, '$&$&') : h;
+  const n = parseInt(full.slice(0, 6), 16);
+  const a = full.length === 8 ? parseInt(full.slice(6, 8), 16) / 255 : 1;
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255, a];
+};
+
+/** Luminance of an opaque colour (any alpha digits are ignored). */
+export function relativeLuminance(hex: string): number {
+  const [r, g, b] = rgba(hex);
+  return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
 }
 
 export function contrastRatio(a: string, b: string): number {
@@ -29,11 +35,39 @@ export function contrastRatio(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
+/** A translucent colour painted over an opaque one, as the opaque result. */
+export function over(top: string, backdrop: string): string {
+  const [r, g, b, a] = rgba(top);
+  const [br, bg, bb] = rgba(backdrop);
+  const mix = (f: number, k: number) =>
+    Math.round(f * a + k * (1 - a))
+      .toString(16)
+      .padStart(2, '0');
+  return `#${mix(r, br)}${mix(g, bg)}${mix(b, bb)}`.toUpperCase();
+}
+
 /** Picks the more legible of white and ink for text on `background` (runtime team colours). */
 export function readableOn(background: string): string {
-  return contrastRatio(colors.surface, background) >= contrastRatio(colors.ink, background)
-    ? colors.surface
+  return contrastRatio(colors.white, background) >= contrastRatio(colors.ink, background)
+    ? colors.white
     : colors.ink;
+}
+
+/**
+ * A team colour lifted (dark theme) or deepened (light theme) until it reads at `min` against
+ * `ground`, for accent text and lit edges in the app.
+ */
+export function readableAccent(hex: string, ground: string, min = 4.5): string {
+  const towards = relativeLuminance(ground) < 0.5 ? 255 : 0;
+  let [r, g, b] = rgba(hex);
+  const out = () =>
+    `#${[r, g, b].map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`.toUpperCase();
+  for (let i = 0; i < 24 && contrastRatio(out(), ground) < min; i++) {
+    r += (towards - r) * 0.15;
+    g += (towards - g) * 0.15;
+    b += (towards - b) * 0.15;
+  }
+  return out();
 }
 
 export interface ColorPair {
@@ -44,77 +78,137 @@ export interface ColorPair {
   min: number;
 }
 
+/**
+ * Opaque stand-ins for a theme's translucent surfaces at their least favourable backdrop: the
+ * lightest ground stop under light text (dark theme), the darkest under dark text (light theme),
+ * and a pure white or black photo pixel under the signed-out wash.
+ */
+export function solidSurfaces(t: Theme) {
+  const isDark = t.name === 'dark';
+  const ground = isDark ? t.groundStops.top : t.groundStops.bottom;
+  const glassLight = over(isDark ? t.glass.light.top : t.glass.light.bottom, ground);
+  const glassDark = over(isDark ? t.glass.dark.top : t.glass.dark.bottom, ground);
+  const photo = over(t.wash.soft, isDark ? colors.white : colors.black);
+  return {
+    ground,
+    appGround: t.ground,
+    glassLight,
+    glassDark,
+    /** Text straight on the washed photo, and the form panel (dark glass) over it. */
+    photo,
+    overPhoto: over(isDark ? t.glass.dark.top : t.glass.dark.bottom, photo),
+    field: over(t.field.bg, glassLight),
+    pill: over(t.pill.bg, glassLight),
+    header: over(t.tint.header, glassLight),
+    selected: over(t.act.tint, glassLight),
+    errorTint: over(t.attention.tint, glassLight),
+  };
+}
+
 const text = (name: string, foreground: string, background: string): ColorPair => ({
   name,
   foreground,
   background,
   min: contrastThreshold.normalText,
 });
+const uiPair = (name: string, foreground: string, background: string): ColorPair => ({
+  name,
+  foreground,
+  background,
+  min: contrastThreshold.largeTextOrUi,
+});
+
+function themeTextPairs(t: Theme): ColorPair[] {
+  const s = solidSurfaces(t);
+  const n = t.name;
+  const surfaces: [string, string][] = [
+    ['ground', s.ground],
+    ['app ground', s.appGround],
+    ['light glass', s.glassLight],
+    ['dark glass', s.glassDark],
+    ['washed photo', s.photo],
+    ['glass over photo', s.overPhoto],
+  ];
+  return [
+    ...surfaces.flatMap(([label, bg]) => [
+      text(`${n}: primary text on ${label}`, t.text.primary, bg),
+      text(`${n}: secondary text on ${label}`, t.text.secondary, bg),
+      text(`${n}: muted text on ${label}`, t.text.muted, bg),
+      text(`${n}: link (act) on ${label}`, t.act.text, bg),
+      text(`${n}: attention text on ${label}`, t.attention.text, bg),
+    ]),
+    text(`${n}: label on act fill (top)`, t.act.fill.on, t.act.fill.top),
+    text(`${n}: label on act fill (bottom)`, t.act.fill.on, t.act.fill.bottom),
+    text(`${n}: label on attention fill (top)`, t.attention.fill.on, t.attention.fill.top),
+    text(`${n}: label on attention fill (bottom)`, t.attention.fill.on, t.attention.fill.bottom),
+    text(`${n}: field text`, t.text.primary, s.field),
+    text(`${n}: field placeholder`, t.field.placeholder, s.field),
+    text(`${n}: pill text`, t.text.primary, s.pill),
+    text(`${n}: table header text`, t.text.muted, s.header),
+    text(`${n}: text on a selected row`, t.text.primary, s.selected),
+    text(`${n}: link on a selected row`, t.act.text, s.selected),
+    text(`${n}: muted text on a selected row`, t.text.muted, s.selected),
+    text(`${n}: error text on error tint`, t.attention.text, s.errorTint),
+    // Disabled controls are exempt from WCAG contrast, but their label stays legible as large text.
+    {
+      ...text(
+        `${n}: disabled label over glass`,
+        over(alpha(t.text.primary, t.disabledOpacity), s.glassLight),
+        s.glassLight,
+      ),
+      min: contrastThreshold.largeTextOrUi,
+    },
+  ];
+}
+
+function themeUiPairs(t: Theme): ColorPair[] {
+  const s = solidSurfaces(t);
+  const n = t.name;
+  return [
+    uiPair(`${n}: field border on light glass`, t.field.border, s.glassLight),
+    uiPair(`${n}: field border on dark glass`, t.field.border, s.glassDark),
+    uiPair(`${n}: field border on field`, t.field.border, s.field),
+    uiPair(`${n}: focus ring on ground`, t.act.ring, s.ground),
+    uiPair(`${n}: focus ring on light glass`, t.act.ring, s.glassLight),
+    uiPair(`${n}: focus ring on dark glass`, t.act.ring, s.glassDark),
+    uiPair(`${n}: status dot (neutral) on pill`, t.pill.dot, s.pill),
+    uiPair(`${n}: status dot (act) on pill`, t.act.text, s.pill),
+    uiPair(`${n}: status dot (attention) on pill`, t.attention.dot, s.pill),
+    uiPair(`${n}: act fill edge against ground`, over(t.act.fill.border, t.act.fill.top), s.ground),
+    uiPair(
+      `${n}: attention fill edge against ground`,
+      over(t.attention.fill.border, t.attention.fill.top),
+      s.ground,
+    ),
+    uiPair(`${n}: lit edge (blue end) on ground`, t.litEdge.from, s.ground),
+  ];
+}
+
+const themeList = Object.values(themes);
 
 /** Every text/background pair the primitives use. The contrast test fails if one drops below AA. */
 export const textPairs: readonly ColorPair[] = [
-  text('ink on ground', colors.ink, colors.ground),
-  text('ink on surface', colors.ink, colors.surface),
-  text('secondary on ground', colors.text.secondary, colors.ground),
-  text('secondary on surface', colors.text.secondary, colors.surface),
-  text('muted on ground', colors.text.muted, colors.ground),
-  text('muted on surface', colors.text.muted, colors.surface),
-  text('brand on ground', colors.brand, colors.ground),
-  text('brand on surface', colors.brand, colors.surface),
-  text('surface on brand', colors.surface, colors.brand),
-  text('surface on brand pressed', colors.surface, colors.brandPressed),
-  text('surface on action (primary button)', colors.surface, colors.action),
-  text('surface on action pressed', colors.surface, colors.actionPressed),
-  text('ink on line (neutral badge)', colors.ink, colors.line),
-  text('warning text on warning bg', colors.warning.text, colors.warning.bg),
-  text('card text on card surface', colors.surface, colors.card.surface),
+  ...themeList.flatMap(themeTextPairs),
+  text('white on app action (primary button)', colors.white, colors.action),
+  text('white on app action pressed', colors.white, colors.actionPressed),
+  text('white on brand navy', colors.white, colors.brand),
+  text('card text on card surface', colors.card.text, colors.card.surface),
   text('card textMuted on card surface', colors.card.textMuted, colors.card.surface),
   text('card label on card surface', colors.card.label, colors.card.surface),
-  text('surface on default team colour', readableOn(colors.team), colors.team),
-  text('onBrand secondary on brand', colors.onBrand.secondary, colors.brand),
-  text('onBrand muted on brand', colors.onBrand.muted, colors.brand),
-  text('brand on brand tint', colors.brand, colors.brandTint),
-  text('action pressed on action tint (rallied)', colors.actionPressed, colors.actionTint),
-  text('ink on accent (interest)', colors.ink, colors.accent.bg),
-  text('accent text on surface', colors.accent.text, colors.surface),
-  text('accent text on ground', colors.accent.text, colors.ground),
-  text('success text on success bg', colors.success.text, colors.success.bg),
-  text('success text on surface (code found)', colors.success.text, colors.surface),
-  text('success text on surface (invite sent)', colors.success.text, colors.surface),
-  text('success text on ground (request decided)', colors.success.text, colors.ground),
-  text('danger on surface', colors.danger, colors.surface),
-  text('danger on ground', colors.danger, colors.ground),
-  text('surface on action pressed (team impact label)', colors.actionPressed, colors.surface),
+  text('card text on card raised surface', colors.card.text, colors.card.surfaceRaised),
+  text('text on default team colour', readableOn(colors.team), colors.team),
   ...(['staff', 'coach', 'athlete', 'parent', 'recruiter', 'alumni'] as const).map((r) =>
-    text(`surface on ${r} avatar`, colors.surface, colors.role[r]),
+    text(`white on ${r} avatar`, colors.white, colors.role[r]),
   ),
   text('ink on teen avatar', colors.ink, colors.role.teen),
+  ...themeList.map((t) =>
+    text(
+      `${t.name}: default team accent on app ground`,
+      readableAccent(colors.team, t.ground),
+      t.ground,
+    ),
+  ),
 ];
 
-/** Borders and focus rings that identify a control need 3:1 (WCAG 1.4.11). */
-export const uiPairs: readonly ColorPair[] = [
-  {
-    name: 'input border (muted) on surface',
-    foreground: colors.text.muted,
-    background: colors.surface,
-    min: contrastThreshold.largeTextOrUi,
-  },
-  {
-    name: 'input border (muted) on ground',
-    foreground: colors.text.muted,
-    background: colors.ground,
-    min: contrastThreshold.largeTextOrUi,
-  },
-  {
-    name: 'focus ring (brand) on ground',
-    foreground: colors.brand,
-    background: colors.ground,
-    min: contrastThreshold.largeTextOrUi,
-  },
-  {
-    name: 'focus ring (brand) on surface',
-    foreground: colors.brand,
-    background: colors.surface,
-    min: contrastThreshold.largeTextOrUi,
-  },
-];
+/** Borders, rings, dots and fills that identify a control need 3:1 (WCAG 1.4.11). */
+export const uiPairs: readonly ColorPair[] = themeList.flatMap(themeUiPairs);
