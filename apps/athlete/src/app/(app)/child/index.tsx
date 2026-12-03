@@ -1,9 +1,11 @@
+import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import type { ChildProfile } from '@team-impact/contracts';
 import { layout, spacing } from '@team-impact/ui-tokens';
-import { api, ApiRequestError } from '@/api';
+import { api, ApiRequestError, uploadPhoto, UploadProblem } from '@/api';
+import { CheckRow } from '@/components/signup';
 import { Async, ErrorText, Gutter, Info, Screen, SectionLabel } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { monogram } from '@/theme';
@@ -21,6 +23,105 @@ import {
 /** The child's big ringed initial (mock-up `crest`, 84) and the team's small one beside its name. */
 const CHILD = layout.avatar.lg + spacing.md + spacing.xs;
 const TEAM = layout.avatar.xs;
+
+/**
+ * Adds or changes the child's photo (PRD F3) through the one upload path. The parent first
+ * confirms they have the right to share it, which the API requires for every photo. Who sees it
+ * is the screen's "Who can see this" note: the team and family only.
+ */
+function ChildPhoto({
+  child,
+  onChange,
+}: {
+  child: ChildProfile;
+  onChange: (c: ChildProfile) => void;
+}) {
+  const styles = useStyles();
+  const [open, setOpen] = useState(false);
+  const [rights, setRights] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const choose = async () => {
+    setError(null);
+    const picked = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: 'images',
+      // A square crop re-encodes the photo, and 'compatible' asks iOS for JPEG rather than HEIC,
+      // which browsers can't show and the API doesn't accept.
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.8,
+      preferredAssetRepresentationMode:
+        ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
+    });
+    const asset = picked.canceled ? null : picked.assets[0];
+    if (!asset) return;
+    setBusy(true);
+    try {
+      await uploadPhoto(asset.uri, { purpose: 'child_photo', childId: child.id }, asset.mimeType);
+      const updated = (await api.children()).find((c) => c.id === child.id);
+      if (updated) onChange(updated);
+      setOpen(false);
+      setRights(false);
+    } catch (e) {
+      setError(
+        e instanceof UploadProblem
+          ? e.message
+          : e instanceof ApiRequestError && e.body.error.issues?.[0]
+            ? e.body.error.issues[0].message
+            : 'The photo didn’t upload. Try again.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!open) {
+    return (
+      <Button
+        label={child.photoUrl ? 'Change photo' : 'Add photo'}
+        icon="camera"
+        variant="secondary"
+        size="sm"
+        onPress={() => setOpen(true)}
+      />
+    );
+  }
+  return (
+    <View style={styles.field}>
+      <CheckRow
+        label={`I have the right to share this photo of ${child.firstName}`}
+        checked={rights}
+        onToggle={() => setRights((r) => !r)}
+      />
+      {error && <ErrorText>{error}</ErrorText>}
+      <View style={styles.buttons}>
+        <View style={styles.wide}>
+          <Button
+            label="Cancel"
+            variant="secondary"
+            size="sm"
+            stretch
+            onPress={() => {
+              setOpen(false);
+              setRights(false);
+              setError(null);
+            }}
+          />
+        </View>
+        <View style={styles.wide}>
+          <Button
+            label={busy ? 'Uploading…' : 'Choose photo'}
+            size="sm"
+            stretch
+            disabled={!rights || busy}
+            onPress={() => void choose()}
+          />
+        </View>
+      </View>
+    </View>
+  );
+}
 
 /** The parent edits what the team sees: first name, age and an optional interests bio (PRD F3). */
 function ChildCard({ child }: { child: ChildProfile }) {
@@ -105,6 +206,7 @@ function ChildCard({ child }: { child: ChildProfile }) {
               Add a few interests so the team gets to know {current.firstName}.
             </Text>
           )}
+          <ChildPhoto child={current} onChange={setCurrent} />
           <View style={styles.buttons}>
             <Button label="Edit" icon="edit" size="sm" onPress={() => setEditing(true)} />
             <View style={styles.wide}>
