@@ -11,16 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { duration, radius, spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { shortDate } from '@/components/format';
-import {
-  BrandRow,
-  Col,
-  Crest,
-  FlowScreen,
-  FlowTitle,
-  StatusLine,
-  StepBars,
-  useTone,
-} from '@/components/start/kit';
+import { BrandRow, Col, FlowTitle, StepBars, useTone } from '@/components/start/kit';
 import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
 import { firstTab } from '@/navigation/tabs';
@@ -29,14 +20,16 @@ import {
   Button,
   FadeSlideIn,
   Icon,
-  Text,
   makeStyles,
+  RingAvatar,
   springConfig,
+  Text,
   timing,
   useLightTeam,
   useReducedMotion,
-  useTheme,
 } from '@/ui';
+import { Screen } from '@/components/ui';
+import { StatusNote } from '@/components/stage';
 
 /** The stamp drops in large, then settles flat (Signing Day: no tilt). */
 const STAMP_FROM = 2.2;
@@ -100,7 +93,6 @@ function Stamp({ date, team }: { date: string; team?: string }) {
  */
 export default function Signed() {
   const styles = useStyles();
-  const theme = useTheme();
   const params = useLocalSearchParams<{ teamId?: string; teamName?: string }>();
   const { role, me } = useRole();
   const insets = useSafeAreaInsets();
@@ -140,7 +132,8 @@ export default function Signed() {
   };
 
   return (
-    <FlowScreen
+    <Screen
+      flush
       title="Signed"
       ground="navy"
       footer={
@@ -178,10 +171,12 @@ export default function Signed() {
       <FadeSlideIn delay={duration.stamp}>
         <View style={styles.welcome}>
           {team && (
-            <Crest
-              text={monogram(`${team.college.name.split(' ')[0]} ${team.name}`)}
+            <RingAvatar
+              decorative
+              name={team.name}
+              initials={monogram(`${team.college.name.split(' ')[0]} ${team.name}`)}
               size={CREST}
-              tone="solid"
+              solid
             />
           )}
           <FlowTitle
@@ -197,14 +192,14 @@ export default function Signed() {
           </Col>
           {roster.state.status === 'error' && (
             <Col>
-              <StatusLine icon="warn" color={theme.attention.text}>
+              <StatusNote icon="warn" tone="attention">
                 Couldn’t load the team: {roster.state.error.message}
-              </StatusLine>
+              </StatusNote>
             </Col>
           )}
         </View>
       </FadeSlideIn>
-    </FlowScreen>
+    </Screen>
   );
 }
 

@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import { useEffect, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import Animated, {
@@ -39,34 +39,64 @@ const T = layout.app;
 /** The unread dot on the bell. */
 const DOT = 10;
 
-/** "MY CARD" with one word in the accent: `accent` names the word (case-insensitive). */
+const isWordChar = (c: string | undefined) => !!c && /[A-Za-z0-9’']/.test(c);
+
+/** Splits a title around its accent run (case-insensitive, whole words); `true` lights all of it. */
+const splitAccent = (title: string, accent?: string | true): [string, string, string] => {
+  if (accent === true) return ['', title, ''];
+  if (!accent) return [title, '', ''];
+  const hay = title.toLowerCase();
+  const needle = accent.toLowerCase();
+  for (let at = hay.indexOf(needle); at >= 0; at = hay.indexOf(needle, at + 1)) {
+    const end = at + needle.length;
+    if (!isWordChar(title[at - 1]) && !isWordChar(title[end]))
+      return [title.slice(0, at), title.slice(at, end), title.slice(end)];
+  }
+  return [title, '', ''];
+};
+
+/**
+ * A display title with a run of words in the accent ("MY *CARD*", "Make a *new code*"). `accent`
+ * names the words (case-insensitive) or is `true` for all of it; `color` overrides the accent (the
+ * pale accent on navy or a photo).
+ */
 export function AccentTitle({
   title,
   accent,
   size = 'xl',
+  color,
+  center,
+  onFill,
 }: {
   title: string;
-  accent?: string;
-  size?: 'xl' | 'lg' | 'md';
+  accent?: string | true;
+  size?: 'xxl' | 'xl' | 'lg' | 'md' | 'sm';
+  color?: string;
+  center?: boolean;
+  /** White lettering (over a photo). */
+  onFill?: boolean;
 }) {
   const stage = useStage();
-  const words = title.split(' ');
+  const [head, lit, tail] = splitAccent(title, accent);
   return (
-    <Text variant="display" size={size} numberOfLines={2}>
-      {words.map((w, i) => (
+    <Text
+      variant="display"
+      size={size}
+      color={onFill ? 'onFill' : 'ink'}
+      style={center ? { textAlign: 'center' } : null}
+    >
+      {head}
+      {lit ? (
         <Text
-          key={`${i}-${w}`}
           variant="display"
           size={size}
           accessibilityRole="none"
-          style={
-            accent && w.toLowerCase() === accent.toLowerCase() ? { color: stage.accent } : null
-          }
+          style={{ color: color ?? stage.accent }}
         >
-          {i > 0 ? ' ' : ''}
-          {w}
+          {lit}
         </Text>
-      ))}
+      ) : null}
+      {tail}
     </Text>
   );
 }
@@ -80,7 +110,7 @@ export function TitleBlock({
 }: {
   eyebrow?: string;
   title: string;
-  accent?: string;
+  accent?: string | true;
   right?: ReactNode;
 }) {
   const styles = useStyles();
@@ -96,6 +126,16 @@ export function TitleBlock({
         <AccentTitle title={title} accent={accent} />
       </View>
       {right}
+    </View>
+  );
+}
+
+/** A section title in the display face (mock-up `h2`): "Make a *new code*", "Team *colour*". */
+export function SectionTitle({ title, accent }: { title: string; accent?: string | true }) {
+  const styles = useStyles();
+  return (
+    <View style={styles.sectionTitle}>
+      <AccentTitle title={title} accent={accent} size="sm" />
     </View>
   );
 }
@@ -160,25 +200,105 @@ export function BrandBar({
   );
 }
 
-/** The plain back bar (mock-up `backbar`): a back chevron and the page's name, no surface. */
-export function BackBar({ title, right }: { title?: string; right?: ReactNode }) {
+/** Leave a screen: back if there is somewhere to go back to, otherwise to `fallback`. */
+export const leave = (fallback?: Href) => () =>
+  router.canGoBack() || !fallback ? router.back() : router.replace(fallback);
+
+/**
+ * The pinned top bar of a pushed screen (mock-up `topbar`): glass chrome with a lit line along its
+ * bottom edge, a back chevron with the place it returns to ("Home", "Card") or a close cross (a
+ * form you can abandon), an optional action on the right, and with `logo` the brand mark in the
+ * middle (the sign-up flow). `Screen back=` / `close` draw it; pass it to `bar=` for custom chrome.
+ */
+export function TopBar({
+  back,
+  close,
+  fallback,
+  onBack,
+  right,
+  logo,
+}: {
+  /** The screen it returns to; shown beside the chevron. */
+  back?: string;
+  close?: boolean;
+  /** Where it goes when the screen was opened directly (a deep link or a reload). */
+  fallback?: Href;
+  /** Instead of going back (a flow that steps back within itself). */
+  onBack?: () => void;
+  right?: ReactNode;
+  logo?: boolean;
+}) {
   const styles = useStyles();
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
   return (
-    <View style={styles.backBar}>
-      <Pressable
-        onPress={() => router.back()}
-        accessibilityRole="button"
-        accessibilityLabel="Back"
-        style={({ pressed }) => [styles.bell, pressed && styles.pressed]}
-      >
-        <Icon name="back" size={24} />
-      </Pressable>
-      {title && (
-        <Text variant="title" numberOfLines={1} style={styles.grow}>
-          {title}
-        </Text>
-      )}
-      {right}
+    <View style={[styles.bar, styles.barShadow, chrome(theme, 'bar'), { paddingTop: insets.top }]}>
+      <View style={styles.topRow}>
+        {logo && (
+          <View pointerEvents="none" style={styles.topLogo}>
+            <Logo size="xs" variant={theme.name === 'dark' ? 'dark' : 'light'} />
+          </View>
+        )}
+        <Pressable
+          onPress={onBack ?? leave(fallback)}
+          accessibilityRole="button"
+          accessibilityLabel={
+            close ? 'Close' : back && back !== 'Back' ? `Back to ${back}` : 'Back'
+          }
+          hitSlop={spacing.xs}
+          style={({ pressed }) => [styles.back, pressed && styles.pressed]}
+        >
+          <Icon name={close ? 'close' : 'back'} size={26} strokeWidth={2.2} />
+          {!close && back ? <Text weight="semibold">{back}</Text> : null}
+        </Pressable>
+        <View style={styles.grow} />
+        {right}
+      </View>
+      <LitEdge />
+    </View>
+  );
+}
+
+export type NoteTone = 'neutral' | 'ink' | 'accent' | 'good' | 'warn' | 'attention';
+
+/**
+ * A short visible status line (mock-up `note`): glass, a bar of colour down the left, an icon and
+ * one bold line ("Saved. Your team sees the new name now."). Rules and disclaimers go behind an
+ * `InfoPill` instead.
+ */
+export function StatusNote({
+  icon = 'check',
+  tone = 'accent',
+  children,
+}: {
+  icon?: IconName;
+  tone?: NoteTone;
+  children: ReactNode;
+}) {
+  const styles = useStyles();
+  const theme = useTheme();
+  const stage = useStage();
+  const color =
+    tone === 'neutral'
+      ? theme.text.muted
+      : tone === 'ink'
+        ? theme.text.primary
+        : tone === 'accent'
+          ? stage.accent
+          : tone === 'attention'
+            ? theme.attention.text
+            : theme.stage[tone];
+  const neutral = tone === 'neutral';
+  return (
+    <View
+      accessibilityRole={neutral ? undefined : 'alert'}
+      accessibilityLiveRegion={neutral ? undefined : 'polite'}
+      style={[styles.note, neutral ? styles.noteQuiet : { borderLeftColor: color }]}
+    >
+      <Icon name={icon} size={18} color={color} strokeWidth={2.4} />
+      <Text variant="small" weight="semibold" style={styles.grow}>
+        {children}
+      </Text>
     </View>
   );
 }
@@ -336,30 +456,41 @@ export function Fab({
   );
 }
 
-/** A full-width row that opens a page (mock-up `nav_row`): icon, title, a line under it, chevron. */
+/**
+ * A full-width row that opens a page (mock-up `nav_row` / `rowlink`): an icon or something else on
+ * the left (a mini card, a crest), a title and a line under it, a chevron. `quiet` greys the title
+ * and drops the chevron (Sign out); `top` draws the hairline above it. With no `onPress` it is a
+ * plain row.
+ */
 export function NavRow({
   icon,
+  left,
   title,
   sub,
   onPress,
+  quiet,
+  top = true,
+  chevron = true,
+  accessibilityRole = 'button',
 }: {
-  icon: IconName;
+  icon?: IconName;
+  left?: ReactNode;
   title: string;
   sub?: string;
-  onPress: () => void;
+  onPress?: () => void;
+  quiet?: boolean;
+  top?: boolean;
+  chevron?: boolean;
+  accessibilityRole?: 'button' | 'link';
 }) {
   const styles = useStyles();
   const theme = useTheme();
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={sub ? `${title}. ${sub}` : title}
-      style={({ pressed }) => [styles.navRow, pressed && { backgroundColor: theme.tint.pressed }]}
-    >
-      <Icon name={icon} size={24} />
+  const body = (
+    <>
+      {icon && <Icon name={icon} size={24} color={quiet ? theme.text.muted : undefined} />}
+      {left}
       <View style={styles.grow}>
-        <Text variant="lead" weight="semibold">
+        <Text variant="lead" weight="semibold" color={quiet ? 'muted' : 'ink'}>
           {title}
         </Text>
         {sub && (
@@ -368,7 +499,19 @@ export function NavRow({
           </Text>
         )}
       </View>
-      <Icon name="chevron" size={20} color={theme.text.muted} />
+      {onPress && chevron && !quiet && <Icon name="chevron" size={20} color={theme.text.muted} />}
+    </>
+  );
+  const style = [styles.navRow, top && styles.navRowTop];
+  if (!onPress) return <View style={style}>{body}</View>;
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole={accessibilityRole}
+      accessibilityLabel={sub ? `${title}. ${sub}` : title}
+      style={({ pressed }) => [...style, pressed && { backgroundColor: theme.tint.pressed }]}
+    >
+      {body}
     </Pressable>
   );
 }
@@ -452,6 +595,43 @@ const useStyles = makeStyles((t) => ({
     paddingTop: spacing.snug + spacing['2xs'],
   },
   bar: { zIndex: 2 },
+  barShadow: {
+    boxShadow: [{ offsetX: 0, offsetY: spacing.xs, blurRadius: spacing.lg, color: t.shadow.bar }],
+  },
+  topRow: {
+    height: layout.topBar,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: spacing.sm,
+  },
+  topLogo: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  back: {
+    minHeight: layout.minTouchTarget,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing['2xs'],
+    paddingRight: spacing.sm,
+  },
+  sectionTitle: { paddingHorizontal: spacing.md, paddingTop: spacing.sm },
+  note: {
+    ...panel(t),
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm + spacing['2xs'],
+    paddingVertical: spacing.sm + spacing['2xs'],
+    paddingHorizontal: spacing.snug + spacing['2xs'],
+    borderRadius: radius.box,
+    borderLeftWidth: 3,
+  },
+  noteQuiet: { borderLeftWidth: 0 },
   barRow: {
     height: T.topBar,
     flexDirection: 'row',
@@ -477,13 +657,6 @@ const useStyles = makeStyles((t) => ({
     borderWidth: 2,
     borderColor: t.ground,
     backgroundColor: colors.action,
-  },
-  backBar: {
-    height: T.topBar,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.xs,
   },
   tiles: {
     gap: spacing.snug + spacing['2xs'],
@@ -562,9 +735,8 @@ const useStyles = makeStyles((t) => ({
     minHeight: layout.minTouchTarget + spacing.md,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.snug,
-    borderTopWidth: 1,
-    borderTopColor: t.hairline,
   },
+  navRowTop: { borderTopWidth: 1, borderTopColor: t.hairline },
   actionTile: {
     ...panel(t),
     flex: 1,

@@ -68,7 +68,7 @@ export function NextUp({
         style={styles.heroText}
       >
         <View style={styles.row}>
-          <Pill label="Next up" tone="attention" />
+          <Pill label="Next up" tone="attention" caps={false} />
           <Text variant="small" weight="semibold" color="muted">
             {fromNow(event.startsAt)}
           </Text>
@@ -144,11 +144,7 @@ export function EventRow({ event, going }: { event: CalendarEvent; going: boolea
           {byline(event)} · {event.goingCount} going
         </Text>
       </View>
-      {going && (
-        <View>
-          <Pill label="Going" tone="good" />
-        </View>
-      )}
+      {going && <Pill label="Going" tone="good" caps={false} style={styles.center} />}
     </Pressable>
   );
 }
@@ -161,6 +157,7 @@ const useStyles = makeStyles((t) => ({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   place: { flexDirection: 'row', alignItems: 'center', gap: spacing.tight },
   grow: { flex: 1 },
+  center: { alignSelf: 'center' },
   tile: { width: DATE_TILE, alignItems: 'center', gap: spacing['2xs'] },
   eventRow: {
     flexDirection: 'row',

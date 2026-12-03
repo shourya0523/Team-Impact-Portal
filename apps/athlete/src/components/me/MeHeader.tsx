@@ -2,7 +2,7 @@ import { Image, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { alpha, colors, spacing } from '@team-impact/ui-tokens';
 import { gradient, LitEdge, makeStyles, Pill, Text, useTheme } from '@/ui';
-import { AccentWords } from './parts';
+import { AccentTitle } from '@/components/stage';
 
 /** The Me photo's height in the mock-up (below the status bar). */
 const PHOTO_HEIGHT = 320;
@@ -65,11 +65,12 @@ export function MeHeader({
       )}
       <View style={styles.identity}>
         <Pill label={role} tone="attention" onFill={onPhoto} />
-        <AccentWords
-          text={`${firstName} ${lastName}`}
+        <AccentTitle
+          title={`${firstName} ${lastName}`}
           accent={lastName}
           size="xxl"
-          onPhoto={onPhoto}
+          onFill={onPhoto}
+          color={onPhoto ? colors.card.accent : undefined}
         />
         {line ? (
           <Text variant="label" weight="semibold" color={onPhoto ? 'onFill' : 'ink'}>

@@ -4,7 +4,7 @@ import { View } from 'react-native';
 import type { MySettings } from '@team-impact/contracts';
 import { spacing } from '@team-impact/ui-tokens';
 import { api, ApiRequestError } from '@/api';
-import { PageTitle, SectionTitle, TopBar } from '@/components/me/parts';
+import { SectionTitle } from '@/components/stage';
 import { SwitchRow } from '@/components/SwitchRow';
 import { Async, ErrorText, Gutter, Info, Screen } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
@@ -54,8 +54,7 @@ export default function Privacy() {
     );
 
   return (
-    <Screen title="Privacy" bar={<TopBar title="Me" />}>
-      <PageTitle eyebrow="Me" title="Privacy" accent />
+    <Screen back="Me" eyebrow="Me" title="Privacy" accent>
       <Async state={state}>
         {(loaded) => {
           const s = override ?? loaded;

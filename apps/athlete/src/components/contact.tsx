@@ -2,7 +2,7 @@ import { Linking } from 'react-native';
 import type { ContactSharing, SharedContact } from '@team-impact/contracts';
 import { track } from '@/api';
 import { Text, type IconName } from '@/ui';
-import { LinkRow } from './me/parts';
+import { NavRow } from './stage';
 
 /** `tel:` links want digits (and a leading +) only: "+1 (617) 555-0100" dials as "+16175550100". */
 const dialable = (phone: string) => phone.replace(/[^+\d]/g, '');
@@ -91,7 +91,7 @@ export function ContactRows({ contact, ownerId }: { contact: SharedContact; owne
     },
   ].filter((r): r is { channel: keyof ContactSharing; value: string; url: string } => !!r);
   return rows.map((r) => (
-    <LinkRow
+    <NavRow
       key={r.channel}
       icon={CHANNEL_ROW[r.channel].icon}
       title={r.value}

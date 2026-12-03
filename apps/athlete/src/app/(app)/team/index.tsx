@@ -13,7 +13,8 @@ import { api } from '@/api';
 import { ContactLinks, hasContact } from '@/components/contact';
 import { ROLE_LABEL, shortDate } from '@/components/format';
 import { fullName, joinedLine, nameList, NoTeam, openProfile, useTeamId } from '@/components/team';
-import { Note, PersonLine, ToolTile } from '@/components/team/kit';
+import { StatusNote } from '@/components/stage';
+import { PersonLine, ToolTile } from '@/components/team/kit';
 import { Async, ErrorText, Gutter, Screen, SectionLabel, Segmented } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
@@ -93,7 +94,9 @@ function Approvals({
             <Text variant="display" size="sm" accessibilityRole="header">
               Asking to join
             </Text>
-            {requests.length > 0 && <Pill label={`${requests.length} waiting`} tone="attention" />}
+            {requests.length > 0 && (
+              <Pill label={`${requests.length} waiting`} tone="attention" caps={false} />
+            )}
           </View>
           {requests.length === 0 && !done && (
             <Text variant="small" color="muted" style={styles.ruled}>
@@ -183,9 +186,9 @@ function Members({
     manage ? (
       <RemoveButton member={m} myId={me?.id} />
     ) : m.user.id === me?.id ? (
-      <Pill label="You" />
+      <Pill label="You" caps={false} />
     ) : m.user.role === 'coach' ? (
-      <Pill label="Coach" tone="attention" />
+      <Pill label="Coach" tone="attention" caps={false} />
     ) : null;
   const count = (tab === 'families' ? roster.parents : roster[tab]).length;
   // The roster's section label, as the athlete view shows it; the coach's list follows the tabs.
@@ -225,7 +228,7 @@ function Members({
                 name={c.firstName}
                 lead
                 detail={`Profile run by ${fullName(p.user)}`}
-                right={<Pill label="Team and family only" />}
+                right={<Pill label="Team and family only" caps={false} />}
               />
             ))}
           </View>
@@ -371,7 +374,7 @@ export default function TeamScreen() {
       right={
         waiting > 0 && (
           <View style={styles.topRight}>
-            <Pill label={`${waiting} to approve`} tone="attention" />
+            <Pill label={`${waiting} to approve`} tone="attention" caps={false} />
           </View>
         )
       }
@@ -419,9 +422,9 @@ export default function TeamScreen() {
               )}
               {role === 'teen' && (
                 <Gutter>
-                  <Note icon="lock">
+                  <StatusNote icon="lock" tone="neutral">
                     Contact details stay private between athletes, families and coaches.
-                  </Note>
+                  </StatusNote>
                 </Gutter>
               )}
             </>

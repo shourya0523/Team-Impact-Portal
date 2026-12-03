@@ -4,10 +4,9 @@ import { View } from 'react-native';
 import { RESUME_UPLOAD_LIMITS } from '@team-impact/contracts';
 import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
-import { FlowScreen, FlowSection } from '@/components/cardflows/FlowScreen';
 import { BigChoice, InfoRow } from '@/components/cardflows/rows';
 import { pickResume, type PickedResume, type ResumeKind } from '@/components/resumeFile';
-import { ErrorText, Gutter, IconButton, Info } from '@/components/ui';
+import { ErrorText, Gutter, IconButton, Info, Screen, SectionLabel } from '@/components/ui';
 import { Button, Icon, Input, makeStyles, Text, useTheme } from '@/ui';
 
 const MB = 1024 * 1024;
@@ -46,7 +45,7 @@ export default function UploadResume() {
   };
 
   return (
-    <FlowScreen
+    <Screen
       back="Card"
       eyebrow="Impact Card"
       title="Upload resume"
@@ -73,7 +72,7 @@ export default function UploadResume() {
           deleted after reading.
         </Info>
 
-        <FlowSection>File</FlowSection>
+        <SectionLabel inGutter>File</SectionLabel>
         <View style={styles.row}>
           <BigChoice icon="doc" label="Choose PDF" onPress={() => choose('pdf')} />
           <BigChoice icon="camera" label="Choose photo" onPress={() => choose('photo')} />
@@ -100,7 +99,7 @@ export default function UploadResume() {
 
       {__DEV__ && (
         <Gutter gap="snug">
-          <FlowSection>Try the reader with text (development)</FlowSection>
+          <SectionLabel inGutter>Try the reader with text (development)</SectionLabel>
           <Input
             label="Resume text"
             value={text}
@@ -123,7 +122,7 @@ export default function UploadResume() {
           />
         </Gutter>
       )}
-    </FlowScreen>
+    </Screen>
   );
 }
 

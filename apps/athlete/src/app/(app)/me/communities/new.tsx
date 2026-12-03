@@ -5,8 +5,6 @@ import type { CreatableCommunityKind } from '@team-impact/contracts';
 import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { creatableKinds } from '@/components/format';
-import { TitleBlock } from '@/components/stage';
-import { FOOTER_ROOM, PageBar, PinnedFooter } from '@/components/team/kit';
 import { Async, ErrorText, Gutter, Info, Screen, SectionLabel, Segmented } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
@@ -61,21 +59,20 @@ export default function CreateCommunity() {
 
   return (
     <Screen
+      close
+      eyebrow="Communities"
       title="Create community"
-      bar={<PageBar close />}
-      floating={
+      accent="community"
+      footer={
         kind && (
-          <PinnedFooter>
-            <Button
-              label={busy ? 'Creating…' : 'Create community'}
-              disabled={busy || !name.trim() || !about.trim()}
-              onPress={submit}
-            />
-          </PinnedFooter>
+          <Button
+            label={busy ? 'Creating…' : 'Create community'}
+            disabled={busy || !name.trim() || !about.trim()}
+            onPress={submit}
+          />
         )
       }
     >
-      <TitleBlock eyebrow="Communities" title="Create community" accent="community" />
       <Async state={state}>
         {() =>
           !kind ? (
@@ -105,7 +102,6 @@ export default function CreateCommunity() {
                   onChangeText={setAbout}
                   multiline
                   maxLength={500}
-                  textAlignVertical="top"
                 />
               </Gutter>
               <View style={styles.block}>
@@ -146,7 +142,6 @@ export default function CreateCommunity() {
                 </Info>
                 {error && <ErrorText>{error}</ErrorText>}
               </Gutter>
-              <View style={styles.footerRoom} />
             </>
           )
         }
@@ -157,5 +152,4 @@ export default function CreateCommunity() {
 
 const useStyles = makeStyles(() => ({
   block: { gap: spacing.sm },
-  footerRoom: { height: FOOTER_ROOM },
 }));

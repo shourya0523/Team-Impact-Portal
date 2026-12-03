@@ -7,9 +7,9 @@ import { colors, radius, spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { dateTime, shortDate } from '@/components/format';
 import { savePng } from '@/components/savePng';
-import { TitleBlock } from '@/components/stage';
+import { SectionTitle } from '@/components/stage';
 import { formatShortCode, fullName, NoTeam, useTeamId } from '@/components/team';
-import { PageBar, PersonLine, SectionTitle } from '@/components/team/kit';
+import { PersonLine } from '@/components/team/kit';
 import { Async, ErrorText, Gutter, Screen, SectionLabel, Segmented } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { Button, Icon, Input, LitBorder, makeStyles, Pill, Text, useStage, useTheme } from '@/ui';
@@ -94,7 +94,7 @@ function LiveCode({ code, onRevoke }: { code: TeamQrCode; onRevoke: () => void }
         <Text variant="display" size="sm" accessibilityRole="header" style={styles.grow}>
           {code.label ?? 'Team code'}
         </Text>
-        <Pill label={`${code.joinCount} joined`} tone="good" />
+        <Pill label={`${code.joinCount} joined`} tone="good" caps={false} />
       </View>
       {/* Black on white in both themes, so every camera reads it (and the PNG prints). */}
       <View
@@ -271,8 +271,7 @@ export default function CoachQR() {
   const teamId = useTeamId();
   const codes = useApi(() => (teamId ? api.qrCodes(teamId) : Promise.resolve(null)), [teamId]);
   return (
-    <Screen title="QR codes" bar={<PageBar label="Team" />}>
-      <TitleBlock eyebrow="Team" title="QR codes" accent="codes" />
+    <Screen back="Team" eyebrow="Team" title="QR codes" accent="codes">
       <Async state={codes.state} onRetry={codes.reload}>
         {(list) => {
           if (!list || !teamId) {

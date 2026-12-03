@@ -14,11 +14,19 @@ import {
 import { radius, spacing } from '@team-impact/ui-tokens';
 import { api, ApiRequestError } from '@/api';
 import { FIELD_LABEL } from '@/components/cardData';
-import { FlowScreen, FlowSection, FooterRow } from '@/components/cardflows/FlowScreen';
-import { Async, Chip, ErrorText, Gutter, Info } from '@/components/ui';
+import {
+  Async,
+  Chip,
+  ErrorText,
+  FooterRow,
+  Gutter,
+  Info,
+  Screen,
+  SectionLabel,
+} from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
-import { Button, GlassPanel, Input, RingAvatar, Text, type InputProps } from '@/ui';
+import { Button, GlassPanel, Input, RingAvatar, Text, useLightTeam, type InputProps } from '@/ui';
 
 type TextField = 'position' | 'jerseyNumber' | 'hometown' | 'city' | 'lookingFor';
 
@@ -159,6 +167,7 @@ function Editor({
   hasCard: boolean;
   teamColor?: string | null;
 }) {
+  useLightTeam(teamColor);
   const [form, setForm] = useState<Record<string, string>>(() => ({
     firstName: initial.firstName ?? '',
     lastName: initial.lastName ?? '',
@@ -250,12 +259,11 @@ function Editor({
   );
 
   return (
-    <FlowScreen
+    <Screen
       back="Card"
       eyebrow="Impact Card"
       title="Edit card"
       accent="card"
-      teamColor={teamColor}
       footer={
         <FooterRow>
           <Button
@@ -270,7 +278,9 @@ function Editor({
       }
     >
       <Gutter gap="snug">
-        <FlowSection first>About you</FlowSection>
+        <SectionLabel inGutter first>
+          About you
+        </SectionLabel>
         <View style={styles.photo}>
           <RingAvatar
             name={`${form.firstName} ${form.lastName}`.trim() || 'Your photo'}
@@ -297,7 +307,7 @@ function Editor({
           {field('jerseyNumber', { placeholder: '07', keyboardType: 'number-pad', maxLength: 2 })}
         </Pair>
 
-        <FlowSection>Academics</FlowSection>
+        <SectionLabel inGutter>Academics</SectionLabel>
         <Pair>
           {field('major', { placeholder: 'Economics' })}
           <Input
@@ -311,9 +321,9 @@ function Editor({
           />
         </Pair>
 
-        <FlowSection>Where you want to work</FlowSection>
+        <SectionLabel inGutter>Where you want to work</SectionLabel>
         {field('city', { placeholder: 'Boston' })}
-        <FlowSection>{FIELD_LABEL.region}</FlowSection>
+        <SectionLabel inGutter>{FIELD_LABEL.region}</SectionLabel>
         <View accessibilityRole="radiogroup" style={styles.chips}>
           {REGIONS.map((r) => (
             <Chip
@@ -326,7 +336,7 @@ function Editor({
         </View>
         {field('hometown', { placeholder: 'Lowell, MA' })}
 
-        <FlowSection>Experience and skills</FlowSection>
+        <SectionLabel inGutter>Experience and skills</SectionLabel>
         <Text variant="small" color="secondary">
           {`Up to ${MAX_EXPERIENCE_ENTRIES}. Each one is a row on your card, in this order.`}
         </Text>
@@ -405,7 +415,7 @@ function Editor({
         </Info>
         {error && <ErrorText>{error}</ErrorText>}
       </Gutter>
-    </FlowScreen>
+    </Screen>
   );
 }
 
@@ -429,9 +439,9 @@ export default function CardEditor() {
     );
   }
   return (
-    <FlowScreen back="Card" eyebrow="Impact Card" title="Edit card" accent="card">
+    <Screen back="Card" eyebrow="Impact Card" title="Edit card" accent="card">
       <Async state={state}>{() => null}</Async>
-    </FlowScreen>
+    </Screen>
   );
 }
 

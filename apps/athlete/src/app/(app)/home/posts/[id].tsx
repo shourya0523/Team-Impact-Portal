@@ -6,9 +6,7 @@ import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { describeError } from '@/api/errors';
 import { Rally } from '@/components/activity';
-import { FormActions, TopBar } from '@/components/feed/chrome';
 import { CommentBar, CommentRow, PostHead, ReportLink } from '@/components/feed/post';
-import { TitleBlock } from '@/components/stage';
 import { Async, EmptyState, ErrorText, Gutter, Screen, SectionLabel } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
@@ -46,9 +44,30 @@ export default function PostDetail() {
       .finally(() => setBusy(false));
   };
 
+  const loaded = post.state.status === 'ready' ? post.state.data : null;
+  // Held posts take no comments until they're approved.
+  const canComment =
+    !!loaded &&
+    !!role &&
+    loaded.moderation === 'approved' &&
+    canCommentIn(role, loaded.community.kind);
+
   return (
-    <Screen title="Conversation" bar={<TopBar back="Home" fallback="/home" />}>
-      <TitleBlock eyebrow="Post" title="Conversation" accent="Conversation" />
+    <Screen
+      back="Home"
+      fallback="/home"
+      eyebrow="Post"
+      title="Conversation"
+      accent
+      footer={
+        canComment && (
+          <>
+            {error && <ErrorText>{error}</ErrorText>}
+            <CommentBar busy={busy} onSend={send} />
+          </>
+        )
+      }
+    >
       <Async
         state={post.state}
         onRetry={post.reload}
@@ -60,53 +79,43 @@ export default function PostDetail() {
           </Gutter>
         }
       >
-        {(p) => {
-          const held = p.moderation !== 'approved';
-          const canComment = !!role && !held && canCommentIn(role, p.community.kind);
-          return (
-            <View>
-              <PostHead post={p} />
-              <View style={styles.actions}>
-                {role !== 'recruiter' && <Rally post={p} plain />}
-                <View style={styles.grow} />
-                <ReportLink
-                  onPress={() =>
-                    router.push({ pathname: '/home/posts/report', params: { id: p.id } })
-                  }
-                />
-              </View>
-              <SectionLabel>Comments</SectionLabel>
-              <View style={styles.comments}>
-                <Async state={comments.state} onRetry={comments.reload}>
-                  {(list) =>
-                    list.length ? (
-                      list.map((c) => (
-                        <CommentRow
-                          key={c.id}
-                          c={c}
-                          where={p.community.kind}
-                          onChanged={comments.reload}
-                        />
-                      ))
-                    ) : (
-                      <Gutter>
-                        <EmptyState title="No comments yet">
-                          {canComment ? 'Be the first to say something.' : undefined}
-                        </EmptyState>
-                      </Gutter>
-                    )
-                  }
-                </Async>
-              </View>
-              {canComment && (
-                <FormActions>
-                  {error && <ErrorText>{error}</ErrorText>}
-                  <CommentBar busy={busy} onSend={send} />
-                </FormActions>
-              )}
+        {(p) => (
+          <View>
+            <PostHead post={p} />
+            <View style={styles.actions}>
+              {role !== 'recruiter' && <Rally post={p} plain />}
+              <View style={styles.grow} />
+              <ReportLink
+                onPress={() =>
+                  router.push({ pathname: '/home/posts/report', params: { id: p.id } })
+                }
+              />
             </View>
-          );
-        }}
+            <SectionLabel>Comments</SectionLabel>
+            <View style={styles.comments}>
+              <Async state={comments.state} onRetry={comments.reload}>
+                {(list) =>
+                  list.length ? (
+                    list.map((c) => (
+                      <CommentRow
+                        key={c.id}
+                        c={c}
+                        where={p.community.kind}
+                        onChanged={comments.reload}
+                      />
+                    ))
+                  ) : (
+                    <Gutter>
+                      <EmptyState title="No comments yet">
+                        {canComment ? 'Be the first to say something.' : undefined}
+                      </EmptyState>
+                    </Gutter>
+                  )
+                }
+              </Async>
+            </View>
+          </View>
+        )}
       </Async>
     </Screen>
   );

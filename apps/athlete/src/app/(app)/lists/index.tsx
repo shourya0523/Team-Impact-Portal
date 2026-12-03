@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
-import { FlowScreen } from '@/components/cardflows/FlowScreen';
 import { PendingLinks, PendingPanel } from '@/components/cardflows/Pending';
 import { Button } from '@/ui';
+import { Screen } from '@/components/ui';
 
 /**
  * "/lists" (mock-up Lists): your company's shortlists and who is on them. Lists aren't wired into
@@ -9,11 +9,11 @@ import { Button } from '@/ui';
  */
 export default function RecruiterLists() {
   return (
-    <FlowScreen
+    <Screen
       eyebrow="Recruiter"
       title="Lists"
       accent="lists"
-      titleRight={
+      right={
         <Button
           label="New list"
           variant="secondary"
@@ -36,6 +36,6 @@ export default function RecruiterLists() {
           },
         ]}
       />
-    </FlowScreen>
+    </Screen>
   );
 }

@@ -239,7 +239,8 @@ const dark: Theme = {
     panelHighlight: alpha(WHITE, 0.22),
     litFill: alpha('#090B10', 0.8),
     litRest: alpha(WHITE, 0.22),
-    bar: alpha('#0A0C12', 0.52),
+    // Opaque enough that text scrolling under the pinned bar never reads through (web blurs it too).
+    bar: alpha('#0A0C12', 0.84),
     tabBar: alpha('#0E1118', 0.72),
     barEdge: alpha(WHITE, 0.22),
     tile: '#14171D',
@@ -322,7 +323,7 @@ const light: Theme = {
     panelHighlight: alpha(WHITE, 0.9),
     litFill: alpha(WHITE, 0.9),
     litRest: alpha(NAVY, 0.16),
-    bar: alpha('#F4F7FC', 0.8),
+    bar: alpha('#F4F7FC', 0.93),
     tabBar: alpha(WHITE, 0.84),
     barEdge: alpha(NAVY, 0.14),
     tile: WHITE,

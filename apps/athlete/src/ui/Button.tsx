@@ -30,7 +30,9 @@ export type ButtonVariant =
   /** Light glass with a hairline: everything else. */
   | 'secondary'
   /** No surface: a quiet action in a row. */
-  | 'ghost';
+  | 'ghost'
+  /** Destructive (Remove, Block, Delete for good): attention lettering on its pale tint. */
+  | 'danger';
 
 export type ButtonProps = Omit<PressableProps, 'children' | 'style'> & {
   label: string;
@@ -91,7 +93,11 @@ export function Button({
   const styles = useStyles();
   const reduced = useReducedMotion();
   const primary = variant === 'primary';
-  const fg = primary ? colors.white : theme.text.primary;
+  const fg = primary
+    ? colors.white
+    : variant === 'danger'
+      ? theme.attention.text
+      : theme.text.primary;
   const type = typeStyle(size === 'sm' ? typography.buttonSm : typography.button);
   return (
     <Pressable
@@ -106,7 +112,12 @@ export function Button({
           minHeight: layout.buttonHeight[size],
           paddingHorizontal: size === 'sm' ? spacing.md : spacing.lg,
         },
-        pressed && (primary ? styles.primaryPressed : styles.pressed),
+        pressed &&
+          (primary
+            ? styles.primaryPressed
+            : variant === 'danger'
+              ? styles.dangerPressed
+              : styles.pressed),
         pressed && !reduced && styles.scaled,
         stretch && styles.stretch,
         disabled && { opacity: theme.disabledOpacity },
@@ -140,7 +151,16 @@ const useStyles = makeStyles((t) => ({
   primaryPressed: { backgroundColor: colors.actionPressed },
   secondary: panel(t),
   ghost: {},
+  danger: {
+    backgroundColor: t.attention.tint,
+    borderWidth: 1,
+    borderColor: t.attention.tintBorder,
+    boxShadow: [
+      { offsetX: 0, offsetY: 1, blurRadius: 0, color: t.stage.panelHighlight, inset: true },
+    ],
+  },
   pressed: { backgroundColor: t.tint.pressed },
+  dangerPressed: { opacity: 0.85 },
   scaled: { transform: [{ scale: press.scale }] },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   stretch: { alignSelf: 'stretch', flexGrow: 1, flexBasis: 0 },

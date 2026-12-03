@@ -10,10 +10,9 @@ import {
   spacing,
 } from '@team-impact/ui-tokens';
 import { api } from '@/api';
-import { TitleBlock } from '@/components/stage';
+import { SectionTitle } from '@/components/stage';
 import { NoTeam, useTeamId } from '@/components/team';
 import { ColourPicker } from '@/components/team/ColourPicker';
-import { FOOTER_ROOM, PageBar, PinnedFooter, SectionTitle } from '@/components/team/kit';
 import { Async, ErrorText, Gutter, Info, Screen } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { monogram } from '@/theme';
@@ -61,19 +60,18 @@ function EditForm({ team }: { team: Team }) {
 
   return (
     <Screen
+      back="Team"
+      eyebrow="Team"
       title="Edit team"
-      bar={<PageBar label="Team" />}
-      floating={
-        <PinnedFooter>
-          <Button
-            label={busy ? 'Saving…' : 'Save'}
-            disabled={busy || !!colorError || !!nameError}
-            onPress={save}
-          />
-        </PinnedFooter>
+      accent="team"
+      footer={
+        <Button
+          label={busy ? 'Saving…' : 'Save'}
+          disabled={busy || !!colorError || !!nameError}
+          onPress={save}
+        />
       }
     >
-      <TitleBlock eyebrow="Team" title="Edit team" accent="team" />
       <Gutter>
         <Info label="College and sport" icon="lock">
           {team.college.name} · {team.sport} · Division {team.division}. Ask Team Impact to change
@@ -92,7 +90,7 @@ function EditForm({ team }: { team: Team }) {
           onChangeText={setAbout}
           maxLength={1000}
           multiline
-          textAlignVertical="top"
+          numberOfLines={2}
           placeholder="What families and athletes should know"
         />
       </Gutter>
@@ -131,7 +129,6 @@ function EditForm({ team }: { team: Team }) {
         )}
         {error && <ErrorText>{error}</ErrorText>}
       </Gutter>
-      <View style={styles.footerRoom} />
     </Screen>
   );
 }
@@ -144,8 +141,7 @@ export default function EditTeam() {
   // The form is its own screen, so its Save bar can be pinned over the content.
   if (r?.canManage) return <EditForm team={r.team} />;
   return (
-    <Screen title="Edit team" bar={<PageBar label="Team" />}>
-      <TitleBlock eyebrow="Team" title="Edit team" accent="team" />
+    <Screen back="Team" eyebrow="Team" title="Edit team" accent="team">
       <Async state={roster.state} onRetry={roster.reload}>
         {(loaded) =>
           !loaded ? (
@@ -176,5 +172,4 @@ const useStyles = makeStyles(() => ({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  footerRoom: { height: FOOTER_ROOM },
 }));

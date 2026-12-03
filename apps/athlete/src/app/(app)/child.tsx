@@ -6,7 +6,6 @@ import { layout, spacing } from '@team-impact/ui-tokens';
 import { api, ApiRequestError } from '@/api';
 import { Async, ErrorText, Gutter, Info, Screen, SectionLabel } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
-import { Crest } from '@/components/team/kit';
 import { monogram } from '@/theme';
 import {
   Button,
@@ -68,7 +67,7 @@ function ChildCard({ child }: { child: ChildProfile }) {
       <Gutter>
         <LitBorder contentStyle={styles.panel}>
           <View style={styles.row}>
-            <Crest name={current.firstName} uri={current.photoUrl} lead size={CHILD} />
+            <RingAvatar name={current.firstName} uri={current.photoUrl} lead size={CHILD} />
             <View style={styles.grow}>
               <Text variant="display" size="xl" accessibilityRole="header" numberOfLines={1}>
                 {current.firstName},{' '}

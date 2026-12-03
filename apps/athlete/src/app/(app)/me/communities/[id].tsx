@@ -13,7 +13,8 @@ import { SwitchRow } from '@/components/SwitchRow';
 import { CommunityEvents, CommunityMembers } from '@/components/community-tabs';
 import { PostCard } from '@/components/post-card';
 import { FeedSkeleton } from '@/components/post-skeleton';
-import { Note, PageBar, PersonLine, UnderlineTabs } from '@/components/team/kit';
+import { StatusNote, TopBar } from '@/components/stage';
+import { PersonLine, UnderlineTabs } from '@/components/team/kit';
 import { Async, BottomChrome, ErrorText, Info, PageFooter, RefreshError } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { useRefreshOnPostsChanged } from '@/hooks/postsChanged';
@@ -92,7 +93,7 @@ function JoinRequests({ communityId, onChange }: { communityId: string; onChange
               <Text variant="display" size="sm" accessibilityRole="header">
                 Asking to join
               </Text>
-              <Pill label={`${requests.length} waiting`} tone="attention" />
+              <Pill label={`${requests.length} waiting`} tone="attention" caps={false} />
             </View>
             {requests.map((r) => {
               const name = `${r.user.firstName} ${r.user.lastName}`;
@@ -246,7 +247,7 @@ export default function CommunityDetail() {
                   )}
                 </View>
                 <View style={styles.coverText}>
-                  <Pill label={kindLabel} tone={kindTone} />
+                  <Pill label={kindLabel} tone={kindTone} caps={false} />
                   <CoverTitle name={x.name} />
                 </View>
                 <View style={styles.coverEdge}>
@@ -320,9 +321,9 @@ export default function CommunityDetail() {
                       {userMade?.createdBy.firstName} approves new members.
                     </Info>
                     {userMade?.myJoinRequest && (
-                      <Note icon="clock" tone="warn">
+                      <StatusNote icon="clock" tone="warn">
                         You asked to join. {userMade.createdBy.firstName} will let you in.
-                      </Note>
+                      </StatusNote>
                     )}
                   </>
                 )}
@@ -417,8 +418,8 @@ export default function CommunityDetail() {
         style={styles.pinned}
         onLayout={(e: LayoutChangeEvent) => setBarRoom(Math.round(e.nativeEvent.layout.height))}
       >
-        <PageBar
-          label="Back"
+        <TopBar
+          back="Back"
           right={
             reportable ? (
               <ReportButton quiet target={{ kind: 'community', id: loaded.id }} />

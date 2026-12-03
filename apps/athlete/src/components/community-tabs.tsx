@@ -65,9 +65,9 @@ function EventRow({ event, top }: { event: CalendarEvent; top: boolean }) {
         </Text>
       </View>
       {held ? (
-        <Pill label="In review" tone="warn" />
+        <Pill label="In review" tone="warn" caps={false} />
       ) : (
-        event.myRsvp === 'going' && <Pill label="Going" tone="good" />
+        event.myRsvp === 'going' && <Pill label="Going" tone="good" caps={false} />
       )}
     </Pressable>
   );
@@ -112,7 +112,7 @@ function MemberList({ community }: { community: Community }) {
                 uri={user.avatarUrl}
                 lead={user.role === 'coach' || user.role === 'staff'}
                 detail={`${ROLE_LABEL[user.role]} · joined ${shortDate(joinedAt)}`}
-                right={user.id === me?.id ? <Pill label="You" /> : undefined}
+                right={user.id === me?.id ? <Pill label="You" caps={false} /> : undefined}
                 top={i > 0}
               />
             ))}

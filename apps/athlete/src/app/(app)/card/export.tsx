@@ -13,9 +13,8 @@ import { api } from '@/api';
 import { exportCardData, fileNameFor } from '@/components/cardExport';
 import { cardPng, download } from '@/components/cardPng';
 import { shareCardFace } from '@/components/cardShare';
-import { CardStage } from '@/components/cardflows/CardStage';
-import { FlowScreen, FlowSection } from '@/components/cardflows/FlowScreen';
-import { Async, ErrorText, Gutter, Info } from '@/components/ui';
+import { CardStage } from '@/components/card-stage';
+import { Async, ErrorText, Gutter, Info, Screen, SectionLabel } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
 import { Button, Card, Icon, Text, useTheme } from '@/ui';
@@ -35,7 +34,7 @@ export default function ExportCard() {
   const theme = useTheme();
   const { role } = useRole();
   return (
-    <FlowScreen back="Card" eyebrow="Impact Card" title="Export as image" accent="image">
+    <Screen back="Card" eyebrow="Impact Card" title="Export as image" accent="image">
       {role && hasImpactCard(role) ? (
         <ExportSides />
       ) : (
@@ -48,7 +47,7 @@ export default function ExportCard() {
           </Card>
         </Gutter>
       )}
-    </FlowScreen>
+    </Screen>
   );
 }
 
@@ -117,7 +116,7 @@ function NativeSide({ data, side, fileName, width }: SideProps & { data: Athlete
   return (
     <View style={styles.side}>
       <Gutter>
-        <FlowSection>{SIDE_LABEL[side]}</FlowSection>
+        <SectionLabel inGutter>{SIDE_LABEL[side]}</SectionLabel>
       </Gutter>
       <CardStage tight>
         <AthleteCardFace ref={face} athlete={data} side={side} width={width} />
@@ -154,7 +153,7 @@ function WebSide({ face, side, fileName, width }: SideProps & { face: CardFace }
   return (
     <View style={styles.side}>
       <Gutter>
-        <FlowSection>{SIDE_LABEL[side]}</FlowSection>
+        <SectionLabel inGutter>{SIDE_LABEL[side]}</SectionLabel>
       </Gutter>
       <CardStage tight>
         {png ? (

@@ -2,8 +2,9 @@ import { router } from 'expo-router';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { spacing } from '@team-impact/ui-tokens';
-import { BrandRow, Col, FlowScreen, FlowTitle } from '@/components/start/kit';
+import { BrandRow, Col, FlowTitle } from '@/components/start/kit';
 import { Button, LitEdge, Logo, Text, makeStyles, useTheme } from '@/ui';
+import { Screen } from '@/components/ui';
 
 /** The hero band under the brand row (the mock-up's team photo). */
 const HERO = 330;
@@ -17,7 +18,8 @@ export default function Welcome() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   return (
-    <FlowScreen
+    <Screen
+      flush
       title="Welcome"
       ground="navy"
       footer={
@@ -83,7 +85,7 @@ export default function Welcome() {
           </View>
         </Col>
       )}
-    </FlowScreen>
+    </Screen>
   );
 }
 

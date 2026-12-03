@@ -21,19 +21,12 @@ import {
   OptionRow,
 } from '@/components/signup';
 import { Field, Panel, PanelLabel } from '@/components/start/controls';
-import {
-  Col,
-  FlowBar,
-  FlowScreen,
-  FlowTitle,
-  Half,
-  StatusLine,
-  StepHead,
-} from '@/components/start/kit';
-import { ErrorText, Info } from '@/components/ui';
+import { Col, FlowTitle, Half, StepHead } from '@/components/start/kit';
+import { ErrorText, Info, Screen } from '@/components/ui';
 import { useRole } from '@/navigation/role';
 import { firstTab } from '@/navigation/tabs';
 import { Button, Text, makeStyles, useStage } from '@/ui';
+import { StatusNote, TopBar } from '@/components/stage';
 
 /** Adults pick one of these; 13–17 year olds are always teammates (`teen`). */
 const ADULT_ROLES: { id: Exclude<SelfSignupRole, 'teen'>; label: string; note: string }[] = [
@@ -182,7 +175,12 @@ export default function SignUp() {
     );
 
   return (
-    <FlowScreen title="Create an account" bar={<FlowBar onBack={back} />} footer={footer}>
+    <Screen
+      flush
+      title="Create an account"
+      bar={<TopBar back="Back" logo onBack={back} />}
+      footer={footer}
+    >
       <View style={styles.page}>
         <StepHead label="Create an account" step={steps.indexOf(step) + 1} total={steps.length} />
         <FlowTitle text={title.text} accent={title.accent} />
@@ -207,10 +205,10 @@ export default function SignUp() {
                 onSubmitEditing={() => isCompleteDate(birthDate) && afterBirth()}
               />
               {teenHint && (
-                <StatusLine icon="info">
+                <StatusNote icon="info" tone="ink">
                   13 to 17? Put in your birthday and you’ll join as a teammate, with a parent or
                   guardian’s OK.
-                </StatusLine>
+                </StatusNote>
               )}
             </Col>
           </>
@@ -332,7 +330,7 @@ export default function SignUp() {
           </Col>
         )}
       </View>
-    </FlowScreen>
+    </Screen>
   );
 }
 

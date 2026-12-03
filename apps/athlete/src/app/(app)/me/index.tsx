@@ -4,9 +4,10 @@ import { hasImpactCard, type MyCard } from '@team-impact/contracts';
 import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { ROLE_LABEL } from '@/components/format';
-import { MiniCard } from '@/components/me/cards';
+import { MiniCard } from '@/components/card-stage';
 import { MeHeader } from '@/components/me/MeHeader';
-import { LinkRow, teamLabel } from '@/components/me/parts';
+import { teamLabel } from '@/components/me/teamLabel';
+import { NavRow } from '@/components/stage';
 import { Gutter, Screen, Segmented, SectionLabel } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
@@ -94,7 +95,7 @@ export default function Me() {
         )}
         <View style={styles.rows}>
           {holder && mine.state.status === 'ready' && (
-            <LinkRow
+            <NavRow
               left={
                 <MiniCard
                   number={card?.jerseyNumber}
@@ -109,7 +110,7 @@ export default function Me() {
             />
           )}
           {rows.map((r) => (
-            <LinkRow
+            <NavRow
               key={r.title}
               icon={r.icon}
               title={r.title}
@@ -129,7 +130,7 @@ export default function Me() {
             />
           </Gutter>
         </View>
-        <LinkRow
+        <NavRow
           icon="logout"
           title="Sign out / switch role"
           quiet

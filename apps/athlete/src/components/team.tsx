@@ -1,10 +1,9 @@
 import { router } from 'expo-router';
-import type { ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import type { TeamMember, UserSummary } from '@team-impact/contracts';
 import { radius, spacing } from '@team-impact/ui-tokens';
 import { useRole } from '@/navigation/role';
-import { Avatar, Text, makeStyles } from '@/ui';
+import { Text, makeStyles } from '@/ui';
 import { ROLE_LABEL, shortDate } from './format';
 
 /**
@@ -37,55 +36,6 @@ export const nameList = (names: string[]) =>
     ? (names[0] ?? '')
     : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 
-/** One person in a list: avatar, name, a line under it, and whatever goes on the right. */
-export function PersonRow({
-  user,
-  detail,
-  children,
-  right,
-  onPress,
-}: {
-  user: UserSummary;
-  detail: string;
-  /** Extra lines under the detail, like a family's contact details. */
-  children?: ReactNode;
-  right?: ReactNode;
-  /** Opens the person's profile (where they can be reported or blocked). */
-  onPress?: () => void;
-}) {
-  const styles = useStyles();
-  const who = (
-    <>
-      <Avatar name={fullName(user)} role={user.role} uri={user.avatarUrl ?? undefined} />
-      <View style={styles.grow}>
-        <Text weight="semibold">{fullName(user)}</Text>
-        <Text variant="caption" weight="medium" color="muted">
-          {detail}
-        </Text>
-        {children}
-      </View>
-    </>
-  );
-  return (
-    <View style={styles.row}>
-      {onPress ? (
-        // Only the person is tappable, so it never competes with buttons on the right.
-        <Pressable
-          style={[styles.row, styles.grow]}
-          onPress={onPress}
-          accessibilityRole="button"
-          accessibilityLabel={`Open ${fullName(user)}’s profile`}
-        >
-          {who}
-        </Pressable>
-      ) : (
-        who
-      )}
-      {right}
-    </View>
-  );
-}
-
 /** Opens someone's profile, from a roster row or anywhere else a person is listed. */
 export const openProfile = (userId: string) =>
   router.push({ pathname: '/me/profile/[id]', params: { id: userId } });
@@ -106,8 +56,6 @@ export function NoTeam() {
 }
 
 const useStyles = makeStyles((t) => ({
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  grow: { flex: 1, gap: spacing.xs },
   center: { textAlign: 'center' },
   empty: {
     borderWidth: 2,

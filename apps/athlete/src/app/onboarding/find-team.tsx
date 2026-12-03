@@ -5,21 +5,13 @@ import type { College, TeamSummary } from '@team-impact/contracts';
 import { layout, radius, spacing, typography } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { Panel, PanelLabel } from '@/components/start/controls';
-import {
-  BarAction,
-  Col,
-  Crest,
-  FlowBar,
-  FlowScreen,
-  FlowTitle,
-  LongButton,
-  StepHead,
-} from '@/components/start/kit';
-import { Async, Chip } from '@/components/ui';
+import { BarAction, Col, FlowTitle, LongButton, StepHead } from '@/components/start/kit';
+import { Async, Chip, Screen } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
 import { monogram } from '@/theme';
-import { Button, Icon, Text, makeStyles, typeStyle, useTheme } from '@/ui';
+import { Button, Icon, makeStyles, RingAvatar, Text, typeStyle, useTheme } from '@/ui';
+import { TopBar } from '@/components/stage';
 
 /**
  * For teams that aren't registered yet (PRD §3, P7). Without a college (nothing matched the
@@ -124,10 +116,12 @@ function CollegeCard({ college }: { college: College }) {
             {(teams: TeamSummary[]) =>
               teams.map((t) => (
                 <View key={t.id} style={styles.teamRow}>
-                  <Crest
-                    text={monogram(`${t.college.name.split(' ')[0]} ${t.name}`)}
+                  <RingAvatar
+                    decorative
+                    name={t.name}
+                    initials={monogram(`${t.college.name.split(' ')[0]} ${t.name}`)}
                     size={CREST}
-                    tone="accent"
+                    lead
                   />
                   <View style={styles.grow}>
                     <Text weight="semibold">{t.name}</Text>
@@ -179,10 +173,13 @@ export default function FindTeam() {
   const colleges = useApi(() => api.colleges());
   const isParent = useRole().role === 'parent';
   return (
-    <FlowScreen
+    <Screen
+      flush
       title="Find your team"
       bar={
-        <FlowBar
+        <TopBar
+          back="Back"
+          logo
           right={
             <BarAction icon="qr" label="Scan QR instead" onPress={() => router.push('/scan')} />
           }
@@ -237,7 +234,7 @@ export default function FindTeam() {
           />
         </Col>
       </View>
-    </FlowScreen>
+    </Screen>
   );
 }
 

@@ -5,9 +5,7 @@ import { canJoinCommunity, type Community } from '@team-impact/contracts';
 import { alpha, layout, radius, spacing, typography } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { creatableKinds, KIND_LABEL } from '@/components/format';
-import { TitleBlock } from '@/components/stage';
-import { PageBar, RowChip } from '@/components/team/kit';
-import { Async, ErrorText, Gutter, Screen, SectionLabel } from '@/components/ui';
+import { Async, Chip, ErrorText, Gutter, Screen, SectionLabel } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
 import { monogram } from '@/theme';
@@ -76,7 +74,7 @@ function Tile({ x }: { x: Community }) {
         </Text>
         {isPrivate(x) && (
           <View style={styles.private}>
-            <Pill label="Private" tone="warn" />
+            <Pill label="Private" tone="warn" caps={false} />
           </View>
         )}
         <View style={styles.badge}>
@@ -145,8 +143,7 @@ export default function Communities() {
   };
 
   return (
-    <Screen title="Communities" bar={<PageBar label="Me" />}>
-      <TitleBlock title="Communities" accent="communities" />
+    <Screen back="Me" title="Communities" accent="communities">
       <Gutter>
         <View style={styles.search}>
           <Icon name="search" size={22} color={theme.text.muted} />
@@ -215,9 +212,10 @@ export default function Communities() {
                         {role &&
                           canJoinCommunity(role, x.kind) &&
                           ((x.kind === 'interest' || x.kind === 'medical') && x.myJoinRequest ? (
-                            <RowChip label="Requested" done />
+                            <Chip label="Requested" icon="check" selected disabled />
                           ) : (
-                            <RowChip
+                            <Chip
+                              selected={false}
                               label={
                                 joining === x.id
                                   ? 'Sending…'

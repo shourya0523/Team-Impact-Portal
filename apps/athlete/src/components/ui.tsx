@@ -1,20 +1,33 @@
-import { Stack } from 'expo-router';
-import { createContext, useContext, useState, type ReactElement, type ReactNode } from 'react';
+import { Stack, useIsFocused, type Href } from 'expo-router';
+import {
+  createContext,
+  useContext,
+  useId,
+  useLayoutEffect,
+  useState,
+  useSyncExternalStore,
+  type ReactElement,
+  type ReactNode,
+} from 'react';
 import {
   ActivityIndicator,
   Pressable,
   StyleSheet,
   View,
   type LayoutChangeEvent,
+  type StyleProp,
+  type ViewStyle,
 } from 'react-native';
 import Animated, { useAnimatedScrollHandler } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { colors, layout, radius, spacing } from '@team-impact/ui-tokens';
+import { alpha, colors, layout, radius, spacing, type Theme } from '@team-impact/ui-tokens';
 import { describeError, isNotFound } from '@/api/errors';
 import type { Loadable } from '@/hooks/useApi';
 import {
   Button,
+  chrome,
   control,
+  gradient,
   Icon,
   lightAt,
   makeStyles,
@@ -26,7 +39,7 @@ import {
   useTheme,
   type IconName,
 } from '@/ui';
-import { BackBar, TitleBlock } from '@/components/stage';
+import { TitleBlock, TopBar } from '@/components/stage';
 
 /**
  * App-level composites built on the src/ui primitives. Screens own their header (eyebrow plus a
@@ -36,32 +49,98 @@ import { BackBar, TitleBlock } from '@/components/stage';
 /** Room under scrolling content, before whatever floating chrome adds (see BottomChrome). */
 const SCROLL_END = spacing.xl;
 
+/**
+ * Who is hiding the floating tab bar right now. A flow screen with a pinned footer (compose, the
+ * card editor, a confirm) hides it while it is focused, as the mock-ups draw them; the bar reads
+ * this one store, so nothing else re-renders.
+ */
+const tabBarHiders = new Set<string>();
+const tabBarListeners = new Set<() => void>();
+const tabBarChanged = () => tabBarListeners.forEach((l) => l());
+const subscribeTabBar = (l: () => void) => {
+  tabBarListeners.add(l);
+  return () => tabBarListeners.delete(l);
+};
+const tabBarHidden = () => tabBarHiders.size > 0;
+
+/** True while a focused screen has asked for the tab bar to go. The tab bar reads it. */
+export const useTabBarHidden = () =>
+  useSyncExternalStore(subscribeTabBar, tabBarHidden, tabBarHidden);
+
+/** Hide the floating tab bar while this screen is focused (and `hide` is true). */
+export function useHideTabBar(hide = true) {
+  const focused = useIsFocused();
+  const id = useId();
+  useLayoutEffect(() => {
+    if (!hide || !focused) return;
+    tabBarHiders.add(id);
+    tabBarChanged();
+    return () => {
+      tabBarHiders.delete(id);
+      tabBarChanged();
+    };
+  }, [hide, focused, id]);
+}
+
 type ScreenProps = {
   eyebrow?: string;
   title: string;
-  /** One word of the title drawn in the accent ("MY CARD" with "card"). */
-  accent?: string;
+  /** The words of the title drawn in the accent ("MY CARD" with "card"); `true` for all of it. */
+  accent?: string | true;
+  /** Beside the title (the mock-ups' "Filters · 2", "+ New list"). */
   right?: ReactNode;
-  /** Show the plain back bar above the title. */
-  back?: boolean;
   /**
-   * Chrome pinned over the top of the screen instead of the title block (the home brand bar). The
-   * content starts below it and scrolls under its glass.
+   * A pinned glass top bar with a back chevron and the screen it returns to ("Home", "Card"):
+   * `true` for a plain "Back". The title block still draws under it.
+   */
+  back?: string | true;
+  /** The top bar's close cross instead (a form you can abandon). */
+  close?: boolean;
+  /** Where back goes when the screen was opened directly (a deep link or a reload). */
+  fallback?: Href;
+  /** On the right of the top bar (the report flag). */
+  barRight?: ReactNode;
+  /**
+   * Custom chrome pinned over the top instead of the top bar and title block (the home brand bar,
+   * the sign-up flow's bar). The content starts below it and scrolls under its glass.
    */
   bar?: ReactNode;
+  /**
+   * The screen's actions, pinned at the bottom on glass (mock-up `footer`): Post, Save, Publish.
+   * The floating tab bar steps aside while the screen is focused, as the mock-ups draw it.
+   */
+  footer?: ReactNode;
   /** Pinned over the content, e.g. the compose button. */
   floating?: ReactNode;
+  /** The navy brand ground (signed-out and milestone screens) instead of the black stage. */
+  ground?: 'stage' | 'navy';
+  /**
+   * A flow screen that lays out its own heading (the sign-up flow): no title block, the content
+   * starts right under the bar or the safe area with no gap between children, and fills the height.
+   */
+  flush?: boolean;
+  /** No title block: the screen draws its own heading (a profile's crest and name). */
+  hideTitle?: boolean;
 };
 
-function ScreenHeader({ eyebrow, title, accent, right, back, bar }: ScreenProps) {
-  if (bar) return null;
-  return (
-    <View>
-      {back && <BackBar />}
-      <TitleBlock eyebrow={eyebrow} title={title} accent={accent} right={right} />
-    </View>
-  );
+const hasTopBar = (p: ScreenProps) => !!(p.back || p.close);
+
+function ScreenHeader({ eyebrow, title, accent, right, bar, hideTitle, flush }: ScreenProps) {
+  if (bar || hideTitle || flush) return null;
+  return <TitleBlock eyebrow={eyebrow} title={title} accent={accent} right={right} />;
 }
+
+/** The bar a screen pins over its top: its own chrome, or the top bar for back / close. */
+const pinnedBar = (p: ScreenProps) =>
+  p.bar ??
+  (hasTopBar(p) ? (
+    <TopBar
+      back={p.back === true ? 'Back' : p.back}
+      close={p.close}
+      fallback={p.fallback}
+      right={p.barRight}
+    />
+  ) : null);
 
 /**
  * Scrolling drifts the stage light sideways and back (`lightAt`), and every lit edge with it. UI
@@ -74,8 +153,8 @@ const useLightOnScroll = () => {
   });
 };
 
-/** A pinned bar's height, so the content can start below it. */
-const useBarRoom = () => {
+/** A pinned piece's height, so the content can clear it. */
+const useRoom = () => {
   const [room, setRoom] = useState(0);
   return {
     room,
@@ -83,66 +162,136 @@ const useBarRoom = () => {
   };
 };
 
-function PinnedBar({
-  bar,
-  onLayout,
-}: {
-  bar: ReactNode;
-  onLayout: (e: LayoutChangeEvent) => void;
-}) {
-  const styles = useStyles();
-  return (
-    <View pointerEvents="box-none" style={styles.pinned} onLayout={onLayout}>
-      {bar}
-    </View>
-  );
-}
-
 /**
- * How much of the bottom of the screen floating chrome covers (the tab bar): 0 outside the tabs.
- * Scrolling screens end that much lower and floating buttons sit that much higher.
+ * How much of the bottom of the screen floating chrome covers (the tab bar): 0 outside the tabs
+ * and on a screen that hides it. Scrolling screens end that much lower and floating buttons sit
+ * that much higher.
  */
 export const BottomChrome = createContext(0);
 
-/** Same top and bottom room on every screen, scrolling or list. */
-const useScreenContent = (barRoom: number | null) => {
+/**
+ * Same top and bottom room on every screen, scrolling or list: below the pinned bar (or the safe
+ * area), and above the pinned footer (or the tab bar, when the screen has no footer).
+ */
+const useScreenContent = (barRoom: number | null, footerRoom: number | null, flush?: boolean) => {
   const insets = useSafeAreaInsets();
-  const chromeInset = useContext(BottomChrome);
+  const below = useContext(BottomChrome);
   return {
-    paddingTop: barRoom === null ? insets.top + spacing.sm : barRoom + spacing.md,
-    paddingBottom: SCROLL_END + chromeInset,
-    gap: spacing.md,
+    paddingTop:
+      barRoom === null ? insets.top + (flush ? 0 : spacing.sm) : barRoom + (flush ? 0 : spacing.md),
+    paddingBottom:
+      (flush ? spacing.lg : SCROLL_END) + (footerRoom ?? (below || (flush ? insets.bottom : 0))),
+    gap: flush ? 0 : spacing.md,
+    flexGrow: flush ? 1 : undefined,
   };
 };
 
 /** Lifts a screen's floating button (the home "+") clear of the tab bar. */
-function Floating({ children }: { children: ReactNode }) {
-  const chromeInset = useContext(BottomChrome);
+function Floating({ children, bottom }: { children: ReactNode; bottom: number }) {
   if (!children) return null;
   return (
-    <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { bottom: chromeInset }]}>
+    <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { bottom }]}>
       {children}
     </View>
   );
 }
 
-export function Screen({ children, ...props }: ScreenProps & { children?: ReactNode }) {
+/**
+ * The pinned action area (mock-up `footer`): glass, a hairline and a shadow above it. On the navy
+ * ground a short scrim fades the content into it.
+ */
+function Footer({
+  children,
+  navy,
+  onLayout,
+}: {
+  children: ReactNode;
+  navy: boolean;
+  onLayout: (e: LayoutChangeEvent) => void;
+}) {
   const styles = useStyles();
-  const bar = useBarRoom();
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
   return (
-    <View style={styles.screen}>
+    <View style={styles.footerDock} pointerEvents="box-none" onLayout={onLayout}>
+      {navy && (
+        <View
+          pointerEvents="none"
+          style={[
+            styles.footerScrim,
+            gradient(
+              `linear-gradient(180deg, ${alpha(theme.groundStops.bottom, 0)} 0%, ${alpha(theme.groundStops.bottom, 0.9)} 100%)`,
+            ),
+          ]}
+        />
+      )}
+      <View
+        style={[
+          styles.footer,
+          chrome(theme, 'bar'),
+          { paddingBottom: insets.bottom + spacing.lg + spacing.xs },
+        ]}
+      >
+        {children}
+      </View>
+    </View>
+  );
+}
+
+/** Two footer buttons side by side (Save draft / Publish, Clear / Apply). */
+export function FooterRow({ children }: { children: ReactNode }) {
+  const styles = useStyles();
+  return <View style={styles.footerRow}>{children}</View>;
+}
+
+/** The navy ground: the brand gradient from the top, the stage light over it. */
+const navyGround = (t: Theme) =>
+  gradient(
+    `linear-gradient(180deg, ${t.groundStops.top} 0%, ${t.groundStops.mid} 38%, ${t.groundStops.bottom} 68%)`,
+  );
+
+/**
+ * Every screen's frame: the ground and its light, a pinned bar (the top bar for `back` / `close`,
+ * or custom chrome), the title block, the scrolling content and an optional pinned footer.
+ */
+export function Screen({
+  children,
+  contentStyle,
+  ...props
+}: ScreenProps & { children?: ReactNode; contentStyle?: StyleProp<ViewStyle> }) {
+  const styles = useStyles();
+  const theme = useTheme();
+  const top = useRoom();
+  const foot = useRoom();
+  const below = useContext(BottomChrome);
+  const bar = pinnedBar(props);
+  const footer = !!props.footer;
+  useHideTabBar(footer);
+  const content = useScreenContent(bar ? top.room : null, footer ? foot.room : null, props.flush);
+  return (
+    <View style={[styles.screen, props.ground === 'navy' && navyGround(theme)]}>
       <Stack.Screen options={{ headerShown: false, title: props.title }} />
       <StageLight />
       <Animated.ScrollView
-        contentContainerStyle={useScreenContent(props.bar ? bar.room : null)}
+        contentContainerStyle={[content, contentStyle]}
         onScroll={useLightOnScroll()}
         scrollEventThrottle={16}
+        keyboardShouldPersistTaps="handled"
       >
-        <ScreenHeader {...props} />
+        <ScreenHeader {...props} bar={props.bar} />
         {children}
       </Animated.ScrollView>
-      {props.bar && <PinnedBar bar={props.bar} onLayout={bar.onLayout} />}
-      <Floating>{props.floating}</Floating>
+      {bar && (
+        <View pointerEvents="box-none" style={styles.pinned} onLayout={top.onLayout}>
+          {bar}
+        </View>
+      )}
+      <Floating bottom={footer ? foot.room : below}>{props.floating}</Floating>
+      {footer && (
+        <Footer navy={props.ground === 'navy'} onLayout={foot.onLayout}>
+          {props.footer}
+        </Footer>
+      )}
     </View>
   );
 }
@@ -164,7 +313,7 @@ export function ScreenList<T extends { id: string }>({
   onRefresh,
   bleed,
   ...props
-}: ScreenProps & {
+}: Omit<ScreenProps, 'footer'> & {
   /** Items run edge to edge (feed rows split by hairlines) instead of sitting in the gutter. */
   bleed?: boolean;
   data: readonly T[];
@@ -178,8 +327,10 @@ export function ScreenList<T extends { id: string }>({
 }) {
   const styles = useStyles();
   const onScroll = useLightOnScroll();
-  const bar = useBarRoom();
-  const content = useScreenContent(props.bar ? bar.room : null);
+  const head = useRoom();
+  const below = useContext(BottomChrome);
+  const bar = pinnedBar(props);
+  const content = useScreenContent(bar ? head.room : null, null);
   return (
     <View style={styles.screen}>
       <Stack.Screen options={{ headerShown: false, title: props.title }} />
@@ -204,10 +355,14 @@ export function ScreenList<T extends { id: string }>({
         refreshing={refreshing}
         onRefresh={onRefresh}
         contentContainerStyle={bleed ? [content, styles.bleed] : content}
-        progressViewOffset={props.bar ? bar.room : undefined}
+        progressViewOffset={bar ? head.room : undefined}
       />
-      {props.bar && <PinnedBar bar={props.bar} onLayout={bar.onLayout} />}
-      <Floating>{props.floating}</Floating>
+      {bar && (
+        <View pointerEvents="box-none" style={styles.pinned} onLayout={head.onLayout}>
+          {bar}
+        </View>
+      )}
+      <Floating bottom={below}>{props.floating}</Floating>
     </View>
   );
 }
@@ -259,24 +414,49 @@ export function IconButton({
   );
 }
 
+/**
+ * A chip (mock-up `chip`): a filter, a choice or a small action. Selected chips invert. `icon`
+ * leads the label (a lock on a private community, a check on "Requested"); `radio` makes it one
+ * choice of a radio group; `disabled` makes it inert.
+ */
 export function Chip({
   label,
   selected,
   onPress,
+  icon,
+  radio,
+  disabled,
+  accessibilityLabel,
 }: {
   label: string;
   selected: boolean;
-  onPress: () => void;
+  onPress?: () => void;
+  icon?: IconName;
+  radio?: boolean;
+  disabled?: boolean;
+  accessibilityLabel?: string;
 }) {
   const styles = useStyles();
+  const theme = useTheme();
+  const fg = selected ? theme.ground : theme.text.primary;
   return (
     <Pressable
       onPress={onPress}
-      accessibilityRole="button"
-      accessibilityState={{ selected }}
-      style={[styles.chip, selected ? styles.chipOn : styles.chipOff]}
+      disabled={disabled}
+      accessibilityRole={radio ? 'radio' : 'button'}
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={
+        radio ? { checked: selected, disabled } : { selected, disabled: !!disabled }
+      }
+      style={({ pressed }) => [
+        styles.chip,
+        selected ? styles.chipOn : styles.chipOff,
+        pressed && !selected && { backgroundColor: theme.tint.pressed },
+        disabled && !selected && { opacity: theme.disabledOpacity },
+      ]}
     >
-      <Text variant="label" weight="semibold" style={selected ? styles.onInverse : undefined}>
+      {icon && <Icon name={icon} size={16} strokeWidth={2.4} color={fg} />}
+      <Text variant="label" style={{ color: fg }}>
         {label}
       </Text>
     </Pressable>
@@ -362,10 +542,26 @@ export function Info({
   );
 }
 
-export function SectionLabel({ children }: { children: string }) {
+/**
+ * A section heading (mock-up `label`). It carries its own gutter; `inGutter` drops it for a heading
+ * inside `Gutter` (a form's sections), spaced from the field above unless it is the `first`.
+ */
+export function SectionLabel({
+  children,
+  inGutter,
+  first,
+}: {
+  children: string;
+  inGutter?: boolean;
+  first?: boolean;
+}) {
   const styles = useStyles();
   return (
-    <Text variant="eyebrow" color="secondary" style={styles.section}>
+    <Text
+      variant="eyebrow"
+      color="secondary"
+      style={inGutter ? [styles.sectionIn, first && styles.sectionFirst] : styles.section}
+    >
       {children}
     </Text>
   );
@@ -469,7 +665,7 @@ export function PageFooter({
   }
   if (failure?.during === 'more') {
     return (
-      <View style={[styles.gutter, styles.footer]}>
+      <View style={[styles.gutter, styles.pageFooter]}>
         <ErrorText>Couldn’t load more: {describeError(failure.error)}</ErrorText>
         <Button label="Try again" variant="secondary" size="sm" onPress={onRetry} />
       </View>
@@ -488,7 +684,7 @@ export function RefreshError({ failure, onRetry }: { failure: PageFailure; onRet
   const styles = useStyles();
   if (failure?.during !== 'refresh') return null;
   return (
-    <View style={[styles.gutter, styles.footer]}>
+    <View style={[styles.gutter, styles.pageFooter]}>
       <ErrorText>Couldn’t refresh: {describeError(failure.error)}</ErrorText>
       <Button label="Try again" variant="secondary" size="sm" onPress={onRetry} />
     </View>
@@ -536,12 +732,23 @@ export function Async<T>({
 
 const useStyles = makeStyles((t) => ({
   screen: { flex: 1, backgroundColor: t.ground },
-  pinned: { position: 'absolute', left: 0, right: 0, top: 0 },
+  pinned: { position: 'absolute', left: 0, right: 0, top: 0, zIndex: 2 },
+  footerDock: { position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 2 },
+  footerScrim: { height: spacing['2xl'] },
+  footer: {
+    gap: spacing.sm + spacing['2xs'],
+    paddingTop: spacing.snug,
+    paddingHorizontal: spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: t.stage.barEdge,
+    boxShadow: [{ offsetX: 0, offsetY: -spacing.sm, blurRadius: spacing.lg, color: t.shadow.bar }],
+  },
+  footerRow: { flexDirection: 'row', gap: spacing.sm + spacing['2xs'] },
   gutter: { paddingHorizontal: spacing.md },
   listTop: { gap: spacing.md },
   listTopBleed: { marginBottom: spacing.sm },
   bleed: { gap: 0 },
-  footer: { gap: spacing.sm, alignItems: 'flex-start' },
+  pageFooter: { gap: spacing.sm, alignItems: 'flex-start' },
   empty: {
     ...reading(t),
     borderRadius: radius.box,
@@ -570,9 +777,11 @@ const useStyles = makeStyles((t) => ({
   },
   chip: {
     minHeight: layout.chipHeight,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.tight,
     paddingHorizontal: spacing.md,
     borderRadius: radius.control,
-    justifyContent: 'center',
   },
   // Selected chips and segments invert: the text colour as the fill, the ground as the label.
   chipOn: { backgroundColor: t.text.primary, borderWidth: 1, borderColor: t.text.primary },
@@ -605,6 +814,8 @@ const useStyles = makeStyles((t) => ({
   },
   infoBody: { maxWidth: layout.app.photo },
   section: { paddingHorizontal: spacing.md, marginTop: spacing.xs },
+  sectionIn: { marginTop: spacing.md + spacing.xs, marginBottom: spacing.none - spacing.xs },
+  sectionFirst: { marginTop: spacing.none },
   progress: { flexDirection: 'row', gap: spacing.xs, flex: 1 },
   bar: { flex: 1, height: BAR, borderRadius: BAR / 2 },
   loading: { marginTop: spacing.lg },

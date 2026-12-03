@@ -1,7 +1,6 @@
 import { router } from 'expo-router';
-import { FlowScreen, FooterRow } from '@/components/cardflows/FlowScreen';
 import { PendingPanel } from '@/components/cardflows/Pending';
-import { Gutter, Info } from '@/components/ui';
+import { FooterRow, Gutter, Info, Screen } from '@/components/ui';
 import { Button } from '@/ui';
 
 /**
@@ -10,7 +9,7 @@ import { Button } from '@/ui';
  */
 export default function ReviewFilters() {
   return (
-    <FlowScreen
+    <Screen
       close
       eyebrow="Quick review"
       title="Filters"
@@ -35,6 +34,6 @@ export default function ReviewFilters() {
           every search using one is logged.
         </Info>
       </Gutter>
-    </FlowScreen>
+    </Screen>
   );
 }
