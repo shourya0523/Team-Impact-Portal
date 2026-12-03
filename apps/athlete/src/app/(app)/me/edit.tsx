@@ -1,18 +1,23 @@
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { spacing } from '@team-impact/ui-tokens';
 import { api, ApiRequestError } from '@/api';
 import { ROLE_LABEL } from '@/components/format';
+import { Crest, initials, PageTitle, StatusNote, TopBar } from '@/components/me/parts';
 import { openProfile } from '@/components/team';
 import { ErrorText, Gutter, Screen } from '@/components/ui';
 import { useRole } from '@/navigation/role';
-import { Avatar, Pill, Button, Card, Input, Text } from '@/ui';
+import { Button, Input, makeStyles, Pill } from '@/ui';
+
+/** The crest in the mock-up (HfMeEdit). */
+const CREST = 112;
 
 /**
  * "/me/edit": the owner edits their plain profile (PRD §2): name now, the photo with uploads. Role,
  * team and company come from how they joined, so they're shown here but not editable.
  */
 export default function EditProfileScreen() {
+  const styles = useStyles();
   const { me, setMe } = useRole();
   const [firstName, setFirstName] = useState(me?.firstName ?? '');
   const [lastName, setLastName] = useState(me?.lastName ?? '');
@@ -44,45 +49,44 @@ export default function EditProfileScreen() {
   };
 
   return (
-    <Screen eyebrow="Your profile" title="Edit profile" back>
-      <Gutter>
-        <Card>
-          <View style={styles.row}>
-            <Avatar name={`${me.firstName} ${me.lastName}`} role={me.role} size="lg" />
-            <Pill label={ROLE_LABEL[me.role]} />
-          </View>
-          <Input
-            label="First name"
-            value={firstName}
-            onChangeText={(v) => {
-              setFirstName(v);
-              setSaved(false);
-            }}
-            autoComplete="given-name"
-          />
-          <Input
-            label="Last name"
-            value={lastName}
-            onChangeText={(v) => {
-              setLastName(v);
-              setSaved(false);
-            }}
-            autoComplete="family-name"
-          />
-          {error && <ErrorText>{error}</ErrorText>}
-          {saved && (
-            <Text variant="small" color="secondary">
-              Saved. Your team sees the new name now.
-            </Text>
-          )}
-          <Button
-            label={busy ? 'Saving…' : 'Save'}
-            onPress={save}
-            disabled={busy || !changed || !firstName.trim() || !lastName.trim()}
-          />
-        </Card>
+    <Screen title="Edit profile" bar={<TopBar title="Me" />}>
+      <PageTitle eyebrow="Your profile" title="Edit profile" accent="profile" />
+      <View style={styles.who}>
+        <Crest label={initials(me.firstName, me.lastName)} size={CREST} uri={me.avatarUrl} lit />
+        <View>
+          <Pill label={ROLE_LABEL[me.role]} tone="attention" />
+        </View>
+      </View>
+      <Gutter gap="snug">
+        <Input
+          label="First name"
+          value={firstName}
+          onChangeText={(v) => {
+            setFirstName(v);
+            setSaved(false);
+          }}
+          autoComplete="given-name"
+        />
+        <Input
+          label="Last name"
+          value={lastName}
+          onChangeText={(v) => {
+            setLastName(v);
+            setSaved(false);
+          }}
+          autoComplete="family-name"
+        />
+        {error && <ErrorText>{error}</ErrorText>}
+        {/* Inline, not pinned: the tab bar's scrim would dim a bar pinned above it. */}
+        <Button
+          label={busy ? 'Saving…' : 'Save'}
+          onPress={save}
+          disabled={busy || !changed || !firstName.trim() || !lastName.trim()}
+        />
+        {saved && <StatusNote>Saved. Your team sees the new name now.</StatusNote>}
         <Button
           label="See my profile as others do"
+          icon="eye"
           variant="secondary"
           onPress={() => openProfile(me.id)}
         />
@@ -91,6 +95,6 @@ export default function EditProfileScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-});
+const useStyles = makeStyles(() => ({
+  who: { alignItems: 'center', gap: spacing.sm, paddingTop: spacing.xs },
+}));

@@ -1,14 +1,11 @@
 import { useLocalSearchParams } from 'expo-router';
-import { Placeholder } from '@/components/Placeholder';
+import { ProfileScreen } from '@/components/me/ProfileView';
 
-/** "/me/alumni/[id]" */
+/**
+ * "/me/alumni/[id]": an alumni profile (mock-up HfAlumniProfile). Athletes may open alumni
+ * profiles; the API shapes it for the viewer like any other profile.
+ */
 export default function AlumniProfile() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  return (
-    <Placeholder
-      title={`Alumni profile ${id}`}
-      wireframe="L4"
-      links={[{ label: 'Back to alumni', href: '/me/alumni', replace: true }]}
-    />
-  );
+  return <ProfileScreen id={id} back="Alumni" alumni />;
 }
