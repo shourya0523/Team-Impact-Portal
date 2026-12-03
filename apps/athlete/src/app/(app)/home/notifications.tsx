@@ -1,21 +1,21 @@
 import { router } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import type { Notification, NotificationKind } from '@team-impact/contracts';
 import { colors, radius, spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { shortDate } from '@/components/format';
 import { Async, Gutter, Screen } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
-import { Button, Card, Icon, Text, type IconName } from '@/ui';
+import { Button, Card, Icon, Text, type IconName, makeStyles, useTheme } from '@/ui';
 
 const TILE = 40;
 const DOT = 10;
 
 const ICON: Record<NotificationKind, IconName> = {
   join_approved: 'check',
-  reply: 'comment',
+  reply: 'bubble',
   event: 'calendar',
-  announcement: 'megaphone',
+  announcement: 'horn',
   warning: 'flag',
 };
 
@@ -34,6 +34,8 @@ const open = (n: Notification) => {
  * Team Impact announcements, newest first. Which kinds arrive follows your notification settings.
  */
 export default function Notifications() {
+  const styles = useStyles();
+  const theme = useTheme();
   const { state, reload } = useApi(() => api.notifications());
 
   const tap = (n: Notification) => {
@@ -68,7 +70,7 @@ export default function Notifications() {
                       <Icon
                         name={ICON[n.kind]}
                         size={18}
-                        color={n.kind === 'announcement' ? colors.onBrand.text : colors.brand}
+                        color={n.kind === 'announcement' ? colors.white : theme.text.primary}
                       />
                     </View>
                     <View style={styles.grow}>
@@ -85,7 +87,7 @@ export default function Notifications() {
               ))
             ) : (
               <View style={styles.empty}>
-                <Text variant="display" size="xs" color="brand">
+                <Text variant="display" size="xs" color="ink">
                   All caught up
                 </Text>
                 <Text variant="small" color="secondary" style={styles.center}>
@@ -105,15 +107,15 @@ export default function Notifications() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((t) => ({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   grow: { flex: 1, gap: spacing.xs },
   center: { textAlign: 'center' },
   tile: {
     width: TILE,
     height: TILE,
-    borderRadius: radius.md,
-    backgroundColor: colors.brandTint,
+    borderRadius: radius.control,
+    backgroundColor: t.tint.pressed,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -122,10 +124,10 @@ const styles = StyleSheet.create({
   empty: {
     borderWidth: 2,
     borderStyle: 'dashed',
-    borderColor: colors.line,
-    borderRadius: radius.xl,
+    borderColor: t.hairline,
+    borderRadius: radius.box,
     padding: spacing.lg,
     alignItems: 'center',
     gap: spacing.sm,
   },
-});
+}));

@@ -2,9 +2,11 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
-import { colors, layout, radius, spacing } from '@team-impact/ui-tokens';
+import { layout, radius, spacing } from '@team-impact/ui-tokens';
+import { LitEdge } from './LitEdge';
 import { timing } from './motion';
 import { Text } from './Text';
+import { chrome, makeStyles } from './theme';
 import { useReducedMotion } from './useReducedMotion';
 
 export type SheetProps = {
@@ -14,8 +16,12 @@ export type SheetProps = {
   children: ReactNode;
 };
 
-/** Bottom sheet. Slides up and fades the scrim; under reduced motion it only fades. */
+/**
+ * Bottom sheet: an overlay, so it is glass with a lit top edge. Slides up and fades the scrim; under
+ * reduced motion it only fades.
+ */
 export function Sheet({ visible, title, onClose, children }: SheetProps) {
+  const styles = useStyles();
   const reduced = useReducedMotion();
   const [mounted, setMounted] = useState(visible);
   const progress = useSharedValue(0);
@@ -32,7 +38,7 @@ export function Sheet({ visible, title, onClose, children }: SheetProps) {
     }
   }, [visible, progress]);
 
-  const scrim = useAnimatedStyle(() => ({ opacity: progress.value * 0.5 }));
+  const scrim = useAnimatedStyle(() => ({ opacity: progress.value }));
   const panel = useAnimatedStyle(() => ({
     opacity: progress.value,
     transform: [{ translateY: reduced ? 0 : (1 - progress.value) * spacing['3xl'] }],
@@ -50,6 +56,9 @@ export function Sheet({ visible, title, onClose, children }: SheetProps) {
           <Animated.View style={[StyleSheet.absoluteFill, styles.scrim, scrim]} />
         </Pressable>
         <Animated.View accessibilityViewIsModal style={[styles.panel, panel]}>
+          <View style={styles.lit}>
+            <LitEdge />
+          </View>
           <Text variant="display" size="sm">
             {title}
           </Text>
@@ -60,17 +69,21 @@ export function Sheet({ visible, title, onClose, children }: SheetProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((t) => ({
   root: { flex: 1, justifyContent: 'flex-end' },
-  scrim: { backgroundColor: colors.ink },
+  scrim: { backgroundColor: t.scrim },
   panel: {
+    ...chrome(t),
     alignSelf: 'center',
     width: '100%',
     maxWidth: layout.maxContentWidth,
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: radius.card,
-    borderTopRightRadius: radius.card,
+    borderTopLeftRadius: radius.box,
+    borderTopRightRadius: radius.box,
+    borderWidth: 1,
+    borderColor: t.glass.light.border,
+    overflow: 'hidden',
     padding: spacing.lg,
     gap: spacing.md,
   },
-});
+  lit: { position: 'absolute', top: 0, left: 0, right: 0 },
+}));

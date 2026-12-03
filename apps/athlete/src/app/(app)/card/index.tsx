@@ -1,14 +1,24 @@
 import { router, type Href } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 import { AthleteCard } from '@team-impact/ui-primitives/native';
-import { colors, spacing } from '@team-impact/ui-tokens';
+import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { toCardData } from '@/components/cardData';
 import { Async, ErrorText, Gutter, Screen, SectionLabel } from '@/components/ui';
 import { shortDate } from '@/components/format';
 import { useApi } from '@/hooks/useApi';
-import { Badge, Button, Card, Icon, Text, useReducedMotion, type IconName } from '@/ui';
+import {
+  Pill,
+  Button,
+  Card,
+  Icon,
+  Text,
+  useReducedMotion,
+  type IconName,
+  makeStyles,
+  useTheme,
+} from '@/ui';
 
 /** Widest the card gets on tablets and web. */
 const MAX_CARD_WIDTH = 360;
@@ -24,16 +34,18 @@ function Row({
   detail: string;
   href: Href;
 }) {
+  const styles = useStyles();
+  const theme = useTheme();
   return (
     <Card onPress={() => router.push(href)} label={label} style={styles.row}>
-      <Icon name={icon} size={20} color={colors.brand} />
+      <Icon name={icon} size={20} color={theme.text.primary} />
       <View style={styles.grow}>
         <Text weight="semibold">{label}</Text>
         <Text variant="small" color="secondary">
           {detail}
         </Text>
       </View>
-      <Icon name="chevron" size={18} color={colors.text.muted} />
+      <Icon name="chevron" size={18} color={theme.text.muted} />
     </Card>
   );
 }
@@ -43,6 +55,8 @@ function Row({
  * publish; afterwards the card itself, its status and what to do next.
  */
 export default function CardHome() {
+  const styles = useStyles();
+  const theme = useTheme();
   const { width } = useWindowDimensions();
   const reduceMotion = useReducedMotion();
   const { state, reload } = useApi(() => api.myCard());
@@ -70,12 +84,12 @@ export default function CardHome() {
                 label="Review what we read from your resume"
                 style={[styles.row, styles.tint]}
               >
-                <Icon name="check" size={20} color={colors.brand} />
+                <Icon name="check" size={20} color={theme.text.primary} />
                 <View style={styles.grow}>
-                  <Text weight="semibold" color="brand">
+                  <Text weight="semibold" color="ink">
                     Review your resume
                   </Text>
-                  <Text variant="small" color="brand">
+                  <Text variant="small" color="ink">
                     Nothing from it shows on your card until you check and confirm it.
                   </Text>
                 </View>
@@ -85,15 +99,12 @@ export default function CardHome() {
             {card ? (
               <>
                 <View style={styles.badges}>
-                  <Badge
-                    caps
-                    variant={card.visibility.published ? 'success' : 'warning'}
+                  <Pill
+                    tone={card.visibility.published ? 'neutral' : 'attention'}
                     label={card.visibility.published ? 'Published' : 'Not published'}
                   />
-                  {card.visibility.openToRecruiting && (
-                    <Badge caps variant="brandTint" icon="briefcase" label="Open to recruiting" />
-                  )}
-                  <Badge label={`Season ${card.season} · updated ${shortDate(card.updatedAt)}`} />
+                  {card.visibility.openToRecruiting && <Pill label="Open to recruiting" />}
+                  <Pill label={`Season ${card.season} · updated ${shortDate(card.updatedAt)}`} />
                 </View>
                 <View style={styles.cardWrap}>
                   <AthleteCard
@@ -108,7 +119,7 @@ export default function CardHome() {
               </>
             ) : (
               <Card>
-                <Text variant="display" size="sm" color="brand">
+                <Text variant="display" size="sm" color="ink">
                   Build your card
                 </Text>
                 <Text color="secondary">
@@ -171,7 +182,7 @@ export default function CardHome() {
               <>
                 <SectionLabel>Your card</SectionLabel>
                 <Row
-                  icon="user"
+                  icon="person"
                   label="Edit card"
                   detail="Change any field, then publish"
                   href="/card/editor"
@@ -209,12 +220,12 @@ export default function CardHome() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((t) => ({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  tint: { backgroundColor: colors.brandTint, borderColor: colors.brandTint },
+  tint: { backgroundColor: t.tint.pressed, borderColor: t.tint.pressed },
   grow: { flex: 1, gap: spacing.xs },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   cardWrap: { alignItems: 'center', paddingVertical: spacing.sm },
   center: { textAlign: 'center' },
   actions: { flexDirection: 'row', gap: spacing.sm },
-});
+}));

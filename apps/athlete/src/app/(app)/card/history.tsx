@@ -5,7 +5,7 @@ import { entryText } from '@/components/cardData';
 import { shortDate } from '@/components/format';
 import { Async, Gutter, Screen, SectionLabel } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
-import { Badge, Card, Text } from '@/ui';
+import { Pill, Card, Text } from '@/ui';
 
 /** "/card/history": every card the athlete published, grouped by season. Only they see these. */
 export default function CardHistory() {
@@ -30,9 +30,9 @@ export default function CardHistory() {
                         <View style={styles.between}>
                           <Text weight="semibold">Version {v.version}</Text>
                           {i === 0 && season === versions[0]?.season ? (
-                            <Badge caps variant="success" label="Current" />
+                            <Pill label="Current" />
                           ) : (
-                            <Badge label={`Published ${shortDate(v.publishedAt)}`} />
+                            <Pill label={`Published ${shortDate(v.publishedAt)}`} />
                           )}
                         </View>
                         <Text variant="small" color="secondary">

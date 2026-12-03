@@ -1,6 +1,6 @@
 /**
  * Reanimated equivalents of the motion tokens. Every value comes from @team-impact/ui-tokens, so
- * the portal (Motion) and the app (Reanimated) stay in step.
+ * the portal (CSS) and the app (Reanimated) stay in step. Only transform and opacity animate.
  */
 import { Easing } from 'react-native-reanimated';
 import { duration, easing, spring } from '@team-impact/ui-tokens';

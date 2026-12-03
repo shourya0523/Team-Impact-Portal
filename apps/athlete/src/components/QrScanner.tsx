@@ -2,8 +2,8 @@ import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'ex
 import { useEffect, useRef } from 'react';
 import { ActivityIndicator, Linking, Platform, StyleSheet, View } from 'react-native';
 import { codeFromScan } from '@team-impact/contracts';
-import { colors, radius, spacing } from '@team-impact/ui-tokens';
-import { Button, Text } from '@/ui';
+import { radius, spacing } from '@team-impact/ui-tokens';
+import { Button, Text, makeStyles, useTheme } from '@/ui';
 const FRAME_BORDER = 3;
 
 export function QrScanner({
@@ -17,6 +17,8 @@ export function QrScanner({
   onScan: (code: string | null) => void;
   onTypeInstead: () => void;
 }) {
+  const styles = useStyles();
+  const theme = useTheme();
   const [permission, requestPermission] = useCameraPermissions();
   const handled = useRef(false);
 
@@ -30,7 +32,9 @@ export function QrScanner({
     onScan(codeFromScan(data));
   };
   if (!permission) {
-    return <ActivityIndicator color={colors.brand} accessibilityLabel="Checking camera access" />;
+    return (
+      <ActivityIndicator color={theme.text.primary} accessibilityLabel="Checking camera access" />
+    );
   }
   if (!permission.granted) {
     const canOpenSettings = !permission.canAskAgain && Platform.OS !== 'web';
@@ -67,15 +71,15 @@ export function QrScanner({
     </View>
   );
 }
-const styles = StyleSheet.create({
+const useStyles = makeStyles((t) => ({
   wrap: { gap: spacing.md },
   ask: { gap: spacing.sm },
   viewfinder: {
     width: '100%',
     aspectRatio: 1,
-    borderRadius: radius.card,
+    borderRadius: radius.box,
     overflow: 'hidden',
-    backgroundColor: colors.ink,
+    backgroundColor: t.text.primary,
   },
   frame: {
     position: 'absolute',
@@ -84,8 +88,8 @@ const styles = StyleSheet.create({
     right: '15%',
     bottom: '15%',
     borderWidth: FRAME_BORDER,
-    borderColor: colors.surface,
-    borderRadius: radius.xl,
+    borderColor: t.glass.dark.top,
+    borderRadius: radius.box,
   },
   center: { textAlign: 'center' },
-});
+}));

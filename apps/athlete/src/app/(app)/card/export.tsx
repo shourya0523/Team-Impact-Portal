@@ -8,7 +8,7 @@ import {
   type AthleteCardData,
   type CardSide,
 } from '@team-impact/ui-primitives/native';
-import { colors, radius, spacing } from '@team-impact/ui-tokens';
+import { radius, spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { exportCardData, fileNameFor } from '@/components/cardExport';
 import { cardPng, download } from '@/components/cardPng';
@@ -16,7 +16,7 @@ import { shareCardFace } from '@/components/cardShare';
 import { Async, ErrorText, Gutter, Screen, SectionLabel } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
-import { Button, Card, Icon, Text } from '@/ui';
+import { Button, Card, Icon, Text, useTheme } from '@/ui';
 
 const MAX_PREVIEW = 320;
 const SIDES: readonly CardSide[] = ['front', 'back'];
@@ -30,6 +30,7 @@ const SIDE_LABEL: Record<CardSide, string> = { front: 'Front', back: 'Back' };
  * snapshots `AthleteCardFace` and opens the share sheet; the web draws the face on a canvas.
  */
 export default function ExportCard() {
+  const theme = useTheme();
   const { role } = useRole();
   return (
     <Screen eyebrow="Impact Card" title="Export as image" back>
@@ -38,7 +39,7 @@ export default function ExportCard() {
       ) : (
         <Gutter>
           <Card style={styles.note}>
-            <Icon name="card" size={20} color={colors.brand} />
+            <Icon name="card" size={20} color={theme.text.primary} />
             <Text variant="small" color="secondary" style={styles.grow}>
               Only athletes and alumni athletes have an Impact Card to export.
             </Text>
@@ -166,5 +167,5 @@ const styles = StyleSheet.create({
   grow: { flex: 1 },
   side: { gap: spacing.sm },
   center: { alignItems: 'center' },
-  preview: { borderRadius: radius.card },
+  preview: { borderRadius: radius.box },
 });

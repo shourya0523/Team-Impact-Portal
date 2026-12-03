@@ -1,6 +1,6 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -23,18 +23,20 @@ import {
   springConfig,
   timing,
   useReducedMotion,
+  makeStyles,
 } from '@/ui';
 
 const STAMP_BORDER = 6;
-/** The stamp drops in large and tilted, then settles at a slight angle. */
-const STAMP_FROM = { scale: 2.2, rotate: -14 };
-const STAMP_REST = -8;
+/** The stamp drops in large, then settles flat (Signing Day v2: no tilt). */
+const STAMP_FROM = { scale: 2.2, rotate: 0 };
+const STAMP_REST = 0;
 
 /**
  * The SIGNED stamp: lands with the earned-moment spring. Under reduced motion there is no stamp
  * movement at all, only a fade.
  */
 function Stamp({ date }: { date: string }) {
+  const styles = useStyles();
   const reduced = useReducedMotion();
   const land = useSharedValue(0);
   const fade = useSharedValue(0);
@@ -54,10 +56,10 @@ function Stamp({ date }: { date: string }) {
   });
   return (
     <Animated.View style={[styles.stamp, style]} accessible accessibilityLabel={`Signed, ${date}`}>
-      <Text variant="display" size="xxl" color="onBrand" accessibilityRole="none">
+      <Text variant="display" size="xl" color="ink" accessibilityRole="none">
         Signed
       </Text>
-      <Text variant="eyebrow" color="onBrand">
+      <Text variant="eyebrow" color="ink">
         {date}
       </Text>
     </Animated.View>
@@ -69,6 +71,7 @@ function Stamp({ date }: { date: string }) {
  * pending screen sees the coach's approval. `?teamId=` names the team (else the newest one).
  */
 export default function Signed() {
+  const styles = useStyles();
   const params = useLocalSearchParams<{ teamId?: string; teamName?: string }>();
   const { role, me } = useRole();
   const insets = useSafeAreaInsets();
@@ -105,20 +108,20 @@ export default function Signed() {
           { paddingTop: insets.top + spacing.lg, paddingBottom: insets.bottom + spacing.lg },
         ]}
       >
-        <Progress step={3} total={3} onNavy />
+        <Progress step={3} total={3} />
         <View style={styles.hero}>
           <Stamp date={date} />
           <FadeSlideIn delay={duration.stamp}>
             <View style={styles.welcome}>
               {team && <TeamAvatar name={team.name} teamColor={team.color} size="lg" />}
-              <Text variant="display" size="lg" color="onBrand" style={styles.center}>
+              <Text variant="display" size="lg" color="ink" style={styles.center}>
                 {teamLabel ? `Welcome to ${teamLabel}` : 'Welcome to the team'}
               </Text>
-              <Text color="onBrandSecondary" style={styles.center}>
+              <Text color="secondary" style={styles.center}>
                 {welcome}
               </Text>
               {roster.state.status === 'error' && (
-                <Text weight="semibold" color="onBrand" accessibilityRole="alert">
+                <Text weight="semibold" color="ink" accessibilityRole="alert">
                   Couldn’t load the team: {roster.state.error.message}
                 </Text>
               )}
@@ -130,7 +133,7 @@ export default function Signed() {
             {role === 'athlete' && (
               <Button
                 label="Make your Impact Card"
-                variant="onBrand"
+                variant="primary"
                 size="lg"
                 onPress={() => router.replace('/card')}
               />
@@ -138,14 +141,14 @@ export default function Signed() {
             {role === 'parent' && (
               <Button
                 label="Set up your child’s profile"
-                variant="onBrand"
+                variant="primary"
                 size="lg"
                 onPress={() => router.replace('/child')}
               />
             )}
             <Button
               label="Enter the app"
-              variant={role === 'athlete' || role === 'parent' ? 'ghostOnBrand' : 'onBrand'}
+              variant={role === 'athlete' || role === 'parent' ? 'ghost' : 'secondary'}
               size="lg"
               onPress={next}
             />
@@ -156,8 +159,8 @@ export default function Signed() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.brand },
+const useStyles = makeStyles((t) => ({
+  screen: { flex: 1, backgroundColor: t.ground },
   content: { flexGrow: 1, paddingHorizontal: spacing.lg, gap: spacing.lg },
   hero: {
     flexGrow: 1,
@@ -168,8 +171,8 @@ const styles = StyleSheet.create({
   },
   stamp: {
     borderWidth: STAMP_BORDER,
-    borderColor: colors.onBrand.text,
-    borderRadius: radius.card,
+    borderColor: colors.white,
+    borderRadius: radius.box,
     paddingHorizontal: spacing.xl,
     paddingVertical: spacing.sm,
     alignItems: 'center',
@@ -177,4 +180,4 @@ const styles = StyleSheet.create({
   welcome: { alignItems: 'center', gap: spacing.sm },
   center: { textAlign: 'center' },
   actions: { gap: spacing.sm },
-});
+}));

@@ -38,7 +38,7 @@ export function ContactLinks({ contact, ownerId }: { contact: SharedContact; own
     <Text
       key={l.url}
       variant="small"
-      color="brand"
+      color="ink"
       accessibilityRole="link"
       onPress={() => {
         track({ name: 'contact.viewed', properties: { channel: l.channel }, subjectId: ownerId });

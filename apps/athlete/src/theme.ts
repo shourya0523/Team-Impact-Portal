@@ -1,47 +1,30 @@
 import type { CommunityKind } from '@team-impact/contracts';
-import { colors } from '@team-impact/ui-tokens';
+import { alpha, colors } from '@team-impact/ui-tokens';
 import type { TextColor } from '@/ui';
 
 /**
- * App-level styling composed from the Signing Day tokens (TI-72): navy and action red on warm
- * paper. Colours live in @team-impact/ui-tokens only; this file just picks which token goes where.
+ * App-level styling composed from the Signing Day tokens (TI-72): dark glass with the action red. Colours live in @team-impact/ui-tokens only; this file just picks which token goes where.
  */
 
 /**
- * Each community kind's cover band, decorative monogram, icon and label colour, plus the text
- * colour that reads on the band (`onBand`, AA-checked in ui-tokens `textPairs`).
+ * Each community kind's cover band and the decorative monogram on it. Bands are dark fills in both
+ * themes, so white text (`onFill`) always reads on them (AA-checked in ui-tokens `textPairs`).
  */
 export const KIND_STYLE: Record<
   CommunityKind,
-  { band: string; monogram: string; icon: string; label: string; onBand: TextColor }
+  { band: string; monogram: string; onBand: TextColor }
 > = {
-  team: {
-    band: colors.brand,
-    monogram: colors.brandRaised,
-    icon: colors.brand,
-    label: colors.brand,
-    onBand: 'onBrand',
-  },
-  team_impact: {
-    band: colors.action,
-    monogram: colors.red,
-    icon: colors.action,
-    label: colors.actionPressed,
-    onBand: 'onBrand',
-  },
+  team: { band: colors.brand, monogram: alpha(colors.white, 0.16), onBand: 'onFill' },
+  team_impact: { band: colors.action, monogram: alpha(colors.white, 0.2), onBand: 'onFill' },
   interest: {
-    band: colors.accent.bg,
-    monogram: colors.accent.deep,
-    icon: colors.accent.text,
-    label: colors.accent.text,
-    onBand: 'ink',
+    band: colors.card.surfaceRaised,
+    monogram: alpha(colors.white, 0.14),
+    onBand: 'onFill',
   },
   medical: {
-    band: colors.brandTint,
-    monogram: colors.onBrand.secondary,
-    icon: colors.brand,
-    label: colors.brand,
-    onBand: 'brand',
+    band: colors.card.art.navyDeep,
+    monogram: alpha(colors.white, 0.14),
+    onBand: 'onFill',
   },
 };
 

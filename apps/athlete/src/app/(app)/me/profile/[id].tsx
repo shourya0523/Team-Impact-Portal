@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect } from 'react';
-import { Linking, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Linking, View, useWindowDimensions } from 'react-native';
 import type {
   ChildProfile,
   ContactSharing,
@@ -10,7 +10,7 @@ import type {
   TeamSummary,
 } from '@team-impact/contracts';
 import { AthleteCard } from '@team-impact/ui-primitives/native';
-import { colors, spacing } from '@team-impact/ui-tokens';
+import { spacing } from '@team-impact/ui-tokens';
 import { api, track } from '@/api';
 import { toCardData } from '@/components/cardData';
 import { ROLE_LABEL, KIND_LABEL } from '@/components/format';
@@ -18,7 +18,17 @@ import { ReportButton } from '@/components/Report';
 import { Async, Chip, Gutter, Screen, SectionLabel } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
-import { Avatar, Badge, Card, Icon, TeamAvatar, Text, useReducedMotion } from '@/ui';
+import {
+  Avatar,
+  Pill,
+  Card,
+  Icon,
+  TeamAvatar,
+  Text,
+  useReducedMotion,
+  makeStyles,
+  useTheme,
+} from '@/ui';
 
 const MAX_CARD_WIDTH = 360;
 
@@ -31,6 +41,7 @@ const HREF: Record<Channel, (value: string) => string> = {
 };
 
 function Teams({ teams }: { teams: TeamSummary[] }) {
+  const styles = useStyles();
   if (teams.length === 0) return null;
   return (
     <>
@@ -51,10 +62,12 @@ function Teams({ teams }: { teams: TeamSummary[] }) {
 }
 
 function OnlyTeam({ children }: { children: string }) {
+  const styles = useStyles();
+  const theme = useTheme();
   return (
     <Card style={[styles.row, styles.tint]}>
-      <Icon name="lock" size={18} color={colors.brand} />
-      <Text variant="small" color="brand" style={styles.grow}>
+      <Icon name="lock" size={18} color={theme.text.primary} />
+      <Text variant="small" color="ink" style={styles.grow}>
         {children}
       </Text>
     </Card>
@@ -62,6 +75,7 @@ function OnlyTeam({ children }: { children: string }) {
 }
 
 function Person({ p }: { p: PersonProfile }) {
+  const styles = useStyles();
   const { width } = useWindowDimensions();
   const reduceMotion = useReducedMotion();
   const channels = [
@@ -89,7 +103,7 @@ function Person({ p }: { p: PersonProfile }) {
     <Gutter>
       <View style={styles.row}>
         <Avatar name={`${p.user.firstName} ${p.user.lastName}`} role={p.user.role} size="lg" />
-        <Badge caps variant="brandTint" label={ROLE_LABEL[p.user.role]} />
+        <Pill label={ROLE_LABEL[p.user.role]} />
       </View>
       {/* A recruiter's profile sits under their company (PRD §2). */}
       {p.company && (
@@ -115,7 +129,7 @@ function Person({ p }: { p: PersonProfile }) {
                 <Text variant="caption" color="muted">
                   {c.label}
                 </Text>
-                <Text selectable color="brand" accessibilityRole="link" onPress={() => open(c)}>
+                <Text selectable color="ink" accessibilityRole="link" onPress={() => open(c)}>
                   {c.value}
                 </Text>
               </View>
@@ -146,11 +160,12 @@ function Person({ p }: { p: PersonProfile }) {
 }
 
 function Teen({ p }: { p: TeenProfile }) {
+  const styles = useStyles();
   return (
     <Gutter>
       <View style={styles.row}>
         <Avatar name={`${p.user.firstName} ${p.user.lastName}`} role="teen" size="lg" />
-        <Badge caps variant="brandTint" label={ROLE_LABEL.teen} />
+        <Pill label={ROLE_LABEL.teen} />
       </View>
       <OnlyTeam>Visible only to the team. Never in search or recruiter views.</OnlyTeam>
       <Teams teams={p.teams} />
@@ -159,12 +174,13 @@ function Teen({ p }: { p: TeenProfile }) {
 }
 
 function Child({ p }: { p: ChildProfile }) {
+  const styles = useStyles();
   return (
     <Gutter>
       <View style={styles.row}>
         <Avatar name={p.firstName} uri={p.photoUrl ?? undefined} size="lg" />
         <View style={styles.grow}>
-          <Text variant="display" size="sm" color="brand">
+          <Text variant="display" size="sm" color="ink">
             {p.firstName}, {p.age}
           </Text>
           <Text variant="small" color="secondary">
@@ -243,10 +259,10 @@ export default function ProfileScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((t) => ({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  tint: { backgroundColor: colors.brandTint, borderColor: colors.brandTint },
+  tint: { backgroundColor: t.tint.pressed, borderColor: t.tint.pressed },
   grow: { flex: 1, gap: spacing.xs },
   center: { alignItems: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-});
+}));

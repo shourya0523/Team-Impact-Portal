@@ -1,12 +1,12 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { RESUME_UPLOAD_LIMITS } from '@team-impact/contracts';
-import { colors, spacing } from '@team-impact/ui-tokens';
+import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { pickResume, type PickedResume, type ResumeKind } from '@/components/resumeFile';
 import { ErrorText, Gutter, Screen, SectionLabel } from '@/components/ui';
-import { Badge, Button, Card, Icon, Input, Text } from '@/ui';
+import { Pill, Button, Card, Icon, Input, Text, makeStyles, useTheme } from '@/ui';
 
 const MB = 1024 * 1024;
 
@@ -16,6 +16,8 @@ const MB = 1024 * 1024;
  * checks it on the next screen. In development the reader can also be tried with pasted text.
  */
 export default function UploadResume() {
+  const styles = useStyles();
+  const theme = useTheme();
   const [file, setFile] = useState<PickedResume | null>(null);
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -45,8 +47,8 @@ export default function UploadResume() {
     <Screen eyebrow="Impact Card" title="Upload resume" back>
       <Gutter>
         <Card style={styles.note}>
-          <Icon name="lock" size={18} color={colors.brand} />
-          <Text variant="small" color="brand" style={styles.grow}>
+          <Icon name="lock" size={18} color={theme.text.primary} />
+          <Text variant="small" color="ink" style={styles.grow}>
             We read your resume and suggest card fields. Nothing shows on your card, or to anyone,
             until you check and confirm it. We don’t keep addresses or birthdates, and the file is
             deleted after reading.
@@ -69,8 +71,8 @@ export default function UploadResume() {
         </Text>
         {file && (
           <View style={styles.row}>
-            <Badge label={file.fileName} />
-            <Badge label={`${Math.max(1, Math.round(file.sizeBytes / 1024))} KB`} />
+            <Pill label={file.fileName} />
+            <Pill label={`${Math.max(1, Math.round(file.sizeBytes / 1024))} KB`} />
           </View>
         )}
 
@@ -117,14 +119,14 @@ export default function UploadResume() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((t) => ({
   note: {
     flexDirection: 'row',
     gap: spacing.sm,
     alignItems: 'center',
-    backgroundColor: colors.brandTint,
-    borderColor: colors.brandTint,
+    backgroundColor: t.tint.pressed,
+    borderColor: t.tint.pressed,
   },
   grow: { flex: 1 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-});
+}));

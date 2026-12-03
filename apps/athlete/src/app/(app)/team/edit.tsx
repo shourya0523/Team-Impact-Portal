@@ -3,7 +3,6 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { HexColor, type Team } from '@team-impact/contracts';
 import {
-  colors,
   isReadableTeamColor,
   layout,
   onTeamColor,
@@ -15,11 +14,12 @@ import { api } from '@/api';
 import { NoTeam, useTeamId } from '@/components/team';
 import { Async, ErrorText, Gutter, Screen } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
-import { Button, Card, Input, Text } from '@/ui';
+import { Button, Card, Input, Text, useTheme } from '@/ui';
 
 const SWATCH = layout.avatar.lg;
 
 function EditForm({ team }: { team: Team }) {
+  const theme = useTheme();
   const [name, setName] = useState(team.name);
   const [about, setAbout] = useState(team.about ?? '');
   const [color, setColor] = useState(team.color ?? '');
@@ -30,7 +30,7 @@ function EditForm({ team }: { team: Team }) {
   const colorError = !typed
     ? undefined
     : !HexColor.safeParse(typed).success
-      ? `Use a 6-digit hex colour like ${colors.brand}`
+      ? `Use a 6-digit hex colour like ${theme.text.primary}`
       : !isReadableTeamColor(typed)
         ? 'Text can’t be read on this colour. Pick a darker or lighter one.'
         : undefined;
@@ -96,7 +96,7 @@ function EditForm({ team }: { team: Team }) {
           <View style={styles.grow}>
             <Input
               label="Hex colour"
-              placeholder={colors.brand}
+              placeholder={theme.text.primary}
               value={color}
               onChangeText={setColor}
               autoCapitalize="characters"
@@ -149,7 +149,7 @@ const styles = StyleSheet.create({
   swatch: {
     width: SWATCH,
     height: SWATCH,
-    borderRadius: radius.lg,
+    borderRadius: radius.box,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: spacing.lg,

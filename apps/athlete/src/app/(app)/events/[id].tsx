@@ -2,14 +2,14 @@ import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { CalendarEvent, RsvpStatus } from '@team-impact/contracts';
-import { colors, spacing } from '@team-impact/ui-tokens';
+import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { HeldNote } from '@/components/activity';
 import { dateTime, ROLE_LABEL, shortDate } from '@/components/format';
 import { Async, ErrorText, Gutter, Screen, Segmented, SectionLabel } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
-import { Avatar, Badge, Card, Icon, Text } from '@/ui';
+import { Avatar, Pill, Card, Icon, Text, useTheme } from '@/ui';
 
 const ANSWERS: { value: RsvpStatus; label: string }[] = [
   { value: 'going', label: 'Going' },
@@ -42,10 +42,7 @@ function Attendees({ eventId }: { eventId: string }) {
                   {ROLE_LABEL[a.user.role]} · {shortDate(a.respondedAt)}
                 </Text>
               </View>
-              <Badge
-                label={STATUS_LABEL[a.status]}
-                variant={a.status === 'going' ? 'success' : 'neutral'}
-              />
+              <Pill label={STATUS_LABEL[a.status]} />
             </View>
           ))}
         </Card>
@@ -56,6 +53,7 @@ function Attendees({ eventId }: { eventId: string }) {
 
 /** "/events/[id]": what, when, where, who made it (and their role), RSVP, and the organizer's list. */
 export default function EventDetail() {
+  const theme = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { me } = useRole();
   const { state } = useApi(() => api.event(id), [id]);
@@ -77,14 +75,14 @@ export default function EventDetail() {
               {held && <HeldNote what="event" />}
               <Card>
                 <View style={styles.line}>
-                  <Icon name="calendar" size={18} color={colors.brand} />
+                  <Icon name="calendar" size={18} color={theme.text.primary} />
                   <Text weight="semibold" style={styles.grow}>
                     {dateTime(e.startsAt)}
                     {e.endsAt ? ` – ${dateTime(e.endsAt)}` : ''}
                   </Text>
                 </View>
                 <View style={styles.line}>
-                  <Icon name="pin" size={18} color={colors.brand} />
+                  <Icon name="pin" size={18} color={theme.text.primary} />
                   <Text style={styles.grow}>{e.location}</Text>
                 </View>
                 {e.details && <Text color="secondary">{e.details}</Text>}

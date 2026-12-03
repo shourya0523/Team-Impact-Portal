@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { colors, layout, radius, spacing } from '@team-impact/ui-tokens';
 import { sampleTeams } from '@/fixtures/teams';
 import {
   Avatar,
-  Badge,
+  Pill,
   Button,
   Card,
   FadeSlideIn,
@@ -13,10 +13,12 @@ import {
   Sheet,
   TeamAvatar,
   Text,
+  makeStyles,
 } from '@/ui';
 
 /** Sample screen: every Signing Day token on one page. Real screens replace it in later tickets. */
 export function TokenSample() {
+  const styles = useStyles();
   const [open, setOpen] = useState(false);
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
@@ -31,8 +33,8 @@ export function TokenSample() {
       </FadeSlideIn>
       <FadeSlideIn delay={80}>
         <Text variant="body" color="secondary">
-          Find your team, request to join, and get signed. Body text is Barlow 16 on the ground
-          colour.
+          Find your team, request to join, and get signed. Body text is Plus Jakarta Sans 16 on the
+          ground colour.
         </Text>
       </FadeSlideIn>
       <FadeSlideIn delay={160}>
@@ -40,7 +42,7 @@ export function TokenSample() {
           <View style={styles.row}>
             <TeamAvatar name="Austin Hawks" teamColor={sampleTeams.hawks} size="lg" />
             <TeamAvatar name="Rookie Squad" size="lg" />
-            <Badge label="Pending" variant="warning" />
+            <Pill label="Pending" tone="attention" />
           </View>
           <Text variant="small" color="muted">
             Team avatars take a runtime team colour and default to brand.
@@ -49,15 +51,15 @@ export function TokenSample() {
           <Button label="Request to join" size="lg" onPress={() => setOpen(true)} />
           <Button label="Not now" variant="secondary" />
           <View style={styles.row}>
-            <Button label="Brand" variant="brand" size="sm" icon="check" />
-            <Button label="Ink" variant="ink" size="sm" icon="plus" />
+            <Button label="Brand" variant="secondary" size="sm" icon="check" />
+            <Button label="Ink" variant="secondary" size="sm" icon="plus" />
           </View>
           <View style={styles.wrap}>
-            <Badge label="Neutral" />
-            <Badge label="Brand tint" variant="brandTint" />
-            <Badge label="Going" variant="success" />
-            <Badge label="Next up" variant="action" caps />
-            <Badge label="Official" variant="ink" caps icon="shield" />
+            <Pill label="Neutral" />
+            <Pill label="Brand tint" />
+            <Pill label="Going" />
+            <Pill label="Next up" tone="attention" />
+            <Pill label="Official" />
           </View>
           <View style={styles.row}>
             <Avatar name="Dana Rivera" role="coach" />
@@ -70,11 +72,11 @@ export function TokenSample() {
       </FadeSlideIn>
       <FadeSlideIn delay={200}>
         <View style={styles.navy}>
-          <Text variant="eyebrow" color="onBrandSecondary">
+          <Text variant="eyebrow" color="onFillMuted">
             On navy
           </Text>
-          <Button label="Going" variant="onBrand" icon="check" />
-          <Button label="Scan a team QR code" variant="ghostOnBrand" icon="qr" />
+          <Button label="Going" variant="secondary" icon="check" />
+          <Button label="Scan a team QR code" variant="ghost" icon="qr" />
         </View>
       </FadeSlideIn>
       <FadeSlideIn delay={240}>
@@ -92,8 +94,8 @@ export function TokenSample() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.ground },
+const useStyles = makeStyles((t) => ({
+  screen: { flex: 1, backgroundColor: t.ground },
   content: {
     alignSelf: 'center',
     width: '100%',
@@ -106,8 +108,8 @@ const styles = StyleSheet.create({
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   navy: {
     backgroundColor: colors.brand,
-    borderRadius: radius.xl,
+    borderRadius: radius.box,
     padding: spacing.md,
     gap: spacing.sm,
   },
-});
+}));

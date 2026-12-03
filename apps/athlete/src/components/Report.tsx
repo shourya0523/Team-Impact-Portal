@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import {
   REPORT_REASONS,
   type CommunityKind,
@@ -11,7 +11,7 @@ import { colors, layout, radius, spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { describeError } from '@/api/errors';
 import { ErrorText, IconButton } from '@/components/ui';
-import { Button, Input, Sheet, Text } from '@/ui';
+import { Button, Input, Sheet, Text, makeStyles } from '@/ui';
 
 export const REASON_LABEL: Record<ReportReason, string> = {
   bullying: 'Bullying or harassment',
@@ -67,6 +67,7 @@ export function ReportForm({
   onDone,
   onClose,
 }: ReportProps & { onClose: () => void }) {
+  const styles = useStyles();
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -128,7 +129,7 @@ export function ReportForm({
               style={[styles.reason, on && styles.reasonOn]}
             >
               <View style={[styles.dot, on && styles.dotOn]} />
-              <Text weight={on ? 'semibold' : 'regular'} color={on ? 'brand' : 'ink'}>
+              <Text weight={on ? 'semibold' : 'regular'} color={on ? 'ink' : 'ink'}>
                 {REASON_LABEL[r]}
               </Text>
             </Pressable>
@@ -194,7 +195,7 @@ export function ReportButton(props: ReportProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((t) => ({
   reasons: { gap: spacing.xs },
   reason: {
     minHeight: layout.minTouchTarget,
@@ -202,17 +203,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
     paddingHorizontal: spacing.md,
-    borderRadius: radius.md,
+    borderRadius: radius.control,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.hairline,
   },
-  reasonOn: { borderColor: colors.brand, backgroundColor: colors.brandTint },
+  reasonOn: { borderColor: t.text.primary, backgroundColor: t.tint.pressed },
   dot: {
     width: DOT,
     height: DOT,
     borderRadius: DOT / 2,
     borderWidth: 2,
-    borderColor: colors.text.muted,
+    borderColor: t.text.muted,
   },
-  dotOn: { borderColor: colors.brand, backgroundColor: colors.brand },
-});
+  dotOn: { borderColor: t.text.primary, backgroundColor: colors.brand },
+}));

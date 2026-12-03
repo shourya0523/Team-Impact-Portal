@@ -1,16 +1,17 @@
 import { useState } from 'react';
-import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 import { ScrollView } from 'react-native-gesture-handler';
 import * as ImagePicker from 'expo-image-picker';
 import { AthleteCard, sampleAthlete } from '@team-impact/ui-primitives/native';
-import { colors, spacing } from '@team-impact/ui-tokens';
-import { Button, Text, useReducedMotion } from '@/ui';
+import { spacing } from '@team-impact/ui-tokens';
+import { Button, Text, useReducedMotion, makeStyles } from '@/ui';
 
 /** Widest the card gets on tablets and web. */
 const MAX_CARD_WIDTH = 360;
 
 /** Demo of the flippable athlete card with a photo picked from the device library. */
 export const CardDemoScreen = () => {
+  const styles = useStyles();
   const { width } = useWindowDimensions();
   const reduceMotion = useReducedMotion();
   const [photoUri, setPhotoUri] = useState<string | null>(null);
@@ -31,10 +32,10 @@ export const CardDemoScreen = () => {
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.container}>
-      <Text variant="eyebrow" color="action">
+      <Text variant="eyebrow" color="attention">
         Team IMPACT
       </Text>
-      <Text variant="display" size="md" color="brand" style={styles.title}>
+      <Text variant="display" size="md" color="ink" style={styles.title}>
         Your athlete card
       </Text>
       <Text variant="small" color="secondary" style={styles.subtitle}>
@@ -54,7 +55,7 @@ export const CardDemoScreen = () => {
         <Button label={photoUri ? 'Change photo' : 'Upload photo'} size="sm" onPress={pickPhoto} />
         <Button
           label={flipped ? 'Show resume' : 'Show personal'}
-          variant="brand"
+          variant="secondary"
           size="sm"
           onPress={() => setFlipped((value) => !value)}
         />
@@ -63,8 +64,8 @@ export const CardDemoScreen = () => {
   );
 };
 
-const styles = StyleSheet.create({
-  screen: { backgroundColor: colors.ground },
+const useStyles = makeStyles((t) => ({
+  screen: { backgroundColor: t.ground },
   container: {
     flexGrow: 1,
     alignItems: 'center',
@@ -76,4 +77,4 @@ const styles = StyleSheet.create({
   subtitle: { textAlign: 'center', marginTop: spacing.xs },
   card: { marginVertical: spacing.lg },
   actions: { flexDirection: 'row', gap: spacing.sm },
-});
+}));

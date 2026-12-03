@@ -1,4 +1,5 @@
 import type { CardFace } from '@team-impact/contracts';
+import { alpha } from '@team-impact/ui-tokens';
 import {
   CARD_HEIGHT,
   CARD_WIDTH,
@@ -13,7 +14,6 @@ import {
   photoBleed,
   prepareCard,
   webFontFamily,
-  withAlpha,
   type CardFaceArt,
   type CardPalette,
   type CardSide,
@@ -137,7 +137,7 @@ const drawText = (
   ctx.textAlign = align;
   ctx.textBaseline = 'middle';
   if ('letterSpacing' in ctx) ctx.letterSpacing = `${spec.letterSpacing ?? 0}px`;
-  ctx.shadowColor = shadow ? withAlpha(cardColors.ink, 0.45) : 'transparent';
+  ctx.shadowColor = shadow ? alpha(cardColors.ink, 0.45) : 'transparent';
   ctx.shadowBlur = shadow ? 8 : 0;
   ctx.shadowOffsetY = shadow ? 2 : 0;
   let line = spec.uppercase ? value.toUpperCase() : value;
@@ -184,7 +184,7 @@ const drawFront = (ctx: CanvasRenderingContext2D, card: PreparedCard) => {
   if (!card.photoUri) {
     drawText(ctx, card.initials, W / 2, window.y + L.photoHeight / 2, {
       variant: 'initials',
-      color: withAlpha(cardColors.white, 0.92),
+      color: alpha(cardColors.white, 0.92),
       maxWidth: window.w,
       align: 'center',
     });
@@ -237,7 +237,7 @@ const drawFront = (ctx: CanvasRenderingContext2D, card: PreparedCard) => {
   const labelH = lineHeight('statLabel');
   const valueH = lineHeight('rookieValue');
   const rowTop = H - (L.lowerPaddingY + 4) - (L.rookieRowPadding + labelH + 2 + valueH);
-  ctx.fillStyle = withAlpha(cardColors.white, 0.18);
+  ctx.fillStyle = alpha(cardColors.white, 0.18);
   ctx.fillRect(left, rowTop, width, 1);
   const measure = (value: string, variant: CardTextVariant) => {
     const spec: CardTextStyle = cardText[variant];
@@ -332,7 +332,7 @@ const drawBack = (
           {
             value: card.personalLine,
             variant: 'subtle' as const,
-            color: withAlpha(cardColors.white, 0.75),
+            color: alpha(cardColors.white, 0.75),
           },
         ]
       : []),
@@ -397,7 +397,7 @@ const drawBack = (
       const w = ctx.measureText(chip).width + L.chipPaddingX * 2;
       if (x + w > W - pad) break; // one row of whole chips, like the renderers
       roundRect(ctx, x, y, w, chipH, chipH / 2);
-      ctx.fillStyle = withAlpha(cardColors.white, 0.6);
+      ctx.fillStyle = alpha(cardColors.white, 0.6);
       ctx.fill();
       ctx.strokeStyle = palette.band;
       ctx.lineWidth = 1;
@@ -433,7 +433,7 @@ const drawBack = (
     card.facts.forEach((fact, i) => {
       const x = pad + i * (tileW + tileGap);
       roundRect(ctx, x, y, tileW, tileH, L.tileRadius);
-      ctx.fillStyle = withAlpha(cardColors.white, 0.72);
+      ctx.fillStyle = alpha(cardColors.white, 0.72);
       ctx.fill();
       drawText(ctx, fact.label, x + 10, y + 7 + lineHeight('statLabel') / 2, {
         variant: 'statLabel',

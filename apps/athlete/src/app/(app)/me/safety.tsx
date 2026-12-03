@@ -9,7 +9,7 @@ import { REASON_LABEL } from '@/components/Report';
 import { Async, ErrorText, Gutter, Screen, SectionLabel } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
-import { Avatar, Badge, Button, Card, Text } from '@/ui';
+import { Avatar, Pill, Button, Card, Text } from '@/ui';
 
 const TARGET_LABEL: Record<MyReport['target']['kind'], string> = {
   post: 'A post',
@@ -83,10 +83,9 @@ function Reports() {
                     Sent {shortDate(r.createdAt)}
                   </Text>
                 </View>
-                <Badge
+                <Pill
                   label={r.status === 'open' ? 'Under review' : 'Reviewed'}
-                  variant={r.status === 'open' ? 'warning' : 'success'}
-                  caps
+                  tone={r.status === 'open' ? 'attention' : 'neutral'}
                 />
               </View>
             ))

@@ -1,36 +1,34 @@
 import { Text as RNText, type TextProps as RNTextProps, type TextStyle } from 'react-native';
-import { colors, fontWeight, typography, type TypeStyle } from '@team-impact/ui-tokens';
+import {
+  colors,
+  fontFamily,
+  fontWeight,
+  typography,
+  type Theme,
+  type TypeStyle,
+} from '@team-impact/ui-tokens';
 import { nativeFont } from './fonts';
+import { useTheme } from './theme';
 
 export type TextColor =
   | 'ink'
   | 'secondary'
   | 'muted'
-  | 'brand'
-  | 'onBrand'
-  | 'onBrandSecondary'
-  | 'onBrandMuted'
-  | 'action'
-  | 'danger'
-  | 'success'
-  | 'warning'
-  | 'accent';
+  /** White, for text on a filled colour (action red, a team colour, a photo). */
+  | 'onFill'
+  | 'onFillMuted'
+  /** The red accent: an eyebrow, a count, an error. */
+  | 'attention';
 
-const textColor: Record<TextColor, string> = {
-  ink: colors.ink,
-  secondary: colors.text.secondary,
-  muted: colors.text.muted,
-  brand: colors.brand,
-  onBrand: colors.onBrand.text,
-  onBrandSecondary: colors.onBrand.secondary,
-  onBrandMuted: colors.onBrand.muted,
-  // Red text uses actionPressed: `action` itself is 4.2:1 on ground and fails AA for small text.
-  action: colors.actionPressed,
-  danger: colors.danger,
-  success: colors.success.text,
-  warning: colors.warning.text,
-  accent: colors.accent.text,
-};
+export const textColor = (theme: Theme, color: TextColor): string =>
+  ({
+    ink: theme.text.primary,
+    secondary: theme.text.secondary,
+    muted: theme.text.muted,
+    onFill: colors.white,
+    onFillMuted: colors.card.textMuted,
+    attention: theme.attention.text,
+  })[color];
 
 type Weight = 'regular' | 'medium' | 'semibold';
 type DisplaySize = keyof typeof typography.display;
@@ -44,11 +42,13 @@ export const fontFor = (weight: Weight | 'display') =>
 export function typeStyle(t: TypeStyle, weight?: Weight): TextStyle {
   return {
     fontFamily:
-      t.fontWeight === fontWeight.display
+      t.fontFamily === fontFamily.display
         ? nativeFont.display
-        : weight
-          ? fontFor(weight)
-          : nativeFont[t.fontWeight as 400 | 500 | 600],
+        : t.fontFamily === fontFamily.numeral
+          ? nativeFont.numeral
+          : weight
+            ? fontFor(weight)
+            : nativeFont[t.fontWeight as 500 | 600 | 700],
     fontSize: t.fontSize,
     lineHeight: t.lineHeight,
     letterSpacing: t.letterSpacing * t.fontSize,
@@ -57,11 +57,14 @@ export function typeStyle(t: TypeStyle, weight?: Weight): TextStyle {
 }
 
 export type TextProps = RNTextProps & {
-  /** `decor` is the oversized monogram/number behind content; hidden from assistive tech. */
-  variant?: 'display' | 'decor' | 'body' | 'small' | 'caption' | 'eyebrow';
-  /** Size step for `display` (xxl–xs) and `decor` (sm–xl); ignored for other variants. */
+  /**
+   * `display` is the title face; `lead` is post body (17), `body` names and copy (16), `small`
+   * meta (14), `caption` the floor (13). `decor` is the oversized monogram behind content.
+   */
+  variant?: 'display' | 'decor' | 'numeral' | 'lead' | 'body' | 'small' | 'caption' | 'eyebrow';
+  /** Size step for `display` (xl–xs; a screen title is at most xl, 40), `decor` and `numeral`. */
   size?: DisplaySize | DecorSize;
-  /** UI weight; ignored for display/decor (always 800) and eyebrow (always 600). */
+  /** UI weight; ignored for display, decor, numeral and eyebrow. */
   weight?: Weight;
   color?: TextColor;
 };
@@ -70,6 +73,8 @@ const pick = (variant: NonNullable<TextProps['variant']>, size: DisplaySize | De
   if (variant === 'display')
     return typography.display[size as DisplaySize] ?? typography.display.md;
   if (variant === 'decor') return typography.decor[size as DecorSize] ?? typography.decor.md;
+  if (variant === 'numeral')
+    return typography.numeral[size as keyof typeof typography.numeral] ?? typography.numeral.md;
   return typography[variant];
 };
 
@@ -82,6 +87,7 @@ export function Text({
   style,
   ...rest
 }: TextProps) {
+  const theme = useTheme();
   const t = pick(variant, size);
   const decor = variant === 'decor';
   return (
@@ -93,7 +99,7 @@ export function Text({
       {...rest}
       style={[
         typeStyle(t, variant === 'eyebrow' ? 'semibold' : weight),
-        { color: textColor[color] },
+        { color: textColor(theme, color) },
         style,
       ]}
     />

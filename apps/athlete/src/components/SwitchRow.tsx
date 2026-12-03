@@ -1,6 +1,6 @@
-import { Pressable, StyleSheet, View } from 'react-native';
-import { colors, layout, spacing } from '@team-impact/ui-tokens';
-import { Badge, Text } from '@/ui';
+import { Pressable, View } from 'react-native';
+import { layout, spacing } from '@team-impact/ui-tokens';
+import { Pill, Text, makeStyles, useTheme } from '@/ui';
 
 const SWITCH_W = 56;
 const SWITCH_H = 32;
@@ -26,6 +26,8 @@ export function SwitchRow({
   onChange: (next: boolean) => void;
   disabled?: boolean;
 }) {
+  const styles = useStyles();
+  const theme = useTheme();
   return (
     <Pressable
       onPress={() => onChange(!value)}
@@ -39,7 +41,7 @@ export function SwitchRow({
       <View style={styles.text}>
         <View style={styles.label}>
           <Text weight="semibold">{label}</Text>
-          {flag && <Badge caps variant="warning" label={flag} />}
+          {flag && <Pill tone="attention" label={flag} />}
         </View>
         {detail && (
           <Text variant="small" color="secondary">
@@ -51,7 +53,7 @@ export function SwitchRow({
         style={[
           styles.switch,
           {
-            backgroundColor: value ? colors.brand : colors.text.muted,
+            backgroundColor: value ? theme.text.primary : theme.text.muted,
             alignItems: value ? 'flex-end' : 'flex-start',
           },
         ]}
@@ -62,7 +64,7 @@ export function SwitchRow({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((t) => ({
   row: {
     minHeight: layout.minTouchTarget,
     flexDirection: 'row',
@@ -80,5 +82,5 @@ const styles = StyleSheet.create({
     padding: (SWITCH_H - KNOB) / 2,
     justifyContent: 'center',
   },
-  knob: { width: KNOB, height: KNOB, borderRadius: KNOB / 2, backgroundColor: colors.surface },
-});
+  knob: { width: KNOB, height: KNOB, borderRadius: KNOB / 2, backgroundColor: t.glass.dark.top },
+}));

@@ -5,23 +5,24 @@ import {
   type Community,
   MEMBERS_PRIVATE_MEDICAL,
 } from '@team-impact/contracts';
-import { colors, radius, spacing } from '@team-impact/ui-tokens';
+import { radius, spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { monthDay, ROLE_LABEL, shortDate } from '@/components/format';
 import { Async } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
 import { KIND_STYLE } from '@/theme';
-import { Avatar, Badge, Card, Icon, Text, type IconName } from '@/ui';
+import { Avatar, Pill, Card, Icon, Text, type IconName, useTheme } from '@/ui';
 
 const TILE_WIDTH = 56;
 const TILE_HEIGHT = 64;
 
 /** A quiet card for "nothing here" and "not for you" states. */
-export function EmptyNote({ icon = 'users', children }: { icon?: IconName; children: string }) {
+export function EmptyNote({ icon = 'people', children }: { icon?: IconName; children: string }) {
+  const theme = useTheme();
   return (
     <Card style={styles.note}>
-      <Icon name={icon} size={18} color={colors.brand} />
+      <Icon name={icon} size={18} color={theme.text.primary} />
       <Text variant="small" color="secondary" style={styles.grow}>
         {children}
       </Text>
@@ -56,11 +57,7 @@ function EventRow({ event }: { event: CalendarEvent }) {
           By {event.host.firstName} {event.host.lastName} · {event.goingCount} going
         </Text>
       </View>
-      {held ? (
-        <Badge label="In review" />
-      ) : (
-        event.myRsvp === 'going' && <Badge label="Going" variant="success" />
-      )}
+      {held ? <Pill label="In review" /> : event.myRsvp === 'going' && <Pill label="Going" />}
     </Card>
   );
 }
@@ -138,7 +135,7 @@ export function CommunityMembers({ community }: { community: Community }) {
   if (!community.myMembership) {
     const isPrivate = community.kind === 'interest' && community.private;
     return (
-      <EmptyNote icon={isPrivate ? 'lock' : 'users'}>
+      <EmptyNote icon={isPrivate ? 'lock' : 'people'}>
         {isPrivate
           ? 'Private community: only members see who’s here.'
           : `Join to see who’s here. ${community.memberCount} members so far.`}
@@ -155,7 +152,7 @@ const styles = StyleSheet.create({
   tile: {
     width: TILE_WIDTH,
     height: TILE_HEIGHT,
-    borderRadius: radius.lg,
+    borderRadius: radius.box,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -6,7 +6,7 @@ import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { describeError } from '@/api/errors';
 import { CommunityPicker } from '@/components/activity';
-import { Async, ErrorText, Gutter, Screen } from '@/components/ui';
+import { Async, ErrorText, Gutter, Info, Screen } from '@/components/ui';
 import { markPostsChanged } from '@/hooks/postsChanged';
 import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
@@ -90,10 +90,10 @@ export default function Compose() {
                 keyboardType="url"
                 placeholder="https://"
               />
-              <Text variant="small" color="secondary">
+              <Info label="How posts are checked">
                 Every post is checked before others see it. If yours needs a closer look, it shows
                 as “Waiting for review” until Team Impact checks it.
-              </Text>
+              </Info>
               {error && <ErrorText>{error}</ErrorText>}
               <View style={styles.row}>
                 {role !== 'teen' && (

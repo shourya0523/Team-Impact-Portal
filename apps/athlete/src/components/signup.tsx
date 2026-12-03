@@ -1,7 +1,7 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { colors, layout, radius, spacing } from '@team-impact/ui-tokens';
 import { ApiRequestError } from '@/api';
-import { Icon, Text } from '@/ui';
+import { Icon, Text, makeStyles, useTheme } from '@/ui';
 
 /** Composites for sign-up, joining by QR and accepting a coach invite. */
 
@@ -17,6 +17,7 @@ export function CheckRow({
   checked: boolean;
   onToggle: () => void;
 }) {
+  const styles = useStyles();
   return (
     <Pressable
       onPress={onToggle}
@@ -26,7 +27,7 @@ export function CheckRow({
       style={styles.checkRow}
     >
       <View style={[styles.box, checked && styles.boxOn]}>
-        {checked && <Icon name="check" size={16} color={colors.onBrand.text} strokeWidth={3} />}
+        {checked && <Icon name="check" size={16} color={colors.white} strokeWidth={3} />}
       </View>
       <Text style={styles.grow}>{label}</Text>
     </Pressable>
@@ -45,6 +46,8 @@ export function OptionRow({
   selected: boolean;
   onPress: () => void;
 }) {
+  const styles = useStyles();
+  const theme = useTheme();
   return (
     <Pressable
       onPress={onPress}
@@ -53,7 +56,7 @@ export function OptionRow({
       style={[styles.option, selected && styles.optionOn]}
     >
       <View style={styles.grow}>
-        <Text weight="semibold" color={selected ? 'brand' : 'ink'}>
+        <Text weight="semibold" color={selected ? 'ink' : 'ink'}>
           {label}
         </Text>
         {note && (
@@ -62,7 +65,7 @@ export function OptionRow({
           </Text>
         )}
       </View>
-      {selected && <Icon name="check" size={18} color={colors.brand} strokeWidth={3} />}
+      {selected && <Icon name="check" size={18} color={theme.text.primary} strokeWidth={3} />}
     </Pressable>
   );
 }
@@ -84,7 +87,7 @@ export const formatDateInput = (raw: string) => {
 
 export const isCompleteDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value);
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((t) => ({
   grow: { flex: 1 },
   checkRow: {
     flexDirection: 'row',
@@ -95,24 +98,24 @@ const styles = StyleSheet.create({
   box: {
     width: BOX,
     height: BOX,
-    borderRadius: radius.sm,
+    borderRadius: radius.tag,
     borderWidth: 2,
-    borderColor: colors.text.muted,
-    backgroundColor: colors.surface,
+    borderColor: t.text.muted,
+    backgroundColor: t.glass.dark.top,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  boxOn: { backgroundColor: colors.brand, borderColor: colors.brand },
+  boxOn: { backgroundColor: colors.brand, borderColor: t.text.primary },
   option: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
     minHeight: layout.minTouchTarget,
     padding: spacing.md,
-    borderRadius: radius.md,
+    borderRadius: radius.control,
     borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.surface,
+    borderColor: t.hairline,
+    backgroundColor: t.glass.dark.top,
   },
-  optionOn: { borderWidth: 2, borderColor: colors.brand, backgroundColor: colors.brandTint },
-});
+  optionOn: { borderWidth: 2, borderColor: t.text.primary, backgroundColor: t.tint.pressed },
+}));

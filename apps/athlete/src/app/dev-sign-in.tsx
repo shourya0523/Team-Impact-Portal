@@ -4,11 +4,11 @@ import { StyleSheet, View } from 'react-native';
 import type { Role } from '@team-impact/contracts';
 import { api } from '@/api';
 import { ROLE_LABEL } from '@/components/format';
-import { colors, spacing } from '@team-impact/ui-tokens';
+import { spacing } from '@team-impact/ui-tokens';
 import { ErrorText, Gutter, Screen, SectionLabel } from '@/components/ui';
 import { useRole } from '@/navigation/role';
 import { firstTab } from '@/navigation/tabs';
-import { Avatar, Card, Icon, Text } from '@/ui';
+import { Avatar, Card, Icon, Text, useTheme } from '@/ui';
 
 const MEMBERS: { role: Role; first: string; last: string; who: string }[] = [
   { role: 'athlete', first: 'Jordan', last: 'Lee', who: 'Tufts Women’s Soccer' },
@@ -32,6 +32,7 @@ const NEWCOMERS: { role: Role; first: string; last: string }[] = [
  * role's fixture user to check its tabs, or as a newcomer to walk the join flow.
  */
 export default function DevSignIn() {
+  const theme = useTheme();
   const { setRole, setMe } = useRole();
   const [error, setError] = useState<string | null>(null);
 
@@ -68,7 +69,7 @@ export default function DevSignIn() {
           {note}
         </Text>
       </View>
-      <Icon name="chevron" size={18} color={colors.text.muted} />
+      <Icon name="chevron" size={18} color={theme.text.muted} />
     </Card>
   );
 

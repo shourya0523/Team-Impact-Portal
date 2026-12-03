@@ -1,12 +1,21 @@
 import { router } from 'expo-router';
-import { Button } from 'react-native';
 import { Placeholder, type PlaceholderLink } from '@/components/Placeholder';
 import { api } from '@/api';
+import { ROLE_LABEL } from '@/components/format';
+import { Segmented } from '@/components/ui';
 import { useRole } from '@/navigation/role';
+import { Button, Text, useThemePreference } from '@/ui';
+
+const THEME_OPTIONS = [
+  { value: 'system' as const, label: 'System' },
+  { value: 'light' as const, label: 'Light' },
+  { value: 'dark' as const, label: 'Dark' },
+];
 
 /** "/me": every role has this tab. Rows depend on the role; sign out to try another role. */
 export default function Me() {
   const { role, setRole, setMe } = useRole();
+  const { preference, setPreference } = useThemePreference();
 
   const links: PlaceholderLink[] = [{ label: 'Edit my profile', href: '/me/edit' }];
   if (role === 'athlete') links.push({ label: 'Contacts and recruiting', href: '/me/recruiting' });
@@ -20,9 +29,19 @@ export default function Me() {
   links.push({ label: 'Notifications, blocked, delete account', href: '/me/safety' });
 
   return (
-    <Placeholder title={`Me (signed in as ${role})`} wireframe="A-39" links={links}>
+    <Placeholder title="Me" eyebrow={role ? ROLE_LABEL[role] : undefined} links={links}>
+      <Text variant="eyebrow" color="secondary">
+        Appearance
+      </Text>
+      <Segmented
+        label="Appearance"
+        options={THEME_OPTIONS}
+        value={preference}
+        onChange={setPreference}
+      />
       <Button
-        title="Sign out / switch role"
+        label="Sign out / switch role"
+        variant="secondary"
         onPress={() => {
           // Clear the session cookie too; go to the landing page even if the API is down.
           void api.signOut().catch(() => undefined);

@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -7,8 +7,8 @@ import Animated, {
   withRepeat,
   withTiming,
 } from 'react-native-reanimated';
-import { colors, duration, layout, radius, spacing } from '@team-impact/ui-tokens';
-import { Card, ease, useReducedMotion } from '@/ui';
+import { duration, layout, radius, spacing } from '@team-impact/ui-tokens';
+import { Card, ease, useReducedMotion, makeStyles } from '@/ui';
 
 const AVATAR = 40;
 const BAR = 12;
@@ -18,6 +18,7 @@ const PULSE = { duration: duration.cardReveal * 1.5, easing: ease.standard };
 
 /** A grey card the shape of a `PostCard`: byline, two lines of text, the Rally and comments buttons. */
 function PostShape() {
+  const styles = useStyles();
   return (
     <Card>
       <View style={styles.byline}>
@@ -42,6 +43,7 @@ function PostShape() {
  * they stay still. Screen readers hear "Loading posts" once, not the shapes.
  */
 export function FeedSkeleton() {
+  const styles = useStyles();
   const reduced = useReducedMotion();
   const opacity = useSharedValue(1);
   useEffect(() => {
@@ -64,7 +66,7 @@ export function FeedSkeleton() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((t) => ({
   list: { paddingHorizontal: spacing.md, gap: spacing.md },
   byline: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   grow: { flex: 1, gap: spacing.xs },
@@ -72,17 +74,17 @@ const styles = StyleSheet.create({
     width: AVATAR,
     height: AVATAR,
     borderRadius: AVATAR / 2,
-    backgroundColor: colors.lineSoft,
+    backgroundColor: t.hairline,
   },
-  bar: { height: BAR, borderRadius: BAR / 2, backgroundColor: colors.lineSoft },
+  bar: { height: BAR, borderRadius: BAR / 2, backgroundColor: t.hairline },
   name: { width: '45%' },
   meta: { width: '30%' },
   short: { width: '65%' },
   pill: {
     height: layout.minTouchTarget,
-    borderRadius: radius.md,
-    backgroundColor: colors.lineSoft,
+    borderRadius: radius.control,
+    backgroundColor: t.hairline,
   },
   rally: { width: '22%' },
   comments: { width: '32%' },
-});
+}));

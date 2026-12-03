@@ -1,6 +1,6 @@
 import { router, Stack } from 'expo-router';
 import { useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Linking, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { College, TeamSummary } from '@team-impact/contracts';
 import { api } from '@/api';
@@ -9,7 +9,17 @@ import { Async, Chip, Progress } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { monogram } from '@/theme';
 import { useRole } from '@/navigation/role';
-import { Button, Card, Icon, TeamAvatar, Text, typeStyle, type IconName } from '@/ui';
+import {
+  Button,
+  Card,
+  Icon,
+  TeamAvatar,
+  Text,
+  typeStyle,
+  type IconName,
+  makeStyles,
+  useTheme,
+} from '@/ui';
 
 /**
  * For teams that aren't registered yet (PRD §3, P7). Without a college (nothing matched the
@@ -37,9 +47,11 @@ function Notice({
   body: string;
   college?: College;
 }) {
+  const styles = useStyles();
+  const theme = useTheme();
   return (
     <View style={styles.notice}>
-      <Icon name={icon} size={20} color={colors.text.secondary} />
+      <Icon name={icon} size={20} color={theme.text.secondary} />
       <View style={styles.noticeText}>
         <Text weight="semibold">{title}</Text>
         <Text variant="small" color="secondary">
@@ -62,6 +74,8 @@ function Notice({
  * first and only that sport's teams are listed (`GET /teams?collegeId&sport`).
  */
 function CollegeCard({ college }: { college: College }) {
+  const styles = useStyles();
+  const theme = useTheme();
   const all = useApi(() => api.teams(college.id), [college.id]);
   const [sport, setSport] = useState<string | null>(null);
   const filtered = useApi(
@@ -75,7 +89,7 @@ function CollegeCard({ college }: { college: College }) {
     <Card style={styles.college}>
       <View style={styles.collegeHead}>
         <View style={styles.collegeTile}>
-          <Text variant="display" size="xs" color="brand" accessibilityRole="none">
+          <Text variant="display" size="xs" color="ink" accessibilityRole="none">
             {monogram(college.name)}
           </Text>
         </View>
@@ -131,7 +145,7 @@ function CollegeCard({ college }: { college: College }) {
                   }
                   style={({ pressed }) => [
                     styles.teamRow,
-                    pressed && { backgroundColor: colors.ground },
+                    pressed && { backgroundColor: theme.ground },
                   ]}
                 >
                   <TeamAvatar name={t.name} teamColor={t.color} />
@@ -143,7 +157,7 @@ function CollegeCard({ college }: { college: College }) {
                   </View>
                   {/* Looks like a button; the whole row is the button (no nesting on web). */}
                   <View style={styles.ask}>
-                    <Text variant="small" weight="semibold" color="onBrand">
+                    <Text variant="small" weight="semibold" color="onFill">
                       Ask to join
                     </Text>
                   </View>
@@ -168,6 +182,8 @@ function CollegeCard({ college }: { college: College }) {
 
 /** "/onboarding/find-team": search your college, then pick your team. Only live teams are listed. */
 export default function FindTeam() {
+  const styles = useStyles();
+  const theme = useTheme();
   const insets = useSafeAreaInsets();
   const [query, setQuery] = useState('');
   const colleges = useApi(() => api.colleges());
@@ -178,28 +194,28 @@ export default function FindTeam() {
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={[styles.hero, { paddingTop: insets.top + spacing.md }]}>
           <View style={styles.heroTop}>
-            <Text variant="eyebrow" color="onBrandSecondary">
+            <Text variant="eyebrow" color="secondary">
               Step 1 of 3
             </Text>
             <Button
               label="Scan QR instead"
-              variant="ghostOnBrand"
+              variant="ghost"
               icon="qr"
               size="sm"
               onPress={() => router.push('/scan')}
             />
           </View>
-          <Progress step={1} total={3} onNavy />
-          <Text variant="display" size="xl" color="onBrand">
+          <Progress step={1} total={3} />
+          <Text variant="display" size="xl">
             {isParent ? 'Find your child’s team' : 'Find your\nteam'}
           </Text>
           <View style={styles.search}>
-            <Icon name="search" size={18} color={colors.text.muted} />
+            <Icon name="search" size={18} color={theme.text.muted} />
             <TextInput
               value={query}
               onChangeText={setQuery}
               placeholder="Your college"
-              placeholderTextColor={colors.text.muted}
+              placeholderTextColor={theme.text.muted}
               accessibilityLabel="Your college"
               style={styles.searchInput}
             />
@@ -240,11 +256,10 @@ export default function FindTeam() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.ground },
+const useStyles = makeStyles((t) => ({
+  screen: { flex: 1, backgroundColor: t.ground },
   scroll: { paddingBottom: spacing.xl },
   hero: {
-    backgroundColor: colors.brand,
     paddingHorizontal: spacing.md,
     paddingBottom: spacing.lg,
     gap: spacing.md,
@@ -255,13 +270,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
     paddingHorizontal: spacing.md,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface,
+    borderRadius: radius.control,
+    backgroundColor: t.glass.dark.top,
   },
   searchInput: {
     ...typeStyle(typography.body),
     flex: 1,
-    color: colors.ink,
+    color: t.text.primary,
     minHeight: layout.buttonHeight.md,
   },
   list: { padding: spacing.md, gap: spacing.md },
@@ -272,8 +287,8 @@ const styles = StyleSheet.create({
   collegeTile: {
     width: layout.avatar.md,
     height: layout.avatar.md,
-    borderRadius: radius.md,
-    backgroundColor: colors.brandTint,
+    borderRadius: radius.control,
+    backgroundColor: t.tint.pressed,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -283,12 +298,12 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     padding: spacing.md,
     borderTopWidth: 1,
-    borderTopColor: colors.lineSoft,
+    borderTopColor: t.hairline,
   },
   ask: {
     minHeight: layout.buttonHeight.sm,
     paddingHorizontal: spacing.md,
-    borderRadius: radius.md,
+    borderRadius: radius.control,
     backgroundColor: colors.action,
     justifyContent: 'center',
   },
@@ -298,11 +313,11 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: spacing.sm,
     padding: spacing.md,
-    borderRadius: radius.lg,
+    borderRadius: radius.box,
     borderWidth: 1,
     borderStyle: 'dashed',
-    borderColor: colors.line,
-    backgroundColor: colors.surface,
+    borderColor: t.hairline,
+    backgroundColor: t.glass.dark.top,
   },
   noticeText: { flex: 1, gap: spacing.sm, alignItems: 'flex-start' },
   sports: {
@@ -311,4 +326,4 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.md,
   },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-});
+}));

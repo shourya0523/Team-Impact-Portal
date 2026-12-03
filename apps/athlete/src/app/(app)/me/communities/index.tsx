@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, TextInput, View } from 'react-native';
 import { canJoinCommunity, type Community } from '@team-impact/contracts';
 import { colors, layout, radius, spacing, typography } from '@team-impact/ui-tokens';
 import { api } from '@/api';
@@ -9,15 +9,15 @@ import { Async, ErrorText, Gutter, Screen, SectionLabel } from '@/components/ui'
 import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
 import { KIND_STYLE, monogram } from '@/theme';
-import { Button, Card, Icon, Text, typeStyle, type IconName } from '@/ui';
+import { Button, Card, Icon, Text, typeStyle, type IconName, makeStyles, useTheme } from '@/ui';
 
 const BAND = 64;
 const BADGE = 36;
 const ROW_TILE = 48;
 
 const KIND_ICON: Record<Community['kind'], IconName> = {
-  team: 'users',
-  team_impact: 'megaphone',
+  team: 'people',
+  team_impact: 'horn',
   interest: 'shield',
   medical: 'heart',
 };
@@ -39,14 +39,15 @@ const open = (id: string) => router.push({ pathname: '/me/communities/[id]', par
 
 /** One of your communities: a cover band in its kind's colour with a big monogram behind. */
 function Tile({ x }: { x: Community }) {
+  const styles = useStyles();
   const k = KIND_STYLE[x.kind];
   return (
     <Card onPress={() => open(x.id)} label={x.name} style={styles.tile}>
       <View style={[styles.band, { backgroundColor: k.band }]}>
         {isPrivate(x) ? (
           <View style={styles.private}>
-            <Icon name="lock" size={12} color={colors.brand} strokeWidth={2.6} />
-            <Text variant="eyebrow" color="brand">
+            <Icon name="lock" size={12} color={colors.white} strokeWidth={2.6} />
+            <Text variant="eyebrow" color={k.onBand}>
               Private
             </Text>
           </View>
@@ -56,7 +57,7 @@ function Tile({ x }: { x: Community }) {
           </Text>
         )}
         <View style={styles.badge}>
-          <Icon name={KIND_ICON[x.kind]} size={18} color={k.icon} />
+          <Icon name={KIND_ICON[x.kind]} size={18} />
         </View>
       </View>
       <View style={styles.tileText}>
@@ -77,6 +78,8 @@ function Tile({ x }: { x: Community }) {
  * medical ones only (PRD §5). With the medical switch off, the kind is offered to no one (PRD §11).
  */
 export default function Communities() {
+  const styles = useStyles();
+  const theme = useTheme();
   const { role, me } = useRole();
   const { state, reload } = useApi(() => api.communities());
   const flags = useApi(() => api.flags());
@@ -99,12 +102,12 @@ export default function Communities() {
     <Screen title="Communities" back>
       <Gutter>
         <View style={styles.search}>
-          <Icon name="search" size={18} color={colors.text.muted} />
+          <Icon name="search" size={18} color={theme.text.muted} />
           <TextInput
             value={query}
             onChangeText={setQuery}
             placeholder="Find a community"
-            placeholderTextColor={colors.text.muted}
+            placeholderTextColor={theme.text.muted}
             accessibilityLabel="Search communities"
             style={styles.searchInput}
           />
@@ -172,7 +175,7 @@ export default function Communities() {
                           label={
                             joining === x.id ? 'Sending…' : isPrivate(x) ? 'Ask to join' : 'Join'
                           }
-                          variant="brand"
+                          variant="secondary"
                           size="sm"
                           disabled={joining === x.id}
                           onPress={() => join(x.id)}
@@ -186,7 +189,7 @@ export default function Communities() {
                     label="Start a community"
                     style={styles.create}
                   >
-                    <View style={[styles.rowTile, { backgroundColor: colors.actionTint }]}>
+                    <View style={[styles.rowTile, { backgroundColor: theme.attention.tint }]}>
                       <Icon name="plus" size={22} color={colors.actionPressed} strokeWidth={2.4} />
                     </View>
                     <View style={styles.rowText}>
@@ -207,22 +210,22 @@ export default function Communities() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((t) => ({
   search: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
     minHeight: layout.buttonHeight.md,
     paddingHorizontal: spacing.md,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface,
+    borderRadius: radius.control,
+    backgroundColor: t.glass.dark.top,
     borderWidth: 1,
-    borderColor: colors.text.muted,
+    borderColor: t.text.muted,
   },
   searchInput: {
     ...typeStyle(typography.body),
     flex: 1,
-    color: colors.ink,
+    color: t.text.primary,
     minHeight: layout.minTouchTarget,
   },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
@@ -253,12 +256,12 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md * -1,
     width: BADGE,
     height: BADGE,
-    borderRadius: radius.sm,
-    backgroundColor: colors.surface,
+    borderRadius: radius.tag,
+    backgroundColor: t.glass.dark.top,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 2,
-    borderColor: colors.surface,
+    borderColor: t.glass.dark.top,
   },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
@@ -266,7 +269,7 @@ const styles = StyleSheet.create({
   rowTile: {
     width: ROW_TILE,
     height: ROW_TILE,
-    borderRadius: radius.lg,
+    borderRadius: radius.box,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -276,7 +279,7 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     borderWidth: 2,
     borderStyle: 'dashed',
-    borderColor: colors.line,
+    borderColor: t.hairline,
     backgroundColor: 'transparent',
   },
-});
+}));
