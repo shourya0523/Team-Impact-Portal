@@ -5,7 +5,6 @@ import type { CalendarEvent, RsvpStatus } from '@team-impact/contracts';
 import { layout, spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { HeldNote } from '@/components/activity';
-import { TopBar } from '@/components/feed/chrome';
 import { monthDay, ROLE_LABEL } from '@/components/format';
 import { blockable, ReportButton } from '@/components/Report';
 import { Ticket } from '@/components/stage';
@@ -139,23 +138,20 @@ export default function EventDetail() {
   return (
     <Screen
       title={loaded?.title ?? 'Event'}
-      bar={
-        <TopBar
-          back="Events"
-          fallback="/events"
-          right={
-            // Team Impact's own events in its own community are official: no report (PRD v2.4).
-            loaded &&
-            !isHost &&
-            !(loaded.host.role === 'staff' && loaded.community.kind === 'team_impact') && (
-              <ReportButton
-                quiet
-                target={{ kind: 'event', id: loaded.id }}
-                author={blockable(loaded.host, loaded.community.kind)}
-              />
-            )
-          }
-        />
+      back="Events"
+      fallback="/events"
+      hideTitle
+      barRight={
+        // Team Impact's own events in its own community are official: no report (PRD v2.4).
+        loaded &&
+        !isHost &&
+        !(loaded.host.role === 'staff' && loaded.community.kind === 'team_impact') && (
+          <ReportButton
+            quiet
+            target={{ kind: 'event', id: loaded.id }}
+            author={blockable(loaded.host, loaded.community.kind)}
+          />
+        )
       }
     >
       <Async state={state}>

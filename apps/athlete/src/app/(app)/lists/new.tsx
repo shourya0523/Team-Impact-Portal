@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
-import { FlowScreen } from '@/components/cardflows/FlowScreen';
 import { PendingPanel } from '@/components/cardflows/Pending';
 import { Button } from '@/ui';
+import { Screen } from '@/components/ui';
 
 /**
  * "/lists/new" (mock-up ListNew): name, note and colour for a new shortlist. Lists aren't wired into
@@ -9,7 +9,7 @@ import { Button } from '@/ui';
  */
 export default function NewList() {
   return (
-    <FlowScreen
+    <Screen
       close
       eyebrow="Lists"
       title="New list"
@@ -19,6 +19,6 @@ export default function NewList() {
       <PendingPanel title="The list form shows here">
         A name, an optional note on what the list is for, and a colour.
       </PendingPanel>
-    </FlowScreen>
+    </Screen>
   );
 }

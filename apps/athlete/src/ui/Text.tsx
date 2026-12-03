@@ -76,7 +76,7 @@ export type TextProps = RNTextProps & {
     | 'eyebrow';
   /** Size step for `display` (xl–xs; a screen title is at most xl, 40), `decor` and `numeral`. */
   size?: DisplaySize | DecorSize | NumeralSize;
-  /** UI weight; ignored for display, decor, numeral and eyebrow. */
+  /** UI weight; ignored for display, decor, numeral and eyebrow. Defaults to the variant's own. */
   weight?: Weight;
   color?: TextColor;
 };
@@ -97,7 +97,7 @@ const pick = (
 export function Text({
   variant = 'body',
   size = 'md',
-  weight = 'regular',
+  weight,
   color = 'ink',
   style,
   ...rest

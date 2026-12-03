@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { FlowScreen } from '@/components/cardflows/FlowScreen';
 import { PendingPanel } from '@/components/cardflows/Pending';
 import { Button } from '@/ui';
+import { Screen } from '@/components/ui';
 
 /**
  * "/review/athletes/[id]" (mock-up ReviewAthlete): one athlete's card, the contacts they share with
@@ -10,7 +10,7 @@ import { Button } from '@/ui';
 export default function RecruiterCard() {
   const { id } = useLocalSearchParams<{ id: string }>();
   return (
-    <FlowScreen
+    <Screen
       back="Review"
       eyebrow="Athlete card"
       title={`Athlete ${id}`}
@@ -33,6 +33,6 @@ export default function RecruiterCard() {
       <PendingPanel title="The card shows here">
         Their card, the contact details they share with recruiters, and your company’s note.
       </PendingPanel>
-    </FlowScreen>
+    </Screen>
   );
 }

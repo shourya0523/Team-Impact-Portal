@@ -1,7 +1,6 @@
 import { router } from 'expo-router';
-import { FlowScreen } from '@/components/cardflows/FlowScreen';
 import { PendingLinks, PendingPanel } from '@/components/cardflows/Pending';
-import { Gutter, Info } from '@/components/ui';
+import { Gutter, Info, Screen } from '@/components/ui';
 import { Button } from '@/ui';
 
 /**
@@ -10,11 +9,11 @@ import { Button } from '@/ui';
  */
 export default function QuickReview() {
   return (
-    <FlowScreen
+    <Screen
       eyebrow="Recruiter"
       title="Quick review"
       accent="review"
-      titleRight={
+      right={
         <Button
           label="Filters"
           variant="secondary"
@@ -43,6 +42,6 @@ export default function QuickReview() {
           },
         ]}
       />
-    </FlowScreen>
+    </Screen>
   );
 }

@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { TextInput, View } from 'react-native';
 import { layout, radius, spacing, typography } from '@team-impact/ui-tokens';
-import { PageTitle, TopBar } from '@/components/me/parts';
 import { Chip, EmptyState, Gutter, Screen } from '@/components/ui';
 import { Icon, makeStyles, typeStyle, useTheme } from '@/ui';
 
@@ -15,7 +14,7 @@ type Filter = (typeof FILTERS)[number]['value'];
 /**
  * "/me/alumni": athletes find alumni who are mentoring or hiring (mock-up HfAlumni). The app has no
  * alumni directory endpoint yet, so the search and filters sit over an honest empty list: no
- * made-up people. Rows will be `LinkRow`s with a `MiniCard` (alumni athletes) or a `Crest`.
+ * made-up people. Rows will be `NavRow`s with a `MiniCard` (alumni athletes) or a `RingAvatar`.
  */
 export default function AlumniBrowse() {
   const styles = useStyles();
@@ -23,8 +22,7 @@ export default function AlumniBrowse() {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   return (
-    <Screen title="Browse alumni" bar={<TopBar title="Me" />}>
-      <PageTitle eyebrow="Me" title="Browse alumni" accent="alumni" />
+    <Screen back="Me" eyebrow="Me" title="Browse alumni" accent="alumni">
       <Gutter gap="snug">
         <View style={styles.search}>
           <Icon name="search" size={22} color={theme.text.muted} />

@@ -1,7 +1,11 @@
 import type { CardFace, CardFields, ExperienceEntry } from '@team-impact/contracts';
 
 /** Shared or own contact details; null and missing both mean "not shown". */
-type Contact = { email?: string | null; phone?: string | null; linkedinUrl?: string | null };
+export type CardContact = {
+  email?: string | null;
+  phone?: string | null;
+  linkedinUrl?: string | null;
+};
 import type { AthleteCardData } from '@team-impact/ui-primitives/native';
 
 /**
@@ -23,7 +27,7 @@ export const rookieFields = (face: CardFace) =>
  * only when the caller passes them (never for teen viewers or exports). Experience entries go
  * straight onto the card's rows.
  */
-export const toCardData = (face: CardFace, contact?: Contact): AthleteCardData => ({
+export const toCardData = (face: CardFace, contact?: CardContact): AthleteCardData => ({
   id: face.athleteId,
   firstName: face.firstName,
   lastName: face.lastName,

@@ -1,19 +1,24 @@
-import { Image, View, useWindowDimensions } from 'react-native';
-import type { CardFace } from '@team-impact/contracts';
-import { AthleteCard } from '@team-impact/ui-primitives/native';
+import type { ReactNode } from 'react';
+import { Image, View } from 'react-native';
 import { alpha, colors, radius, spacing } from '@team-impact/ui-tokens';
-import { toCardData } from '@/components/cardData';
-import { HintPill } from '@/components/stage';
-import { gradient, Icon, LitEdge, Logo, makeStyles, Text, useReducedMotion, useStage } from '@/ui';
+import { gradient, Icon, LitEdge, Logo, makeStyles, Text, useStage } from '@/ui';
 
-/** Card widths in the mock-ups: the profile hero, the Me row thumbnail, the "no card" ghost. */
-const HERO_WIDTH = 290;
-export const MINI_WIDTH = 56;
-const GHOST_WIDTH = 220;
-/** Height / width of every card face (mock-up `mini_card`, `ghost_card`). */
-const CARD_RATIO = 1.4;
-/** The stage light behind a hero card (mock-up `stage`): this wide and tall, nudged up. */
+/**
+ * The Impact Card's surroundings, shared by the Card tab, the card flows, Me and profiles: the
+ * stage a card stands on (mock-up `stage`), the small card face in rows (`mini_card`) and the card
+ * before it exists (`ghost_card`). Colours come from the stage light; the faces keep their dark
+ * card colours in both themes.
+ */
+
+/** The team glow behind a card: this wide and tall, nudged up. */
 const GLOW = { width: 460, height: 560, lift: 30 };
+/** Height / width of every card face. */
+const CARD_RATIO = 1.4;
+/** Mini card width in rows (mock-up `mini_card`, 56). */
+export const MINI_WIDTH = 56;
+/** A mini card at least this wide sets its number and name a step larger. */
+const BIG_MINI = 80;
+const GHOST_WIDTH = 220;
 /** The foil frame around a card face and the team stripe down its left edge. */
 const FOIL = 2;
 const STRIPE = 4;
@@ -23,47 +28,40 @@ const GHOST_RING = 90;
 /** The foil frame (accent into the team light) the mock-up draws around every card face. */
 const useFoil = () => {
   const stage = useStage();
-  return gradient(`linear-gradient(135deg, ${stage.accent} 0%, ${stage.light} 100%)`);
+  return {
+    frame: gradient(`linear-gradient(135deg, ${stage.accent} 0%, ${stage.light} 100%)`),
+    stripe: gradient(`linear-gradient(180deg, ${stage.accent} 0%, ${stage.light} 100%)`),
+  };
 };
 
 /**
- * The stage for a live card (mock-up `stage` + `fliphint`): a cone of team light from above, a lit
- * floor line, the card (flip, drag and shine from the primitive) and the flip hint under it.
+ * A card on the stage: the foundation's team glow behind it and a lit line across the screen under
+ * it, never a colour of its own. `inGutter` lets the line run past the screen gutter it sits in.
  */
 export function CardStage({
-  face,
-  contact,
+  children,
+  tight,
+  inGutter,
 }: {
-  face: CardFace;
-  /** Only the channels the viewer may see; the card's back shows them. */
-  contact?: { email?: string | null; phone?: string | null; linkedinUrl?: string | null };
+  children: ReactNode;
+  tight?: boolean;
+  inGutter?: boolean;
 }) {
   const styles = useStyles();
   const stage = useStage();
-  const { width } = useWindowDimensions();
-  const reduceMotion = useReducedMotion();
   return (
-    <View>
-      <View style={styles.stage}>
-        <View
-          pointerEvents="none"
-          style={[
-            styles.glow,
-            gradient(
-              `radial-gradient(closest-side, ${stage.glow} 0%, ${alpha(stage.glow, 0)} 100%)`,
-            ),
-          ]}
-        />
-        <AthleteCard
-          athlete={toCardData(face, contact)}
-          width={Math.min(width - spacing.md * 2, HERO_WIDTH)}
-          reduceMotion={reduceMotion}
-        />
-        <View style={styles.hint}>
-          <HintPill>Tap or swipe the card to see the back.</HintPill>
-        </View>
+    <View style={[styles.stage, tight && styles.tight]}>
+      <View
+        pointerEvents="none"
+        style={[
+          styles.glow,
+          gradient(`radial-gradient(closest-side, ${stage.glow} 0%, ${alpha(stage.glow, 0)} 100%)`),
+        ]}
+      />
+      <View style={[styles.edge, inGutter && styles.edgeBleed]}>
+        <LitEdge />
       </View>
-      <LitEdge height={STRIPE / 2} />
+      {children}
     </View>
   );
 }
@@ -84,12 +82,12 @@ export function MiniCard({
   width?: number;
 }) {
   const styles = useStyles();
-  const stage = useStage();
   const foil = useFoil();
+  const big = width > BIG_MINI;
   return (
     <View
       aria-hidden
-      style={[styles.mini, foil, { width, height: Math.round(width * CARD_RATIO) }]}
+      style={[styles.mini, foil.frame, { width, height: Math.round(width * CARD_RATIO) }]}
     >
       <View style={styles.miniFace}>
         {photoUrl && (
@@ -103,20 +101,20 @@ export function MiniCard({
             ),
           ]}
         />
-        <View
-          style={[
-            styles.stripe,
-            gradient(`linear-gradient(180deg, ${stage.accent} 0%, ${stage.light} 100%)`),
-          ]}
-        />
+        <View style={[styles.stripe, foil.stripe]} />
         {number ? (
-          <Text variant="numeral" size="count" color="onFill" style={styles.miniNumber}>
+          <Text
+            variant="numeral"
+            size={big ? 'md' : 'count'}
+            color="onFill"
+            style={styles.miniNumber}
+          >
             {number}
           </Text>
         ) : null}
         <Text
           variant="display"
-          size="xs"
+          size={big ? 'sm' : 'xs'}
           color="onFill"
           numberOfLines={1}
           adjustsFontSizeToFit
@@ -135,28 +133,15 @@ export function MiniCard({
  */
 export function GhostCard({ season }: { season?: number }) {
   const styles = useStyles();
-  const stage = useStage();
   const foil = useFoil();
   return (
-    <View style={styles.stage}>
-      <View
-        pointerEvents="none"
-        style={[
-          styles.glow,
-          gradient(`radial-gradient(closest-side, ${stage.glow} 0%, ${alpha(stage.glow, 0)} 100%)`),
-        ]}
-      />
+    <CardStage>
       <View
         aria-hidden
-        style={[styles.ghost, foil, { width: GHOST_WIDTH, height: GHOST_WIDTH * CARD_RATIO }]}
+        style={[styles.ghost, foil.frame, { width: GHOST_WIDTH, height: GHOST_WIDTH * CARD_RATIO }]}
       >
         <View style={styles.ghostFace}>
-          <View
-            style={[
-              styles.ghostStripe,
-              gradient(`linear-gradient(180deg, ${stage.accent} 0%, ${stage.light} 100%)`),
-            ]}
-          />
+          <View style={[styles.ghostStripe, foil.stripe]} />
           <View style={styles.ghostTop}>
             <Logo size="xs" variant="dark" />
             <View style={styles.grow}>
@@ -191,10 +176,7 @@ export function GhostCard({ season }: { season?: number }) {
           </View>
         </View>
       </View>
-      <View style={styles.floor}>
-        <LitEdge height={STRIPE / 2} />
-      </View>
-    </View>
+    </CardStage>
   );
 }
 
@@ -204,9 +186,9 @@ const useStyles = makeStyles(() => ({
   stage: {
     alignItems: 'center',
     paddingTop: spacing.lg - spacing.tight,
-    paddingBottom: spacing.lg,
-    gap: spacing.lg,
+    paddingBottom: spacing.xl - spacing['2xs'],
   },
+  tight: { paddingTop: spacing.tight, paddingBottom: spacing.lg - spacing['2xs'] },
   glow: {
     position: 'absolute',
     top: -GLOW.lift,
@@ -215,14 +197,14 @@ const useStyles = makeStyles(() => ({
     height: GLOW.height,
     opacity: 0.9,
   },
-  hint: { marginTop: spacing.sm },
-  floor: { alignSelf: 'stretch', marginTop: spacing.sm },
+  edge: { position: 'absolute', left: 0, right: 0, bottom: spacing.sm },
+  edgeBleed: { left: -spacing.md, right: -spacing.md },
   mini: { padding: FOIL, borderRadius: radius.box },
   miniFace: {
     flex: 1,
     overflow: 'hidden',
     borderRadius: radius.control,
-    backgroundColor: colors.card.surface,
+    backgroundColor: colors.card.face,
   },
   stripe: { position: 'absolute', left: 0, top: 0, bottom: 0, width: STRIPE },
   miniNumber: { position: 'absolute', right: spacing.tight, top: spacing['2xs'] },

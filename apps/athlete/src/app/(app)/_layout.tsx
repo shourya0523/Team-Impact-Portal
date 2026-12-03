@@ -5,7 +5,7 @@ import { Pressable, View } from 'react-native';
 import { api } from '@/api';
 import { useRole } from '@/navigation/role';
 import { TABS_BY_ROLE, type TabName } from '@/navigation/tabs';
-import { BottomChrome } from '@/components/ui';
+import { BottomChrome, useTabBarHidden } from '@/components/ui';
 import { alpha, layout, radius, spacing } from '@team-impact/ui-tokens';
 import {
   chrome,
@@ -67,12 +67,15 @@ const ICON: Record<string, IconName> = Object.fromEntries(ALL_TABS.map((t) => [t
 /**
  * The floating tab bar: a glass bar (blurred on web only, a near-opaque wash on native) with a lit
  * top edge and a shadow, over a scrim that fades the screen into the ground so content never peeks
- * around it. The current tab carries a short accent bar (mock-up `tabbar`).
+ * around it. The current tab carries a short accent bar (mock-up `tabbar`). It steps aside while a
+ * flow screen with a pinned footer is focused (`useHideTabBar`, which `Screen footer=` calls).
  */
 function FloatingTabBar({ state, descriptors, navigation, insets }: BottomTabBarProps) {
   const styles = useStyles();
   const theme = useTheme();
+  const hidden = useTabBarHidden();
   const accent = theme.stage.accent;
+  if (hidden) return null;
   return (
     <View style={styles.dock} pointerEvents="box-none">
       <View style={styles.scrim} pointerEvents="none" />

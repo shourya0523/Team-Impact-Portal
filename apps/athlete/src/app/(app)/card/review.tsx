@@ -5,9 +5,17 @@ import type { ResumeExtraction, UpdateCardRequest } from '@team-impact/contracts
 import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { entryText, FIELD_LABEL, fieldText } from '@/components/cardData';
-import { FlowScreen, FlowSection, FooterRow } from '@/components/cardflows/FlowScreen';
 import { AcceptRow } from '@/components/cardflows/rows';
-import { Async, EmptyState, ErrorText, Gutter, Info } from '@/components/ui';
+import {
+  Async,
+  EmptyState,
+  ErrorText,
+  FooterRow,
+  Gutter,
+  Info,
+  Screen,
+  SectionLabel,
+} from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { Button, Icon, makeStyles, Pill, Text, useStage, useTheme } from '@/ui';
 
@@ -78,7 +86,7 @@ function Review({ extraction }: { extraction: ResumeExtraction }) {
   );
 
   return (
-    <FlowScreen
+    <Screen
       {...SCREEN}
       accent="resume"
       footer={
@@ -114,7 +122,7 @@ function Review({ extraction }: { extraction: ResumeExtraction }) {
         {entries.length > 0 && (
           <>
             <Gutter>
-              <FlowSection>{FIELD_LABEL.experience}</FlowSection>
+              <SectionLabel inGutter>{FIELD_LABEL.experience}</SectionLabel>
             </Gutter>
             <View style={styles.group}>
               {entries.map((e, i) => (
@@ -133,7 +141,7 @@ function Review({ extraction }: { extraction: ResumeExtraction }) {
         {hasSkills && (
           <>
             <Gutter>
-              <FlowSection>{FIELD_LABEL.skills}</FlowSection>
+              <SectionLabel inGutter>{FIELD_LABEL.skills}</SectionLabel>
             </Gutter>
             <View style={styles.group}>{fieldRow('skills')}</View>
           </>
@@ -145,7 +153,7 @@ function Review({ extraction }: { extraction: ResumeExtraction }) {
           Next you can correct anything and add what’s missing before publishing.
         </Text>
       </Gutter>
-    </FlowScreen>
+    </Screen>
   );
 }
 
@@ -161,7 +169,7 @@ function Failed({ extraction }: { extraction: ResumeExtraction }) {
       (e: Error) => setError(e.message),
     );
   return (
-    <FlowScreen
+    <Screen
       {...SCREEN}
       accent="resume"
       footer={
@@ -201,7 +209,7 @@ function Failed({ extraction }: { extraction: ResumeExtraction }) {
         </Text>
         {error && <ErrorText>{error}</ErrorText>}
       </Gutter>
-    </FlowScreen>
+    </Screen>
   );
 }
 
@@ -217,7 +225,7 @@ export default function CardReview() {
     );
   }
   return (
-    <FlowScreen {...SCREEN} accent="resume">
+    <Screen {...SCREEN} accent="resume">
       <Async state={state}>
         {() => (
           <Gutter>
@@ -230,7 +238,7 @@ export default function CardReview() {
           </Gutter>
         )}
       </Async>
-    </FlowScreen>
+    </Screen>
   );
 }
 

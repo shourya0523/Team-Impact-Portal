@@ -8,12 +8,13 @@ import { shortDate } from '@/components/format';
 import { NOT_A_CODE, qrProblem, type QrProblem } from '@/components/join';
 import { QrScanner } from '@/components/QrScanner';
 import { Field, Panel, PanelLabel } from '@/components/start/controls';
-import { Col, Crest, FlowBar, FlowScreen, FlowTitle } from '@/components/start/kit';
-import { ErrorText, Info } from '@/components/ui';
+import { Col, FlowTitle } from '@/components/start/kit';
+import { ErrorText, Info, Screen } from '@/components/ui';
 import { useRole } from '@/navigation/role';
 import { firstTab } from '@/navigation/tabs';
 import { monogram } from '@/theme';
-import { Button, Icon, Text, makeStyles, useLightTeam, useStage, useTheme } from '@/ui';
+import { Button, Icon, makeStyles, RingAvatar, Text, useLightTeam, useStage, useTheme } from '@/ui';
+import { TopBar } from '@/components/stage';
 
 const teamLabel = (p: QrCodePreview) => `${p.team.college.name.split(' ')[0]} ${p.team.name}`;
 
@@ -43,7 +44,7 @@ function FoundCard({ preview }: { preview: QrCodePreview }) {
     <Panel lit>
       <PanelLabel color={theme.stage.good}>Code found</PanelLabel>
       <View style={styles.team}>
-        <Crest text={monogram(name)} size={CREST} tone="accent" />
+        <RingAvatar decorative name={name} initials={monogram(name)} size={CREST} lead />
         <View style={styles.grow}>
           <Text variant="display" size="md">
             {name}
@@ -208,7 +209,7 @@ export default function ScanQR() {
   ) : undefined;
 
   return (
-    <FlowScreen title="Scan a team QR code" bar={<FlowBar />} footer={footer}>
+    <Screen flush title="Scan a team QR code" bar={<TopBar back="Back" logo />} footer={footer}>
       <View style={styles.page}>
         <FlowTitle eyebrow="Fast lane" text="Scan a team QR code" accent="QR code" size="lg" />
 
@@ -318,7 +319,7 @@ export default function ScanQR() {
           </Col>
         )}
       </View>
-    </FlowScreen>
+    </Screen>
   );
 }
 

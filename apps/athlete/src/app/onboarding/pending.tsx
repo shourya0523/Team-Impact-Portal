@@ -5,19 +5,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { spacing } from '@team-impact/ui-tokens';
 import { errorMessage } from '@/components/signup';
 import { Panel } from '@/components/start/controls';
-import {
-  Badge,
-  BrandRow,
-  Col,
-  FlowScreen,
-  FlowTitle,
-  StatusLine,
-  StepBars,
-  useTone,
-} from '@/components/start/kit';
+import { Badge, BrandRow, Col, FlowTitle, StepBars, useTone } from '@/components/start/kit';
 import { api } from '@/api';
 import { useRole } from '@/navigation/role';
 import { Button, Icon, Text, makeStyles, useTheme } from '@/ui';
+import { Screen } from '@/components/ui';
+import { StatusNote } from '@/components/stage';
 
 const DOT = 28;
 const RAIL = 22;
@@ -77,7 +70,6 @@ function Step({
  */
 export default function Pending() {
   const styles = useStyles();
-  const theme = useTheme();
   const { teamName, teamId } = useLocalSearchParams<{ teamName?: string; teamId?: string }>();
   const { me, setMe } = useRole();
   const insets = useSafeAreaInsets();
@@ -126,7 +118,8 @@ export default function Pending() {
   }, [check]);
 
   return (
-    <FlowScreen
+    <Screen
+      flush
       title="Request sent"
       ground="navy"
       footer={
@@ -168,15 +161,19 @@ export default function Pending() {
       </Panel>
       {(note || error) && (
         <Col style={styles.status}>
-          {note && <StatusLine icon="clock">{note}</StatusLine>}
+          {note && (
+            <StatusNote icon="clock" tone="ink">
+              {note}
+            </StatusNote>
+          )}
           {error && (
-            <StatusLine icon="warn" color={theme.attention.text}>
+            <StatusNote icon="warn" tone="attention">
               Couldn’t check: {error}
-            </StatusLine>
+            </StatusNote>
           )}
         </Col>
       )}
-    </FlowScreen>
+    </Screen>
   );
 }
 

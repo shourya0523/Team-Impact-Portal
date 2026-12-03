@@ -7,12 +7,13 @@ import { api } from '@/api';
 import { shortDate } from '@/components/format';
 import { CheckRow, errorMessage } from '@/components/signup';
 import { Field, Panel } from '@/components/start/controls';
-import { Col, Crest, FlowBar, FlowScreen, FlowTitle, Half } from '@/components/start/kit';
-import { Async, ErrorText } from '@/components/ui';
+import { Col, FlowTitle, Half } from '@/components/start/kit';
+import { Async, ErrorText, Screen } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
 import { monogram } from '@/theme';
-import { Button, Text, makeStyles, useLightTeam } from '@/ui';
+import { Button, makeStyles, RingAvatar, Text, useLightTeam } from '@/ui';
+import { TopBar } from '@/components/stage';
 
 const CREST = layout.avatar.lg - spacing.sm;
 
@@ -27,12 +28,12 @@ export default function CoachInvite() {
   if (state.status === 'ready') return <Accept token={token} invite={state.data} />;
   // Loading, or a dead link: the same chrome, with the spinner or the reason.
   return (
-    <FlowScreen title="Join your team" bar={<FlowBar />}>
+    <Screen flush title="Join your team" bar={<TopBar back="Back" logo />}>
       <View style={styleSheet.page}>
         <FlowTitle eyebrow="Coach invite" text="Join your team" accent="team" />
         <Async state={state}>{() => null}</Async>
       </View>
-    </FlowScreen>
+    </Screen>
   );
 }
 
@@ -75,9 +76,10 @@ function Accept({ token, invite }: { token: string; invite: CoachInvitePreview }
   };
 
   return (
-    <FlowScreen
+    <Screen
+      flush
       title="Join your team"
-      bar={<FlowBar />}
+      bar={<TopBar back="Back" logo />}
       footer={
         newAccount || signedInAsInvitee ? (
           <Button
@@ -102,7 +104,13 @@ function Accept({ token, invite }: { token: string; invite: CoachInvitePreview }
         <FlowTitle eyebrow="Coach invite" text="Join your team" accent="team" />
         <Panel lit>
           <View style={styles.team}>
-            <Crest text={monogram(teamName)} size={CREST} tone="accent" />
+            <RingAvatar
+              decorative
+              name={teamName}
+              initials={monogram(teamName)}
+              size={CREST}
+              lead
+            />
             <View style={styles.grow}>
               <Text variant="title">{teamName}</Text>
               <Text variant="small" weight="medium" color="muted">
@@ -181,7 +189,7 @@ function Accept({ token, invite }: { token: string; invite: CoachInvitePreview }
           </Col>
         )}
       </View>
-    </FlowScreen>
+    </Screen>
   );
 }
 

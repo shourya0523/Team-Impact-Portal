@@ -9,11 +9,12 @@ import { ROLE_LABEL } from '@/components/format';
 import { errorMessage } from '@/components/signup';
 import { ChildRows } from '@/components/start/ChildRows';
 import { Panel, PanelLabel, TileGroup, TileRadio } from '@/components/start/controls';
-import { Col, Crest, FlowBar, FlowScreen, FlowSubtitle, StepBars } from '@/components/start/kit';
+import { Col, FlowSubtitle, StepBars } from '@/components/start/kit';
 import { TeamBanner } from '@/components/start/TeamBanner';
-import { ErrorText, Info } from '@/components/ui';
+import { ErrorText, Info, Screen } from '@/components/ui';
 import { useRole } from '@/navigation/role';
-import { Button, Text, makeStyles, useLightTeam } from '@/ui';
+import { Button, makeStyles, RingAvatar, Text, useLightTeam } from '@/ui';
+import { TopBar } from '@/components/stage';
 
 const YEARS = [2027, 2028, 2029, 2030];
 
@@ -78,9 +79,10 @@ export default function Request() {
   const kids = children.map((c) => `${c.firstName} ${c.lastInitial.toUpperCase()}.`).join(', ');
 
   return (
-    <FlowScreen
+    <Screen
+      flush
       title="Ask to join"
-      bar={<FlowBar />}
+      bar={<TopBar back="Back" logo />}
       footer={
         <Button
           label={sending ? 'Sending…' : 'Send request'}
@@ -140,7 +142,7 @@ export default function Request() {
           <Panel style={styles.sees}>
             <PanelLabel>The coach will see</PanelLabel>
             <View style={styles.person}>
-              <Crest text={initials} size={48} />
+              <RingAvatar decorative name={name} initials={initials} size={48} />
               <View style={styles.grow}>
                 <Text variant="lead" weight="semibold">
                   {name}
@@ -192,7 +194,7 @@ export default function Request() {
           </Col>
         )}
       </View>
-    </FlowScreen>
+    </Screen>
   );
 }
 

@@ -3,11 +3,11 @@ import { View } from 'react-native';
 import { spacing } from '@team-impact/ui-tokens';
 import { api, ApiRequestError } from '@/api';
 import { ROLE_LABEL } from '@/components/format';
-import { Crest, initials, PageTitle, StatusNote, TopBar } from '@/components/me/parts';
+import { StatusNote } from '@/components/stage';
 import { openProfile } from '@/components/team';
 import { ErrorText, Gutter, Screen } from '@/components/ui';
 import { useRole } from '@/navigation/role';
-import { Button, Input, makeStyles, Pill } from '@/ui';
+import { Button, Input, makeStyles, Pill, RingAvatar } from '@/ui';
 
 /** The crest in the mock-up (HfMeEdit). */
 const CREST = 112;
@@ -49,13 +49,22 @@ export default function EditProfileScreen() {
   };
 
   return (
-    <Screen title="Edit profile" bar={<TopBar title="Me" />}>
-      <PageTitle eyebrow="Your profile" title="Edit profile" accent="profile" />
+    <Screen
+      back="Me"
+      eyebrow="Your profile"
+      title="Edit profile"
+      accent="profile"
+      footer={
+        <Button
+          label={busy ? 'Saving…' : 'Save'}
+          onPress={save}
+          disabled={busy || !changed || !firstName.trim() || !lastName.trim()}
+        />
+      }
+    >
       <View style={styles.who}>
-        <Crest label={initials(me.firstName, me.lastName)} size={CREST} uri={me.avatarUrl} lit />
-        <View>
-          <Pill label={ROLE_LABEL[me.role]} tone="attention" />
-        </View>
+        <RingAvatar name={`${me.firstName} ${me.lastName}`} size={CREST} uri={me.avatarUrl} lead />
+        <Pill label={ROLE_LABEL[me.role]} tone="attention" style={styles.pill} />
       </View>
       <Gutter gap="snug">
         <Input
@@ -77,12 +86,6 @@ export default function EditProfileScreen() {
           autoComplete="family-name"
         />
         {error && <ErrorText>{error}</ErrorText>}
-        {/* Inline, not pinned: the tab bar's scrim would dim a bar pinned above it. */}
-        <Button
-          label={busy ? 'Saving…' : 'Save'}
-          onPress={save}
-          disabled={busy || !changed || !firstName.trim() || !lastName.trim()}
-        />
         {saved && <StatusNote>Saved. Your team sees the new name now.</StatusNote>}
         <Button
           label="See my profile as others do"
@@ -97,4 +100,5 @@ export default function EditProfileScreen() {
 
 const useStyles = makeStyles(() => ({
   who: { alignItems: 'center', gap: spacing.sm, paddingTop: spacing.xs },
+  pill: { alignSelf: 'center' },
 }));

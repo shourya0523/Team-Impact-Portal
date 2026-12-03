@@ -1,8 +1,10 @@
 import { router } from 'expo-router';
 import { View } from 'react-native';
 import { spacing } from '@team-impact/ui-tokens';
-import { FlowBar, FlowScreen, FlowTitle, StepHead } from '@/components/start/kit';
+import { FlowTitle, StepHead } from '@/components/start/kit';
 import { Button, Text, makeStyles, useStage } from '@/ui';
+import { TopBar } from '@/components/stage';
+import { Screen } from '@/components/ui';
 
 /** The five house rules (mock-up HfHouseRules), in the order they're shown. */
 const RULES: { title: string; body: string }[] = [
@@ -23,9 +25,10 @@ export default function HouseRules() {
   const styles = useStyles();
   const stage = useStage();
   return (
-    <FlowScreen
+    <Screen
+      flush
       title="House rules"
-      bar={<FlowBar />}
+      bar={<TopBar back="Back" logo />}
       footer={<Button label="I agree" onPress={() => router.push('/onboarding/find-team')} />}
     >
       <View style={styles.page}>
@@ -51,7 +54,7 @@ export default function HouseRules() {
           ))}
         </View>
       </View>
-    </FlowScreen>
+    </Screen>
   );
 }
 

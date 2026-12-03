@@ -5,12 +5,11 @@ import type { MyReport } from '@team-impact/contracts';
 import { layout, spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { ROLE_LABEL, shortDate } from '@/components/format';
-import { Crest, DangerButton, initials, PageTitle, TopBar } from '@/components/me/parts';
 import { REASON_LABEL } from '@/components/Report';
 import { Async, ErrorText, Gutter, Screen, SectionLabel } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
-import { Button, GlassPanel, Icon, makeStyles, Pill, Text, useTheme } from '@/ui';
+import { Button, GlassPanel, Icon, makeStyles, Pill, RingAvatar, Text, useTheme } from '@/ui';
 
 const TARGET_LABEL: Record<MyReport['target']['kind'], string> = {
   post: 'A post',
@@ -38,8 +37,8 @@ function Blocked() {
           ) : (
             blocks.map((b, i) => (
               <View key={b.user.id} style={[styles.row, i > 0 && styles.top]}>
-                <Crest
-                  label={initials(b.user.firstName, b.user.lastName)}
+                <RingAvatar
+                  name={`${b.user.firstName} ${b.user.lastName}`}
                   size={layout.avatar.md}
                   uri={b.user.avatarUrl}
                 />
@@ -159,7 +158,14 @@ function DeleteAccount() {
             stretch
             onPress={() => setConfirming(false)}
           />
-          <DangerButton label="Delete for good" disabled={busy} onPress={remove} />
+          <Button
+            label="Delete for good"
+            variant="danger"
+            size="sm"
+            stretch
+            disabled={busy}
+            onPress={remove}
+          />
         </View>
       ) : (
         <Button label="Delete account" variant="secondary" onPress={() => setConfirming(true)} />
@@ -173,8 +179,7 @@ function DeleteAccount() {
 export default function Safety() {
   const styles = useStyles();
   return (
-    <Screen title="Safety" bar={<TopBar title="Me" />}>
-      <PageTitle eyebrow="Me" title="Safety" accent />
+    <Screen back="Me" eyebrow="Me" title="Safety" accent>
       <View style={styles.section}>
         <SectionLabel>Blocked</SectionLabel>
         <Blocked />

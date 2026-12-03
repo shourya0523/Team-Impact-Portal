@@ -1,7 +1,6 @@
 import { router } from 'expo-router';
-import { FlowScreen } from '@/components/cardflows/FlowScreen';
 import { PendingPanel } from '@/components/cardflows/Pending';
-import { Gutter, Info } from '@/components/ui';
+import { Gutter, Info, Screen } from '@/components/ui';
 import { useRole } from '@/navigation/role';
 import { Button } from '@/ui';
 
@@ -12,7 +11,7 @@ import { Button } from '@/ui';
 export default function ClaimCard() {
   const { me } = useRole();
   return (
-    <FlowScreen
+    <Screen
       back="Me"
       eyebrow={me ? `Welcome back, ${me.firstName}` : 'Impact Card'}
       title="Claim your pre-built card"
@@ -33,6 +32,6 @@ export default function ClaimCard() {
           Only you see this card until you publish it. You can change every field first.
         </Info>
       </Gutter>
-    </FlowScreen>
+    </Screen>
   );
 }

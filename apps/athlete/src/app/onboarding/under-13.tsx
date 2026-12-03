@@ -2,8 +2,9 @@ import { router } from 'expo-router';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { spacing } from '@team-impact/ui-tokens';
-import { Badge, BrandRow, Col, FlowScreen, FlowTitle } from '@/components/start/kit';
+import { Badge, BrandRow, Col, FlowTitle } from '@/components/start/kit';
 import { Button, Text, makeStyles } from '@/ui';
+import { Screen } from '@/components/ui';
 
 const BADGE = 112;
 
@@ -16,7 +17,8 @@ export default function Under13() {
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   return (
-    <FlowScreen
+    <Screen
+      flush
       title="A grown-up sets this up"
       ground="navy"
       footer={
@@ -45,7 +47,7 @@ export default function Under13() {
           </Text>
         </Col>
       </View>
-    </FlowScreen>
+    </Screen>
   );
 }
 

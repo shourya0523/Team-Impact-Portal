@@ -12,8 +12,8 @@ import { layout, spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { CheckRow, errorMessage } from '@/components/signup';
 import { Panel, PanelLabel } from '@/components/start/controls';
-import { BrandRow, Col, FlowScreen, FlowTitle, useTone } from '@/components/start/kit';
-import { ErrorText } from '@/components/ui';
+import { BrandRow, Col, FlowTitle, useTone } from '@/components/start/kit';
+import { ErrorText, Screen } from '@/components/ui';
 import { useRole } from '@/navigation/role';
 import { firstTab } from '@/navigation/tabs';
 import { Button, Text, makeStyles } from '@/ui';
@@ -63,7 +63,8 @@ export default function TermsUpdate() {
   };
 
   return (
-    <FlowScreen
+    <Screen
+      flush
       title="Our terms have changed"
       ground="navy"
       footer={
@@ -124,7 +125,7 @@ export default function TermsUpdate() {
           {error && <ErrorText>{error}</ErrorText>}
         </Col>
       </View>
-    </FlowScreen>
+    </Screen>
   );
 }
 

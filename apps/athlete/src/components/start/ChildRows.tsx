@@ -9,9 +9,9 @@ import {
 import { layout, spacing } from '@team-impact/ui-tokens';
 import { formatDateInput, isCompleteDate } from '@/components/signup';
 import { Field } from '@/components/start/controls';
-import { Col, Crest, FlowSubtitle, Half } from '@/components/start/kit';
+import { Col, FlowSubtitle, Half } from '@/components/start/kit';
 import { ErrorText, Info } from '@/components/ui';
-import { Button, Icon, Text, makeStyles } from '@/ui';
+import { Button, Icon, makeStyles, RingAvatar, Text } from '@/ui';
 
 const INITIAL = 120;
 
@@ -60,7 +60,12 @@ export function ChildRows({
 
       {value.map((c, i) => (
         <View key={`${c.firstName}-${i}`} style={styles.child}>
-          <Crest text={c.firstName.slice(0, 1).toUpperCase()} />
+          <RingAvatar
+            decorative
+            name={c.firstName}
+            initials={c.firstName.slice(0, 1).toUpperCase()}
+            size={layout.avatar.md}
+          />
           <View style={styles.grow}>
             <Text variant="lead" weight="semibold">
               {c.firstName} {c.lastInitial.toUpperCase()}.

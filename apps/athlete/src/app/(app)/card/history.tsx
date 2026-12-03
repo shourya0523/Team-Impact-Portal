@@ -3,10 +3,9 @@ import { View } from 'react-native';
 import type { CardVersion } from '@team-impact/contracts';
 import { radius, spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
-import { FlowScreen, FlowSection } from '@/components/cardflows/FlowScreen';
-import { MiniCard } from '@/components/cardflows/MiniCard';
+import { MiniCard } from '@/components/card-stage';
 import { shortDate } from '@/components/format';
-import { Async, EmptyState, Gutter } from '@/components/ui';
+import { Async, EmptyState, Gutter, Screen, SectionLabel } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { GlassPanel, LitBorder, makeStyles, Pill, Text } from '@/ui';
 
@@ -65,7 +64,7 @@ export default function CardHistory() {
   const styles = useStyles();
   const { state } = useApi(() => api.cardHistory());
   return (
-    <FlowScreen back="Card" eyebrow="Impact Card" title="Earlier seasons" accent="seasons">
+    <Screen back="Card" eyebrow="Impact Card" title="Earlier seasons" accent="seasons">
       <Async state={state}>
         {(versions) =>
           versions.length === 0 ? (
@@ -78,7 +77,7 @@ export default function CardHistory() {
             <Gutter gap="sm">
               {[...new Set(versions.map((v) => v.season))].map((season, n) => (
                 <View key={season} style={styles.season}>
-                  <FlowSection first={n === 0}>{`Season ${season}`}</FlowSection>
+                  <SectionLabel inGutter first={n === 0}>{`Season ${season}`}</SectionLabel>
                   {versions
                     .filter((v) => v.season === season)
                     .map((v, i) => (
@@ -94,7 +93,7 @@ export default function CardHistory() {
           )
         }
       </Async>
-    </FlowScreen>
+    </Screen>
   );
 }
 

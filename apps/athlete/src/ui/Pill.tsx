@@ -1,4 +1,4 @@
-import { View } from 'react-native';
+import { View, type StyleProp, type ViewStyle } from 'react-native';
 import { alpha, colors, layout, radius, spacing } from '@team-impact/ui-tokens';
 import { makeStyles } from './theme';
 import { Text } from './Text';
@@ -14,19 +14,27 @@ export type PillProps = {
   tone?: PillTone;
   /** On a filled colour or a photo: white lettering on a translucent tag, in both themes. */
   onFill?: boolean;
+  /**
+   * Capitals, as the card and profile mock-ups set statuses (PUBLISHED, ATHLETE). Off for the
+   * sentence-case pills of the team and events screens ("Next up", "2 to approve") and for names
+   * such as a file name.
+   */
+  caps?: boolean;
+  /** Sits at the start of a column by default; a row can centre it (`alignSelf: 'center'`). */
+  style?: StyleProp<ViewStyle>;
 };
 
-/** The one status style (mock-up `badge`): a small glass tag, a dot, the label in capitals. */
-export function Pill({ label, tone = 'neutral', onFill }: PillProps) {
+/** The one status style (mock-up `badge`): a small glass tag with a dot. */
+export function Pill({ label, tone = 'neutral', onFill, caps = true, style }: PillProps) {
   const styles = useStyles();
   return (
-    <View style={[styles.base, onFill && styles.onFill]}>
+    <View style={[styles.base, onFill && styles.onFill, style]}>
       <View style={[styles.dot, styles[tone], onFill && tone === 'neutral' && styles.onFillDot]} />
       <Text
         variant="caption"
         weight="semibold"
         color={onFill ? 'onFill' : 'ink'}
-        style={styles.label}
+        style={caps && styles.caps}
       >
         {label}
       </Text>
@@ -51,7 +59,7 @@ const useStyles = makeStyles((t) => ({
       { offsetX: 0, offsetY: 1, blurRadius: 0, color: t.stage.panelHighlight, inset: true },
     ],
   },
-  label: { textTransform: 'uppercase' },
+  caps: { textTransform: 'uppercase' },
   dot: { width: DOT, height: DOT, borderRadius: DOT / 2 },
   neutral: { backgroundColor: t.text.muted },
   attention: { backgroundColor: t.stage.accent },

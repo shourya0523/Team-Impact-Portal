@@ -172,6 +172,17 @@ function themeTextPairs(t: Theme): ColorPair[] {
       over(t.stage.announce, s.appGround),
     ),
     text(`${n}: primary text on community tile`, t.text.primary, t.stage.tile),
+    // App danger button (Remove, Block, Delete for good): on the ground and in a pinned footer.
+    text(
+      `${n}: danger label on attention tint over ground`,
+      t.attention.text,
+      over(t.attention.tint, s.appGround),
+    ),
+    text(
+      `${n}: danger label on attention tint over top bar`,
+      t.attention.text,
+      over(t.attention.tint, over(t.stage.bar, s.appGround)),
+    ),
     // App: a selected chip or segment is the inverse of the ground.
     text(`${n}: selected chip label on inverse fill`, t.ground, t.text.primary),
     // Disabled controls are exempt from WCAG contrast, but their label stays legible as large text.

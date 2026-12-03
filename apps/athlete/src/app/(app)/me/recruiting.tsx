@@ -4,8 +4,8 @@ import { View } from 'react-native';
 import type { ContactSharing, MySettings, UpdateMySettingsRequest } from '@team-impact/contracts';
 import { spacing } from '@team-impact/ui-tokens';
 import { api, ApiRequestError } from '@/api';
-import { GhostCard } from '@/components/me/cards';
-import { PageTitle, SectionTitle, TopBar } from '@/components/me/parts';
+import { GhostCard } from '@/components/card-stage';
+import { SectionTitle } from '@/components/stage';
 import { SwitchRow } from '@/components/SwitchRow';
 import { Async, ErrorText, Gutter, Info, Screen, SectionLabel } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
@@ -94,12 +94,16 @@ function NoCard() {
           Families and recruiters reach you through the details on your card. Build it, then choose
           who sees what here.
         </Info>
-        {/* Inline, not pinned: the tab bar's scrim would dim a bar pinned above it. */}
-        <Button label="Build my card" onPress={() => router.push('/card')} />
       </Gutter>
     </>
   );
 }
+
+/** The details and sharing settings only exist once there is a card to share. */
+type WithCard = MySettings & {
+  [K in 'contact' | 'familiesSee' | 'recruitersSee']: NonNullable<MySettings[K]>;
+};
+const hasCard = (s: MySettings): s is WithCard => !!(s.contact && s.familiesSee && s.recruitersSee);
 
 /**
  * "/me/recruiting": which details families on the team see, which recruiters see, and the
@@ -127,12 +131,22 @@ export default function Recruiting() {
     );
 
   return (
-    <Screen title="Contacts and recruiting" bar={<TopBar title="Me" />}>
-      <PageTitle eyebrow="Me" title="Contacts and recruiting" accent="recruiting" />
+    <Screen
+      back="Me"
+      eyebrow="Me"
+      title="Contacts and recruiting"
+      accent="recruiting"
+      // Before the first card the screen is one step of a flow: its action is pinned, no tab bar.
+      footer={
+        state.status === 'ready' && !hasCard(override ?? state.data) ? (
+          <Button label="Build my card" onPress={() => router.push('/card')} />
+        ) : undefined
+      }
+    >
       <Async state={state}>
         {(loaded) => {
           const s = override ?? loaded;
-          if (!s.contact || !s.familiesSee || !s.recruitersSee) return <NoCard />;
+          if (!hasCard(s)) return <NoCard />;
           return (
             <>
               <Gutter>

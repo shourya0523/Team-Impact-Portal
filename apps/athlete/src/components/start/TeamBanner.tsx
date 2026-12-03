@@ -1,8 +1,8 @@
 import { View } from 'react-native';
 import { layout, spacing } from '@team-impact/ui-tokens';
-import { Crest } from '@/components/start/kit';
+
 import { monogram } from '@/theme';
-import { LitEdge, Text, makeStyles, useStage } from '@/ui';
+import { LitEdge, makeStyles, RingAvatar, Text, useStage } from '@/ui';
 
 const HEIGHT = 190;
 
@@ -29,7 +29,13 @@ export function TeamBanner({
         {mono}
       </Text>
       <View style={styles.row}>
-        <Crest text={mono} size={layout.avatar.lg - spacing.sm} tone="solid" />
+        <RingAvatar
+          decorative
+          name={name}
+          initials={mono}
+          size={layout.avatar.lg - spacing.sm}
+          solid
+        />
         <View style={styles.grow}>
           <Text variant="eyebrow" style={{ color: stage.accent }}>
             {eyebrow}

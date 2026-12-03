@@ -1,7 +1,8 @@
 import { router } from 'expo-router';
 import { useEffect, type ReactNode } from 'react';
-import { View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 import type {
+  CardFace,
   ChildProfile,
   PersonProfile,
   Profile,
@@ -16,14 +17,28 @@ import { ReportButton } from '@/components/Report';
 import { Async, Chip, Gutter, Info, Screen, SectionLabel } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
-import { GlassPanel, makeStyles, Pill, Text, useLightTeam, useStage } from '@/ui';
-import { CardStage } from './cards';
-import { AccentWords, Crest, initials, LinkRow, teamLabel, TopBar } from './parts';
+import { AthleteCard } from '@team-impact/ui-primitives/native';
+import { CardStage } from '@/components/card-stage';
+import { toCardData, type CardContact } from '@/components/cardData';
+import { AccentTitle, HintPill, NavRow } from '@/components/stage';
+import {
+  GlassPanel,
+  makeStyles,
+  Pill,
+  RingAvatar,
+  Text,
+  useLightTeam,
+  useReducedMotion,
+  useStage,
+} from '@/ui';
+import { teamLabel } from './teamLabel';
 
 /** Crest sizes in the mock-ups: beside a profile's name, a child's centred crest, a team row. */
 const HEAD_CREST = 72;
 const CHILD_CREST = 120;
 const TEAM_CREST = layout.avatar.md;
+/** The profile's card as wide as the mock-up draws it. */
+const HERO_WIDTH = 290;
 
 /** Eyebrow over an alumni profile's name: "ALUMNI ATHLETE", "ALUMNI MENTOR". */
 const ALUMNI_EYEBROW = { alumni_athlete: 'Alumni athlete', alumni_mentor: 'Alumni mentor' };
@@ -51,9 +66,9 @@ function Teams({ teams }: { teams: TeamSummary[] }) {
         const name = teamLabel(t);
         const mine = !!me?.teamIds.includes(t.id);
         return (
-          <LinkRow
+          <NavRow
             key={t.id}
-            left={<Crest label={initials(name)} size={TEAM_CREST} lit />}
+            left={<RingAvatar name={name} size={TEAM_CREST} lead />}
             title={name}
             sub={`${t.sport} · Division ${t.division}`}
             top={false}
@@ -83,14 +98,32 @@ function Head({
   const stage = useStage();
   return (
     <View style={styles.head}>
-      <Crest label={initials(first, last)} size={HEAD_CREST} uri={photoUrl} lit />
+      <RingAvatar name={`${first} ${last}`} size={HEAD_CREST} uri={photoUrl} lead />
       <View style={styles.headText}>
         <Text variant="eyebrow" style={{ color: stage.accent }}>
           {eyebrow}
         </Text>
-        <AccentWords text={`${first} ${last}`} accent={last} size="xl" />
+        <AccentTitle title={`${first} ${last}`} accent={last} />
         <Pill label={pill} />
       </View>
+    </View>
+  );
+}
+
+/** The profile's published card on the stage, with the flip hint (mock-up `stage` + `fliphint`). */
+function ProfileCard({ face, contact }: { face: CardFace; contact?: CardContact }) {
+  const { width } = useWindowDimensions();
+  const reduceMotion = useReducedMotion();
+  return (
+    <View>
+      <CardStage>
+        <AthleteCard
+          athlete={toCardData(face, contact)}
+          width={Math.min(width - spacing.md * 2, HERO_WIDTH)}
+          reduceMotion={reduceMotion}
+        />
+      </CardStage>
+      <HintPill>Tap or swipe the card to see the back.</HintPill>
     </View>
   );
 }
@@ -129,7 +162,7 @@ function Person({ p, alumni }: { p: PersonProfile; alumni?: boolean }) {
       )}
       {/* An athlete's published Impact Card is the hero; the API sends it only to viewers allowed
           to see it (never for a child or teen profile), and contacts only where they are shared. */}
-      {p.card && <CardStage face={p.card} contact={p.contact} />}
+      {p.card && <ProfileCard face={p.card} contact={p.contact} />}
       {hasContact(p.contact) && (
         <Section label="Contact">
           <ContactRows contact={p.contact} ownerId={p.user.id} />
@@ -184,13 +217,13 @@ function Child({ p }: { p: ChildProfile }) {
   return (
     <>
       <View style={styles.child}>
-        <Crest label={initials(p.firstName)} size={CHILD_CREST} uri={p.photoUrl} lit />
+        <RingAvatar name={p.firstName} size={CHILD_CREST} uri={p.photoUrl} lead />
         <View style={styles.childName}>
           <Text variant="eyebrow" style={[styles.center, { color: stage.accent }]}>
             Profile
           </Text>
           <View style={styles.centerRow}>
-            <AccentWords text={`${p.firstName}, ${p.age}`} accent={String(p.age)} size="xxl" />
+            <AccentTitle title={`${p.firstName}, ${p.age}`} accent={String(p.age)} size="xxl" />
           </View>
           <Text variant="body" color="secondary" style={styles.center}>
             Profile run by {p.parent.firstName} {p.parent.lastName}
@@ -269,9 +302,9 @@ export function ProfileScreen({
   return (
     <Screen
       title={title}
-      bar={
-        <TopBar title={back} right={state.status === 'ready' && <ProfileReport p={state.data} />} />
-      }
+      back={back}
+      hideTitle
+      barRight={state.status === 'ready' && <ProfileReport p={state.data} />}
     >
       <Async state={state}>
         {(p) =>

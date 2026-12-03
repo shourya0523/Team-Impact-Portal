@@ -3,9 +3,7 @@ import { Pressable, View } from 'react-native';
 import type { Notification, NotificationKind } from '@team-impact/contracts';
 import { colors, layout, spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
-import { TopBar } from '@/components/feed/chrome';
 import { shortDate } from '@/components/format';
-import { TitleBlock } from '@/components/stage';
 import { Async, EmptyState, Gutter, Screen } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { Button, Icon, Text, type IconName, makeStyles, useTheme } from '@/ui';
@@ -78,26 +76,23 @@ export default function Notifications() {
 
   return (
     <Screen
+      back="Home"
+      fallback="/home"
+      eyebrow="Home"
       title="Notifications"
-      bar={
-        <TopBar
-          back="Home"
-          fallback="/home"
-          right={
-            state.status === 'ready' && state.data.unreadCount > 0 ? (
-              <Button
-                label="Mark all read"
-                variant="ghost"
-                size="sm"
-                icon="check"
-                onPress={() => void api.markNotificationsRead().then(reload)}
-              />
-            ) : undefined
-          }
-        />
+      accent
+      barRight={
+        state.status === 'ready' && state.data.unreadCount > 0 ? (
+          <Button
+            label="Mark all read"
+            variant="ghost"
+            size="sm"
+            icon="check"
+            onPress={() => void api.markNotificationsRead().then(reload)}
+          />
+        ) : undefined
       }
     >
-      <TitleBlock eyebrow="Home" title="Notifications" accent="Notifications" />
       <Async state={state}>
         {(list) =>
           list.items.length ? (

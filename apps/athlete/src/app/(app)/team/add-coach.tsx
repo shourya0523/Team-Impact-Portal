@@ -4,9 +4,8 @@ import { Email } from '@team-impact/contracts';
 import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { dateTime, shortDate } from '@/components/format';
-import { TitleBlock } from '@/components/stage';
+import { StatusNote } from '@/components/stage';
 import { fullName, NoTeam, useTeamId } from '@/components/team';
-import { Note, PageBar } from '@/components/team/kit';
 import { Async, ErrorText, Gutter, Screen, SectionLabel } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { Button, GlassPanel, Icon, Input, makeStyles, Text, useStage, useTheme } from '@/ui';
@@ -60,8 +59,7 @@ export default function AddCoach() {
   const hl = { color: stage.accent };
 
   return (
-    <Screen title="Add a coach" bar={<PageBar label="Team" />}>
-      <TitleBlock eyebrow="Team" title="Add a coach" accent="coach" />
+    <Screen back="Team" eyebrow="Team" title="Add a coach" accent="coach">
       {!teamId ? (
         <Gutter>
           <NoTeam />
@@ -106,11 +104,7 @@ export default function AddCoach() {
               onPress={send}
             />
             {error && <ErrorText>{error}</ErrorText>}
-            {sent && (
-              <Note icon="check" tone="good">
-                Invite sent to {sent}
-              </Note>
-            )}
+            {sent && <StatusNote tone="good">Invite sent to {sent}</StatusNote>}
           </Gutter>
           <View>
             <SectionLabel>Waiting to accept</SectionLabel>

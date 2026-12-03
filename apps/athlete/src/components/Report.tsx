@@ -10,10 +10,8 @@ import {
 import { layout, radius, spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { describeError } from '@/api/errors';
-import { DangerButton } from '@/components/feed/form';
-import { TitledSheet } from '@/components/feed/sheet';
 import { ErrorText, IconButton } from '@/components/ui';
-import { Button, Input, Text, makeStyles } from '@/ui';
+import { Button, Input, Sheet, Text, makeStyles } from '@/ui';
 
 export const REASON_LABEL: Record<ReportReason, string> = {
   bullying: 'Bullying or harassment',
@@ -154,11 +152,18 @@ export function ReportForm({
         onChangeText={setNote}
         maxLength={500}
         multiline
+        numberOfLines={1}
       />
       {error && <ErrorText>{error}</ErrorText>}
       <Button label="Send report" disabled={!reason || busy} onPress={send} />
       {author && (
-        <DangerButton label={`Block ${author.name}`} icon="block" disabled={busy} onPress={block} />
+        <Button
+          label={`Block ${author.name}`}
+          variant="danger"
+          icon="block"
+          disabled={busy}
+          onPress={block}
+        />
       )}
     </>
   );
@@ -181,14 +186,14 @@ export function ReportSheet({
     setActed(null);
   };
   return (
-    <TitledSheet
+    <Sheet
       visible={visible}
       title={`Report this ${WHAT[props.target.kind]}`}
       accent={WHAT[props.target.kind]}
       onClose={close}
     >
       {visible && <ReportForm {...props} onDone={setActed} onClose={close} />}
-    </TitledSheet>
+    </Sheet>
   );
 }
 

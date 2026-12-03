@@ -4,10 +4,10 @@ import { View } from 'react-native';
 import type { TeamRoster } from '@team-impact/contracts';
 import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
-import { TitleBlock } from '@/components/stage';
+import { StatusNote } from '@/components/stage';
 import { fullName, joinedLine, nameList, NoTeam, useTeamId } from '@/components/team';
-import { Note, PageBar, PersonLine } from '@/components/team/kit';
-import { Async, ErrorText, Gutter, Screen } from '@/components/ui';
+import { PersonLine } from '@/components/team/kit';
+import { Async, ErrorText, Gutter, Screen, useHideTabBar } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { Button, GlassPanel, makeStyles, Sheet, Text } from '@/ui';
 
@@ -33,10 +33,11 @@ export default function RemoveMember() {
   const [open, setOpen] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A confirm step: the mock-up drops the tab bar so the sheet's two answers are the only way on.
+  useHideTabBar();
 
   return (
-    <Screen title="Remove a member" bar={<PageBar label="Team" />}>
-      <TitleBlock eyebrow="Team" title="Remove a member" accent="member" />
+    <Screen back="Team" eyebrow="Team" title="Remove a member" accent="member">
       <Gutter>
         <Async state={roster.state} onRetry={roster.reload}>
           {(r) => {
@@ -73,7 +74,7 @@ export default function RemoveMember() {
                 </GlassPanel>
                 <Button
                   label={`Remove ${member.user.firstName}`}
-                  variant="secondary"
+                  variant="danger"
                   onPress={() => setOpen(true)}
                 />
                 <Sheet visible={open} title={`Remove ${name}?`} onClose={() => setOpen(false)}>
@@ -82,14 +83,14 @@ export default function RemoveMember() {
                     again or use a new QR code.
                   </Text>
                   {children.length > 0 && (
-                    <Note icon="child" tone="warn">
+                    <StatusNote icon="child" tone="warn">
                       {/* Ink, not the warn yellow: that is AA as a dot, not as text. */}
                       <Text variant="label" weight="semibold">
                         {kids} {children.length === 1 ? 'leaves' : 'leave'} too.
                       </Text>{' '}
                       Children’s profiles are run by their parent and seen only by their team and
                       family, so they come off the team with {member.user.firstName}.
-                    </Note>
+                    </StatusNote>
                   )}
                   {error && <ErrorText>{error}</ErrorText>}
                   <View style={styles.buttons}>
@@ -101,6 +102,7 @@ export default function RemoveMember() {
                     />
                     <Button
                       label={busy ? 'Removing…' : 'Remove'}
+                      variant="danger"
                       stretch
                       disabled={busy}
                       accessibilityLabel={`Remove ${name} from the team`}
