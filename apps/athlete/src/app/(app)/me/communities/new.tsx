@@ -1,14 +1,16 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import type { CreatableCommunityKind } from '@team-impact/contracts';
 import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { creatableKinds } from '@/components/format';
-import { Async, ErrorText, Gutter, Screen, Segmented, Info } from '@/components/ui';
+import { TitleBlock } from '@/components/stage';
+import { FOOTER_ROOM, PageBar, PinnedFooter } from '@/components/team/kit';
+import { Async, ErrorText, Gutter, Info, Screen, SectionLabel, Segmented } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
-import { Button, Input, Text } from '@/ui';
+import { Button, Input, makeStyles, Text } from '@/ui';
 
 const KIND_COPY: Record<CreatableCommunityKind, { label: string; hint: string }> = {
   interest: {
@@ -30,6 +32,7 @@ type Access = 'open' | 'private';
  * switch is off. Name and description wait for review; names are unique per kind.
  */
 export default function CreateCommunity() {
+  const styles = useStyles();
   const { me } = useRole();
   const { state } = useApi(() => api.flags());
   const [picked, setPicked] = useState<CreatableCommunityKind | null>(null);
@@ -39,90 +42,120 @@ export default function CreateCommunity() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const flags = state.status === 'ready' ? state.data : null;
+  const kinds = flags ? creatableKinds(me, flags) : [];
+  const kind = picked && kinds.includes(picked) ? picked : (kinds[0] ?? null);
+
+  const submit = () => {
+    if (!kind) return;
+    setBusy(true);
+    setError(null);
+    api
+      .createCommunity({ kind, name, about, private: access === 'private' })
+      .then(
+        (c) => router.replace({ pathname: '/me/communities/[id]', params: { id: c.id } }),
+        (e: Error) => setError(e.message),
+      )
+      .finally(() => setBusy(false));
+  };
+
   return (
-    <Screen eyebrow="Communities" title="Create community" back>
+    <Screen
+      title="Create community"
+      bar={<PageBar close />}
+      floating={
+        kind && (
+          <PinnedFooter>
+            <Button
+              label={busy ? 'Creating…' : 'Create community'}
+              disabled={busy || !name.trim() || !about.trim()}
+              onPress={submit}
+            />
+          </PinnedFooter>
+        )
+      }
+    >
+      <TitleBlock eyebrow="Communities" title="Create community" accent="community" />
       <Async state={state}>
-        {(flags) => {
-          const kinds = creatableKinds(me, flags);
-          const kind = picked && kinds.includes(picked) ? picked : (kinds[0] ?? null);
-          if (!kind) {
-            return (
-              <Gutter>
-                <Text color="secondary">
-                  Creating communities isn’t available for your account.
-                </Text>
-              </Gutter>
-            );
-          }
-          const submit = () => {
-            setBusy(true);
-            setError(null);
-            api
-              .createCommunity({ kind, name, about, private: access === 'private' })
-              .then(
-                (c) => router.replace({ pathname: '/me/communities/[id]', params: { id: c.id } }),
-                (e: Error) => setError(e.message),
-              )
-              .finally(() => setBusy(false));
-          };
-          return (
-            <Gutter gap="lg">
-              {kinds.length > 1 && (
-                <View style={styles.block}>
-                  <Segmented
-                    label="Kind of community"
-                    options={kinds.map((k) => ({ value: k, label: KIND_COPY[k].label }))}
-                    value={kind}
-                    onChange={setPicked}
-                  />
-                </View>
-              )}
-              <Text variant="small" color="secondary">
-                {KIND_COPY[kind].hint}
-              </Text>
-              <Input label="Name" value={name} onChangeText={setName} maxLength={60} />
-              <Input
-                label="What it’s for"
-                value={about}
-                onChangeText={setAbout}
-                multiline
-                maxLength={500}
-                textAlignVertical="top"
-              />
-              <View style={styles.block}>
-                <Text weight="semibold">Who can see posts and members</Text>
-                <Segmented
-                  label="Open or private"
-                  options={[
-                    { value: 'open', label: 'Open' },
-                    { value: 'private', label: 'Private' },
-                  ]}
-                  value={access}
-                  onChange={setAccess}
-                />
-                <Info label="Open or private">
-                  {access === 'open'
-                    ? 'Anyone who can join sees its posts and joins straight away.'
-                    : 'People can find it by name, but posts, events and members are for members only. You approve who joins. A private community can’t become official. You can’t change this later.'}
-                </Info>
-              </View>
-              <Text variant="small" color="secondary">
-                The name and description are checked before others can find it.
-              </Text>
-              {error && <ErrorText>{error}</ErrorText>}
-              <Button
-                label={busy ? 'Creating…' : 'Create community'}
-                disabled={busy || !name.trim() || !about.trim()}
-                onPress={submit}
-              />
+        {() =>
+          !kind ? (
+            <Gutter>
+              <Text color="secondary">Creating communities isn’t available for your account.</Text>
             </Gutter>
-          );
-        }}
+          ) : (
+            <>
+              <Gutter>
+                <View style={styles.block}>
+                  {kinds.length > 1 && (
+                    <Segmented
+                      label="Kind of community"
+                      options={kinds.map((k) => ({ value: k, label: KIND_COPY[k].label }))}
+                      value={kind}
+                      onChange={setPicked}
+                    />
+                  )}
+                  <Text variant="small" color="muted">
+                    {KIND_COPY[kind].hint}
+                  </Text>
+                </View>
+                <Input label="Name" value={name} onChangeText={setName} maxLength={60} />
+                <Input
+                  label="What it’s for"
+                  value={about}
+                  onChangeText={setAbout}
+                  multiline
+                  maxLength={500}
+                  textAlignVertical="top"
+                />
+              </Gutter>
+              <View style={styles.block}>
+                <SectionLabel>Who can see posts and members</SectionLabel>
+                <Gutter>
+                  <View style={styles.block}>
+                    <Segmented
+                      label="Who can see posts and members"
+                      options={[
+                        { value: 'open', label: 'Open' },
+                        { value: 'private', label: 'Private' },
+                      ]}
+                      value={access}
+                      onChange={setAccess}
+                    />
+                    {access === 'open' ? (
+                      <Text variant="small" color="muted">
+                        Anyone who can join sees its posts and joins straight away.
+                      </Text>
+                    ) : (
+                      <Text variant="small" color="muted">
+                        You approve who joins. A private community{' '}
+                        <Text variant="small" weight="semibold" color="ink">
+                          can’t become official
+                        </Text>
+                        . You can’t change this later.
+                      </Text>
+                    )}
+                  </View>
+                </Gutter>
+              </View>
+              <Gutter>
+                <Info label="How you are protected" icon="shield">
+                  The name and description are checked before others can find it.
+                  {access === 'private'
+                    ? ' People can find it by name, but posts, events and members are for members only.'
+                    : ''}
+                </Info>
+                {error && <ErrorText>{error}</ErrorText>}
+              </Gutter>
+              <View style={styles.footerRoom} />
+            </>
+          )
+        }
       </Async>
     </Screen>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles(() => ({
   block: { gap: spacing.sm },
-});
+  footerRoom: { height: FOOTER_ROOM },
+}));

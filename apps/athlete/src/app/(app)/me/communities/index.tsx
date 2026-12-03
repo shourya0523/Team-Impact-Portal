@@ -2,23 +2,38 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 import { canJoinCommunity, type Community } from '@team-impact/contracts';
-import { colors, layout, radius, spacing, typography } from '@team-impact/ui-tokens';
+import { alpha, layout, radius, spacing, typography } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { creatableKinds, KIND_LABEL } from '@/components/format';
+import { TitleBlock } from '@/components/stage';
+import { PageBar, RowChip } from '@/components/team/kit';
 import { Async, ErrorText, Gutter, Screen, SectionLabel } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
-import { KIND_STYLE, monogram } from '@/theme';
-import { Button, Card, Icon, Text, typeStyle, type IconName, makeStyles, useTheme } from '@/ui';
+import { monogram } from '@/theme';
+import {
+  Button,
+  GlassPanel,
+  Icon,
+  LitBorder,
+  makeStyles,
+  panel,
+  Pill,
+  Text,
+  typeStyle,
+  useTheme,
+  type IconName,
+} from '@/ui';
 
-const BAND = 64;
-const BADGE = 36;
-const ROW_TILE = 48;
+/** The tile's monogram band (mock-up `tile`, 84) and its kind badge. */
+const BAND = layout.app.photo / 5;
+const BADGE = spacing.xl;
+const ROW_TILE = spacing['2xl'];
 
 const KIND_ICON: Record<Community['kind'], IconName> = {
   team: 'people',
   team_impact: 'horn',
-  interest: 'shield',
+  interest: 'star',
   medical: 'heart',
 };
 
@@ -35,40 +50,71 @@ const subtitle = (x: Community) => {
   return `${kind}${isPrivate(x) ? ' · private' : ''} · ${members}`;
 };
 
+const mono = (x: Community) => (x.kind === 'team_impact' ? 'TI' : monogram(x.name));
+
 const open = (id: string) => router.push({ pathname: '/me/communities/[id]', params: { id } });
 
-/** One of your communities: a cover band in its kind's colour with a big monogram behind. */
+/**
+ * One of your communities (mock-up `tile`): a glass card with a monogram band, the kind's badge, a
+ * Private pill when it is one, and your team's tile lit on its edge.
+ */
 function Tile({ x }: { x: Community }) {
   const styles = useStyles();
-  const k = KIND_STYLE[x.kind];
-  return (
-    <Card onPress={() => open(x.id)} label={x.name} style={styles.tile}>
-      <View style={[styles.band, { backgroundColor: k.band }]}>
-        {isPrivate(x) ? (
+  const theme = useTheme();
+  const face = (
+    <>
+      <View style={styles.band}>
+        <Text
+          variant="decor"
+          size="md"
+          numberOfLines={1}
+          accessibilityElementsHidden
+          importantForAccessibility="no"
+          style={[styles.monogram, { color: alpha(theme.text.primary, 0.16) }]}
+        >
+          {mono(x)}
+        </Text>
+        {isPrivate(x) && (
           <View style={styles.private}>
-            <Icon name="lock" size={12} color={colors.white} strokeWidth={2.6} />
-            <Text variant="eyebrow" color={k.onBand}>
-              Private
-            </Text>
+            <Pill label="Private" tone="warn" />
           </View>
-        ) : (
-          <Text variant="decor" size="sm" style={[styles.monogram, { color: k.monogram }]}>
-            {x.kind === 'team_impact' ? 'TI' : monogram(x.name, x.kind === 'team')}
-          </Text>
         )}
         <View style={styles.badge}>
-          <Icon name={KIND_ICON[x.kind]} size={18} />
+          <Icon name={KIND_ICON[x.kind]} size={18} strokeWidth={2} />
         </View>
       </View>
       <View style={styles.tileText}>
-        <Text weight="semibold" numberOfLines={2}>
+        <Text variant="body" weight="semibold" numberOfLines={2}>
           {x.name}
         </Text>
-        <Text variant="caption" weight="medium" color="muted">
+        <Text variant="small" color="muted">
           {subtitle(x)}
         </Text>
       </View>
-    </Card>
+    </>
+  );
+  const label = isPrivate(x) ? `${x.name}, private` : x.name;
+  if (x.kind === 'team') {
+    return (
+      <LitBorder
+        onPress={() => open(x.id)}
+        accessibilityLabel={label}
+        style={styles.tile}
+        contentStyle={styles.tileInner}
+      >
+        {face}
+      </LitBorder>
+    );
+  }
+  return (
+    <Pressable
+      onPress={() => open(x.id)}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => [styles.tile, styles.glass, pressed && styles.pressed]}
+    >
+      {face}
+    </Pressable>
   );
 }
 
@@ -99,15 +145,16 @@ export default function Communities() {
   };
 
   return (
-    <Screen title="Communities" back>
+    <Screen title="Communities" bar={<PageBar label="Me" />}>
+      <TitleBlock title="Communities" accent="communities" />
       <Gutter>
         <View style={styles.search}>
-          <Icon name="search" size={18} color={theme.text.muted} />
+          <Icon name="search" size={22} color={theme.text.muted} />
           <TextInput
             value={query}
             onChangeText={setQuery}
             placeholder="Find a community"
-            placeholderTextColor={theme.text.muted}
+            placeholderTextColor={theme.field.placeholder}
             accessibilityLabel="Search communities"
             style={styles.searchInput}
           />
@@ -123,85 +170,90 @@ export default function Communities() {
           const others = all.filter((x) => !x.myMembership && match(x));
           return (
             <>
-              <SectionLabel>{`Yours · ${mine.length}`}</SectionLabel>
-              <Gutter>
-                <View style={styles.grid}>
-                  {mine.map((x) => (
-                    <Tile key={x.id} x={x} />
-                  ))}
-                </View>
-              </Gutter>
-              {(others.length > 0 || kinds.length > 0) && <SectionLabel>Discover</SectionLabel>}
-              <Gutter>
-                {error && <ErrorText>{error}</ErrorText>}
-                {others.map((x) => (
-                  // A plain card: the Join button can't sit inside another button on web.
-                  <Card key={x.id} style={styles.row}>
-                    <Pressable
-                      onPress={() => open(x.id)}
-                      accessibilityRole="button"
-                      accessibilityLabel={x.name}
-                      style={styles.rowMain}
-                    >
-                      <View style={[styles.rowTile, { backgroundColor: KIND_STYLE[x.kind].band }]}>
-                        <Text
-                          variant="display"
-                          size="xs"
-                          color={KIND_STYLE[x.kind].onBand}
-                          accessibilityRole="none"
+              <View style={styles.group}>
+                <SectionLabel>{`Yours · ${mine.length}`}</SectionLabel>
+                <Gutter>
+                  <View style={styles.grid}>
+                    {mine.map((x) => (
+                      <Tile key={x.id} x={x} />
+                    ))}
+                  </View>
+                </Gutter>
+              </View>
+              {others.length > 0 && (
+                <View style={styles.group}>
+                  <SectionLabel>Discover</SectionLabel>
+                  {error && (
+                    <Gutter>
+                      <ErrorText>{error}</ErrorText>
+                    </Gutter>
+                  )}
+                  <View>
+                    {others.map((x) => (
+                      // The name opens the page; the action beside it is its own button.
+                      <View key={x.id} style={styles.row}>
+                        <Pressable
+                          onPress={() => open(x.id)}
+                          accessibilityRole="button"
+                          accessibilityLabel={x.name}
+                          style={({ pressed }) => [styles.rowMain, pressed && styles.pressed]}
                         >
-                          {monogram(x.name, x.kind === 'team')}
-                        </Text>
+                          <View style={styles.rowTile}>
+                            <Text variant="numeral" size="xs" accessibilityRole="none">
+                              {mono(x)}
+                            </Text>
+                          </View>
+                          <View style={styles.rowText}>
+                            <Text variant="lead" weight="semibold" numberOfLines={1}>
+                              {x.name}
+                            </Text>
+                            <Text variant="small" color="muted">
+                              {subtitle(x)}
+                            </Text>
+                          </View>
+                        </Pressable>
+                        {role &&
+                          canJoinCommunity(role, x.kind) &&
+                          ((x.kind === 'interest' || x.kind === 'medical') && x.myJoinRequest ? (
+                            <RowChip label="Requested" done />
+                          ) : (
+                            <RowChip
+                              label={
+                                joining === x.id
+                                  ? 'Sending…'
+                                  : isPrivate(x)
+                                    ? 'Ask to join'
+                                    : 'Join'
+                              }
+                              accessibilityLabel={`${isPrivate(x) ? 'Ask to join' : 'Join'} ${x.name}`}
+                              disabled={joining === x.id}
+                              onPress={() => join(x.id)}
+                            />
+                          ))}
                       </View>
-                      <View style={styles.rowText}>
-                        <Text weight="semibold">{x.name}</Text>
-                        <Text variant="caption" weight="medium" color="muted" numberOfLines={1}>
-                          {subtitle(x)}
-                        </Text>
-                      </View>
-                    </Pressable>
-                    {role &&
-                      canJoinCommunity(role, x.kind) &&
-                      ((x.kind === 'interest' || x.kind === 'medical') && x.myJoinRequest ? (
-                        <Button
-                          label="Requested"
-                          variant="secondary"
-                          size="sm"
-                          disabled
-                          onPress={() => undefined}
-                        />
-                      ) : (
-                        <Button
-                          label={
-                            joining === x.id ? 'Sending…' : isPrivate(x) ? 'Ask to join' : 'Join'
-                          }
-                          variant="secondary"
-                          size="sm"
-                          disabled={joining === x.id}
-                          onPress={() => join(x.id)}
-                        />
-                      ))}
-                  </Card>
-                ))}
-                {kinds.length > 0 && (
-                  <Card
-                    onPress={() => router.push('/me/communities/new')}
-                    label="Start a community"
-                    style={styles.create}
-                  >
-                    <View style={[styles.rowTile, { backgroundColor: theme.attention.tint }]}>
-                      <Icon name="plus" size={22} color={colors.actionPressed} strokeWidth={2.4} />
-                    </View>
-                    <View style={styles.rowText}>
-                      <Text weight="semibold">Start a community</Text>
-                      <Text variant="caption" weight="medium" color="muted">
-                        {kinds.length > 1 ? 'Interest or medical.' : `${KIND_LABEL[kinds[0]!]}.`}{' '}
-                        Names are checked first.
-                      </Text>
-                    </View>
-                  </Card>
-                )}
-              </Gutter>
+                    ))}
+                  </View>
+                </View>
+              )}
+              {kinds.length > 0 && (
+                <Gutter>
+                  <GlassPanel style={styles.create}>
+                    <Text variant="display" size="sm" accessibilityRole="header">
+                      Start a community
+                    </Text>
+                    <Text variant="small" color="muted">
+                      {kinds.length > 1 ? 'Interest or medical.' : `${KIND_LABEL[kinds[0]!]}.`}{' '}
+                      Names are checked first.
+                    </Text>
+                    <Button
+                      label="Create community"
+                      icon="plus"
+                      variant="secondary"
+                      onPress={() => router.push('/me/communities/new')}
+                    />
+                  </GlassPanel>
+                </Gutter>
+              )}
             </>
           );
         }}
@@ -211,16 +263,18 @@ export default function Communities() {
 }
 
 const useStyles = makeStyles((t) => ({
+  pressed: { opacity: 0.85 },
+  group: { gap: spacing.sm },
   search: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: spacing.snug,
     minHeight: layout.buttonHeight.md,
     paddingHorizontal: spacing.md,
-    borderRadius: radius.control,
-    backgroundColor: t.glass.dark.top,
+    borderRadius: radius.box,
+    backgroundColor: t.field.bg,
     borderWidth: 1,
-    borderColor: t.text.muted,
+    borderColor: t.stage.panelEdge,
   },
   searchInput: {
     ...typeStyle(typography.body),
@@ -228,58 +282,52 @@ const useStyles = makeStyles((t) => ({
     color: t.text.primary,
     minHeight: layout.minTouchTarget,
   },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  tile: {
-    width: '48%',
-    flexGrow: 1,
-    padding: spacing.none,
-    gap: spacing.none,
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.snug },
+  tile: { width: '47%', flexGrow: 1, flexBasis: '47%', maxWidth: '50%' },
+  glass: { ...panel(t), borderRadius: radius.box, overflow: 'hidden' },
+  tileInner: { flexGrow: 1 },
+  band: {
+    height: BAND,
+    backgroundColor: alpha(t.text.primary, 0.06),
     overflow: 'hidden',
   },
-  band: { height: BAND, justifyContent: 'flex-end', paddingHorizontal: spacing.sm },
-  tileText: {
-    paddingHorizontal: spacing.sm,
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.sm,
-    gap: spacing.xs,
-  },
-  monogram: { position: 'absolute', right: 8, top: -6 },
-  private: {
-    position: 'absolute',
-    right: 10,
-    top: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-  },
+  monogram: { position: 'absolute', right: spacing.tight, bottom: -spacing.lg },
+  private: { position: 'absolute', left: spacing.sm, top: spacing.sm },
   badge: {
-    marginBottom: spacing.md * -1,
+    position: 'absolute',
+    right: spacing.sm,
+    top: spacing.sm,
     width: BADGE,
     height: BADGE,
-    borderRadius: radius.tag,
-    backgroundColor: t.glass.dark.top,
+    borderRadius: radius.control,
+    backgroundColor: t.glass.light.top,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: t.glass.dark.top,
   },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  tileText: {
+    paddingHorizontal: spacing.snug,
+    paddingTop: spacing.sm + spacing['2xs'],
+    paddingBottom: spacing.snug,
+    gap: spacing['2xs'],
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.snug,
+    borderTopWidth: 1,
+    borderTopColor: t.hairline,
+  },
   rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  rowText: { flex: 1, gap: spacing.xs },
+  rowText: { flex: 1, gap: spacing['2xs'] },
   rowTile: {
     width: ROW_TILE,
     height: ROW_TILE,
     borderRadius: radius.box,
+    backgroundColor: t.stage.tile,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  create: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    borderWidth: 2,
-    borderStyle: 'dashed',
-    borderColor: t.hairline,
-    backgroundColor: 'transparent',
-  },
+  create: { padding: spacing.md, gap: spacing.snug },
 }));

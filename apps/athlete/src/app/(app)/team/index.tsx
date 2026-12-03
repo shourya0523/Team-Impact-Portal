@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import type {
   DecideJoinRequest,
   JoinRequest,
@@ -12,28 +12,33 @@ import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { ContactLinks, hasContact } from '@/components/contact';
 import { ROLE_LABEL, shortDate } from '@/components/format';
-import {
-  fullName,
-  joinedLine,
-  nameList,
-  NoTeam,
-  openProfile,
-  PersonRow,
-  useTeamId,
-} from '@/components/team';
-import { Async, ErrorText, Gutter, Screen, Segmented } from '@/components/ui';
+import { fullName, joinedLine, nameList, NoTeam, openProfile, useTeamId } from '@/components/team';
+import { Note, PersonLine, ToolTile } from '@/components/team/kit';
+import { Async, ErrorText, Gutter, Screen, SectionLabel, Segmented } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
-import { Pill, Button, Card, Text, useLightTeam } from '@/ui';
+import { Button, Icon, LitBorder, makeStyles, Pill, Text, useLightTeam, useTheme } from '@/ui';
 
 type Tab = 'athletes' | 'families' | 'coaches' | 'teens';
 type Decision = DecideJoinRequest['decision'];
 
+const TAB_LABEL: Record<Tab, string> = {
+  athletes: 'Athletes',
+  families: 'Families',
+  coaches: 'Coaches',
+  teens: 'Teens',
+};
+
+/** "Athlete · Class of 2027 · asked Oct 3", "Parent · with Ella, 10 · asked Oct 4". */
 const requestDetail = (r: JoinRequest) => {
   const asked = `asked ${shortDate(r.createdAt)}`;
   if (r.role === 'athlete') return `Athlete · Class of ${r.classYear} · ${asked}`;
   if (r.role === 'parent') {
-    return `${r.relationship === 'guardian' ? 'Guardian' : 'Parent'} · ${asked}`;
+    const who = r.relationship === 'guardian' ? 'Guardian' : 'Parent';
+    const kids = r.children?.length
+      ? ` · with ${nameList(r.children.map((c) => `${c.firstName}, ${c.age}`))}`
+      : '';
+    return `${who}${kids} · ${asked}`;
   }
   return `${ROLE_LABEL.teen} · ${asked}`;
 };
@@ -49,12 +54,14 @@ function Approvals({
   waiting: number | null;
   onChange: () => void;
 }) {
+  const styles = useStyles();
+  const theme = useTheme();
   const { state, reload } = useApi(() => api.teamJoinRequests(teamId), [teamId, waiting]);
   const [error, setError] = useState<string | null>(null);
   /** The request being decided, and which way, so only the tapped button says it's busy. */
   const [deciding, setDeciding] = useState<{ id: string; decision: Decision } | null>(null);
   /** The last decision, e.g. "Kai Brooks is on the team." Outside the list, so it outlives the last row. */
-  const [done, setDone] = useState<string | null>(null);
+  const [done, setDone] = useState<{ text: string; approved: boolean } | null>(null);
 
   const decide = (r: JoinRequest, decision: Decision) => {
     setDeciding({ id: r.id, decision });
@@ -63,9 +70,10 @@ function Approvals({
     return api.decideJoinRequest(r.id, decision).then(
       () => {
         setDeciding(null);
-        setDone(
-          `${fullName(r.requester)} ${decision === 'approve' ? 'is on the team' : 'was declined'}.`,
-        );
+        setDone({
+          text: `${fullName(r.requester)} ${decision === 'approve' ? 'is on the team' : 'was declined'}.`,
+          approved: decision === 'approve',
+        });
         reload();
         onChange();
       },
@@ -80,51 +88,64 @@ function Approvals({
   return (
     <Async state={state} onRetry={reload}>
       {(requests) => (
-        <>
-          {done && (
-            <Text variant="small" color="ink">
-              {done}
+        <LitBorder contentStyle={styles.panel}>
+          <View style={styles.between}>
+            <Text variant="display" size="sm" accessibilityRole="header">
+              Asking to join
             </Text>
-          )}
-          {requests.length === 0 ? (
-            <Text variant="small" color="secondary">
+            {requests.length > 0 && <Pill label={`${requests.length} waiting`} tone="attention" />}
+          </View>
+          {requests.length === 0 && !done && (
+            <Text variant="small" color="muted" style={styles.ruled}>
               Nobody is asking to join right now.
             </Text>
-          ) : (
-            <Card>
-              <View style={styles.between}>
-                <Text weight="semibold">Asking to join</Text>
-                <Pill label={`${requests.length} waiting`} tone="attention" />
-              </View>
-              {requests.map((r) => (
-                <View key={r.id} style={styles.request}>
-                  <PersonRow user={r.requester} detail={requestDetail(r)} />
-                  <View style={styles.buttons}>
-                    <Button
-                      label={busy(r, 'decline') ? 'Declining…' : 'Decline'}
-                      variant="secondary"
-                      size="sm"
-                      stretch
-                      disabled={deciding !== null}
-                      accessibilityLabel={`Decline ${fullName(r.requester)}`}
-                      onPress={() => decide(r, 'decline')}
-                    />
-                    <Button
-                      label={busy(r, 'approve') ? 'Approving…' : 'Approve'}
-                      variant="secondary"
-                      size="sm"
-                      stretch
-                      disabled={deciding !== null}
-                      accessibilityLabel={`Approve ${fullName(r.requester)}`}
-                      onPress={() => decide(r, 'approve')}
-                    />
-                  </View>
-                </View>
-              ))}
-              {error && <ErrorText>{error}</ErrorText>}
-            </Card>
           )}
-        </>
+          {requests.map((r) => (
+            <View key={r.id} style={[styles.request, styles.ruled]}>
+              <PersonLine
+                name={fullName(r.requester)}
+                uri={r.requester.avatarUrl}
+                detail={requestDetail(r)}
+                top={false}
+                gutter={false}
+              />
+              <View style={styles.buttons}>
+                <Button
+                  label={busy(r, 'decline') ? 'Declining…' : 'Decline'}
+                  variant="secondary"
+                  size="sm"
+                  stretch
+                  disabled={deciding !== null}
+                  accessibilityLabel={`Decline ${fullName(r.requester)}`}
+                  onPress={() => decide(r, 'decline')}
+                />
+                <Button
+                  label={busy(r, 'approve') ? 'Approving…' : 'Approve'}
+                  icon="check"
+                  size="sm"
+                  stretch
+                  disabled={deciding !== null}
+                  accessibilityLabel={`Approve ${fullName(r.requester)}`}
+                  onPress={() => decide(r, 'approve')}
+                />
+              </View>
+            </View>
+          ))}
+          {done && (
+            <View style={[styles.done, styles.ruled]} accessibilityLiveRegion="polite">
+              <Icon
+                name={done.approved ? 'check' : 'close'}
+                size={20}
+                strokeWidth={2.6}
+                color={done.approved ? theme.stage.good : theme.text.muted}
+              />
+              <Text variant="label" weight="semibold" style={styles.grow}>
+                {done.text}
+              </Text>
+            </View>
+          )}
+          {error && <ErrorText>{error}</ErrorText>}
+        </LitBorder>
       )}
     </Async>
   );
@@ -135,7 +156,7 @@ function RemoveButton({ member, myId }: { member: TeamMember; myId: string | und
   return (
     <Button
       label="Remove"
-      variant="secondary"
+      variant="ghost"
       size="sm"
       accessibilityLabel={`Remove ${fullName(member.user)}`}
       onPress={() => router.push({ pathname: '/team/remove', params: { userId: member.user.id } })}
@@ -157,62 +178,104 @@ function Members({
 }) {
   const { me } = useRole();
   const manage = roster.canManage;
-  const right = (m: TeamMember) => manage && <RemoveButton member={m} myId={me?.id} />;
+  /** A coach's remove button, or "You" on your own row. */
+  const right = (m: TeamMember) =>
+    manage ? (
+      <RemoveButton member={m} myId={me?.id} />
+    ) : m.user.id === me?.id ? (
+      <Pill label="You" />
+    ) : m.user.role === 'coach' ? (
+      <Pill label="Coach" tone="attention" />
+    ) : null;
+  const count = (tab === 'families' ? roster.parents : roster[tab]).length;
+  // The roster's section label, as the athlete view shows it; the coach's list follows the tabs.
+  const heading = !manage && <SectionLabel>{`${TAB_LABEL[tab]} · ${count}`}</SectionLabel>;
 
   if (tab === 'families') {
     if (!roster.parents.length) return <Empty what="families" />;
     return (
-      <Card>
-        {roster.parents.map((p) => (
-          <PersonRow
-            key={p.user.id}
-            user={p.user}
-            detail={joinedLine(p)}
-            right={right(p)}
-            onPress={() => openProfile(p.user.id)}
-          >
-            {p.children.length > 0 && (
-              <Text variant="small" color="secondary">
-                Parent of {nameList(p.children.map((c) => c.firstName))}
-              </Text>
-            )}
-            {/* Only the team's own coaches get these; the API sends null to everyone else. */}
-            {p.contact && <ContactLinks contact={p.contact} ownerId={p.user.id} />}
-          </PersonRow>
+      <View>
+        {heading}
+        {roster.parents.map((p, i) => (
+          <View key={p.user.id}>
+            <PersonLine
+              name={fullName(p.user)}
+              uri={p.user.avatarUrl}
+              detail={
+                p.children.length > 0
+                  ? `Parent of ${nameList(p.children.map((c) => c.firstName))}`
+                  : joinedLine(p)
+              }
+              right={right(p)}
+              top={i > 0}
+              onPress={() => openProfile(p.user.id)}
+            >
+              {manage && p.children.length > 0 && (
+                <Text variant="small" color="muted">
+                  {joinedLine(p)}
+                </Text>
+              )}
+              {/* Only the team's own coaches get these; the API sends null to everyone else. */}
+              {p.contact && <ContactLinks contact={p.contact} ownerId={p.user.id} />}
+            </PersonLine>
+            {/* A child's profile: run by the parent, seen only by the team and family (PRD §2). */}
+            {p.children.map((c) => (
+              <PersonLine
+                key={c.id}
+                name={c.firstName}
+                lead
+                detail={`Profile run by ${fullName(p.user)}`}
+                right={<Pill label="Team and family only" />}
+              />
+            ))}
+          </View>
         ))}
-      </Card>
+      </View>
     );
   }
 
   if (tab === 'athletes') {
     if (!roster.athletes.length) return <Empty what="athletes" />;
     return (
-      <Card>
-        {roster.athletes.map((a) => (
-          <PersonRow key={a.user.id} user={a.user} detail={joinedLine(a)} right={right(a)}>
+      <View>
+        {heading}
+        {roster.athletes.map((a, i) => (
+          <PersonLine
+            key={a.user.id}
+            name={fullName(a.user)}
+            uri={a.user.avatarUrl}
+            detail={joinedLine(a)}
+            right={right(a)}
+            top={i > 0}
+            onPress={() => openProfile(a.user.id)}
+          >
             {familyContacts && (
               <AthleteContact contact={familyContacts.get(a.user.id)} ownerId={a.user.id} />
             )}
-          </PersonRow>
+          </PersonLine>
         ))}
-      </Card>
+      </View>
     );
   }
 
   const list = roster[tab];
   if (!list.length) return <Empty what={tab} />;
   return (
-    <Card>
-      {list.map((m) => (
-        <PersonRow
+    <View>
+      {heading}
+      {list.map((m, i) => (
+        <PersonLine
           key={m.user.id}
-          user={m.user}
+          name={fullName(m.user)}
+          uri={m.user.avatarUrl}
+          lead={m.user.role === 'coach'}
           detail={joinedLine(m)}
           right={right(m)}
+          top={i > 0}
           onPress={() => openProfile(m.user.id)}
         />
       ))}
-    </Card>
+    </View>
   );
 }
 
@@ -236,29 +299,29 @@ function AthleteContact({
 
 function Empty({ what }: { what: string }) {
   return (
-    <Text variant="small" color="secondary">
-      No {what} on the team yet.
-    </Text>
+    <Gutter>
+      <Text variant="small" color="secondary">
+        No {what} on the team yet.
+      </Text>
+    </Gutter>
   );
 }
 
+const ORDER: Tab[] = ['families', 'athletes', 'coaches', 'teens'];
+
+/** The roster's groups for the read-only view: the picked one first, then any others with people. */
+const sections = (r: TeamRoster, first: Tab): Tab[] => [
+  first,
+  ...ORDER.filter((s) => s !== first && (s === 'families' ? r.parents : r[s]).length > 0),
+];
+
 function CoachTools() {
+  const styles = useStyles();
   return (
     <View style={styles.tools}>
-      <Button label="QR code" icon="qr" size="sm" onPress={() => router.push('/team/qr')} />
-      <Button
-        label="Add a coach"
-        icon="plus"
-        variant="secondary"
-        size="sm"
-        onPress={() => router.push('/team/add-coach')}
-      />
-      <Button
-        label="Edit team"
-        variant="secondary"
-        size="sm"
-        onPress={() => router.push('/team/edit')}
-      />
+      <ToolTile icon="qr" label="QR code" onPress={() => router.push('/team/qr')} />
+      <ToolTile icon="plus" label="Add a coach" onPress={() => router.push('/team/add-coach')} />
+      <ToolTile icon="edit" label="Edit team" onPress={() => router.push('/team/edit')} />
     </View>
   );
 }
@@ -270,6 +333,7 @@ function CoachTools() {
  * never see anyone's (PRD §6).
  */
 export default function TeamScreen() {
+  const styles = useStyles();
   const { role } = useRole();
   const teamId = useTeamId();
   const [tab, setTab] = useState<Tab>('athletes');
@@ -297,28 +361,40 @@ export default function TeamScreen() {
   const waiting = loaded?.pendingRequestCount ?? 0;
   // The roster carries the team's colour: from here on it lights the app's edges and ground.
   useLightTeam(loaded ? loaded.team.color : undefined);
+  const title = loaded ? loaded.team.name : 'Your team';
 
   return (
     <Screen
       eyebrow={loaded ? loaded.team.college.name : 'Team'}
-      title={loaded ? loaded.team.name : 'Your team'}
-      right={waiting > 0 && <Pill label={`${waiting} to approve`} tone="attention" />}
+      title={title}
+      accent={title.split(' ').pop()}
+      right={
+        waiting > 0 && (
+          <View style={styles.topRight}>
+            <Pill label={`${waiting} to approve`} tone="attention" />
+          </View>
+        )
+      }
     >
-      <Gutter>
-        <Async state={roster.state} onRetry={roster.reload}>
-          {(r) =>
-            !r || !teamId ? (
+      <Async state={roster.state} onRetry={roster.reload}>
+        {(r) =>
+          !r || !teamId ? (
+            <Gutter>
               <NoTeam />
-            ) : (
-              <>
-                {r.canManage && <CoachTools />}
-                {r.canManage && (
+            </Gutter>
+          ) : (
+            <>
+              {r.canManage && (
+                <Gutter>
+                  <CoachTools />
                   <Approvals
                     teamId={teamId}
                     waiting={r.pendingRequestCount}
                     onChange={roster.reload}
                   />
-                )}
+                </Gutter>
+              )}
+              <Gutter>
                 <Segmented
                   label="Roster"
                   value={tab}
@@ -332,24 +408,43 @@ export default function TeamScreen() {
                       : []),
                   ]}
                 />
+              </Gutter>
+              {r.canManage ? (
                 <Members roster={r} tab={tab} familyContacts={familyContacts} />
-                {role === 'teen' && (
-                  <Text variant="small" color="secondary">
+              ) : (
+                // Everyone else reads the whole team: the picked group first, then the rest.
+                sections(r, tab).map((s) => (
+                  <Members key={s} roster={r} tab={s} familyContacts={familyContacts} />
+                ))
+              )}
+              {role === 'teen' && (
+                <Gutter>
+                  <Note icon="lock">
                     Contact details stay private between athletes, families and coaches.
-                  </Text>
-                )}
-              </>
-            )
-          }
-        </Async>
-      </Gutter>
+                  </Note>
+                </Gutter>
+              )}
+            </>
+          )
+        }
+      </Async>
     </Screen>
   );
 }
 
-const styles = StyleSheet.create({
-  between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  request: { gap: spacing.sm, paddingVertical: spacing.xs },
-  buttons: { flexDirection: 'row', gap: spacing.sm },
-  tools: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-});
+const useStyles = makeStyles((t) => ({
+  grow: { flex: 1 },
+  topRight: { alignSelf: 'flex-start', paddingTop: spacing.xs },
+  panel: { padding: spacing.md, gap: spacing.snug },
+  between: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  ruled: { borderTopWidth: 1, borderTopColor: t.hairline, paddingTop: spacing.snug },
+  request: { gap: spacing.snug },
+  buttons: { flexDirection: 'row', gap: spacing.snug },
+  done: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  tools: { flexDirection: 'row', gap: spacing.sm },
+}));
