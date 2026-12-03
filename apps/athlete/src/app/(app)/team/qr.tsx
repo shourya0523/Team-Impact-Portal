@@ -3,16 +3,20 @@ import { useRef, useState } from 'react';
 import { Share, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import type { QrCodeLifetime, TeamQrCode } from '@team-impact/contracts';
-import { radius, spacing } from '@team-impact/ui-tokens';
+import { colors, radius, spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { dateTime, shortDate } from '@/components/format';
 import { savePng } from '@/components/savePng';
-import { formatShortCode, fullName, NoTeam, PersonRow, useTeamId } from '@/components/team';
+import { TitleBlock } from '@/components/stage';
+import { formatShortCode, fullName, NoTeam, useTeamId } from '@/components/team';
+import { PageBar, PersonLine, SectionTitle } from '@/components/team/kit';
 import { Async, ErrorText, Gutter, Screen, SectionLabel, Segmented } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
-import { Button, Card, Input, Text, makeStyles, useTheme } from '@/ui';
+import { Button, Icon, Input, LitBorder, makeStyles, Pill, Text, useStage, useTheme } from '@/ui';
 
 const QR_SIZE = 208;
+/** The joined list's avatars (mock-up `joined`, 36). */
+const JOINED = 36;
 
 const LIFETIMES: { value: QrCodeLifetime; label: string }[] = [
   { value: 'tonight', label: 'Tonight' },
@@ -30,20 +34,28 @@ const isLive = (c: TeamQrCode, now = Date.now()) =>
 type SvgRef = { toDataURL: (callback: (base64: string) => void) => void };
 
 /** Who joined through one code. The coach can remove anyone from the roster. */
-function Joins({ codeId }: { codeId: string }) {
+function Joins({ codeId, inPanel }: { codeId: string; inPanel?: boolean }) {
   const styles = useStyles();
   const { state, reload } = useApi(() => api.qrCodeJoins(codeId), [codeId]);
   return (
     <Async state={state} onRetry={reload}>
       {(joins) =>
         joins.length ? (
-          <View style={styles.joins}>
+          <View style={inPanel ? styles.ruled : undefined}>
             {joins.map((j) => (
-              <PersonRow key={j.user.id} user={j.user} detail={`Joined ${shortDate(j.joinedAt)}`} />
+              <PersonLine
+                key={j.user.id}
+                name={fullName(j.user)}
+                uri={j.user.avatarUrl}
+                size={JOINED}
+                detail={`Joined ${shortDate(j.joinedAt)}`}
+                top={false}
+                gutter={!inPanel}
+              />
             ))}
           </View>
         ) : (
-          <Text variant="small" color="secondary">
+          <Text variant="small" color="muted" style={inPanel ? styles.ruled : styles.pad}>
             Nobody has joined with this code yet.
           </Text>
         )
@@ -54,7 +66,7 @@ function Joins({ codeId }: { codeId: string }) {
 
 function LiveCode({ code, onRevoke }: { code: TeamQrCode; onRevoke: () => void }) {
   const styles = useStyles();
-  const theme = useTheme();
+  const stage = useStage();
   const svg = useRef<SvgRef | null>(null);
   const [showJoins, setShowJoins] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -77,55 +89,66 @@ function LiveCode({ code, onRevoke }: { code: TeamQrCode; onRevoke: () => void }
   };
 
   return (
-    <Card>
+    <LitBorder contentStyle={styles.panel}>
       <View style={styles.between}>
-        <Text weight="semibold">{code.label ?? 'Team code'}</Text>
-        <Text variant="caption" weight="medium" color="muted">
-          {code.joinCount} joined
+        <Text variant="display" size="sm" accessibilityRole="header" style={styles.grow}>
+          {code.label ?? 'Team code'}
         </Text>
+        <Pill label={`${code.joinCount} joined`} tone="good" />
       </View>
+      {/* Black on white in both themes, so every camera reads it (and the PNG prints). */}
       <View
-        style={styles.qr}
+        style={styles.qrRing}
         accessible
         accessibilityRole="image"
         accessibilityLabel={`QR code to join the team. Code ${formatShortCode(code.shortCode)}`}
       >
-        <QRCode
-          value={link}
-          size={QR_SIZE}
-          color={theme.text.primary}
-          backgroundColor={theme.glass.dark.top}
-          quietZone={spacing.md}
-          ecl="M"
-          getRef={(ref: SvgRef | null) => {
-            svg.current = ref;
-          }}
-        />
+        <View style={styles.qr}>
+          <QRCode
+            value={link}
+            size={QR_SIZE}
+            color={colors.black}
+            backgroundColor={colors.white}
+            quietZone={spacing.snug}
+            ecl="M"
+            getRef={(ref: SvgRef | null) => {
+              svg.current = ref;
+            }}
+          />
+        </View>
       </View>
       <View style={styles.center}>
-        <Text variant="eyebrow" color="secondary">
+        <Text variant="small" color="muted">
           Or type the code
         </Text>
-        <Text variant="display" size="lg" color="ink" selectable>
+        <Text variant="numeral" size="ticket" style={{ color: stage.accent }} selectable>
           {formatShortCode(code.shortCode)}
         </Text>
-        <Text variant="caption" color="muted" selectable numberOfLines={1}>
-          {link}
+        <Text variant="label" weight="semibold" selectable numberOfLines={1} style={styles.link}>
+          Join link ending {link.match(/\/scan.*$/)?.[0] ?? link}
         </Text>
-        <Text variant="small" color="secondary">
+        <Text variant="small" color="muted" style={styles.centerText}>
           Joins straight away, no approval. Expires {dateTime(code.expiresAt)}.
         </Text>
       </View>
       <View style={styles.buttons}>
         <Button
           label="Share link"
+          icon="share"
           size="sm"
           stretch
           onPress={() =>
             Share.share({ message: `Join our team on Team IMPACT: ${link}` }).catch(() => undefined)
           }
         />
-        <Button label="Export PNG" variant="secondary" size="sm" stretch onPress={exportPng} />
+        <Button
+          label="Export PNG"
+          icon="download"
+          variant="secondary"
+          size="sm"
+          stretch
+          onPress={exportPng}
+        />
       </View>
       <View style={styles.buttons}>
         <Button
@@ -141,43 +164,49 @@ function LiveCode({ code, onRevoke }: { code: TeamQrCode; onRevoke: () => void }
           size="sm"
           stretch
           disabled={revoking}
+          accessibilityLabel={`Turn off ${code.label ?? 'the team code'}`}
           onPress={revoke}
         />
       </View>
-      {showJoins && <Joins codeId={code.id} />}
+      {showJoins && <Joins codeId={code.id} inPanel />}
       {error && <ErrorText>{error}</ErrorText>}
-    </Card>
+    </LitBorder>
   );
 }
 
-function PastCode({ code }: { code: TeamQrCode }) {
+function PastCode({ code, top }: { code: TeamQrCode; top: boolean }) {
   const styles = useStyles();
+  const theme = useTheme();
   const [showJoins, setShowJoins] = useState(false);
   const ended = code.revokedAt
     ? `Turned off ${shortDate(code.revokedAt)}`
     : `Expired ${shortDate(code.expiresAt)}`;
   return (
-    <Card>
-      <View style={styles.between}>
+    <View style={top ? styles.hairline : undefined}>
+      <View style={styles.row}>
+        <Icon name="qr" size={26} color={theme.text.muted} />
         <View style={styles.grow}>
-          <Text weight="semibold">{code.label ?? formatShortCode(code.shortCode)}</Text>
-          <Text variant="caption" weight="medium" color="muted">
+          <Text variant="lead" weight="semibold">
+            {code.label ?? formatShortCode(code.shortCode)}
+          </Text>
+          <Text variant="small" color="muted">
             {ended} · {code.joinCount} joined · by {fullName(code.createdBy)}
           </Text>
         </View>
         <Button
           label={showJoins ? 'Hide' : 'Who joined'}
-          variant="secondary"
+          variant="ghost"
           size="sm"
           onPress={() => setShowJoins((v) => !v)}
         />
       </View>
       {showJoins && <Joins codeId={code.id} />}
-    </Card>
+    </View>
   );
 }
 
 function NewCode({ teamId, onCreated }: { teamId: string; onCreated: () => void }) {
+  const styles = useStyles();
   const [label, setLabel] = useState('');
   const [lifetime, setLifetime] = useState<QrCodeLifetime>('week');
   const [busy, setBusy] = useState(false);
@@ -198,27 +227,39 @@ function NewCode({ teamId, onCreated }: { teamId: string; onCreated: () => void 
     );
   };
   return (
-    <Card>
-      <Text weight="semibold">Make a new code</Text>
-      <Input
-        label="Label (optional)"
-        placeholder="Parents’ night"
-        value={label}
-        onChangeText={setLabel}
-        maxLength={60}
-      />
-      <Text variant="small" weight="semibold">
-        Works for
-      </Text>
-      <Segmented
-        label="How long the code works"
-        value={lifetime}
-        onChange={setLifetime}
-        options={LIFETIMES}
-      />
-      {error && <ErrorText>{error}</ErrorText>}
-      <Button label="Make code" icon="qr" disabled={busy} onPress={create} />
-    </Card>
+    <>
+      <SectionTitle title="Make a new code" accent="new code" />
+      <Gutter>
+        <Input
+          label="Label (optional)"
+          placeholder="Parents’ night"
+          value={label}
+          onChangeText={setLabel}
+          maxLength={60}
+        />
+      </Gutter>
+      <View style={styles.tight}>
+        <SectionLabel>Works for</SectionLabel>
+        <Gutter>
+          <Segmented
+            label="How long the code works"
+            value={lifetime}
+            onChange={setLifetime}
+            options={LIFETIMES}
+          />
+        </Gutter>
+      </View>
+      <Gutter>
+        {error && <ErrorText>{error}</ErrorText>}
+        <Button
+          label={busy ? 'Making…' : 'Make code'}
+          icon="plus"
+          variant="secondary"
+          disabled={busy}
+          onPress={create}
+        />
+      </Gutter>
+    </>
   );
 }
 
@@ -230,7 +271,8 @@ export default function CoachQR() {
   const teamId = useTeamId();
   const codes = useApi(() => (teamId ? api.qrCodes(teamId) : Promise.resolve(null)), [teamId]);
   return (
-    <Screen eyebrow="Team" title="QR codes" back>
+    <Screen title="QR codes" bar={<PageBar label="Team" />}>
+      <TitleBlock eyebrow="Team" title="QR codes" accent="codes" />
       <Async state={codes.state} onRetry={codes.reload}>
         {(list) => {
           if (!list || !teamId) {
@@ -251,17 +293,15 @@ export default function CoachQR() {
                 {live.map((c) => (
                   <LiveCode key={c.id} code={c} onRevoke={codes.reload} />
                 ))}
-                <NewCode teamId={teamId} onCreated={codes.reload} />
               </Gutter>
+              <NewCode teamId={teamId} onCreated={codes.reload} />
               {past.length > 0 && (
-                <>
+                <View>
                   <SectionLabel>Earlier codes</SectionLabel>
-                  <Gutter gap="sm">
-                    {past.map((c) => (
-                      <PastCode key={c.id} code={c} />
-                    ))}
-                  </Gutter>
-                </>
+                  {past.map((c, i) => (
+                    <PastCode key={c.id} code={c} top={i > 0} />
+                  ))}
+                </View>
               )}
             </>
           );
@@ -272,21 +312,35 @@ export default function CoachQR() {
 }
 
 const useStyles = makeStyles((t) => ({
+  grow: { flex: 1, gap: spacing['2xs'] },
+  pad: { paddingHorizontal: spacing.md },
+  panel: { padding: spacing.md, gap: spacing.snug },
   between: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.sm,
   },
-  grow: { flex: 1, gap: spacing.xs },
-  qr: {
+  // The mock-up's soft ring round the white code.
+  qrRing: {
     alignSelf: 'center',
-    borderRadius: radius.box,
-    borderWidth: 1,
-    borderColor: t.hairline,
-    overflow: 'hidden',
+    padding: spacing.tight,
+    borderRadius: radius.box + spacing.tight,
+    backgroundColor: t.stage.ring,
   },
+  qr: { borderRadius: radius.box, overflow: 'hidden', backgroundColor: colors.white },
   center: { alignItems: 'center', gap: spacing.xs },
-  buttons: { flexDirection: 'row', gap: spacing.sm },
-  joins: { gap: spacing.sm },
+  centerText: { textAlign: 'center' },
+  link: { maxWidth: '100%' },
+  buttons: { flexDirection: 'row', gap: spacing.snug },
+  ruled: { borderTopWidth: 1, borderTopColor: t.hairline, paddingTop: spacing.xs },
+  hairline: { borderTopWidth: 1, borderTopColor: t.hairline },
+  tight: { gap: spacing.sm },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.snug,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.snug,
+  },
 }));

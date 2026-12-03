@@ -2,15 +2,31 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import type { ChildProfile } from '@team-impact/contracts';
-import { spacing } from '@team-impact/ui-tokens';
+import { layout, spacing } from '@team-impact/ui-tokens';
 import { api, ApiRequestError } from '@/api';
-import { Async, ErrorText, Gutter, Screen, SectionLabel, Info } from '@/components/ui';
+import { Async, ErrorText, Gutter, Info, Screen, SectionLabel } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
-import { Avatar, Button, Card, Input, TeamAvatar, Text, makeStyles, useLightTeam } from '@/ui';
+import { Crest } from '@/components/team/kit';
+import { monogram } from '@/theme';
+import {
+  Button,
+  Input,
+  LitBorder,
+  makeStyles,
+  RingAvatar,
+  Text,
+  useLightTeam,
+  useStage,
+} from '@/ui';
+
+/** The child's big ringed initial (mock-up `crest`, 84) and the team's small one beside its name. */
+const CHILD = layout.avatar.lg + spacing.md + spacing.xs;
+const TEAM = layout.avatar.xs;
 
 /** The parent edits what the team sees: first name, age and an optional interests bio (PRD F3). */
 function ChildCard({ child }: { child: ChildProfile }) {
   const styles = useStyles();
+  const stage = useStage();
   const [current, setCurrent] = useState(child);
   const [editing, setEditing] = useState(false);
   const [firstName, setFirstName] = useState(child.firstName);
@@ -39,73 +55,60 @@ function ChildCard({ child }: { child: ChildProfile }) {
           ),
       );
 
+  const cancel = () => {
+    setFirstName(current.firstName);
+    setAge(String(current.age));
+    setBio(current.bio ?? '');
+    setError(null);
+    setEditing(false);
+  };
+
   return (
     <View style={styles.block}>
-      <Card>
-        <View style={styles.row}>
-          <Avatar name={current.firstName} uri={current.photoUrl ?? undefined} size="lg" />
-          <View style={styles.grow}>
-            <Text variant="display" size="sm" color="ink">
-              {current.firstName}, {current.age}
-            </Text>
-            {current.team ? (
-              <View style={styles.row}>
-                <TeamAvatar name={current.team.name} teamColor={current.team.color} size="sm" />
-                <Text variant="small" color="secondary">
-                  {current.team.college.name} {current.team.name}
+      <Gutter>
+        <LitBorder contentStyle={styles.panel}>
+          <View style={styles.row}>
+            <Crest name={current.firstName} uri={current.photoUrl} lead size={CHILD} />
+            <View style={styles.grow}>
+              <Text variant="display" size="xl" accessibilityRole="header" numberOfLines={1}>
+                {current.firstName},{' '}
+                <Text
+                  variant="display"
+                  size="xl"
+                  accessibilityRole="none"
+                  style={{ color: stage.accent }}
+                >
+                  {current.age}
                 </Text>
-              </View>
-            ) : (
-              <Text variant="small" color="secondary">
-                Not on a team right now
               </Text>
-            )}
-          </View>
-        </View>
-        {editing ? (
-          <>
-            <Input label="First name" value={firstName} onChangeText={setFirstName} />
-            <Input label="Age" value={age} onChangeText={setAge} keyboardType="number-pad" />
-            <Input
-              label="Interests (optional)"
-              value={bio}
-              onChangeText={setBio}
-              multiline
-              maxLength={300}
-              placeholder="Favourite position, teams, hobbies"
-            />
-            <Text variant="caption" color="muted">
-              No health details here, please. Just what your child would like the team to know.
-            </Text>
-            {error && <ErrorText>{error}</ErrorText>}
-            <View style={styles.row}>
-              <Button
-                label="Cancel"
-                variant="secondary"
-                size="sm"
-                stretch
-                onPress={() => setEditing(false)}
-              />
-              <Button label="Save" size="sm" stretch onPress={save} />
+              {current.team ? (
+                <View style={styles.team}>
+                  <RingAvatar
+                    name={monogram(current.team.name).split('').join(' ')}
+                    lead
+                    size={TEAM}
+                  />
+                  <Text variant="small" color="muted" style={styles.grow}>
+                    {current.team.college.name} {current.team.name}
+                  </Text>
+                </View>
+              ) : (
+                <Text variant="small" color="muted">
+                  Not on a team right now
+                </Text>
+              )}
             </View>
-          </>
-        ) : (
-          <>
-            {current.bio ? (
-              <Text>{current.bio}</Text>
-            ) : (
-              <Text variant="small" color="secondary">
-                Add a few interests so the team gets to know {current.firstName}.
-              </Text>
-            )}
-            <View style={styles.row}>
-              <Button
-                label="Edit"
-                variant="secondary"
-                size="sm"
-                stretch
-                onPress={() => setEditing(true)}
-              />
+          </View>
+          {current.bio ? (
+            <Text variant="lead">{current.bio}</Text>
+          ) : (
+            <Text variant="small" color="secondary">
+              Add a few interests so the team gets to know {current.firstName}.
+            </Text>
+          )}
+          <View style={styles.buttons}>
+            <Button label="Edit" icon="edit" size="sm" onPress={() => setEditing(true)} />
+            <View style={styles.wide}>
               <Button
                 label="See as the team does"
                 variant="secondary"
@@ -116,9 +119,43 @@ function ChildCard({ child }: { child: ChildProfile }) {
                 }
               />
             </View>
-          </>
-        )}
-      </Card>
+          </View>
+        </LitBorder>
+      </Gutter>
+      {editing && (
+        <>
+          <SectionLabel>Edit</SectionLabel>
+          <Gutter>
+            <View style={styles.pair}>
+              <View style={styles.grow}>
+                <Input label="First name" value={firstName} onChangeText={setFirstName} />
+              </View>
+              <View style={styles.grow}>
+                <Input label="Age" value={age} onChangeText={setAge} keyboardType="number-pad" />
+              </View>
+            </View>
+            <View style={styles.field}>
+              <Input
+                label="Interests (optional)"
+                value={bio}
+                onChangeText={setBio}
+                multiline
+                textAlignVertical="top"
+                maxLength={300}
+                placeholder="Favourite position, teams, hobbies"
+              />
+              <Text variant="small" color="muted">
+                No health details here, please. Just what your child would like the team to know.
+              </Text>
+            </View>
+            {error && <ErrorText>{error}</ErrorText>}
+            <View style={styles.buttons}>
+              <Button label="Cancel" variant="secondary" size="sm" stretch onPress={cancel} />
+              <Button label="Save" size="sm" stretch onPress={save} />
+            </View>
+          </Gutter>
+        </>
+      )}
     </View>
   );
 }
@@ -129,32 +166,38 @@ export default function ChildProfileScreen() {
   // A parent's team is their child's: its colour lights the app once the children have loaded.
   useLightTeam(state.status === 'ready' ? state.data[0]?.team?.color : undefined);
   return (
-    <Screen eyebrow="Your family" title="Child profile">
+    <Screen eyebrow="Your family" title="Child profile" accent="profile">
       <Gutter>
-        <Info label="Who sees this profile" icon="lock">
+        <Info label="Who can see this" icon="lock">
           Visible only to your team and family. Never in search, recruiter views or card exports.
         </Info>
       </Gutter>
       <SectionLabel>Your children</SectionLabel>
       <Async state={state}>
-        {(children) => (
-          <Gutter>
-            {children.length === 0 ? (
+        {(children) =>
+          children.length === 0 ? (
+            <Gutter>
               <Text color="secondary">
                 Your child’s profile appears here once the coach approves your join request.
               </Text>
-            ) : (
-              children.map((c) => <ChildCard key={c.id} child={c} />)
-            )}
-          </Gutter>
-        )}
+            </Gutter>
+          ) : (
+            children.map((c) => <ChildCard key={c.id} child={c} />)
+          )
+        }
       </Async>
     </Screen>
   );
 }
 
 const useStyles = makeStyles(() => ({
-  block: { gap: spacing.sm },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  block: { gap: spacing.md },
+  panel: { padding: spacing.md, gap: spacing.md },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  team: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   grow: { flex: 1, gap: spacing.xs },
+  wide: { flex: 1, flexDirection: 'row' },
+  buttons: { flexDirection: 'row', gap: spacing.snug },
+  pair: { flexDirection: 'row', gap: spacing.snug },
+  field: { gap: spacing.sm },
 }));

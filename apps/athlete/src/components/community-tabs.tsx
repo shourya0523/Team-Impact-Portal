@@ -1,64 +1,75 @@
 import { router } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import {
   type CalendarEvent,
   type Community,
   MEMBERS_PRIVATE_MEDICAL,
 } from '@team-impact/contracts';
-import { radius, spacing } from '@team-impact/ui-tokens';
+import { layout, spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { monthDay, ROLE_LABEL, shortDate } from '@/components/format';
+import { PersonLine } from '@/components/team/kit';
 import { Async } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
-import { KIND_STYLE } from '@/theme';
-import { Avatar, Pill, Card, Icon, Text, type IconName, useTheme } from '@/ui';
+import { Icon, makeStyles, Pill, Text, useStage, useTheme, type IconName } from '@/ui';
 
-const TILE_WIDTH = 56;
-const TILE_HEIGHT = 64;
+/** The date column on an event row (mock-up `datetile`, 56 wide). */
+const DATE = layout.app.tile - spacing.xs;
 
-/** A quiet card for "nothing here" and "not for you" states. */
+/**
+ * A quiet line for "nothing here" and "not for you" states (mock-up empty tab): a muted icon over a
+ * centred line, no box.
+ */
 export function EmptyNote({ icon = 'people', children }: { icon?: IconName; children: string }) {
+  const styles = useStyles();
   const theme = useTheme();
   return (
-    <Card style={styles.note}>
-      <Icon name={icon} size={18} color={theme.text.primary} />
-      <Text variant="small" color="secondary" style={styles.grow}>
+    <View style={styles.note}>
+      <Icon name={icon} size={36} strokeWidth={1.6} color={theme.text.muted} />
+      <Text variant="body" color="muted" style={styles.center}>
         {children}
       </Text>
-    </Card>
+    </View>
   );
 }
 
-function EventRow({ event }: { event: CalendarEvent }) {
+/** One event (mock-up `evrow`): the date in the jersey face, the title and where and who. */
+function EventRow({ event, top }: { event: CalendarEvent; top: boolean }) {
+  const styles = useStyles();
+  const stage = useStage();
   const d = monthDay(event.startsAt);
-  const k = KIND_STYLE[event.community.kind];
   const held = event.moderation !== 'approved';
   return (
-    <Card
+    <Pressable
       onPress={() => router.push({ pathname: '/events/[id]', params: { id: event.id } })}
-      label={event.title}
-      style={styles.row}
+      accessibilityRole="button"
+      accessibilityLabel={`${event.title}, ${d.weekday} ${d.month} ${d.day}`}
+      style={({ pressed }) => [styles.row, top && styles.hairline, pressed && styles.pressed]}
     >
-      <View style={[styles.tile, { backgroundColor: k.band }]}>
-        <Text variant="eyebrow" color={k.onBand}>
+      <View style={styles.date} accessibilityElementsHidden importantForAccessibility="no">
+        <Text variant="eyebrow" style={{ color: stage.accent }}>
           {d.month}
         </Text>
-        <Text variant="display" size="sm" color={k.onBand} accessibilityRole="none">
+        <Text variant="numeral" size="md">
           {d.day}
         </Text>
       </View>
       <View style={styles.text}>
-        <Text weight="semibold">{event.title}</Text>
-        <Text variant="small" color="secondary" numberOfLines={1}>
+        <Text variant="title">{event.title}</Text>
+        <Text variant="small" color="muted" numberOfLines={1}>
           {d.weekday} · {d.time} · {event.location}
         </Text>
-        <Text variant="caption" weight="medium" color="muted">
+        <Text variant="small" color="muted">
           By {event.host.firstName} {event.host.lastName} · {event.goingCount} going
         </Text>
       </View>
-      {held ? <Pill label="In review" /> : event.myRsvp === 'going' && <Pill label="Going" />}
-    </Card>
+      {held ? (
+        <Pill label="In review" tone="warn" />
+      ) : (
+        event.myRsvp === 'going' && <Pill label="Going" tone="good" />
+      )}
+    </Pressable>
   );
 }
 
@@ -69,9 +80,9 @@ export function CommunityEvents({ community }: { community: Community }) {
     <Async state={state}>
       {(events) =>
         events.length ? (
-          <View style={styles.list}>
-            {events.map((e) => (
-              <EventRow key={e.id} event={e} />
+          <View>
+            {events.map((e, i) => (
+              <EventRow key={e.id} event={e} top={i > 0} />
             ))}
           </View>
         ) : (
@@ -93,22 +104,19 @@ function MemberList({ community }: { community: Community }) {
     <Async state={state}>
       {(members) =>
         members.length ? (
-          <Card>
-            {members.map(({ user, joinedAt }) => (
-              <View key={user.id} style={styles.person}>
-                <Avatar name={`${user.firstName} ${user.lastName}`} role={user.role} />
-                <View style={styles.grow}>
-                  <Text weight="semibold">
-                    {user.firstName} {user.lastName}
-                    {user.id === me?.id ? ' (you)' : ''}
-                  </Text>
-                  <Text variant="caption" weight="medium" color="muted">
-                    {ROLE_LABEL[user.role]} · joined {shortDate(joinedAt)}
-                  </Text>
-                </View>
-              </View>
+          <View>
+            {members.map(({ user, joinedAt }, i) => (
+              <PersonLine
+                key={user.id}
+                name={`${user.firstName} ${user.lastName}`}
+                uri={user.avatarUrl}
+                lead={user.role === 'coach' || user.role === 'staff'}
+                detail={`${ROLE_LABEL[user.role]} · joined ${shortDate(joinedAt)}`}
+                right={user.id === me?.id ? <Pill label="You" /> : undefined}
+                top={i > 0}
+              />
             ))}
-          </Card>
+          </View>
         ) : (
           <EmptyNote>No one to show yet.</EmptyNote>
         )
@@ -145,18 +153,23 @@ export function CommunityMembers({ community }: { community: Community }) {
   return <MemberList community={community} />;
 }
 
-const styles = StyleSheet.create({
-  list: { gap: spacing.sm },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  text: { flex: 1, gap: spacing.xs },
-  tile: {
-    width: TILE_WIDTH,
-    height: TILE_HEIGHT,
-    borderRadius: radius.box,
+const useStyles = makeStyles((t) => ({
+  pressed: { opacity: 0.85 },
+  hairline: { borderTopWidth: 1, borderTopColor: t.hairline },
+  row: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: spacing.snug,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.md - spacing['2xs'],
   },
-  person: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  note: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center' },
-  grow: { flex: 1 },
-});
+  date: { width: DATE, alignItems: 'center', gap: spacing.xs },
+  text: { flex: 1, gap: spacing['2xs'] },
+  note: {
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.xl,
+  },
+  center: { textAlign: 'center' },
+}));

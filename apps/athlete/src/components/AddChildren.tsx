@@ -9,7 +9,7 @@ import {
 } from '@team-impact/contracts';
 import { layout, spacing } from '@team-impact/ui-tokens';
 import { formatDateInput, isCompleteDate } from '@/components/signup';
-import { Avatar, Button, Card, Icon, Input, Text, useTheme } from '@/ui';
+import { Button, GlassPanel, Icon, Input, RingAvatar, Text, useTheme } from '@/ui';
 
 /**
  * A parent adds their under-13 children to a join request (PRD §2). Children never log in: when
@@ -45,7 +45,7 @@ export function AddChildren({
 
   return (
     <View style={styles.wrap}>
-      <Text variant="display" size="xs" color="ink">
+      <Text variant="display" size="sm" color="ink">
         Add your child
       </Text>
       <Info label="Children under 13">
@@ -54,13 +54,13 @@ export function AddChildren({
       </Info>
 
       {value.map((c, i) => (
-        <Card key={`${c.firstName}-${i}`} style={styles.child}>
-          <Avatar name={`${c.firstName} ${c.lastInitial}`} />
+        <GlassPanel key={`${c.firstName}-${i}`} style={styles.child}>
+          <RingAvatar name={`${c.firstName} ${c.lastInitial}`} lead size={layout.avatar.md} />
           <View style={styles.grow}>
-            <Text weight="semibold">
+            <Text variant="lead" weight="semibold">
               {c.firstName} {c.lastInitial.toUpperCase()}.
             </Text>
-            <Text variant="caption" weight="medium" color="muted">
+            <Text variant="small" color="muted">
               Age {ageOn(c.birthDate)}
             </Text>
           </View>
@@ -70,15 +70,13 @@ export function AddChildren({
             onPress={() => onChange(value.filter((_, j) => j !== i))}
             style={styles.remove}
           >
-            <View style={styles.cross}>
-              <Icon name="plus" size={18} color={theme.text.secondary} />
-            </View>
+            <Icon name="close" size={20} color={theme.text.secondary} />
           </Pressable>
-        </Card>
+        </GlassPanel>
       ))}
 
       {!full && (
-        <Card>
+        <GlassPanel style={styles.form}>
           <View style={styles.row}>
             <View style={styles.grow}>
               <Input label="First name" value={firstName} onChangeText={setFirstName} />
@@ -110,7 +108,7 @@ export function AddChildren({
             disabled={!firstName.trim() || !lastInitial.trim() || !isCompleteDate(birthDate)}
             onPress={add}
           />
-        </Card>
+        </GlassPanel>
       )}
     </View>
   );
@@ -121,12 +119,12 @@ const styles = StyleSheet.create({
   grow: { flex: 1 },
   row: { flexDirection: 'row', gap: spacing.sm },
   initial: { width: layout.buttonHeight.lg * 2 },
-  child: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  child: { flexDirection: 'row', alignItems: 'center', gap: spacing.snug, padding: spacing.snug },
+  form: { padding: spacing.md, gap: spacing.snug },
   remove: {
     width: layout.minTouchTarget,
     height: layout.minTouchTarget,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  cross: { transform: [{ rotate: '45deg' }] },
 });

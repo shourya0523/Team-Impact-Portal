@@ -1,25 +1,29 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { HexColor, type Team } from '@team-impact/contracts';
 import {
   isReadableTeamColor,
   layout,
   onTeamColor,
-  radius,
   resolveTeamColor,
   spacing,
 } from '@team-impact/ui-tokens';
 import { api } from '@/api';
+import { TitleBlock } from '@/components/stage';
 import { NoTeam, useTeamId } from '@/components/team';
-import { Async, ErrorText, Gutter, Screen } from '@/components/ui';
+import { ColourPicker } from '@/components/team/ColourPicker';
+import { FOOTER_ROOM, PageBar, PinnedFooter, SectionTitle } from '@/components/team/kit';
+import { Async, ErrorText, Gutter, Info, Screen } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
-import { Button, Card, Input, Text, useTheme } from '@/ui';
+import { monogram } from '@/theme';
+import { Button, Input, makeStyles, Text, useStage } from '@/ui';
 
-const SWATCH = layout.avatar.lg;
+const CREST = layout.avatar.lg;
 
 function EditForm({ team }: { team: Team }) {
-  const theme = useTheme();
+  const styles = useStyles();
+  const stage = useStage();
   const [name, setName] = useState(team.name);
   const [about, setAbout] = useState(team.about ?? '');
   const [color, setColor] = useState(team.color ?? '');
@@ -30,7 +34,7 @@ function EditForm({ team }: { team: Team }) {
   const colorError = !typed
     ? undefined
     : !HexColor.safeParse(typed).success
-      ? `Use a 6-digit hex colour like ${theme.text.primary}`
+      ? `Use a 6-digit hex colour like ${resolveTeamColor(null)}`
       : !isReadableTeamColor(typed)
         ? 'Text can’t be read on this colour. Pick a darker or lighter one.'
         : undefined;
@@ -56,12 +60,25 @@ function EditForm({ team }: { team: Team }) {
   };
 
   return (
-    <>
-      <Card>
-        <Text variant="small" color="secondary">
+    <Screen
+      title="Edit team"
+      bar={<PageBar label="Team" />}
+      floating={
+        <PinnedFooter>
+          <Button
+            label={busy ? 'Saving…' : 'Save'}
+            disabled={busy || !!colorError || !!nameError}
+            onPress={save}
+          />
+        </PinnedFooter>
+      }
+    >
+      <TitleBlock eyebrow="Team" title="Edit team" accent="team" />
+      <Gutter>
+        <Info label="College and sport" icon="lock">
           {team.college.name} · {team.sport} · Division {team.division}. Ask Team Impact to change
           these.
-        </Text>
+        </Info>
         <Input
           label="Team name"
           value={name}
@@ -75,28 +92,32 @@ function EditForm({ team }: { team: Team }) {
           onChangeText={setAbout}
           maxLength={1000}
           multiline
+          textAlignVertical="top"
           placeholder="What families and athletes should know"
         />
-      </Card>
-      <Card>
-        <Text weight="semibold">Team colour</Text>
-        <Text variant="small" color="secondary">
+      </Gutter>
+      <View style={styles.section}>
+        <SectionTitle title="Team colour" accent="colour" />
+        <Text variant="small" color="muted" style={styles.gutter}>
           Used on your team’s avatar and Impact Card stripes. Leave it empty for Team IMPACT navy.
         </Text>
+      </View>
+      <Gutter>
+        <ColourPicker value={typed} fallback={swatch} onChange={setColor} />
         <View style={styles.colorRow}>
           <View
-            style={[styles.swatch, { backgroundColor: swatch }]}
+            style={[styles.crest, { backgroundColor: swatch, borderColor: stage.accent }]}
             accessibilityRole="image"
             accessibilityLabel="Team colour preview"
           >
-            <Text variant="display" size="xs" style={{ color: onTeamColor(swatch) }}>
-              {name.trim().slice(0, 2) || 'TI'}
+            <Text variant="numeral" size="xs" style={{ color: onTeamColor(swatch) }}>
+              {monogram(name.trim() || 'Team Impact')}
             </Text>
           </View>
           <View style={styles.grow}>
             <Input
               label="Hex colour"
-              placeholder={theme.text.primary}
+              placeholder={resolveTeamColor(null)}
               value={color}
               onChangeText={setColor}
               autoCapitalize="characters"
@@ -106,17 +127,12 @@ function EditForm({ team }: { team: Team }) {
           </View>
         </View>
         {typed !== '' && (
-          <Button
-            label="Use Team IMPACT navy"
-            variant="secondary"
-            size="sm"
-            onPress={() => setColor('')}
-          />
+          <Button label="Use Team IMPACT navy" variant="secondary" onPress={() => setColor('')} />
         )}
-      </Card>
-      {error && <ErrorText>{error}</ErrorText>}
-      <Button label="Save" disabled={busy || !!colorError || !!nameError} onPress={save} />
-    </>
+        {error && <ErrorText>{error}</ErrorText>}
+      </Gutter>
+      <View style={styles.footerRoom} />
+    </Screen>
   );
 }
 
@@ -124,34 +140,41 @@ function EditForm({ team }: { team: Team }) {
 export default function EditTeam() {
   const teamId = useTeamId();
   const roster = useApi(() => (teamId ? api.roster(teamId) : Promise.resolve(null)), [teamId]);
+  const r = roster.state.status === 'ready' ? roster.state.data : null;
+  // The form is its own screen, so its Save bar can be pinned over the content.
+  if (r?.canManage) return <EditForm team={r.team} />;
   return (
-    <Screen eyebrow="Team" title="Edit team" back>
-      <Gutter>
-        <Async state={roster.state} onRetry={roster.reload}>
-          {(r) =>
-            !r ? (
+    <Screen title="Edit team" bar={<PageBar label="Team" />}>
+      <TitleBlock eyebrow="Team" title="Edit team" accent="team" />
+      <Async state={roster.state} onRetry={roster.reload}>
+        {(loaded) =>
+          !loaded ? (
+            <Gutter>
               <NoTeam />
-            ) : !r.canManage ? (
+            </Gutter>
+          ) : (
+            <Gutter>
               <ErrorText>Only your team’s coaches can edit the team.</ErrorText>
-            ) : (
-              <EditForm team={r.team} />
-            )
-          }
-        </Async>
-      </Gutter>
+            </Gutter>
+          )
+        }
+      </Async>
     </Screen>
   );
 }
 
-const styles = StyleSheet.create({
-  colorRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
+const useStyles = makeStyles(() => ({
   grow: { flex: 1 },
-  swatch: {
-    width: SWATCH,
-    height: SWATCH,
-    borderRadius: radius.box,
+  gutter: { paddingHorizontal: spacing.md },
+  section: { gap: spacing.sm, marginTop: spacing.xs },
+  colorRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  crest: {
+    width: CREST,
+    height: CREST,
+    borderRadius: CREST / 2,
+    borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: spacing.lg,
   },
-});
+  footerRoom: { height: FOOTER_ROOM },
+}));
