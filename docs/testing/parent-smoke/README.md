@@ -58,7 +58,10 @@ a 404 on the child's profile. Either is defensible, but they should agree.
 - **Where:** `PATCH /children/:id` (`apps/api/src/mock/routes/profiles.ts`), `ChildBio` in contracts.
   Same kind of problem as Aditya's B2 (card text).
 - **Screenshots:** `05-child-edit-health-bio.png`, `06-child-health-bio-saved.png`
-- **Status:** Open. Pitch 2 covers the fix.
+- **Status:** Fixed. A bio that names a condition, diagnosis, medication or treatment is refused
+  with "Please leave out health details", in the app and by the API, so it is never stored
+  (`mentionsHealth` in `packages/contracts/src/health-text.ts`). Pitch 2 (b), birth month and
+  year, is still open.
 
 ### B2 (P0, rule breach): A medical community names its creator to non-members
 
@@ -69,7 +72,9 @@ a 404 on the child's profile. Either is defensible, but they should agree.
   `createdBy: Lisa Gomez` and `memberCount: 2`. A parent who starts a support group for families like
   hers is outed to the whole network. This is Aditya's B1 (#36), confirmed from the parent side.
 - **Screenshot:** `07-medical-community-as-non-member.png`
-- **Status:** Open. Already reported by Aditya in #36, so it should be fixed once, there or in a follow-up.
+- **Status:** Fixed (with Aditya's B1). A medical community's `createdBy` is null for everyone
+  but its creator, the app says "the organiser approves new members", and the join-approved
+  notification no longer names who let you in. `memberCount` stays: a count names nobody.
 
 ### B3 (P2): A child's age is a fixed number and never goes up
 

@@ -54,6 +54,9 @@ Gomez}` and `memberCount: 2` to every non-teen, non-recruiter account. The creat
   `apps/athlete/src/app/(app)/me/communities/[id].tsx:307-309`.
 - **Fix idea:** Leave out `createdBy` (and probably `memberCount`) for medical communities unless
   the viewer is a member. Change the copy to "The organiser approves new members".
+- **Status:** Fixed. `createdBy` is null for everyone but the creator (members included, since the
+  creator is a member too), the copy says "the organiser", and the join-approved notification is
+  unsigned. `memberCount` stays: a count names nobody.
 - **Screenshot:** `01-medical-creator-leak.jpg`
 
 ### B2 · P1 rule risk · Health details typed on the card publish straight to recruiters
