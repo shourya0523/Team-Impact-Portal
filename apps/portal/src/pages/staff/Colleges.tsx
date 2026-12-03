@@ -1,9 +1,8 @@
 import { useState } from 'react';
 import type { College } from '@team-impact/contracts';
-import { colors, fontWeight } from '@team-impact/ui-tokens';
 import { api } from '../../api';
 import { Actions, Form, FormError, useAction } from '../../forms';
-import { Async, Button, Input, PageHeader, Select, Sheet, Table, Text } from '../../ui';
+import { Async, Button, Input, InfoPill, PageHeader, Select, Drawer, Table, Text } from '../../ui';
 import { useApi } from '../../useApi';
 
 type Open = { kind: 'new' } | { kind: 'rename' | 'merge'; college: College } | null;
@@ -35,8 +34,12 @@ export const CollegesPage = () => {
     <>
       <PageHeader
         title="Colleges"
-        subtitle="The managed list staff pick from when creating a team."
-        action={<Button label="Add college" onClick={() => show({ kind: 'new' })} />}
+        info={
+          <InfoPill label="About this list">
+            The managed list staff pick from when creating a team.
+          </InfoPill>
+        }
+        action={<Button label="Add college" icon="plus" onClick={() => show({ kind: 'new' })} />}
       />
       <Async state={colleges.state}>
         {(list) => (
@@ -47,11 +50,7 @@ export const CollegesPage = () => {
               columns={[
                 {
                   header: 'College',
-                  cell: (c) => (
-                    <span style={{ fontWeight: fontWeight.semibold, color: colors.brand }}>
-                      {c.name}
-                    </span>
-                  ),
+                  cell: (c) => <span className="ti-weight--semibold">{c.name}</span>,
                 },
                 { header: 'Teams', cell: (c) => teamCount(c.id), align: 'right' },
                 {
@@ -61,7 +60,7 @@ export const CollegesPage = () => {
                     <Actions>
                       <Button
                         label="Rename"
-                        variant="quiet"
+                        variant="ghost"
                         size="sm"
                         onClick={() => show({ kind: 'rename', college: c })}
                       />
@@ -76,7 +75,7 @@ export const CollegesPage = () => {
                 },
               ]}
             />
-            <Sheet open={open?.kind === 'new'} title="Add college" onClose={() => setOpen(null)}>
+            <Drawer open={open?.kind === 'new'} title="Add college" onClose={() => setOpen(null)}>
               <Form onSubmit={() => run(() => api.staff.createCollege(name), done)}>
                 <Input
                   label="Official name"
@@ -87,8 +86,8 @@ export const CollegesPage = () => {
                 <FormError>{error}</FormError>
                 <Button type="submit" label="Add college" disabled={busy} />
               </Form>
-            </Sheet>
-            <Sheet
+            </Drawer>
+            <Drawer
               open={open?.kind === 'rename'}
               title="Rename college"
               onClose={() => setOpen(null)}
@@ -107,8 +106,8 @@ export const CollegesPage = () => {
                   <Button type="submit" label="Save" disabled={busy} />
                 </Form>
               )}
-            </Sheet>
-            <Sheet
+            </Drawer>
+            <Drawer
               open={open?.kind === 'merge'}
               title="Merge a duplicate"
               onClose={() => setOpen(null)}
@@ -117,7 +116,7 @@ export const CollegesPage = () => {
                 <Form
                   onSubmit={() => run(() => api.staff.mergeCollege(open.college.id, into), done)}
                 >
-                  <Text variant="small" color="secondary">
+                  <Text color="secondary">
                     {open.college.name}’s teams move to the college you pick, and{' '}
                     {open.college.name} leaves the list.
                   </Text>
@@ -140,7 +139,7 @@ export const CollegesPage = () => {
                   <Button type="submit" label="Merge" disabled={busy || !into} />
                 </Form>
               )}
-            </Sheet>
+            </Drawer>
           </>
         )}
       </Async>

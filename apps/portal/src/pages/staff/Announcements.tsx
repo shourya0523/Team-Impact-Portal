@@ -1,8 +1,16 @@
 import { useState } from 'react';
-import { spacing } from '@team-impact/ui-tokens';
 import { api } from '../../api';
 import { Checkbox, Form, FormError, Textarea, useAction } from '../../forms';
-import { Async, Button, Card, formatDate, PageHeader, Table, Text } from '../../ui';
+import {
+  SectionTitle,
+  Async,
+  Button,
+  Card,
+  formatDate,
+  InfoPill,
+  PageHeader,
+  Table,
+} from '../../ui';
 import { useApi } from '../../useApi';
 
 /**
@@ -26,12 +34,19 @@ export const AnnouncementsPage = () => {
 
   return (
     <>
-      <PageHeader title="Announcements" subtitle="Posted as Team IMPACT, straight into the feed." />
-      <Card style={{ padding: spacing.lg, marginBottom: spacing.xl }}>
+      <PageHeader
+        title="Announcements"
+        info={
+          <InfoPill label="How announcements appear">
+            Posted as Team IMPACT, straight into the feed.
+          </InfoPill>
+        }
+      />
+      <Card rise={0}>
         <Form onSubmit={publish}>
-          <Text color="secondary">
+          <InfoPill label="Who sees it" icon="eye">
             Goes to everyone on Team Impact, including recruiters, parents and teens.
-          </Text>
+          </InfoPill>
           <Textarea
             label="Announcement"
             required
@@ -46,14 +61,10 @@ export const AnnouncementsPage = () => {
             onChange={setSendPush}
           />
           <FormError>{error}</FormError>
-          <div>
-            <Button type="submit" label="Post announcement" disabled={busy} />
-          </div>
+          <Button type="submit" label="Post announcement" disabled={busy} />
         </Form>
       </Card>
-      <Text as="h2" variant="display" size="xs" color="brand" style={{ marginBottom: spacing.sm }}>
-        Posted
-      </Text>
+      <SectionTitle>Posted</SectionTitle>
       <Async state={posted.state}>
         {(posts) => (
           <Table
@@ -63,8 +74,8 @@ export const AnnouncementsPage = () => {
             columns={[
               { header: 'Announcement', cell: (p) => p.text, width: '55%' },
               { header: 'Community', cell: (p) => p.community.name },
-              { header: 'Rallies', cell: (p) => p.likeCount, align: 'right' },
-              { header: 'Posted', cell: (p) => formatDate(p.createdAt) },
+              { header: 'Rallies', cell: (p) => p.likeCount, align: 'right', width: 88 },
+              { header: 'Posted', cell: (p) => formatDate(p.createdAt), width: 128 },
             ]}
           />
         )}

@@ -5,21 +5,21 @@ import type {
   RecruiterListDetail,
   RecruiterListEntry,
 } from '@team-impact/contracts';
-import { colors, fontWeight, spacing, typography } from '@team-impact/ui-tokens';
 import { api } from '../../api';
 import { Actions, Form, FormError, Textarea, useAction } from '../../forms';
 import { useSession } from '../../session';
 import {
   Async,
   Button,
+  CardThumb,
   formatDate,
   fullName,
+  Drawer,
+  Icon,
+  InfoPill,
   Input,
   PageHeader,
-  Sheet,
   Table,
-  Text,
-  Tile,
 } from '../../ui';
 import { useApi } from '../../useApi';
 
@@ -105,17 +105,10 @@ export const ListPage = () => {
 
   return (
     <>
-      <Link
-        to="/lists"
-        style={{
-          color: colors.brand,
-          fontSize: typography.small.fontSize,
-          fontWeight: fontWeight.semibold,
-        }}
-      >
-        ← All lists
+      <Link to="/lists" className="ti-link ti-back">
+        <Icon name="back" size={14} />
+        All lists
       </Link>
-      <div style={{ height: spacing.md }} />
       <Async state={state}>
         {(list) => {
           const manage = canManage(list, me?.id);
@@ -123,15 +116,19 @@ export const ListPage = () => {
             <>
               <PageHeader
                 title={list.name}
-                subtitle={`${list.note ?? 'No note'} · Owner ${
-                  list.owner ? fullName(list.owner) : 'none'
-                } · Everyone at your company sees this list`}
+                info={
+                  <InfoPill label="About this list">
+                    {`${list.note ?? 'No note'} · Owner ${
+                      list.owner ? fullName(list.owner) : 'none'
+                    } · Everyone at your company sees this list`}
+                  </InfoPill>
+                }
                 action={
                   manage && (
                     <Actions>
                       <Button
                         label="Rename"
-                        variant="quiet"
+                        variant="ghost"
                         size="sm"
                         onClick={() => setOpen({ kind: 'rename' })}
                       />
@@ -162,21 +159,21 @@ export const ListPage = () => {
                     header: 'Athlete',
                     cell: (e) =>
                       e.available ? (
-                        <span
-                          style={{ display: 'inline-flex', alignItems: 'center', gap: spacing.sm }}
-                        >
-                          <Tile text={e.card.jerseyNumber ?? '–'} teamColor={e.card.team?.color} />
+                        <span className="ti-cell-main">
+                          <CardThumb
+                            photoUrl={e.card.photoUrl}
+                            number={e.card.jerseyNumber}
+                            teamColor={e.card.team?.color}
+                          />
                           <Link
                             to={`/athletes/${e.card.athleteId}`}
-                            style={{ color: colors.brand, fontWeight: fontWeight.semibold }}
+                            className="ti-link ti-ellipsis"
                           >
                             {fullName(e.card)}
                           </Link>
                         </span>
                       ) : (
-                        <Text variant="small" color="secondary">
-                          No longer available
-                        </Text>
+                        <span className="ti-color--secondary">No longer available</span>
                       ),
                   },
                   {
@@ -197,12 +194,13 @@ export const ListPage = () => {
                   {
                     header: 'Actions',
                     align: 'right',
+                    width: 160,
                     cell: (e) => (
-                      <Actions>
+                      <Actions end>
                         {e.available && (
                           <Button
                             label="Note"
-                            variant="quiet"
+                            variant="ghost"
                             size="sm"
                             onClick={() => setOpen({ kind: 'note', entry: e })}
                           />
@@ -221,14 +219,14 @@ export const ListPage = () => {
                   },
                 ]}
               />
-              <Sheet
+              <Drawer
                 open={open?.kind === 'rename'}
                 title="Rename list"
                 onClose={() => setOpen(null)}
               >
                 {open?.kind === 'rename' && <ListSettings list={list} onDone={done} />}
-              </Sheet>
-              <Sheet
+              </Drawer>
+              <Drawer
                 open={open?.kind === 'note'}
                 title={open?.kind === 'note' ? `Note on ${fullName(open.entry.card)}` : 'Note'}
                 onClose={() => setOpen(null)}
@@ -236,7 +234,7 @@ export const ListPage = () => {
                 {open?.kind === 'note' && (
                   <NoteForm listId={list.id} entry={open.entry} onDone={done} />
                 )}
-              </Sheet>
+              </Drawer>
             </>
           );
         }}

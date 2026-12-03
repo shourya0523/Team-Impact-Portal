@@ -12,29 +12,30 @@ import {
   type TeamGender,
   type TeamStatus,
 } from '@team-impact/contracts';
-import { colors, fontWeight, isReadableTeamColor, spacing } from '@team-impact/ui-tokens';
+import { colors, isReadableTeamColor } from '@team-impact/ui-tokens';
 import { api } from '../../api';
 import { Actions, Form, FormError, useAction } from '../../forms';
 import {
   Async,
-  Badge,
-  type BadgeProps,
+  Pill,
+  type PillProps,
   Button,
   formatDate,
   fullName,
   Input,
+  InfoPill,
   PageHeader,
   Select,
-  Sheet,
+  Drawer,
   Table,
   Text,
   Tile,
 } from '../../ui';
 import { useApi } from '../../useApi';
 
-const STATUS: Record<TeamStatus, { label: string; tone: BadgeProps['variant'] }> = {
-  live: { label: 'Live', tone: 'success' },
-  invited: { label: 'Waiting on coach', tone: 'warning' },
+const STATUS: Record<TeamStatus, { label: string; tone: PillProps['tone'] }> = {
+  live: { label: 'Live', tone: 'act' },
+  invited: { label: 'Waiting on coach', tone: 'attention' },
   archived: { label: 'Archived', tone: 'neutral' },
 };
 
@@ -129,13 +130,13 @@ const TeamFields = ({
         ))}
       </Select>
       {duplicate && (
-        <div role="alert" style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}>
-          <Text as="span" variant="small" weight="medium" color="danger" style={{ flex: 1 }}>
+        <div role="alert" className="ti-row ti-row--nowrap">
+          <Text as="span" weight="semibold" color="attention" className="ti-grow">
             {duplicate.college.name} already has this team: {duplicate.name}.
           </Text>
           <Button
             label={`Open ${duplicate.name}`}
-            variant="quiet"
+            variant="ghost"
             size="sm"
             onClick={() => onOpenTeam(duplicate)}
           />
@@ -159,8 +160,8 @@ const TeamFields = ({
           </option>
         ))}
       </Select>
-      <div style={{ display: 'flex', alignItems: 'flex-end', gap: spacing.sm }}>
-        <div style={{ flex: 1 }}>
+      <div className="ti-row ti-row--nowrap ti-row--bottom">
+        <div className="ti-grow">
           <Input
             label="Team colour (optional)"
             placeholder={colors.brand}
@@ -171,10 +172,10 @@ const TeamFields = ({
         </div>
         <Tile text="Aa" teamColor={colorError ? null : typedColor || null} size="md" />
       </div>
-      <Text variant="caption" color="muted">
+      <InfoPill label="Good to know">
         The team’s avatar and Impact Card stripe. Leave it blank for Team Impact navy. The logo
         comes with uploads.
-      </Text>
+      </InfoPill>
     </>
   );
 };
@@ -251,10 +252,10 @@ const NewTeam = ({
         value={firstCoachEmail}
         onChange={(e) => setFirstCoachEmail(e.target.value)}
       />
-      <Text variant="caption" color="muted">
+      <InfoPill label="Good to know">
         Creates the team’s private community and emails the coach a single-use invite, valid for 7
         days.
-      </Text>
+      </InfoPill>
       <FormError>{error}</FormError>
       <Button type="submit" label="Create team and invite coach" disabled={busy || blocked} />
     </Form>
@@ -372,17 +373,14 @@ const Coaches = ({ team }: { team: Team }) => {
                 coaches.map((c) => {
                   const lastActive = team.status === 'live' && !c.suspended && activeCount === 1;
                   return (
-                    <div
-                      key={c.user.id}
-                      style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}
-                    >
-                      <Text as="span" variant="small" style={{ flex: 1 }}>
+                    <div key={c.user.id} className="ti-row ti-row--nowrap">
+                      <Text as="span" className="ti-grow">
                         {fullName(c.user)} · since {formatDate(c.joinedAt)}
                       </Text>
-                      {c.suspended && <Badge variant="warning" label="Suspended" />}
+                      {c.suspended && <Pill tone="attention" label="Suspended" />}
                       <Button
                         label="Remove"
-                        variant="quiet"
+                        variant="ghost"
                         size="sm"
                         disabled={busy || lastActive}
                         title={lastActive ? 'Add another coach first' : undefined}
@@ -394,42 +392,33 @@ const Coaches = ({ team }: { team: Team }) => {
                   );
                 })
               ) : (
-                <Text variant="small" color="muted">
-                  No coach yet.
-                </Text>
+                <Text color="muted">No coach yet.</Text>
               )}
               <Text id={ruleId} variant="caption" color="muted">
                 A live team always keeps at least one coach. Add another before removing the last
                 one.
               </Text>
               <Text weight="semibold">Invites</Text>
-              {invites.length === 0 && (
-                <Text variant="small" color="muted">
-                  No invites sent.
-                </Text>
-              )}
+              {invites.length === 0 && <Text color="muted">No invites sent.</Text>}
               {invites.map((i) => {
                 const s = inviteState(i);
                 return (
-                  <div
-                    key={i.id}
-                    style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}
-                  >
-                    <div style={{ flex: 1 }}>
-                      <Text variant="small">
+                  <div key={i.id} className="ti-row ti-row--nowrap">
+                    <div className="ti-grow">
+                      <Text>
                         {i.email} · {s}
                       </Text>
-                      <Text variant="caption" color="muted">
+                      <InfoPill label="Good to know">
                         Sent {formatDate(i.createdAt)} by {fullName(i.invitedBy)}
                         {s === 'Pending' || s === 'Expired'
                           ? ` · ${s === 'Pending' ? 'expires' : 'expired'} ${formatDate(i.expiresAt)}`
                           : ''}
-                      </Text>
+                      </InfoPill>
                     </div>
                     {(s === 'Pending' || s === 'Expired') && latest.has(i.id) && !archived && (
                       <Button
                         label="Resend"
-                        variant="quiet"
+                        variant="ghost"
                         size="sm"
                         disabled={busy}
                         aria-label={`Resend the invite to ${i.email}`}
@@ -439,7 +428,7 @@ const Coaches = ({ team }: { team: Team }) => {
                     {s === 'Pending' && (
                       <Button
                         label="Revoke"
-                        variant="quiet"
+                        variant="ghost"
                         size="sm"
                         disabled={busy}
                         aria-label={`Revoke the invite to ${i.email}`}
@@ -484,7 +473,7 @@ const ArchiveTeam = ({ team, onDone }: { team: Team; onDone: () => void }) => {
   const { busy, error, run } = useAction();
   return (
     <Form onSubmit={() => run(() => api.staff.archiveTeam(team.id), onDone)}>
-      <Text variant="small">
+      <Text>
         {team.name} leaves the join search. Its pending join requests are declined, and its QR codes
         are turned off for good: restoring the team won’t bring them back. Members keep the team,
         its community and its roster.
@@ -515,8 +504,10 @@ export const TeamsPage = () => {
     <>
       <PageHeader
         title="Teams"
-        subtitle="Teams Team Impact has set up, by college."
-        action={<Button label="New team" onClick={() => setOpen({ kind: 'new' })} />}
+        info={
+          <InfoPill label="About this list">Teams Team Impact has set up, by college.</InfoPill>
+        }
+        action={<Button label="New team" icon="plus" onClick={() => setOpen({ kind: 'new' })} />}
       />
       <FormError>{error}</FormError>
       <Async state={state}>
@@ -528,14 +519,12 @@ export const TeamsPage = () => {
               {
                 header: 'Team',
                 cell: (t) => (
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: spacing.sm }}>
+                  <span className="ti-cell-main">
                     <Tile
                       text={`${t.gender === 'women' ? 'W' : 'M'}${t.sport[0] ?? ''}`}
                       teamColor={t.color}
                     />
-                    <span style={{ fontWeight: fontWeight.semibold, color: colors.brand }}>
-                      {t.name}
-                    </span>
+                    <span className="ti-weight--semibold">{t.name}</span>
                   </span>
                 ),
               },
@@ -544,9 +533,7 @@ export const TeamsPage = () => {
               { header: 'Members', cell: (t) => t.memberCount, align: 'right' },
               {
                 header: 'Status',
-                cell: (t) => (
-                  <Badge variant={STATUS[t.status].tone} label={STATUS[t.status].label} />
-                ),
+                cell: (t) => <Pill tone={STATUS[t.status].tone} label={STATUS[t.status].label} />,
               },
               { header: 'Created', cell: (t) => formatDate(t.createdAt) },
               {
@@ -556,14 +543,14 @@ export const TeamsPage = () => {
                   <Actions>
                     <Button
                       label="Coaches"
-                      variant="quiet"
+                      variant="ghost"
                       size="sm"
                       aria-label={`Coaches of ${t.name}`}
                       onClick={() => setOpen({ kind: 'coaches', team: t })}
                     />
                     <Button
                       label="Edit"
-                      variant="quiet"
+                      variant="ghost"
                       size="sm"
                       aria-label={`Edit ${t.name}`}
                       onClick={() => openTeam(t)}
@@ -596,12 +583,12 @@ export const TeamsPage = () => {
           />
         )}
       </Async>
-      <Sheet open={open?.kind === 'new'} title="New team" onClose={close}>
+      <Drawer open={open?.kind === 'new'} title="New team" onClose={close}>
         {open?.kind === 'new' && (
           <NewTeam teams={teams} onDone={done} onStale={reload} onOpenTeam={openTeam} />
         )}
-      </Sheet>
-      <Sheet
+      </Drawer>
+      <Drawer
         open={open?.kind === 'edit'}
         title={sheetTeam ? `Edit ${sheetTeam.name}` : 'Edit team'}
         onClose={close}
@@ -617,8 +604,8 @@ export const TeamsPage = () => {
             onOpenTeam={openTeam}
           />
         )}
-      </Sheet>
-      <Sheet
+      </Drawer>
+      <Drawer
         open={open?.kind === 'coaches'}
         title={sheetTeam ? `${sheetTeam.name}: coaches` : 'Coaches'}
         onClose={() => {
@@ -627,14 +614,14 @@ export const TeamsPage = () => {
         }}
       >
         {open?.kind === 'coaches' && <Coaches team={open.team} />}
-      </Sheet>
-      <Sheet
+      </Drawer>
+      <Drawer
         open={open?.kind === 'archive'}
         title={sheetTeam ? `Archive ${sheetTeam.name}?` : 'Archive team?'}
         onClose={close}
       >
         {open?.kind === 'archive' && <ArchiveTeam team={open.team} onDone={done} />}
-      </Sheet>
+      </Drawer>
     </>
   );
 };

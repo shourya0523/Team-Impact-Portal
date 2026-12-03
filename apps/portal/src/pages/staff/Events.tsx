@@ -1,9 +1,19 @@
 import { useState } from 'react';
 import { canCreateEventIn } from '@team-impact/contracts';
-import { spacing } from '@team-impact/ui-tokens';
 import { api } from '../../api';
 import { Form, FormError, Textarea, useAction } from '../../forms';
-import { Async, Button, Card, formatDate, Input, PageHeader, Table, Text } from '../../ui';
+import {
+  SectionTitle,
+  Async,
+  Button,
+  Card,
+  formatDate,
+  Input,
+  InfoPill,
+  PageHeader,
+  Table,
+  Text,
+} from '../../ui';
 import { useApi } from '../../useApi';
 import { CommunitySelect, useCommunityChoice } from './CommunitySelect';
 
@@ -51,9 +61,13 @@ export const EventsPage = () => {
     <>
       <PageHeader
         title="Events"
-        subtitle="Hosted under your name in a community you belong to; its members are told."
+        info={
+          <InfoPill label="How events appear">
+            Hosted under your name in a community you belong to; its members are told.
+          </InfoPill>
+        }
       />
-      <Card style={{ padding: spacing.lg, marginBottom: spacing.xl }}>
+      <Card rise={0}>
         <Form onSubmit={publish}>
           <CommunitySelect {...community} />
           <Input
@@ -91,18 +105,14 @@ export const EventsPage = () => {
           />
           <FormError>{error}</FormError>
           {sent && (
-            <Text role="status" variant="small" color="secondary">
+            <Text role="status" color="secondary">
               {sent}
             </Text>
           )}
-          <div>
-            <Button type="submit" label="Add event" disabled={busy || !community.chosen} />
-          </div>
+          <Button type="submit" label="Add event" disabled={busy || !community.chosen} />
         </Form>
       </Card>
-      <Text as="h2" variant="display" size="xs" color="brand" style={{ marginBottom: spacing.sm }}>
-        Hosted
-      </Text>
+      <SectionTitle>Hosted</SectionTitle>
       <Async state={hosted.state}>
         {(events) => (
           <Table

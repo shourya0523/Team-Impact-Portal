@@ -2,11 +2,10 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import type { ContactSharing } from '@team-impact/contracts';
 import { AthleteCard } from '@team-impact/ui-primitives/web';
-import { colors, fontWeight, spacing, typography } from '@team-impact/ui-tokens';
 import { toCardData } from '../../athleteCard';
 import { api, track } from '../../api';
 import { Form, FormError, useAction } from '../../forms';
-import { Async, Button, Card, PageHeader, Select, Text } from '../../ui';
+import { Async, Button, Card, Icon, InfoPill, PageHeader, Select, Text } from '../../ui';
 import { useApi } from '../../useApi';
 
 /** R6: save the athlete to any of your company's lists. */
@@ -18,14 +17,12 @@ const SaveToList = ({ athleteId }: { athleteId: string }) => {
   if (state.status !== 'ready') return null;
   const lists = state.data;
   return (
-    <Card style={{ padding: spacing.lg }}>
-      <Text as="h2" variant="display" size="xs" color="brand">
+    <Card rise={1}>
+      <Text as="h2" variant="title">
         Save to a list
       </Text>
       {lists.length === 0 ? (
-        <Text variant="small" color="muted">
-          No lists yet. Create one under Lists.
-        </Text>
+        <Text color="muted">No lists yet. Create one under Lists.</Text>
       ) : (
         <Form
           onSubmit={() =>
@@ -53,17 +50,11 @@ const SaveToList = ({ athleteId }: { athleteId: string }) => {
           </Select>
           <FormError>{error}</FormError>
           {saved && (
-            <Text role="status" variant="small" color="secondary">
+            <Text role="status" color="secondary">
               Saved to {saved}.
             </Text>
           )}
-          <Button
-            type="submit"
-            label="Save"
-            variant="secondary"
-            size="sm"
-            disabled={busy || !listId}
-          />
+          <Button type="submit" label="Save" icon="save" disabled={busy || !listId} />
         </Form>
       )}
     </Card>
@@ -91,29 +82,20 @@ const Row = ({
   onOpen: (channel: Channel) => void;
 }) =>
   value ? (
-    <div
-      style={{
-        display: 'flex',
-        gap: spacing.md,
-        padding: `${spacing.sm}px 0`,
-        borderBottom: `1px solid ${colors.lineSoft}`,
-      }}
-    >
-      <Text as="dt" variant="small" color="muted" style={{ width: 120, flexShrink: 0 }}>
-        {label}
-      </Text>
-      <Text as="dd" variant="small">
+    <div>
+      <dt>{label}</dt>
+      <dd>
         <a
+          className="ti-link"
           href={HREF[channel](value)}
           target={channel === 'linkedin' ? '_blank' : undefined}
           rel="noreferrer"
           onClick={() => onOpen(channel)}
           onCopy={() => onOpen(channel)}
-          style={{ color: colors.brand }}
         >
           {value}
         </a>
-      </Text>
+      </dd>
     </div>
   ) : null;
 
@@ -136,42 +118,25 @@ export const AthletePage = () => {
 
   return (
     <>
-      <Link
-        to="/search"
-        style={{
-          color: colors.brand,
-          fontSize: typography.small.fontSize,
-          fontWeight: fontWeight.semibold,
-        }}
-      >
-        ← Back to search
+      <Link to="/search" className="ti-link ti-back">
+        <Icon name="back" size={14} />
+        Back to search
       </Link>
       <Async state={state}>
         {(card) => (
           <>
-            <div style={{ height: spacing.md }} />
             <PageHeader
               title={`${card.firstName} ${card.lastName}`}
-              subtitle={
-                card.team ? `${card.team.college.name} · ${card.team.name}` : 'Team Impact alumni'
+              info={
+                <Text color="secondary" weight="semibold">
+                  {card.team
+                    ? `${card.team.college.name} · ${card.team.name}`
+                    : 'Team Impact alumni'}
+                </Text>
               }
             />
-            <div
-              style={{
-                display: 'flex',
-                gap: spacing.xl,
-                alignItems: 'flex-start',
-                flexWrap: 'wrap',
-              }}
-            >
-              <div
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  gap: spacing.md,
-                }}
-              >
+            <div className="ti-row ti-row--top ti-row--wide">
+              <div className="ti-hero-card ti-rise">
                 <AthleteCard
                   athlete={toCardData(card, card.contact)}
                   width={340}
@@ -182,28 +147,21 @@ export const AthletePage = () => {
                   label={flipped ? 'Show resume' : 'Show personal'}
                   variant="secondary"
                   size="sm"
+                  icon="flip"
                   onClick={() => setFlipped((f) => !f)}
                 />
               </div>
-              <div
-                style={{
-                  flex: 1,
-                  minWidth: 300,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: spacing.md,
-                }}
-              >
+              <div className="ti-stack ti-grow">
                 <SaveToList athleteId={card.athleteId} />
-                <Card style={{ padding: spacing.lg }}>
-                  <Text as="h2" variant="display" size="xs" color="brand">
+                <Card rise={2}>
+                  <Text as="h2" variant="title">
                     Contact
                   </Text>
-                  <Text variant="caption" color="muted">
+                  <InfoPill label="What you can see" icon="eye">
                     Only what {card.firstName} chose to share with recruiters. Reach out outside the
                     app.
-                  </Text>
-                  <dl style={{ margin: 0 }}>
+                  </InfoPill>
+                  <dl className="ti-dl">
                     <Row
                       label="Email"
                       channel="email"
@@ -224,9 +182,7 @@ export const AthletePage = () => {
                     />
                   </dl>
                   {!card.contact.email && !card.contact.phone && !card.contact.linkedinUrl && (
-                    <Text variant="small" color="muted">
-                      No contact shared.
-                    </Text>
+                    <Text color="muted">No contact shared.</Text>
                   )}
                 </Card>
               </div>

@@ -1,21 +1,19 @@
 import type { Company, Recruiter } from '@team-impact/contracts';
-import { colors, fontWeight, spacing } from '@team-impact/ui-tokens';
 import { api } from '../../api';
 import { Actions, FormError, useAction } from '../../forms';
-import { Async, Badge, Button, formatDate, fullName, PageHeader, Table, Text } from '../../ui';
+import {
+  Async,
+  Pill,
+  Button,
+  formatDate,
+  fullName,
+  InfoPill,
+  PageHeader,
+  SectionTitle,
+  Table,
+  Text,
+} from '../../ui';
 import { useApi } from '../../useApi';
-
-const SectionTitle = ({ children }: { children: string }) => (
-  <Text
-    as="h2"
-    variant="display"
-    size="xs"
-    color="brand"
-    style={{ marginTop: spacing.xl, marginBottom: spacing.sm }}
-  >
-    {children}
-  </Text>
-);
 
 /** Approved recruiters grouped under their company, companies A to Z. */
 const byCompany = (recruiters: Recruiter[], companies: Company[]) =>
@@ -45,7 +43,11 @@ export const RecruitersPage = () => {
     <>
       <PageHeader
         title="Recruiters"
-        subtitle="Approve recruiters who signed up with a partner company's work email."
+        info={
+          <InfoPill label="Approving recruiters">
+            Approve recruiters who signed up with a partner company's work email.
+          </InfoPill>
+        }
       />
 
       <SectionTitle>Waiting for approval</SectionTitle>
@@ -59,29 +61,28 @@ export const RecruitersPage = () => {
             columns={[
               {
                 header: 'Name',
-                cell: (r) => (
-                  <span style={{ fontWeight: fontWeight.semibold, color: colors.brand }}>
-                    {fullName(r)}
-                  </span>
-                ),
+                cell: (r) => <span className="ti-weight--semibold">{fullName(r)}</span>,
               },
               { header: 'Work email', cell: (r) => r.email },
               { header: 'Company', cell: (r) => r.company.name },
-              { header: 'Requested', cell: (r) => formatDate(r.requestedAt) },
+              { header: 'Requested', cell: (r) => formatDate(r.requestedAt), width: 128 },
               {
                 header: 'Decision',
                 align: 'right',
+                width: 200,
                 cell: (r) => (
-                  <Actions>
+                  <Actions end>
                     <Button
                       label="Decline"
-                      variant="secondary"
+                      variant="ghost"
                       size="sm"
                       disabled={decide.busy}
                       onClick={() => decide.run(() => api.staff.declineRecruiter(r.id), reloadAll)}
                     />
                     <Button
                       label="Approve"
+                      variant="secondary"
+                      icon="check"
                       size="sm"
                       disabled={decide.busy}
                       onClick={() => decide.run(() => api.staff.approveRecruiter(r.id), reloadAll)}
@@ -101,17 +102,15 @@ export const RecruitersPage = () => {
           groups.length === 0 ? (
             <Text color="muted">No approved recruiters yet.</Text>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.lg }}>
+            <div className="ti-stack">
               {groups.map(({ company, recruiters }) => (
-                <section
-                  key={company.id}
-                  aria-label={company.name}
-                  style={{ display: 'flex', flexDirection: 'column', gap: spacing.sm }}
-                >
-                  <Text as="h3" variant="body" weight="semibold">
-                    {company.name}
-                    {company.status === 'suspended' && ' (company suspended)'}
-                  </Text>
+                <section key={company.id} aria-label={company.name} className="ti-stack">
+                  <div className="ti-row">
+                    <Text as="h3" variant="title">
+                      {company.name}
+                      {company.status === 'suspended' && ' (company suspended)'}
+                    </Text>
+                  </div>
                   <Table
                     rows={recruiters}
                     rowKey={(r) => r.user.id}
@@ -119,19 +118,21 @@ export const RecruitersPage = () => {
                       { header: 'Name', cell: (r) => fullName(r.user), width: '24%' },
                       { header: 'Work email', cell: (r) => r.email },
                       { header: 'Title', cell: (r) => r.title ?? '' },
-                      { header: 'Joined', cell: (r) => formatDate(r.joinedAt) },
+                      { header: 'Joined', cell: (r) => formatDate(r.joinedAt), width: 128 },
                       {
                         header: 'Status',
+                        width: 128,
                         cell: (r) =>
                           r.suspended ? (
-                            <Badge variant="danger" label="Suspended" />
+                            <Pill tone="attention" label="Suspended" />
                           ) : (
-                            <Badge variant="success" label="Active" />
+                            <Pill tone="act" label="Active" />
                           ),
                       },
                       {
                         header: 'Access',
                         align: 'right',
+                        width: 120,
                         cell: (r) => (
                           <Button
                             label={r.suspended ? 'Restore' : 'Suspend'}

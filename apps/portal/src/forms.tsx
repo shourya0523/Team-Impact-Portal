@@ -5,12 +5,11 @@ import {
   type ReactNode,
   type TextareaHTMLAttributes,
 } from 'react';
-import { spacing } from '@team-impact/ui-tokens';
 import { Text } from './ui';
 
 /**
  * Small helpers for the portal's write forms (staff tools, recruiter lists): one busy flag and
- * one error line per action, a labelled textarea, and a form laid out like the sheet content.
+ * one error line per action, a labelled textarea, and a form laid out like the drawer content.
  */
 export const useAction = () => {
   const [busy, setBusy] = useState(false);
@@ -28,25 +27,26 @@ export const useAction = () => {
 
 export const FormError = ({ children }: { children: ReactNode }) =>
   children ? (
-    <Text role="alert" variant="small" weight="medium" color="danger">
+    <Text role="alert" weight="semibold" color="attention">
       {children}
     </Text>
   ) : null;
 
 export const Form = ({ onSubmit, children }: { onSubmit: () => void; children: ReactNode }) => (
   <form
+    className="ti-stack"
     onSubmit={(e: FormEvent) => {
       e.preventDefault();
       onSubmit();
     }}
-    style={{ display: 'flex', flexDirection: 'column', gap: spacing.md }}
   >
     {children}
   </form>
 );
 
-export const Actions = ({ children }: { children: ReactNode }) => (
-  <div style={{ display: 'inline-flex', gap: spacing.sm, flexWrap: 'wrap' }}>{children}</div>
+/** A row of actions. `end` right-aligns it (the foot of a drawer form). */
+export const Actions = ({ children, end }: { children: ReactNode; end?: boolean }) => (
+  <div className={`ti-row${end ? ' ti-row--end' : ''}`}>{children}</div>
 );
 
 export const Textarea = ({
@@ -58,9 +58,9 @@ export const Textarea = ({
   const id = useId();
   return (
     <div className="ti-field">
-      <Text as="label" variant="small" weight="medium" color="secondary" htmlFor={id}>
+      <label className="ti-label" htmlFor={id}>
         {label}
-      </Text>
+      </label>
       <textarea {...rest} id={id} rows={rest.rows ?? 4} className="ti-input" />
     </div>
   );
@@ -71,14 +71,12 @@ export const Checkbox = ({
   checked,
   onChange,
 }: {
-  label: string;
+  label: ReactNode;
   checked: boolean;
   onChange: (on: boolean) => void;
 }) => (
-  <label style={{ display: 'inline-flex', alignItems: 'center', gap: spacing.sm }}>
+  <label className="ti-check">
     <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-    <Text as="span" variant="small">
-      {label}
-    </Text>
+    <span>{label}</span>
   </label>
 );

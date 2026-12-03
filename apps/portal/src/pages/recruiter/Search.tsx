@@ -1,10 +1,22 @@
 import { Link, useSearchParams } from 'react-router';
 import { type AthleteSearchQuery, DIVISIONS, REGIONS } from '@team-impact/contracts';
-import { spacing } from '@team-impact/ui-tokens';
 import { regionName } from '../../athleteCard';
 import { api } from '../../api';
 import { useSession } from '../../session';
-import { Async, Button, Card, Input, PageHeader, Select, Text, Tile } from '../../ui';
+import {
+  Async,
+  Button,
+  Card,
+  CardThumb,
+  Icon,
+  InfoPill,
+  Input,
+  PageHeader,
+  Pill,
+  Select,
+  Table,
+  Text,
+} from '../../ui';
 import { useApi } from '../../useApi';
 
 const FILTER_KEYS = [
@@ -61,21 +73,48 @@ export const SearchPage = () => {
     />
   );
 
+  const active = Object.keys(filters).length;
+
   return (
     <>
       <PageHeader
         title="Search athletes"
-        subtitle="Athletes with a published Impact Card who are open to recruiting."
+        info={
+          <InfoPill label="Who appears" icon="eye">
+            Athletes with a published Impact Card who are open to recruiting.
+          </InfoPill>
+        }
       />
-      <div style={{ display: 'flex', gap: spacing.lg, alignItems: 'flex-start' }}>
-        <Card style={{ width: 248, flexShrink: 0 }}>
+      <div className="ti-row ti-row--nowrap ti-row--top ti-row--wide">
+        <Card className="ti-rail" rise={0}>
           <form
             // Remount on every change so the text boxes show the URL's values, e.g. after Clear.
             key={key}
             aria-label="Filters"
             onSubmit={(e) => e.preventDefault()}
-            style={{ display: 'flex', flexDirection: 'column', gap: spacing.md }}
+            className="ti-stack"
           >
+            <div className="ti-row ti-row--nowrap">
+              <span className="ti-color--act">
+                <Icon name="filter" />
+              </span>
+              <Text as="h2" weight="semibold" className="ti-grow">
+                Filters{' '}
+                {active > 0 && (
+                  <span className="ti-color--act" aria-label={`${active} active`}>
+                    {active}
+                  </span>
+                )}
+              </Text>
+              {key && (
+                <Button
+                  label="Clear filters"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setParams({}, { replace: true })}
+                />
+              )}
+            </div>
             <Select
               label="Region"
               value={filters.region ?? ''}
@@ -106,83 +145,91 @@ export const SearchPage = () => {
             </Select>
             {text('experience', 'Experience', 'e.g. internship')}
             {flags?.identitySearch && (
-              <Async state={officialCommunities.state}>
-                {(communities) => (
-                  <Select
-                    label="Official community"
-                    value={filters.communityId ?? ''}
-                    onChange={(e) => set('communityId', e.target.value)}
-                  >
-                    <option value="">Any</option>
-                    {communities.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </Select>
-                )}
-              </Async>
-            )}
-            {key && (
-              <Button
-                label="Clear filters"
-                variant="quiet"
-                size="sm"
-                onClick={() => setParams({}, { replace: true })}
-              />
+              <div className="ti-stack ti-hair-top ti-section">
+                <div className="ti-row ti-row--nowrap">
+                  <span className="ti-color--act">
+                    <Icon name="shield" />
+                  </span>
+                  <Text as="h2" weight="semibold">
+                    Identity search
+                  </Text>
+                </div>
+                <div className="ti-row">
+                  <Pill label="Opt-in" />
+                  <Pill label="Logged" />
+                </div>
+                <Async state={officialCommunities.state}>
+                  {(communities) => (
+                    <Select
+                      label="Official community"
+                      value={filters.communityId ?? ''}
+                      onChange={(e) => set('communityId', e.target.value)}
+                    >
+                      <option value="">Any</option>
+                      {communities.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </Select>
+                  )}
+                </Async>
+                <InfoPill label="How it works" icon="shield">
+                  Only official interest communities are filters, and only members who chose to be
+                  searchable through one appear. Every search by community is logged.
+                </InfoPill>
+              </div>
             )}
           </form>
         </Card>
 
-        <div style={{ flex: 1, minWidth: 0 }}>
+        <div className="ti-grow">
           <Async state={results.state}>
             {(page) => (
-              <>
-                <Text variant="small" color="muted" style={{ marginBottom: spacing.md }}>
-                  {page.items.length} {page.items.length === 1 ? 'athlete' : 'athletes'}
-                </Text>
-                {page.items.length === 0 && (
-                  <Card style={{ padding: spacing.lg }}>
-                    <Text color="muted">No athletes match these filters.</Text>
-                  </Card>
-                )}
-                <ul
-                  style={{
-                    listStyle: 'none',
-                    margin: 0,
-                    padding: 0,
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
-                    gap: spacing.md,
-                  }}
-                >
-                  {page.items.map((a) => (
-                    <li key={a.id}>
-                      <Link
-                        to={`/athletes/${a.athleteId}`}
-                        style={{ textDecoration: 'none', color: 'inherit', display: 'block' }}
-                      >
-                        <Card style={{ flexDirection: 'row', gap: spacing.md }}>
-                          <Tile text={a.jerseyNumber ?? '–'} teamColor={a.team?.color} size="md" />
-                          <div style={{ minWidth: 0 }}>
-                            <Text variant="body" weight="semibold" color="brand">
-                              {a.firstName} {a.lastName}
-                            </Text>
-                            <Text variant="small">
-                              {a.team ? `${a.team.college.name} · ${a.team.name}` : 'Alumni'}
-                            </Text>
-                            <Text variant="caption" color="muted" style={{ marginTop: spacing.xs }}>
-                              {[a.major, `Class of ${a.classYear}`, a.position, a.city]
-                                .filter(Boolean)
-                                .join(' · ')}
-                            </Text>
-                          </div>
-                        </Card>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </>
+              <Table
+                label="Athletes"
+                rows={page.items}
+                rowKey={(a) => a.id}
+                empty="No athletes match these filters."
+                toolbar={
+                  <Text role="status" weight="semibold">
+                    {page.items.length} {page.items.length === 1 ? 'athlete' : 'athletes'}
+                  </Text>
+                }
+                columns={[
+                  {
+                    header: 'Athlete',
+                    width: '30%',
+                    cell: (a) => (
+                      <span className="ti-cell-main">
+                        <CardThumb
+                          photoUrl={a.photoUrl}
+                          number={a.jerseyNumber}
+                          teamColor={a.team?.color}
+                        />
+                        <span className="ti-cell-stack">
+                          <Link to={`/athletes/${a.athleteId}`} className="ti-link ti-ellipsis">
+                            {a.firstName} {a.lastName}
+                          </Link>
+                          <span className="ti-meta ti-ellipsis">{a.position ?? '—'}</span>
+                        </span>
+                      </span>
+                    ),
+                  },
+                  {
+                    header: 'Team',
+                    cell: (a) => (a.team ? `${a.team.college.name} · ${a.team.name}` : 'Alumni'),
+                  },
+                  { header: 'Class', width: 96, cell: (a) => `Class of ${a.classYear}` },
+                  { header: 'Major', cell: (a) => a.major },
+                  { header: 'Location', cell: (a) => a.city ?? '—' },
+                  {
+                    header: 'Recruiting',
+                    width: 96,
+                    cell: () => <Pill label="Open" tone="act" />,
+                  },
+                ]}
+              />
             )}
           </Async>
         </div>

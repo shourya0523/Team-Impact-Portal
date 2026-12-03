@@ -1,28 +1,29 @@
 import { useState } from 'react';
 import type { Community, CommunityKind, StaffCommunity } from '@team-impact/contracts';
-import { colors, fontWeight, spacing } from '@team-impact/ui-tokens';
 import { api } from '../../api';
 import { Actions, Form, FormError, useAction } from '../../forms';
 import { useSession } from '../../session';
 import {
   Async,
-  Badge,
-  type BadgeProps,
+  Pill,
+  SectionTitle,
+  type PillProps,
   Button,
   formatDate,
   fullName,
+  InfoPill,
   PageHeader,
   Select,
-  Sheet,
+  Drawer,
   Table,
   Text,
 } from '../../ui';
 import { useApi } from '../../useApi';
 
-const KIND: Record<CommunityKind, { label: string; tone: BadgeProps['variant'] }> = {
-  team: { label: 'Team', tone: 'info' },
-  team_impact: { label: 'Team Impact', tone: 'info' },
-  medical: { label: 'Medical', tone: 'warning' },
+const KIND: Record<CommunityKind, { label: string; tone: PillProps['tone'] }> = {
+  team: { label: 'Team', tone: 'act' },
+  team_impact: { label: 'Team Impact', tone: 'act' },
+  medical: { label: 'Medical', tone: 'neutral' },
   interest: { label: 'Interest', tone: 'neutral' },
 };
 
@@ -51,7 +52,11 @@ export const CommunitiesPage = () => {
     <>
       <PageHeader
         title="Communities"
-        subtitle="Mark interest communities official to make them recruiter filters."
+        info={
+          <InfoPill label="Official communities">
+            Mark interest communities official to make them recruiter filters.
+          </InfoPill>
+        }
       />
       <Async state={communities.state}>
         {(rows) => (
@@ -61,43 +66,47 @@ export const CommunitiesPage = () => {
             columns={[
               {
                 header: 'Community',
-                cell: ({ community: c }) => (
-                  <span style={{ fontWeight: fontWeight.semibold, color: colors.brand }}>
-                    {c.name}
-                  </span>
-                ),
+                cell: ({ community: c }) => <span className="ti-weight--semibold">{c.name}</span>,
               },
               {
                 header: 'Kind',
                 cell: ({ community: c }) => (
-                  <span style={{ display: 'inline-flex', gap: spacing.xs }}>
-                    <Badge variant={KIND[c.kind].tone} label={KIND[c.kind].label} />
+                  <span className="ti-row ti-row--nowrap">
+                    <Pill tone={KIND[c.kind].tone} label={KIND[c.kind].label} />
                     {(c.kind === 'interest' || c.kind === 'medical') && c.private && (
-                      <Badge variant="neutral" label="Private" />
+                      <Pill label="Private" />
                     )}
                   </span>
                 ),
               },
-              { header: 'Members', cell: (r) => r.community.memberCount, align: 'right' },
+              {
+                header: 'Members',
+                cell: (r) => r.community.memberCount,
+                align: 'right',
+                width: 88,
+              },
               {
                 header: 'Findable by recruiters',
                 align: 'right',
+                width: 168,
                 cell: (r) => r.recruiterSearchOptInCount ?? '—',
               },
               {
                 header: 'Moderation',
+                width: 120,
                 cell: ({ community: c }) =>
                   c.moderation === 'approved' ? (
-                    <Badge variant="success" label="Approved" />
+                    <Pill tone="act" label="Approved" />
                   ) : c.moderation === 'in_review' ? (
-                    <Badge variant="warning" label="In review" />
+                    <Pill label="In review" />
                   ) : (
-                    <Badge variant="danger" label="Removed" />
+                    <Pill tone="attention" label="Removed" />
                   ),
               },
               {
                 header: 'Official',
                 align: 'right',
+                width: 176,
                 cell: (r) =>
                   r.community.kind === 'interest' && r.community.private ? (
                     <Text as="span" variant="caption" color="muted">
@@ -110,7 +119,7 @@ export const CommunitiesPage = () => {
                   ) : r.community.kind === 'interest' ? (
                     <Button
                       label={r.community.official ? 'Official' : 'Mark official'}
-                      variant={r.community.official ? 'primary' : 'secondary'}
+                      variant="secondary"
                       size="sm"
                       aria-pressed={r.community.official}
                       onClick={() =>
@@ -126,12 +135,13 @@ export const CommunitiesPage = () => {
               {
                 header: 'Actions',
                 align: 'right',
+                width: 176,
                 cell: ({ community: c }) =>
                   userMade(c) && c.moderation !== 'removed' ? (
-                    <Actions>
+                    <Actions end>
                       <Button
                         label="Merge…"
-                        variant="quiet"
+                        variant="ghost"
                         size="sm"
                         onClick={() => {
                           merge.setError(null);
@@ -158,7 +168,7 @@ export const CommunitiesPage = () => {
       </Async>
       <FormError>{remove.error}</FormError>
 
-      <Sheet open={!!merging} title="Merge a duplicate" onClose={() => setMerging(null)}>
+      <Drawer open={!!merging} title="Merge a duplicate" onClose={() => setMerging(null)}>
         {merging && communities.state.status === 'ready' && (
           <Form
             onSubmit={() =>
@@ -171,12 +181,12 @@ export const CommunitiesPage = () => {
               )
             }
           >
-            <Text variant="small" color="secondary">
+            <InfoPill label="What a merge does">
               {merging.name}’s members, posts and events move into the community you pick, then{' '}
               {merging.name} is removed. Only the same kind can merge; a private community only
               merges into another private one. Nobody becomes findable by recruiters through a
               merge.
-            </Text>
+            </InfoPill>
             <Select
               label="Keep this community"
               required
@@ -200,25 +210,25 @@ export const CommunitiesPage = () => {
                 ))}
             </Select>
             <FormError>{merge.error}</FormError>
-            <Button type="submit" label="Merge" disabled={merge.busy || !into} />
+            <Actions end>
+              <Button label="Cancel" variant="ghost" onClick={() => setMerging(null)} />
+              <Button type="submit" label="Merge" disabled={merge.busy || !into} />
+            </Actions>
           </Form>
         )}
-      </Sheet>
+      </Drawer>
 
       {flags?.identitySearch && (
-        <section style={{ marginTop: spacing.xl }}>
-          <Text
-            as="h2"
-            variant="display"
-            size="xs"
-            color="brand"
-            style={{ marginBottom: spacing.sm }}
+        <section className="ti-stack">
+          <SectionTitle
+            count={
+              <InfoPill label="What is logged" icon="shield">
+                Every recruiter search filtered by an official community.
+              </InfoPill>
+            }
           >
             Identity search log
-          </Text>
-          <Text variant="small" color="muted" style={{ marginBottom: spacing.md }}>
-            Every recruiter search filtered by an official community.
-          </Text>
+          </SectionTitle>
           <Async state={log.state}>
             {(entries) => (
               <Table
