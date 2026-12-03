@@ -1,32 +1,27 @@
-import { NavLink, Outlet, useNavigate } from 'react-router';
+import { useEffect, useRef, useState } from 'react';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import type { Role } from '@team-impact/contracts';
-import { colors, fontWeight, layout, radius, spacing, typography } from '@team-impact/ui-tokens';
+import { themePreferences, type ThemePreference } from '@team-impact/ui-tokens';
 import { useSession } from './session';
-import { Avatar, fullName, Logo, Text } from './ui';
+import { Avatar, fullName, Icon, IconButton, Logo, Text, useTheme, type IconName } from './ui';
 
 /** Each role's sidebar. A role never gets a link to a page its routes would refuse. */
-const NAV: Partial<Record<Role, { to: string; label: string }[]>> = {
+const NAV: Partial<Record<Role, { to: string; label: string; icon: IconName }[]>> = {
   recruiter: [
-    { to: '/search', label: 'Search' },
-    { to: '/lists', label: 'Lists' },
+    { to: '/search', label: 'Search', icon: 'search' },
+    { to: '/lists', label: 'Lists', icon: 'list' },
   ],
   staff: [
-    { to: '/staff/teams', label: 'Teams' },
-    { to: '/staff/colleges', label: 'Colleges' },
-    { to: '/staff/companies', label: 'Companies' },
-    { to: '/staff/recruiters', label: 'Recruiters' },
-    { to: '/staff/moderation', label: 'Moderation' },
-    { to: '/staff/communities', label: 'Communities' },
-    { to: '/staff/announcements', label: 'Announcements' },
-    { to: '/staff/posts', label: 'Posts' },
-    { to: '/staff/events', label: 'Events' },
+    { to: '/staff/teams', label: 'Teams', icon: 'team' },
+    { to: '/staff/colleges', label: 'Colleges', icon: 'college' },
+    { to: '/staff/companies', label: 'Companies', icon: 'company' },
+    { to: '/staff/recruiters', label: 'Recruiters', icon: 'person' },
+    { to: '/staff/moderation', label: 'Moderation', icon: 'moderation' },
+    { to: '/staff/communities', label: 'Communities', icon: 'star' },
+    { to: '/staff/announcements', label: 'Announcements', icon: 'megaphone-staff' },
+    { to: '/staff/posts', label: 'Posts', icon: 'edit' },
+    { to: '/staff/events', label: 'Events', icon: 'calendar' },
   ],
-};
-
-/** Avatar colour per portal role, from the shared role palette. */
-const ROLE_COLOR: Partial<Record<Role, string>> = {
-  recruiter: colors.role.recruiter,
-  staff: colors.role.staff,
 };
 
 const SECTION_NAME: Partial<Record<Role, string>> = {
@@ -34,97 +29,144 @@ const SECTION_NAME: Partial<Record<Role, string>> = {
   staff: 'Staff',
 };
 
-export const Layout = () => {
-  const { me, signOut } = useSession();
-  const navigate = useNavigate();
-  if (!me) return null;
+const THEME_LABEL: Record<ThemePreference, string> = {
+  system: 'System',
+  light: 'Light',
+  dark: 'Dark',
+};
+
+/**
+ * The lit edges drift with scroll, never on hover: one CSS variable (--ti-gx) on <html>, written
+ * at most once a frame, so no React tree re-renders while scrolling.
+ */
+const useScrollLight = () => {
+  useEffect(() => {
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      const t = max > 0 ? window.scrollY / max : 0;
+      document.documentElement.style.setProperty('--ti-gx', `${Math.round(20 + t * 60)}%`);
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, []);
+};
+
+/** Settings menu in the top bar: the theme choice (System follows the device). */
+const Settings = () => {
+  const { preference, setPreference } = useTheme();
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    const onDown = (e: MouseEvent) => {
+      if (!wrap.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('mousedown', onDown);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('mousedown', onDown);
+    };
+  }, [open]);
 
   return (
-    <div style={{ display: 'flex', minHeight: '100vh', background: colors.ground }}>
-      <aside
-        style={{
-          width: 232,
-          flexShrink: 0,
-          background: colors.brand,
-          color: colors.onBrand.text,
-          display: 'flex',
-          flexDirection: 'column',
-          gap: spacing.xl,
-          padding: spacing.md,
-          position: 'sticky',
-          top: 0,
-          height: '100vh',
-          boxSizing: 'border-box',
-        }}
-      >
-        <div
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            gap: spacing.sm,
-            padding: `${spacing.lg}px ${spacing.sm}px 0`,
-          }}
-        >
-          <Logo size="sm" variant="dark" />
-          <Text variant="eyebrow" color="on-brand-secondary">
-            {SECTION_NAME[me.role]}
+    <div ref={wrap}>
+      <IconButton
+        icon="settings"
+        label="Settings"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      />
+      {open && (
+        <div className="ti-menu ti-glass ti-glass--blur" role="radiogroup" aria-label="Theme">
+          <Text variant="caption" weight="semibold" color="secondary">
+            Theme
           </Text>
+          {themePreferences.map((p) => (
+            <label key={p} className="ti-check">
+              <input
+                type="radio"
+                name="theme"
+                checked={preference === p}
+                onChange={() => setPreference(p)}
+              />
+              <span>{THEME_LABEL[p]}</span>
+            </label>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
+export const Layout = () => {
+  const { me, signOut } = useSession();
+  const { theme } = useTheme();
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  useScrollLight();
+  if (!me) return null;
+
+  const items = NAV[me.role] ?? [];
+  const here = items.find((item) => pathname.startsWith(item.to));
+
+  return (
+    <div className="ti-shell">
+      <aside className="ti-nav ti-glass ti-glass--blur">
+        <div className="ti-nav__brand">
+          <Logo size="xs" variant={theme === 'dark' ? 'dark' : 'light'} />
+          <div className="ti-cell-stack">
+            <Text as="span" variant="display" size="xs">
+              Team Impact
+            </Text>
+            <Text as="span" variant="caption" weight="semibold" color="act">
+              {SECTION_NAME[me.role]}
+            </Text>
+          </div>
         </div>
 
-        <nav
-          aria-label="Main"
-          style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs, flex: 1 }}
-        >
-          {(NAV[me.role] ?? []).map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              style={({ isActive }) => ({
-                display: 'flex',
-                alignItems: 'center',
-                minHeight: layout.minTouchTarget,
-                padding: `0 ${spacing.md}px`,
-                borderRadius: radius.sm,
-                fontWeight: fontWeight.semibold,
-                fontSize: typography.body.fontSize,
-                textDecoration: 'none',
-                background: isActive ? colors.surface : 'transparent',
-                color: isActive ? colors.brand : colors.onBrand.text,
-              })}
-            >
+        <nav aria-label="Main" className="ti-stack ti-stack--tight">
+          {items.map((item) => (
+            <NavLink key={item.to} to={item.to} className="ti-nav__item">
+              <Icon name={item.icon} size={18} />
               {item.label}
             </NavLink>
           ))}
         </nav>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}>
-          <Avatar name={fullName(me)} size="sm" color={ROLE_COLOR[me.role] ?? colors.brand} />
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <Text variant="small" weight="semibold" color="on-brand">
-              {fullName(me)}
-            </Text>
-            <button
-              type="button"
-              onClick={() => signOut().then(() => navigate('/sign-in'))}
-              className="ti-text ti-text--caption ti-color--on-brand-secondary"
-              style={{
-                padding: 0,
-                border: 'none',
-                background: 'none',
-                fontFamily: 'inherit',
-                cursor: 'pointer',
-                textDecoration: 'underline',
-              }}
-            >
-              Sign out
-            </button>
-          </div>
+        <div className="ti-nav__who ti-hair-top">
+          <Avatar name={fullName(me)} size="sm" />
+          <Text weight="semibold" className="ti-grow ti-ellipsis">
+            {fullName(me)}
+          </Text>
+          <IconButton
+            icon="logout"
+            label="Sign out"
+            onClick={() => signOut().then(() => navigate('/sign-in'))}
+          />
         </div>
       </aside>
 
-      <main style={{ flex: 1, minWidth: 0, padding: `${spacing.xl}px ${spacing['2xl']}px` }}>
-        <Outlet />
-      </main>
+      <div className="ti-main">
+        <header className="ti-topbar ti-glass ti-glass--blur">
+          <span className="ti-grow">{here?.label ?? SECTION_NAME[me.role]}</span>
+          <Settings />
+          <div aria-hidden="true" className="ti-lit" />
+        </header>
+        <main className="ti-content">
+          <Outlet />
+        </main>
+      </div>
     </div>
   );
 };

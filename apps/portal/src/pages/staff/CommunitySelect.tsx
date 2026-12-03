@@ -38,8 +38,8 @@ export const CommunitySelect = ({
 }: ReturnType<typeof useCommunityChoice>) => {
   if (state.status === 'error') {
     return (
-      <div>
-        <Text role="alert" color="danger">
+      <div className="ti-row">
+        <Text role="alert" color="attention">
           Couldn’t load your communities: {state.error.message}
         </Text>
         <Button label="Try again" variant="secondary" size="sm" onClick={() => retry()} />

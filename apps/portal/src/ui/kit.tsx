@@ -1,54 +1,58 @@
-import type { ReactNode } from 'react';
-import {
-  colors,
-  fontFamily,
-  fontWeight,
-  layout,
-  onTeamColor,
-  radius,
-  resolveTeamColor,
-  spacing,
-  typography,
-} from '@team-impact/ui-tokens';
+import type { CSSProperties, ReactNode } from 'react';
 import type { Loadable } from '../useApi';
 import { Card } from './Card';
 import { Text } from './Text';
 
 /**
- * Portal-level composites built on the Signing Day primitives: page header, data table, loading
- * states and the square jersey tile. Feature pages restyle through these, not inline values.
+ * Portal-level composites built on the Signing Day primitives: page header, data table and
+ * loading states. Feature pages restyle through these, not inline values.
  */
 
+/** The one display-face title of a page. `mark` puts the red accent on one word of it. */
 export const PageHeader = ({
   title,
-  subtitle,
+  mark,
+  info,
   action,
 }: {
   title: string;
-  subtitle?: ReactNode;
+  mark?: string;
+  /** Rules and disclaimers, as `InfoPill`s: never a subtitle paragraph. */
+  info?: ReactNode;
   action?: ReactNode;
-}) => (
-  <header
-    style={{
-      display: 'flex',
-      alignItems: 'flex-end',
-      justifyContent: 'space-between',
-      gap: spacing.md,
-      marginBottom: spacing.lg,
-    }}
-  >
-    <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}>
-      <Text variant="display" size="sm" color="brand">
-        {title}
+}) => {
+  const at = mark ? title.indexOf(mark) : -1;
+  return (
+    <header className="ti-page-head">
+      <Text variant="display" size="md">
+        {at < 0 || !mark ? (
+          title
+        ) : (
+          <>
+            {title.slice(0, at)}
+            <span className="ti-mark">{mark}</span>
+            {title.slice(at + mark.length)}
+          </>
+        )}
       </Text>
-      {subtitle && (
-        <Text variant="small" color="muted">
-          {subtitle}
-        </Text>
+      {(info || action) && (
+        <div className="ti-page-head__side">
+          {info}
+          {action}
+        </div>
       )}
-    </div>
-    {action}
-  </header>
+    </header>
+  );
+};
+
+/** Heading of a second table or block on a page: small caps in the act blue, never the display face. */
+export const SectionTitle = ({ children, count }: { children: string; count?: ReactNode }) => (
+  <div className="ti-row ti-section">
+    <Text as="h2" variant="eyebrow" color="act">
+      {children}
+    </Text>
+    {count}
+  </div>
 );
 
 export interface Column<Row> {
@@ -56,76 +60,68 @@ export interface Column<Row> {
   cell: (row: Row) => ReactNode;
   width?: number | string;
   align?: 'left' | 'right';
+  /** Let this column wrap (long free text). Cells are nowrap with an ellipsis otherwise. */
+  wrap?: boolean;
 }
+
+const cellClass = <Row,>(c: Column<Row>) =>
+  [c.align === 'right' && 'ti-cell--right', c.wrap && 'ti-cell--wrap'].filter(Boolean).join(' ') ||
+  undefined;
 
 export const Table = <Row,>({
   columns,
   rows,
   rowKey,
   empty = 'Nothing here yet.',
+  label,
+  toolbar,
+  footer,
 }: {
   columns: Column<Row>[];
   rows: Row[];
   rowKey: (row: Row) => string;
   empty?: string;
+  /** Accessible name of the table. */
+  label?: string;
+  /** Bar above the header row (filters, counts). */
+  toolbar?: ReactNode;
+  /** Bar under the last row (totals, paging). */
+  footer?: ReactNode;
 }) => (
-  <Card style={{ padding: 0, gap: 0, overflow: 'hidden' }}>
-    <table
-      style={{
-        width: '100%',
-        borderCollapse: 'collapse',
-        fontSize: typography.small.fontSize,
-        lineHeight: `${typography.small.lineHeight}px`,
-      }}
-    >
-      <thead>
-        <tr>
-          {columns.map((c) => (
-            <th
-              key={c.header}
-              scope="col"
-              className="ti-text ti-text--eyebrow ti-color--muted"
-              style={{
-                textAlign: c.align ?? 'left',
-                width: c.width,
-                padding: `${spacing.sm}px ${spacing.md}px`,
-                borderBottom: `1px solid ${colors.line}`,
-              }}
-            >
-              {c.header}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {rows.length === 0 && (
+  <Card flush lit rise={0}>
+    {toolbar && <div className="ti-toolbar">{toolbar}</div>}
+    <div className="ti-table-scroll">
+      <table className="ti-table" aria-label={label}>
+        <thead>
           <tr>
-            <td colSpan={columns.length} style={{ padding: spacing.lg, color: colors.text.muted }}>
-              {empty}
-            </td>
-          </tr>
-        )}
-        {rows.map((row) => (
-          <tr key={rowKey(row)}>
             {columns.map((c) => (
-              <td
-                key={c.header}
-                style={{
-                  textAlign: c.align ?? 'left',
-                  padding: `${spacing.sm}px ${spacing.md}px`,
-                  height: layout.minTouchTarget,
-                  borderBottom: `1px solid ${colors.lineSoft}`,
-                  color: colors.ink,
-                  verticalAlign: 'middle',
-                }}
-              >
-                {c.cell(row)}
-              </td>
+              <th key={c.header} scope="col" className={cellClass(c)} style={{ width: c.width }}>
+                {c.header}
+              </th>
             ))}
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {rows.length === 0 && (
+            <tr>
+              <td colSpan={columns.length} className="ti-cell--wrap ti-color--muted">
+                {empty}
+              </td>
+            </tr>
+          )}
+          {rows.map((row, i) => (
+            <tr key={rowKey(row)} className="ti-rise" style={{ '--i': i + 1 } as CSSProperties}>
+              {columns.map((c) => (
+                <td key={c.header} className={cellClass(c)}>
+                  {c.cell(row)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+    {footer && <div className="ti-footbar">{footer}</div>}
   </Card>
 );
 
@@ -146,7 +142,7 @@ export const Async = <T,>({
   }
   if (state.status === 'error') {
     return (
-      <Text role="alert" color="danger">
+      <Text role="alert" color="attention">
         Couldn’t load this: {state.error.message}
       </Text>
     );
@@ -159,46 +155,3 @@ export const fullName = (p: { firstName: string; lastName: string }) =>
 
 export const formatDate = (iso: string) =>
   new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-
-const TILE = {
-  sm: { size: layout.avatar.sm, fontSize: typography.small.fontSize },
-  md: { size: layout.avatar.md, fontSize: typography.display.xs.fontSize },
-} as const;
-
-/**
- * Square tile with a jersey number or team monogram, on the team's runtime colour (brand when it
- * has none). Text flips between white and ink to stay AA-legible. Decorative: the name sits beside it.
- */
-export const Tile = ({
-  text,
-  teamColor,
-  size = 'sm',
-}: {
-  text: string;
-  teamColor?: string | null;
-  size?: keyof typeof TILE;
-}) => {
-  const bg = resolveTeamColor(teamColor);
-  const { size: px, fontSize } = TILE[size];
-  return (
-    <span
-      aria-hidden="true"
-      style={{
-        width: px,
-        height: px,
-        flexShrink: 0,
-        borderRadius: radius.sm,
-        background: bg,
-        color: onTeamColor(bg),
-        display: 'inline-flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        fontFamily: fontFamily.display,
-        fontSize,
-        fontWeight: fontWeight.display,
-      }}
-    >
-      {text}
-    </span>
-  );
-};

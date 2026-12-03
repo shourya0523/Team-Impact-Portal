@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { colors, contrastRatio, onTeamColor } from '@team-impact/ui-tokens';
 import { sampleTeams } from '../fixtures';
-import { Avatar, Badge, Button, Input, Logo, Select, Sheet, TeamAvatar } from '.';
+import { Avatar, Button, Drawer, Input, Logo, Pill, Select, TeamAvatar } from '.';
 
 afterEach(cleanup);
 
@@ -19,15 +19,26 @@ describe('portal primitives', () => {
   });
 
   it('Button sizes and variants map to their classes', () => {
-    render(<Button label="Clear" variant="quiet" size="sm" />);
+    render(<Button label="Clear" variant="ghost" size="sm" />);
     expect(screen.getByRole('button', { name: 'Clear' }).className).toBe(
-      'ti-button ti-button--quiet ti-button--sm',
+      'ti-button ti-button--ghost ti-button--sm',
     );
   });
 
-  it('Badge renders its tone', () => {
-    render(<Badge label="Approved" variant="success" />);
-    expect(screen.getByText('Approved').className).toBe('ti-badge ti-badge--success');
+  it('Pill renders its tone', () => {
+    render(<Pill label="Approved" tone="act" />);
+    expect(screen.getByText('Approved').className).toBe('ti-pill ti-pill--act');
+  });
+
+  it('Drawer demotes the page primary while open', () => {
+    const { unmount } = render(
+      <Drawer open title="Hello" onClose={() => {}}>
+        body
+      </Drawer>,
+    );
+    expect(document.body.dataset.drawerOpen).toBe('true');
+    unmount();
+    expect(document.body.dataset.drawerOpen).toBeUndefined();
   });
 
   it('Avatar on a role colour keeps initials legible', () => {
@@ -75,12 +86,12 @@ describe('portal primitives', () => {
     );
   });
 
-  it('Sheet closes on Escape', () => {
+  it('Drawer closes on Escape', () => {
     const onClose = vi.fn();
     render(
-      <Sheet open title="Hello" onClose={onClose}>
+      <Drawer open title="Hello" onClose={onClose}>
         body
-      </Sheet>,
+      </Drawer>,
     );
     expect(screen.getByRole('dialog', { name: 'Hello' })).toBeTruthy();
     fireEvent.keyDown(document, { key: 'Escape' });

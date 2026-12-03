@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import type { Role } from '@team-impact/contracts';
-import { colors, radius, spacing } from '@team-impact/ui-tokens';
 import { homeFor, isPortalRole, useSession } from '../session';
-import { Logo, Text } from '../ui';
+import { InfoPill, Text } from '../ui';
+import { SignedOut } from './SignedOut';
 
 const CHOICES: { role: Role; title: string; who: string; detail: string }[] = [
   {
@@ -39,100 +39,56 @@ export const SignInPage = () => {
     );
 
   return (
-    <div style={{ display: 'flex', minHeight: '100vh' }}>
-      <div
-        style={{
-          width: '38%',
-          background: colors.brand,
-          padding: spacing['3xl'],
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'center',
-          gap: spacing.lg,
-        }}
-      >
-        <Logo size="md" variant="dark" />
-        <Text variant="eyebrow" color="on-brand-secondary">
-          Team IMPACT portal
-        </Text>
-        <Text variant="display" size="xl" color="on-brand">
-          Find athletes who show up for their team.
-        </Text>
-        <Text color="on-brand-secondary" style={{ maxWidth: 420 }}>
-          For recruiters at partner companies and for Team Impact staff. Athletes, families and
-          coaches use the app.
-        </Text>
-      </div>
-
-      <main
-        style={{
-          flex: 1,
-          background: colors.ground,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: spacing.xl,
-        }}
-      >
-        <div style={{ width: '100%', maxWidth: 460 }}>
-          <Text variant="eyebrow" color="secondary">
-            Mock data · no password
-          </Text>
-          <Text
-            as="h2"
-            variant="display"
-            size="md"
-            color="brand"
-            style={{ margin: `${spacing.sm}px 0 ${spacing.lg}px` }}
-          >
+    <SignedOut
+      headline="Find athletes who show up for their team."
+      mark="show up"
+      pills={['Published Impact Cards', 'Open to recruiting only']}
+      note="For recruiters at partner companies and for Team Impact staff. Athletes, families and coaches use the app."
+      label="Sign in"
+    >
+      <div className="ti-form-body">
+        <div className="ti-row ti-row--nowrap">
+          <Text as="h2" variant="display" size="md" className="ti-grow">
             Sign in as
           </Text>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.md }}>
-            {CHOICES.map((c) => (
-              <button
-                key={c.role}
-                type="button"
-                onClick={() => choose(c.role)}
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: spacing.xs,
-                  textAlign: 'left',
-                  padding: spacing.lg,
-                  borderRadius: radius.xl,
-                  border: `1px solid ${colors.line}`,
-                  background: colors.surface,
-                  fontFamily: 'inherit',
-                  cursor: 'pointer',
-                }}
-              >
-                <Text as="span" variant="display" size="xs" color="brand">
-                  {c.title}
-                </Text>
-                <Text as="span" variant="small">
-                  {c.who}
-                </Text>
-                <Text as="span" variant="small" color="muted">
-                  {c.detail}
-                </Text>
-              </button>
-            ))}
-          </div>
-          <Text variant="small" color="secondary" style={{ marginTop: spacing.lg }}>
-            Recruiter at a partner company? <Link to="/sign-up">Create an account</Link>
-          </Text>
-          {me && !isPortalRole(me.role) && (
-            <Text role="alert" color="danger" style={{ marginTop: spacing.md }}>
-              The portal is for recruiters and staff. Use the Team Impact app.
-            </Text>
-          )}
-          {error && (
-            <Text role="alert" color="danger" style={{ marginTop: spacing.md }}>
-              {error}. Is the API running with MOCK_API=1?
-            </Text>
-          )}
+          <InfoPill label="Mock data · no password">
+            While the API runs on mocks there are no passwords: pick a role and you are signed in as
+            its sample user.
+          </InfoPill>
         </div>
-      </main>
-    </div>
+        {CHOICES.map((c) => (
+          <button
+            key={c.role}
+            type="button"
+            className="ti-choice ti-glass"
+            onClick={() => choose(c.role)}
+          >
+            <Text as="span" variant="title">
+              {c.title}
+            </Text>
+            <Text as="span">{c.who}</Text>
+            <Text as="span" variant="caption" color="muted">
+              {c.detail}
+            </Text>
+          </button>
+        ))}
+        {me && !isPortalRole(me.role) && (
+          <Text role="alert" color="attention">
+            The portal is for recruiters and staff. Use the Team Impact app.
+          </Text>
+        )}
+        {error && (
+          <Text role="alert" color="attention">
+            {error}. Is the API running with MOCK_API=1?
+          </Text>
+        )}
+      </div>
+      <div className="ti-form-foot">
+        <Text color="secondary">Recruiter at a partner company?</Text>
+        <Link to="/sign-up" className="ti-button ti-button--secondary ti-button--sm">
+          Create an account
+        </Link>
+      </div>
+    </SignedOut>
   );
 };

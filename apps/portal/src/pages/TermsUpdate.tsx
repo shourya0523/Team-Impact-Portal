@@ -5,10 +5,11 @@ import {
   LEGAL_DOCUMENT_NAMES,
   LEGAL_DOCUMENTS,
 } from '@team-impact/contracts';
-import { colors, layout, spacing } from '@team-impact/ui-tokens';
 import { ApiRequestError } from '../api';
 import { useSession } from '../session';
-import { Button, Card, Logo, Text } from '../ui';
+import { Checkbox } from '../forms';
+import { Button, Pill, Text } from '../ui';
+import { SignedOut } from './SignedOut';
 
 const messageOf = (e: unknown) => {
   if (e instanceof ApiRequestError) {
@@ -40,79 +41,49 @@ export const TermsUpdatePage = () => {
   };
 
   return (
-    <main
-      style={{
-        minHeight: '100vh',
-        background: colors.ground,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: spacing.xl,
-      }}
+    <SignedOut
+      headline="Our terms have changed"
+      mark="changed"
+      note="Accepting records the new version, like sign-up. Signing out is the only other way on."
+      label="Our terms have changed"
     >
-      <div style={{ width: '100%', maxWidth: layout.maxContentWidth }}>
-        <Card>
-          <form
-            onSubmit={submit}
-            style={{ display: 'flex', flexDirection: 'column', gap: spacing.md }}
-          >
-            <Logo size="sm" />
-            <Text variant="eyebrow" color="secondary">
-              Before you carry on
-            </Text>
-            <Text as="h1" variant="display" size="md" color="brand" style={{ margin: 0 }}>
-              Our terms have changed
-            </Text>
-            <section aria-label="Legal terms">
-              <Text color="secondary">
-                We’ve updated the{' '}
-                {LEGAL_DOCUMENT_IDS.map((doc, i) => (
-                  <span key={doc}>
-                    {i > 0 && (i === LEGAL_DOCUMENT_IDS.length - 1 ? ' and ' : ', ')}
-                    <strong>{LEGAL_DOCUMENTS[doc].title}</strong>
-                  </span>
-                ))}{' '}
-                (version {CURRENT_TERMS_VERSION}). Please read them and agree to keep using the
-                portal.
-              </Text>
-            </section>
-            <label
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: spacing.sm,
-                minHeight: layout.minTouchTarget,
-                cursor: 'pointer',
-              }}
-            >
-              <input
-                type="checkbox"
-                checked={agreed}
-                onChange={(e) => setAgreed(e.target.checked)}
-                style={{ accentColor: colors.brand, width: spacing.lg, height: spacing.lg }}
-              />
-              <Text as="span">I agree to the {LEGAL_DOCUMENT_NAMES}</Text>
-            </label>
-            <Button
-              type="submit"
-              label={busy ? 'Saving…' : 'Agree and continue'}
-              size="lg"
-              disabled={!agreed || busy}
-            />
-            {error && (
-              <Text role="alert" color="danger">
-                {error}
-              </Text>
-            )}
-            <Button
-              type="button"
-              label="Sign out"
-              variant="secondary"
-              onClick={() => void signOut()}
-            />
-          </form>
-        </Card>
+      <form onSubmit={submit} className="ti-form-body">
+        <Pill label="Before you carry on" tone="attention" />
+        <section aria-label="Legal terms">
+          <Text color="secondary">
+            We’ve updated the{' '}
+            {LEGAL_DOCUMENT_IDS.map((doc, i) => (
+              <span key={doc}>
+                {i > 0 && (i === LEGAL_DOCUMENT_IDS.length - 1 ? ' and ' : ', ')}
+                <strong>{LEGAL_DOCUMENTS[doc].title}</strong>
+              </span>
+            ))}{' '}
+            (version {CURRENT_TERMS_VERSION}). Please read them and agree to keep using the portal.
+          </Text>
+        </section>
+        <Checkbox
+          label={`I agree to the ${LEGAL_DOCUMENT_NAMES}`}
+          checked={agreed}
+          onChange={setAgreed}
+        />
+        <Button
+          type="submit"
+          variant="primary"
+          label={busy ? 'Saving…' : 'Agree and continue'}
+          size="lg"
+          block
+          disabled={!agreed || busy}
+        />
+        {error && (
+          <Text role="alert" color="attention">
+            {error}
+          </Text>
+        )}
+      </form>
+      <div className="ti-form-foot">
+        <span />
+        <Button type="button" label="Sign out" size="sm" onClick={() => void signOut()} />
       </div>
-    </main>
+    </SignedOut>
   );
 };

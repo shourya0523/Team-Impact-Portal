@@ -5,19 +5,20 @@ import type {
   ModerationTicket,
   ResolveTicketRequest,
 } from '@team-impact/contracts';
-import { spacing } from '@team-impact/ui-tokens';
 import { api } from '../../api';
 import { Actions, Form, FormError, Textarea, useAction } from '../../forms';
 import {
   Async,
-  Badge,
-  type BadgeProps,
+  Pill,
+  SectionTitle,
+  type PillProps,
   Button,
   formatDate,
   fullName,
+  InfoPill,
   PageHeader,
   Select,
-  Sheet,
+  Drawer,
   Table,
   Text,
 } from '../../ui';
@@ -59,27 +60,15 @@ const whyOf = (t: ModerationTicket) => {
   return flagged ? `Held by the screen: ${flagged}` : 'New, waiting for review';
 };
 
-const ACTION: Record<ModerationAction, { label: string; tone: BadgeProps['variant'] }> = {
-  remove: { label: 'Removed', tone: 'danger' },
+const ACTION: Record<ModerationAction, { label: string; tone: PillProps['tone'] }> = {
+  remove: { label: 'Removed', tone: 'attention' },
   keep: { label: 'Kept', tone: 'neutral' },
-  warn: { label: 'Warned', tone: 'warning' },
-  suspend: { label: 'Suspended', tone: 'danger' },
-  unsuspend: { label: 'Unsuspended', tone: 'success' },
+  warn: { label: 'Warned', tone: 'attention' },
+  suspend: { label: 'Suspended', tone: 'attention' },
+  unsuspend: { label: 'Unsuspended', tone: 'act' },
 };
 
 type AuthorAction = NonNullable<ResolveTicketRequest['authorAction']> | '';
-
-const SectionTitle = ({ children }: { children: string }) => (
-  <Text
-    as="h2"
-    variant="display"
-    size="xs"
-    color="brand"
-    style={{ marginTop: spacing.xl, marginBottom: spacing.sm }}
-  >
-    {children}
-  </Text>
-);
 
 /** Decide one ticket with the author action and a note for the log. */
 const ResolveSheet = ({
@@ -120,11 +109,9 @@ const ResolveSheet = ({
     );
 
   return (
-    <Sheet open={ticket !== null} title="Decide this report" onClose={close}>
+    <Drawer open={ticket !== null} title="Decide this report" onClose={close}>
       <Form onSubmit={submit}>
-        <Text variant="small" color="secondary">
-          {ticket?.preview}
-        </Text>
+        <Text color="secondary">{ticket?.preview}</Text>
         {/* What the screen blocked is already removed; only its author is left to decide. */}
         {ticket && isBlocked(ticket) ? null : (
           <Select
@@ -152,15 +139,18 @@ const ResolveSheet = ({
           value={note}
           onChange={(e) => setNote(e.target.value)}
         />
-        <Text variant="caption" color="muted">
+        <InfoPill label="What these do">
           A warning reaches the author as a notification from Team Impact. A suspended account is
           locked out and its content hidden until you unsuspend it. Staff and a team’s last coach
           can’t be suspended; children have no account.
-        </Text>
+        </InfoPill>
         <FormError>{error}</FormError>
-        <Button type="submit" label="Save decision" disabled={busy} />
+        <Actions end>
+          <Button label="Cancel" variant="ghost" onClick={close} />
+          <Button type="submit" label="Save decision" disabled={busy} />
+        </Actions>
       </Form>
-    </Sheet>
+    </Drawer>
   );
 };
 
@@ -189,7 +179,12 @@ export const ModerationPage = () => {
     <>
       <PageHeader
         title="Moderation"
-        subtitle="Reports from users, and new content the screen held or blocked. Keep approves held content."
+        info={
+          <InfoPill label="What lands here">
+            Reports from users, and new content the screen held or blocked. Keep approves held
+            content.
+          </InfoPill>
+        }
       />
       <FormError>{quick.error}</FormError>
       <Async state={tickets.state}>
@@ -200,18 +195,19 @@ export const ModerationPage = () => {
             empty="No reports. Nice."
             columns={[
               { header: 'Reported', cell: (t) => KIND_LABEL[t.target.kind], width: 110 },
-              { header: 'What', cell: (t) => t.preview, width: '30%' },
+              { header: 'What', cell: (t) => <span title={t.preview}>{t.preview}</span> },
               // New posts, comments, events and communities the screen held wait here with no
               // reports; what it blocked shows too, already removed.
-              { header: 'Why', cell: whyOf },
-              { header: 'Reports', cell: (t) => t.reportCount, align: 'right' },
-              { header: 'Opened', cell: (t) => formatDate(t.createdAt) },
+              { header: 'Why', cell: (t) => <span title={whyOf(t)}>{whyOf(t)}</span> },
+              { header: 'Reports', cell: (t) => t.reportCount, align: 'right', width: 80 },
+              { header: 'Opened', cell: (t) => formatDate(t.createdAt), width: 120 },
               {
                 header: 'Status',
                 align: 'right',
+                width: 300,
                 cell: (t) =>
                   t.status === 'open' ? (
-                    <Actions>
+                    <Actions end>
                       <Button
                         label="Keep"
                         variant="secondary"
@@ -221,32 +217,33 @@ export const ModerationPage = () => {
                       />
                       <Button
                         label="Remove"
+                        variant="secondary"
                         size="sm"
                         disabled={quick.busy}
                         onClick={() => resolve(t, 'remove')}
                       />
                       <Button
                         label="Warn or suspend…"
-                        variant="quiet"
+                        variant="ghost"
                         size="sm"
                         disabled={quick.busy}
                         onClick={() => setDeciding(t)}
                       />
                     </Actions>
                   ) : isBlocked(t) ? (
-                    <Actions>
-                      <Badge variant="danger" label="Blocked" />
+                    <Actions end>
+                      <Pill tone="attention" label="Blocked" />
                       <Button
                         label="Warn or suspend…"
-                        variant="quiet"
+                        variant="ghost"
                         size="sm"
                         disabled={quick.busy}
                         onClick={() => setDeciding(t)}
                       />
                     </Actions>
                   ) : (
-                    <Badge
-                      variant={t.resolution === 'remove' ? 'danger' : 'neutral'}
+                    <Pill
+                      tone={t.resolution === 'remove' ? 'attention' : 'neutral'}
                       label={t.resolution === 'remove' ? 'Removed' : 'Kept'}
                     />
                   ),
@@ -301,9 +298,7 @@ export const ModerationPage = () => {
               { header: 'Who', cell: (e) => fullName(e.actor) },
               {
                 header: 'What',
-                cell: (e) => (
-                  <Badge variant={ACTION[e.action].tone} label={ACTION[e.action].label} />
-                ),
+                cell: (e) => <Pill tone={ACTION[e.action].tone} label={ACTION[e.action].label} />,
               },
               {
                 header: 'Target',

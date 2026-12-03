@@ -1,8 +1,17 @@
 import { useState } from 'react';
-import { colors, fontWeight } from '@team-impact/ui-tokens';
 import { api } from '../../api';
 import { Form, FormError, useAction } from '../../forms';
-import { Async, Badge, Button, formatDate, Input, PageHeader, Sheet, Table, Text } from '../../ui';
+import {
+  Async,
+  Pill,
+  Button,
+  formatDate,
+  Input,
+  InfoPill,
+  PageHeader,
+  Drawer,
+  Table,
+} from '../../ui';
 import { useApi } from '../../useApi';
 
 /** S3 / R13: partner companies, their email domains and recruiters; onboard and suspend. */
@@ -36,8 +45,12 @@ export const CompaniesPage = () => {
     <>
       <PageHeader
         title="Companies"
-        subtitle="Anyone who verifies an address on a company's domain gets recruiter access."
-        action={<Button label="Add company" onClick={() => setAdding(true)} />}
+        info={
+          <InfoPill label="Recruiter access">
+            Anyone who verifies an address on a company's domain gets recruiter access.
+          </InfoPill>
+        }
+        action={<Button label="Add company" icon="plus" onClick={() => setAdding(true)} />}
       />
       <FormError>{status.error}</FormError>
       <Async state={state}>
@@ -48,27 +61,25 @@ export const CompaniesPage = () => {
             columns={[
               {
                 header: 'Company',
-                cell: (c) => (
-                  <span style={{ fontWeight: fontWeight.semibold, color: colors.brand }}>
-                    {c.name}
-                  </span>
-                ),
+                cell: (c) => <span className="ti-weight--semibold">{c.name}</span>,
               },
               { header: 'Email domains', cell: (c) => c.domains.join(', ') },
-              { header: 'Recruiters', cell: (c) => c.recruiterCount, align: 'right' },
+              { header: 'Recruiters', cell: (c) => c.recruiterCount, align: 'right', width: 104 },
               {
                 header: 'Status',
+                width: 128,
                 cell: (c) =>
                   c.status === 'active' ? (
-                    <Badge variant="success" label="Active" />
+                    <Pill tone="act" label="Active" />
                   ) : (
-                    <Badge variant="danger" label="Suspended" />
+                    <Pill tone="attention" label="Suspended" />
                   ),
               },
-              { header: 'Onboarded', cell: (c) => formatDate(c.createdAt) },
+              { header: 'Onboarded', cell: (c) => formatDate(c.createdAt), width: 128 },
               {
                 header: 'Access',
                 align: 'right',
+                width: 120,
                 cell: (c) =>
                   c.status === 'active' ? (
                     <Button
@@ -92,7 +103,7 @@ export const CompaniesPage = () => {
           />
         )}
       </Async>
-      <Sheet open={adding} title="Add company" onClose={() => setAdding(false)}>
+      <Drawer open={adding} title="Add company" onClose={() => setAdding(false)}>
         <Form onSubmit={add}>
           <Input
             label="Company name"
@@ -107,14 +118,14 @@ export const CompaniesPage = () => {
             value={domains}
             onChange={(e) => setDomains(e.target.value)}
           />
-          <Text variant="caption" color="muted">
+          <InfoPill label="Good to know">
             Personal email domains such as gmail.com are refused. Suspending a company locks its
             recruiters out until you restore it; their lists and notes are kept.
-          </Text>
+          </InfoPill>
           <FormError>{create.error}</FormError>
           <Button type="submit" label="Add company" disabled={create.busy} />
         </Form>
-      </Sheet>
+      </Drawer>
     </>
   );
 };

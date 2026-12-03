@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { colors, fontWeight, spacing } from '@team-impact/ui-tokens';
 import { api } from '../../api';
-import { Form, FormError, useAction } from '../../forms';
+import { Actions, Form, FormError, useAction } from '../../forms';
 import { useSession } from '../../session';
 import {
   Async,
@@ -10,17 +9,15 @@ import {
   formatDate,
   fullName,
   Input,
+  InfoPill,
   PageHeader,
   Select,
-  Sheet,
+  Drawer,
   Table,
 } from '../../ui';
 import { useApi } from '../../useApi';
 import { canManage } from './List';
 import { LIST_COLORS } from './listColors';
-
-/** The list's own colour dot (runtime data, chosen by the recruiter). */
-const DOT = spacing.md;
 
 /** R6: every list at the recruiter's company, shared with all their colleagues. */
 export const ListsPage = () => {
@@ -48,8 +45,12 @@ export const ListsPage = () => {
     <>
       <PageHeader
         title="Lists"
-        subtitle="Every shortlist at your company. Colleagues see the same lists and notes."
-        action={<Button label="New list" onClick={() => setCreating(true)} />}
+        info={
+          <InfoPill label="Shared lists">
+            Every shortlist at your company. Colleagues see the same lists and notes.
+          </InfoPill>
+        }
+        action={<Button label="New list" icon="plus" onClick={() => setCreating(true)} />}
       />
       <FormError>{remove.error}</FormError>
       <Async state={state}>
@@ -62,20 +63,10 @@ export const ListsPage = () => {
               {
                 header: 'List',
                 cell: (l) => (
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: spacing.sm }}>
-                    <span
-                      aria-hidden="true"
-                      style={{
-                        width: DOT,
-                        height: DOT,
-                        borderRadius: DOT / 2,
-                        background: l.color,
-                      }}
-                    />
-                    <Link
-                      to={`/lists/${l.id}`}
-                      style={{ color: colors.brand, fontWeight: fontWeight.semibold }}
-                    >
+                  <span className="ti-cell-main">
+                    {/* The list's own colour dot (runtime data, chosen by the recruiter). */}
+                    <span aria-hidden="true" className="ti-dot" style={{ background: l.color }} />
+                    <Link to={`/lists/${l.id}`} className="ti-link ti-ellipsis">
                       {l.name}
                     </Link>
                   </span>
@@ -83,16 +74,17 @@ export const ListsPage = () => {
               },
               { header: 'Note', cell: (l) => l.note ?? '—' },
               { header: 'Owner', cell: (l) => (l.owner ? fullName(l.owner) : 'No owner') },
-              { header: 'Athletes', cell: (l) => l.athleteCount, align: 'right' },
-              { header: 'Updated', cell: (l) => formatDate(l.updatedAt) },
+              { header: 'Athletes', cell: (l) => l.athleteCount, align: 'right', width: 96 },
+              { header: 'Updated', cell: (l) => formatDate(l.updatedAt), width: 128 },
               {
                 header: '',
                 align: 'right',
+                width: 96,
                 cell: (l) =>
                   canManage(l, me?.id) ? (
                     <Button
                       label="Delete"
-                      variant="quiet"
+                      variant="ghost"
                       size="sm"
                       disabled={remove.busy}
                       onClick={() =>
@@ -106,7 +98,7 @@ export const ListsPage = () => {
           />
         )}
       </Async>
-      <Sheet open={creating} title="New list" onClose={() => setCreating(false)}>
+      <Drawer open={creating} title="New list" onClose={() => setCreating(false)}>
         <Form onSubmit={submit}>
           <Input
             label="Name"
@@ -129,9 +121,12 @@ export const ListsPage = () => {
             ))}
           </Select>
           <FormError>{create.error}</FormError>
-          <Button type="submit" label="Create list" disabled={create.busy} />
+          <Actions end>
+            <Button label="Cancel" variant="ghost" onClick={() => setCreating(false)} />
+            <Button type="submit" label="Create list" disabled={create.busy} />
+          </Actions>
         </Form>
-      </Sheet>
+      </Drawer>
     </>
   );
 };

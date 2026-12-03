@@ -1,9 +1,18 @@
 import { useState } from 'react';
 import { canPostIn } from '@team-impact/contracts';
-import { spacing } from '@team-impact/ui-tokens';
 import { api } from '../../api';
 import { Form, FormError, Textarea, useAction } from '../../forms';
-import { Async, Button, Card, formatDate, PageHeader, Table, Text } from '../../ui';
+import {
+  SectionTitle,
+  Async,
+  Button,
+  Card,
+  formatDate,
+  InfoPill,
+  PageHeader,
+  Table,
+  Text,
+} from '../../ui';
 import { useApi } from '../../useApi';
 import { CommunitySelect, useCommunityChoice } from './CommunitySelect';
 
@@ -36,9 +45,14 @@ export const PostsPage = () => {
     <>
       <PageHeader
         title="Posts"
-        subtitle="Posted under your name, with a Staff badge, into a community you belong to. Nobody is notified."
+        info={
+          <InfoPill label="How posts appear">
+            Posted under your name, with a Staff badge, into a community you belong to. Nobody is
+            notified.
+          </InfoPill>
+        }
       />
-      <Card style={{ padding: spacing.lg, marginBottom: spacing.xl }}>
+      <Card rise={0}>
         <Form onSubmit={publish}>
           <CommunitySelect {...community} />
           <Textarea
@@ -50,18 +64,14 @@ export const PostsPage = () => {
           />
           <FormError>{error}</FormError>
           {sent && (
-            <Text role="status" variant="small" color="secondary">
+            <Text role="status" color="secondary">
               {sent}
             </Text>
           )}
-          <div>
-            <Button type="submit" label="Post" disabled={busy || !community.chosen} />
-          </div>
+          <Button type="submit" label="Post" disabled={busy || !community.chosen} />
         </Form>
       </Card>
-      <Text as="h2" variant="display" size="xs" color="brand" style={{ marginBottom: spacing.sm }}>
-        Posted
-      </Text>
+      <SectionTitle>Posted</SectionTitle>
       <Async state={posted.state}>
         {(posts) => (
           <Table
@@ -71,8 +81,8 @@ export const PostsPage = () => {
             columns={[
               { header: 'Post', cell: (p) => p.text, width: '55%' },
               { header: 'Community', cell: (p) => p.community.name },
-              { header: 'Rallies', cell: (p) => p.likeCount, align: 'right' },
-              { header: 'Posted', cell: (p) => formatDate(p.createdAt) },
+              { header: 'Rallies', cell: (p) => p.likeCount, align: 'right', width: 88 },
+              { header: 'Posted', cell: (p) => formatDate(p.createdAt), width: 128 },
             ]}
           />
         )}
