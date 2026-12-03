@@ -8,6 +8,7 @@ import {
   UpdateCardRequest,
 } from './cards';
 import { Id, PersonName, Timestamp } from './common';
+import { HEALTH_TEXT_MESSAGE, mentionsHealth } from './health-text';
 import { CompanySummary } from './companies';
 import {
   ContactDetails,
@@ -70,6 +71,9 @@ export const ChildAge = z.number().int().min(1).max(12);
 
 export const ChildBio = z.string().trim().max(300);
 
+/** A bio as the parent writes it: refused if it looks like health details, so it's never stored. */
+export const ChildBioInput = ChildBio.refine((bio) => !mentionsHealth(bio), HEALTH_TEXT_MESSAGE);
+
 /** PRD F3: first name, team, photo, age, optional interests bio. No birthdate, no health data. */
 export const ChildProfile = z.object({
   kind: z.literal('child'),
@@ -94,7 +98,7 @@ export type Profile = z.infer<typeof Profile>;
 export const UpdateChildRequest = z.strictObject({
   firstName: PersonName.optional(),
   age: ChildAge.optional(),
-  bio: ChildBio.nullable().optional(),
+  bio: ChildBioInput.nullable().optional(),
 });
 export type UpdateChildRequest = z.infer<typeof UpdateChildRequest>;
 

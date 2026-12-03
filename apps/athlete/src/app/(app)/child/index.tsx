@@ -2,7 +2,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
-import type { ChildProfile } from '@team-impact/contracts';
+import { HEALTH_TEXT_MESSAGE, mentionsHealth, type ChildProfile } from '@team-impact/contracts';
 import { layout, spacing } from '@team-impact/ui-tokens';
 import { api, ApiRequestError, uploadPhoto, UploadProblem } from '@/api';
 import { CheckRow } from '@/components/signup';
@@ -134,8 +134,13 @@ function ChildCard({ child }: { child: ChildProfile }) {
   const [bio, setBio] = useState(child.bio ?? '');
   const [error, setError] = useState<string | null>(null);
 
-  const save = () =>
-    api
+  const save = () => {
+    // Checked here too, so health details never leave the phone; the API refuses them as well.
+    if (mentionsHealth(bio)) {
+      setError(HEALTH_TEXT_MESSAGE);
+      return;
+    }
+    return api
       .updateChild(child.id, {
         firstName: firstName.trim(),
         age: Number(age),
@@ -154,6 +159,7 @@ function ChildCard({ child }: { child: ChildProfile }) {
               : e.message,
           ),
       );
+  };
 
   const cancel = () => {
     setFirstName(current.firstName);

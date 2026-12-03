@@ -79,6 +79,13 @@ describe('profiles: child profiles (under 13)', () => {
     expect((await lisa.patch(`/children/${MATEO}`, { age: 13 })).status).toBe(400);
     expect((await lisa.patch(`/children/${MATEO}`, { openToRecruiting: true })).status).toBe(400);
 
+    // No health data is collected (PRD §6): a bio that names a condition is refused, not stored.
+    const health = await lisa.patch(`/children/${MATEO}`, {
+      bio: 'Has epilepsy, takes medication at 3pm',
+    });
+    expect(health.status).toBe(400);
+    expect(health.text).toContain('Please leave out health details');
+
     const coach = await w.as('coach');
     expect((await coach.patch(`/children/${MATEO}`, { bio: 'x' })).status).toBe(403);
     expect((await coach.get(`/profiles/${MATEO}`)).body.bio).toBe('Loves penalty kicks.');

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   canBeOpenToRecruiting,
   ConfirmResumeRequest,
+  HEALTH_TEXT_MESSAGE,
+  mentionsHealth,
   Profile,
   ProfileCommunity,
   ResumeUploadRequest,
@@ -32,6 +34,38 @@ describe('profiles contract', () => {
     expect(UpdateChildRequest.safeParse({ age: 13 }).success).toBe(false);
     expect(UpdateChildRequest.safeParse({ openToRecruiting: true }).success).toBe(false);
     expect(UpdateChildRequest.safeParse({ birthDate: '2017-01-01' }).success).toBe(false);
+  });
+
+  it('refuses health details in a child bio, never in the bio as the team reads it', () => {
+    for (const bio of [
+      'Has epilepsy, takes medication at 3pm',
+      'Type 1 diabetic, keep snacks nearby',
+      'Allergic to peanuts',
+      'Recovering from surgery this spring',
+      'Diagnosed with ADHD',
+      'Uses an inhaler before games',
+      'Has a heart condition',
+    ]) {
+      const result = UpdateChildRequest.safeParse({ bio });
+      expect(result.success, bio).toBe(false);
+      expect(result.error?.issues[0]?.message).toBe(HEALTH_TEXT_MESSAGE);
+    }
+    for (const bio of [
+      'Loves goalkeeping drills and dinosaurs.',
+      'Wants to be a doctor and a striker',
+      'Favourite team: Arsenal. Loves medals and meeting the players.',
+      'Big fan of penalty kicks, Pokémon and pancakes',
+    ]) {
+      expect(UpdateChildRequest.safeParse({ bio }).success, bio).toBe(true);
+    }
+    expect(UpdateChildRequest.safeParse({ bio: null }).success).toBe(true);
+  });
+
+  it('matches health words whole, not inside other words', () => {
+    expect(mentionsHealth('Medals, meds')).toBe(true);
+    expect(mentionsHealth('Loves the Meadowlands and medleys')).toBe(false);
+    expect(mentionsHealth('Played in the Hospitality Cup')).toBe(false);
+    expect(mentionsHealth('Was in hospital last month')).toBe(true);
   });
 
   it('lets only card holders be open to recruiting', () => {

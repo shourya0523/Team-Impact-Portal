@@ -9,6 +9,7 @@ export * from './contacts';
 export * from './events';
 export * from './flags';
 export * from './health';
+export * from './health-text';
 export * from './join-requests';
 export * from './lists';
 export * from './moderation';
