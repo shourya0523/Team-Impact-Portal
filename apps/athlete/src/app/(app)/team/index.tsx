@@ -24,7 +24,7 @@ import {
 import { Async, ErrorText, Gutter, Screen, Segmented } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
-import { Badge, Button, Card, Text } from '@/ui';
+import { Pill, Button, Card, Text } from '@/ui';
 
 type Tab = 'athletes' | 'families' | 'coaches' | 'teens';
 type Decision = DecideJoinRequest['decision'];
@@ -82,7 +82,7 @@ function Approvals({
       {(requests) => (
         <>
           {done && (
-            <Text variant="small" color="success">
+            <Text variant="small" color="ink">
               {done}
             </Text>
           )}
@@ -94,7 +94,7 @@ function Approvals({
             <Card>
               <View style={styles.between}>
                 <Text weight="semibold">Asking to join</Text>
-                <Badge label={`${requests.length} waiting`} variant="action" caps />
+                <Pill label={`${requests.length} waiting`} tone="attention" />
               </View>
               {requests.map((r) => (
                 <View key={r.id} style={styles.request}>
@@ -111,7 +111,7 @@ function Approvals({
                     />
                     <Button
                       label={busy(r, 'approve') ? 'Approving…' : 'Approve'}
-                      variant="brand"
+                      variant="secondary"
                       size="sm"
                       stretch
                       disabled={deciding !== null}
@@ -300,7 +300,7 @@ export default function TeamScreen() {
     <Screen
       eyebrow={loaded ? loaded.team.college.name : 'Team'}
       title={loaded ? loaded.team.name : 'Your team'}
-      right={waiting > 0 && <Badge label={`${waiting} to approve`} variant="action" caps />}
+      right={waiting > 0 && <Pill label={`${waiting} to approve`} tone="attention" />}
     >
       <Gutter>
         <Async state={roster.state} onRetry={roster.reload}>

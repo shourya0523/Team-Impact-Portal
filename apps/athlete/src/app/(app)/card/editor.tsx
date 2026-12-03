@@ -260,7 +260,7 @@ function Editor({
             label={photo ? 'Change photo' : 'Add a photo'}
             variant="secondary"
             size="sm"
-            icon="user"
+            icon="person"
             onPress={choosePhoto}
           />
           {photo && <Button label="Remove" variant="secondary" size="sm" onPress={removePhoto} />}

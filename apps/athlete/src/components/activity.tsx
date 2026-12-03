@@ -1,17 +1,19 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import type { Community, Post } from '@team-impact/contracts';
-import { colors, layout, radius, spacing } from '@team-impact/ui-tokens';
+import { layout, radius, spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { KIND_LABEL } from '@/components/format';
 import { Chip } from '@/components/ui';
-import { Icon, Text } from '@/ui';
+import { Icon, Text, makeStyles, useTheme } from '@/ui';
 
 /**
  * Rally, the platform's reaction. Optimistic: the count moves at once and settles on the API's
  * answer. Held posts can't be rallied, so the button is off for them.
  */
 export function Rally({ post, onChange }: { post: Post; onChange?: (p: Post) => void }) {
+  const styles = useStyles();
+  const theme = useTheme();
   const [state, setState] = useState({ on: post.likedByMe, count: post.likeCount });
   const held = post.moderation !== 'approved';
   const toggle = () => {
@@ -37,10 +39,10 @@ export function Rally({ post, onChange }: { post: Post; onChange?: (p: Post) => 
       <Icon
         name="heart"
         size={16}
-        color={state.on ? colors.actionPressed : colors.ink}
-        fill={state.on ? colors.actionPressed : 'none'}
+        color={state.on ? theme.attention.text : theme.text.primary}
+        filled={state.on}
       />
-      <Text variant="small" weight="semibold" color={state.on ? 'action' : 'ink'}>
+      <Text variant="small" weight="semibold" color={state.on ? 'attention' : 'ink'}>
         Rally · {state.count}
       </Text>
     </Pressable>
@@ -57,6 +59,8 @@ export function CommunityPicker({
   value: string | null;
   onChange: (id: string) => void;
 }) {
+  const styles = useStyles();
+  const theme = useTheme();
   if (!options.length) {
     return (
       <Text variant="small" color="secondary">
@@ -80,9 +84,9 @@ export function CommunityPicker({
       {chosen && (
         <View style={styles.where}>
           <Icon
-            name={chosen.kind === 'team' || isPrivate(chosen) ? 'lock' : 'users'}
+            name={chosen.kind === 'team' || isPrivate(chosen) ? 'lock' : 'people'}
             size={14}
-            color={colors.text.secondary}
+            color={theme.text.secondary}
           />
           <Text variant="caption" weight="medium" color="secondary">
             {seenBy(chosen)}
@@ -106,29 +110,31 @@ export const seenBy = (x: Community) => {
 
 /** "Waiting for review" banner for the author's own held post, comment or event. */
 export function HeldNote({ what }: { what: string }) {
+  const styles = useStyles();
+  const theme = useTheme();
   return (
     <View style={styles.held} accessibilityRole="alert">
-      <Icon name="shield" size={16} color={colors.warning.text} />
-      <Text variant="small" weight="medium" color="warning" style={styles.grow}>
+      <Icon name="shield" size={16} color={theme.attention.text} />
+      <Text variant="small" weight="medium" color="attention" style={styles.grow}>
         Waiting for review. Only you can see this {what} until Team Impact checks it.
       </Text>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((t) => ({
   action: {
     minHeight: layout.minTouchTarget,
     paddingHorizontal: spacing.md,
-    borderRadius: radius.md,
+    borderRadius: radius.control,
     borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.surface,
+    borderColor: t.hairline,
+    backgroundColor: t.glass.dark.top,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
   },
-  rallied: { backgroundColor: colors.actionTint, borderColor: colors.actionTint },
+  rallied: { backgroundColor: t.attention.tint, borderColor: t.attention.tint },
   disabled: { opacity: 0.4 },
   picker: { gap: spacing.sm },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
@@ -138,8 +144,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
     padding: spacing.sm,
-    borderRadius: radius.md,
-    backgroundColor: colors.warning.bg,
+    borderRadius: radius.control,
+    backgroundColor: t.attention.tint,
   },
   grow: { flex: 1 },
-});
+}));

@@ -1,26 +1,28 @@
 import { Redirect } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
 import { useEffect, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { api } from '@/api';
 import { useRole } from '@/navigation/role';
 import { TABS_BY_ROLE, type TabName } from '@/navigation/tabs';
-import { colors, spacing, typography } from '@team-impact/ui-tokens';
-import { fontFor, Icon, type IconName } from '@/ui';
+import { layout, spacing, typography } from '@team-impact/ui-tokens';
+import { chrome, fontFor, Icon, LitEdge, useTheme, type IconName } from '@/ui';
 
 // Every tab in the app, in tab-bar order. Each role only sees the ones TABS_BY_ROLE allows.
 const ALL_TABS: { name: TabName; title: string; icon: IconName }[] = [
   { name: 'home', title: 'Home', icon: 'home' },
   { name: 'events', title: 'Events', icon: 'calendar' },
-  { name: 'team', title: 'Team', icon: 'users' },
+  { name: 'team', title: 'Team', icon: 'people' },
   { name: 'child', title: 'Child', icon: 'child' }, // parent only: the wireframe labels it with the child's name
   { name: 'card', title: 'Card', icon: 'card' },
-  { name: 'review', title: 'Review', icon: 'swipe' },
+  { name: 'review', title: 'Review', icon: 'flip' },
   { name: 'lists', title: 'Lists', icon: 'list' },
-  { name: 'me', title: 'Me', icon: 'user' },
+  { name: 'me', title: 'Me', icon: 'person' },
 ];
 
 /** The signed-in tab bar. `(app)` is a group, so its screens keep clean URLs like /home. */
 export default function AppTabs() {
+  const theme = useTheme();
   const { role, me, ready } = useRole();
   const mustAcceptTerms = useMustAcceptTerms(me?.id ?? role);
   if (!ready) return null; // still asking the API whether there's a session
@@ -34,12 +36,19 @@ export default function AppTabs() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: colors.brand,
-        tabBarInactiveTintColor: colors.text.muted,
+        sceneStyle: { backgroundColor: theme.ground },
+        tabBarActiveTintColor: theme.text.primary,
+        tabBarInactiveTintColor: theme.text.muted,
+        // Chrome: a near-opaque wash (blurred on web only) under a lit top edge.
+        tabBarBackground: () => (
+          <View style={[StyleSheet.absoluteFill, chrome(theme)]}>
+            <LitEdge />
+          </View>
+        ),
         tabBarStyle: {
-          backgroundColor: colors.surface,
-          borderTopColor: colors.lineSoft,
-          height: 84,
+          backgroundColor: theme.ground,
+          borderTopWidth: 0,
+          height: layout.tabBar + spacing.snug,
           paddingTop: spacing.sm,
         },
         tabBarLabelStyle: {
@@ -55,14 +64,7 @@ export default function AppTabs() {
             name={tab.name}
             options={{
               title: tab.title,
-              tabBarIcon: ({ color, focused }) => (
-                <Icon
-                  name={tab.icon}
-                  size={24}
-                  color={String(color)}
-                  fill={focused ? colors.brandTint : 'none'}
-                />
-              ),
+              tabBarIcon: ({ color }) => <Icon name={tab.icon} size={24} color={String(color)} />,
             }}
           />
         </Tabs.Protected>

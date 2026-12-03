@@ -5,20 +5,32 @@ import Animated, {
   withDelay,
   withTiming,
 } from 'react-native-reanimated';
-import { spacing } from '@team-impact/ui-tokens';
+import { rise, riseDelay } from '@team-impact/ui-tokens';
 import { timing } from './motion';
 import { useReducedMotion } from './useReducedMotion';
 
-/** Fade and slide up on mount. Under reduced motion the slide is dropped and only the fade stays. */
-export function FadeSlideIn({ children, delay = 0 }: { children: ReactNode; delay?: number }) {
+/**
+ * Staggered rise on mount: `index` picks the delay, capped so a long list never waits. Under
+ * reduced motion the movement is dropped and only the fade stays.
+ */
+export function FadeSlideIn({
+  children,
+  index = 0,
+  delay = 0,
+}: {
+  children: ReactNode;
+  index?: number;
+  /** Extra wait in ms, for content that follows another animation. */
+  delay?: number;
+}) {
   const reduced = useReducedMotion();
   const progress = useSharedValue(0);
   useEffect(() => {
-    progress.value = withDelay(delay, withTiming(1, timing.screen));
-  }, [delay, progress]);
+    progress.value = withDelay(delay + riseDelay(index), withTiming(1, timing.screen));
+  }, [delay, index, progress]);
   const style = useAnimatedStyle(() => ({
     opacity: progress.value,
-    transform: [{ translateY: reduced ? 0 : (1 - progress.value) * spacing.md }],
+    transform: [{ translateY: reduced ? 0 : (1 - progress.value) * rise.distance }],
   }));
   return <Animated.View style={style}>{children}</Animated.View>;
 }

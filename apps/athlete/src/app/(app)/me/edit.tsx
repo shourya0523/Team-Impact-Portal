@@ -6,7 +6,7 @@ import { ROLE_LABEL } from '@/components/format';
 import { openProfile } from '@/components/team';
 import { ErrorText, Gutter, Screen } from '@/components/ui';
 import { useRole } from '@/navigation/role';
-import { Avatar, Badge, Button, Card, Input, Text } from '@/ui';
+import { Avatar, Pill, Button, Card, Input, Text } from '@/ui';
 
 /**
  * "/me/edit": the owner edits their plain profile (PRD §2): name now, the photo with uploads. Role,
@@ -49,7 +49,7 @@ export default function EditProfileScreen() {
         <Card>
           <View style={styles.row}>
             <Avatar name={`${me.firstName} ${me.lastName}`} role={me.role} size="lg" />
-            <Badge caps variant="brandTint" label={ROLE_LABEL[me.role]} />
+            <Pill label={ROLE_LABEL[me.role]} />
           </View>
           <Input
             label="First name"

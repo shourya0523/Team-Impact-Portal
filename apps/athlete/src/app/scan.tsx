@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { codeFromScan, type QrCodePreview } from '@team-impact/contracts';
-import { colors, spacing } from '@team-impact/ui-tokens';
+import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { shortDate } from '@/components/format';
 import { NOT_A_CODE, qrProblem, type QrProblem } from '@/components/join';
@@ -10,7 +10,7 @@ import { QrScanner } from '@/components/QrScanner';
 import { ErrorText, Gutter, Screen } from '@/components/ui';
 import { useRole } from '@/navigation/role';
 import { firstTab } from '@/navigation/tabs';
-import { Button, Card, Icon, Input, TeamAvatar, Text } from '@/ui';
+import { Button, Card, Icon, Input, TeamAvatar, Text, useTheme } from '@/ui';
 
 const teamLabel = (p: QrCodePreview) => `${p.team.college.name.split(' ')[0]} ${p.team.name}`;
 
@@ -28,10 +28,11 @@ function ProblemCard({
   onRetry: () => void;
   onEnter: () => void;
 }) {
+  const theme = useTheme();
   return (
     <Card style={styles.problem} accessibilityRole="alert">
       <View style={styles.problemHead}>
-        <Icon name="flag" size={20} color={colors.danger} />
+        <Icon name="flag" size={20} color={theme.attention.text} />
         <Text weight="semibold" style={styles.grow}>
           {problem.title}
         </Text>
@@ -64,6 +65,7 @@ function ProblemCard({
  * signing up.
  */
 export default function ScanQR() {
+  const theme = useTheme();
   const params = useLocalSearchParams<{ code?: string }>();
   const { me, role, setMe } = useRole();
   const [typed, setTyped] = useState(params.code ?? '');
@@ -165,7 +167,7 @@ export default function ScanQR() {
         )}
 
         {!preview && !problem && mode === 'camera' && busy && (
-          <ActivityIndicator color={colors.brand} accessibilityLabel="Looking up the code" />
+          <ActivityIndicator color={theme.text.primary} accessibilityLabel="Looking up the code" />
         )}
 
         {!preview && !problem && mode === 'typing' && (
@@ -184,7 +186,10 @@ export default function ScanQR() {
               onSubmitEditing={() => lookUp()}
             />
             {busy ? (
-              <ActivityIndicator color={colors.brand} accessibilityLabel="Looking up the code" />
+              <ActivityIndicator
+                color={theme.text.primary}
+                accessibilityLabel="Looking up the code"
+              />
             ) : (
               <Button
                 label="Find team"
@@ -206,10 +211,10 @@ export default function ScanQR() {
           <Card style={styles.team}>
             <TeamAvatar name={preview.team.name} teamColor={preview.team.color} size="lg" />
             <View style={styles.grow}>
-              <Text variant="eyebrow" color="success">
+              <Text variant="eyebrow" color="ink">
                 Code found
               </Text>
-              <Text variant="display" size="xs" color="brand">
+              <Text variant="display" size="xs" color="ink">
                 {teamLabel(preview)}
               </Text>
               <Text variant="small" color="secondary">

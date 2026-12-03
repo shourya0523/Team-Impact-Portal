@@ -59,7 +59,7 @@ export interface AthleteCardProps {
   onFlippedChange?: (flipped: boolean) => void;
   /** Skip photo sampling, e.g. when the palette was computed once and stored with the profile. */
   palette?: CardPalette;
-  /** Tilt (up to `tilt.maxDegrees`) and holo shine under the pointer. Default on; off under Reduce Motion. */
+  /** Tilt (up to `tilt.maxDegrees`) and holo shine under the pointer. Off by default (Signing Day v2: no tilt); never on under Reduce Motion. */
   tilt?: boolean;
   /**
    * On phones and tablets, tilt with the device's movement (`deviceorientation`; iOS asks
@@ -148,7 +148,7 @@ export const AthleteCard = ({
   defaultFlipped,
   onFlippedChange,
   palette: paletteOverride,
-  tilt = true,
+  tilt = false,
   gyro = true,
   dealIn = true,
   className,

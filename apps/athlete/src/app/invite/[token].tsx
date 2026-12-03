@@ -66,7 +66,7 @@ function Accept({ token, invite }: { token: string; invite: CoachInvitePreview }
       <Card style={styles.team}>
         <TeamAvatar name={invite.team.name} teamColor={invite.team.color} size="lg" />
         <View style={styles.grow}>
-          <Text variant="display" size="xs" color="brand">
+          <Text variant="display" size="xs" color="ink">
             {invite.team.college.name.split(' ')[0]} {invite.team.name}
           </Text>
           <Text variant="small" color="secondary">

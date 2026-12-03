@@ -1,16 +1,16 @@
 import { createURL } from 'expo-linking';
 import { useRef, useState } from 'react';
-import { Share, StyleSheet, View } from 'react-native';
+import { Share, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import type { QrCodeLifetime, TeamQrCode } from '@team-impact/contracts';
-import { colors, radius, spacing } from '@team-impact/ui-tokens';
+import { radius, spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { dateTime, shortDate } from '@/components/format';
 import { savePng } from '@/components/savePng';
 import { formatShortCode, fullName, NoTeam, PersonRow, useTeamId } from '@/components/team';
 import { Async, ErrorText, Gutter, Screen, SectionLabel, Segmented } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
-import { Button, Card, Input, Text } from '@/ui';
+import { Button, Card, Input, Text, makeStyles, useTheme } from '@/ui';
 
 const QR_SIZE = 208;
 
@@ -31,6 +31,7 @@ type SvgRef = { toDataURL: (callback: (base64: string) => void) => void };
 
 /** Who joined through one code. The coach can remove anyone from the roster. */
 function Joins({ codeId }: { codeId: string }) {
+  const styles = useStyles();
   const { state, reload } = useApi(() => api.qrCodeJoins(codeId), [codeId]);
   return (
     <Async state={state} onRetry={reload}>
@@ -52,6 +53,8 @@ function Joins({ codeId }: { codeId: string }) {
 }
 
 function LiveCode({ code, onRevoke }: { code: TeamQrCode; onRevoke: () => void }) {
+  const styles = useStyles();
+  const theme = useTheme();
   const svg = useRef<SvgRef | null>(null);
   const [showJoins, setShowJoins] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -90,8 +93,8 @@ function LiveCode({ code, onRevoke }: { code: TeamQrCode; onRevoke: () => void }
         <QRCode
           value={link}
           size={QR_SIZE}
-          color={colors.ink}
-          backgroundColor={colors.surface}
+          color={theme.text.primary}
+          backgroundColor={theme.glass.dark.top}
           quietZone={spacing.md}
           ecl="M"
           getRef={(ref: SvgRef | null) => {
@@ -103,7 +106,7 @@ function LiveCode({ code, onRevoke }: { code: TeamQrCode; onRevoke: () => void }
         <Text variant="eyebrow" color="secondary">
           Or type the code
         </Text>
-        <Text variant="display" size="lg" color="brand" selectable>
+        <Text variant="display" size="lg" color="ink" selectable>
           {formatShortCode(code.shortCode)}
         </Text>
         <Text variant="caption" color="muted" selectable numberOfLines={1}>
@@ -134,7 +137,7 @@ function LiveCode({ code, onRevoke }: { code: TeamQrCode; onRevoke: () => void }
         />
         <Button
           label={revoking ? 'Turning off…' : 'Turn off'}
-          variant="ink"
+          variant="secondary"
           size="sm"
           stretch
           disabled={revoking}
@@ -148,6 +151,7 @@ function LiveCode({ code, onRevoke }: { code: TeamQrCode; onRevoke: () => void }
 }
 
 function PastCode({ code }: { code: TeamQrCode }) {
+  const styles = useStyles();
   const [showJoins, setShowJoins] = useState(false);
   const ended = code.revokedAt
     ? `Turned off ${shortDate(code.revokedAt)}`
@@ -267,7 +271,7 @@ export default function CoachQR() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((t) => ({
   between: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -277,12 +281,12 @@ const styles = StyleSheet.create({
   grow: { flex: 1, gap: spacing.xs },
   qr: {
     alignSelf: 'center',
-    borderRadius: radius.lg,
+    borderRadius: radius.box,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.hairline,
     overflow: 'hidden',
   },
   center: { alignItems: 'center', gap: spacing.xs },
   buttons: { flexDirection: 'row', gap: spacing.sm },
   joins: { gap: spacing.sm },
-});
+}));

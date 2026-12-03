@@ -1,15 +1,15 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import type { CalendarEvent } from '@team-impact/contracts';
-import { colors, radius, spacing } from '@team-impact/ui-tokens';
+import { radius, spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { fromNow, monthDay, ROLE_LABEL } from '@/components/format';
 import { Async, Gutter, Screen, Segmented } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
 import { KIND_STYLE } from '@/theme';
-import { Badge, Button, Card, Icon, Text } from '@/ui';
+import { Button, Card, Icon, LitEdge, Pill, Text, makeStyles, reading } from '@/ui';
 
 type Show = 'all' | 'team' | 'going';
 type Rsvp = Record<string, 'going' | 'not_going'>;
@@ -23,39 +23,43 @@ function NextUp({
   rsvp: Rsvp;
   setRsvp: (r: Rsvp) => void;
 }) {
+  const styles = useStyles();
   const d = monthDay(event.startsAt);
   const answer = rsvp[event.id] ?? event.myRsvp;
   const going = event.goingCount + (answer === 'going' && event.myRsvp !== 'going' ? 1 : 0);
   return (
     <View style={styles.hero}>
+      <View style={styles.heroLit}>
+        <LitEdge />
+      </View>
       <Text variant="decor" size="lg" style={styles.heroDate}>
         {d.day}
       </Text>
       <View style={styles.row}>
-        <Badge label="Next up" variant="action" caps />
-        <Text variant="caption" weight="medium" color="onBrandSecondary">
+        <Pill label="Next up" tone="attention" />
+        <Text variant="caption" weight="medium" color="secondary">
           {fromNow(event.startsAt)}
         </Text>
       </View>
       <View style={styles.heroText}>
-        <Text variant="display" size="md" color="onBrand" accessibilityRole="none">
+        <Text variant="display" size="md" accessibilityRole="none">
           {event.title}
         </Text>
-        <Text weight="semibold" color="onBrand">
+        <Text weight="semibold">
           {d.weekday}, {d.month.charAt(0) + d.month.slice(1).toLowerCase()} {d.day} · {d.time}
         </Text>
         <View style={styles.place}>
-          <Icon name="pin" size={14} color={colors.onBrand.secondary} />
-          <Text variant="caption" color="onBrandSecondary" style={styles.grow} numberOfLines={1}>
+          <Icon name="pin" size={14} />
+          <Text variant="caption" color="secondary" style={styles.grow} numberOfLines={1}>
             {event.location}
           </Text>
         </View>
       </View>
       <View style={styles.between}>
-        <Text variant="caption" weight="semibold" color="onBrand">
+        <Text variant="caption" weight="semibold">
           {going} going
         </Text>
-        <Text variant="caption" color="onBrandSecondary">
+        <Text variant="caption" color="secondary">
           By {event.host.firstName} {event.host.lastName} · {ROLE_LABEL[event.host.role]}
         </Text>
       </View>
@@ -63,13 +67,13 @@ function NextUp({
         <Button
           label="Going"
           icon={answer === 'going' ? 'check' : undefined}
-          variant={answer === 'going' ? 'onBrand' : 'ghostOnBrand'}
+          variant={answer === 'going' ? 'primary' : 'secondary'}
           stretch
           onPress={() => setRsvp({ ...rsvp, [event.id]: 'going' })}
         />
         <Button
           label="Can't make it"
-          variant={answer === 'not_going' ? 'onBrand' : 'ghostOnBrand'}
+          variant="secondary"
           stretch
           onPress={() => setRsvp({ ...rsvp, [event.id]: 'not_going' })}
         />
@@ -79,6 +83,7 @@ function NextUp({
 }
 
 function EventRow({ event, going }: { event: CalendarEvent; going: boolean }) {
+  const styles = useStyles();
   const d = monthDay(event.startsAt);
   const k = KIND_STYLE[event.community.kind];
   return (
@@ -96,7 +101,7 @@ function EventRow({ event, going }: { event: CalendarEvent; going: boolean }) {
         </Text>
       </View>
       <View style={styles.eventText}>
-        <Text variant="eyebrow" style={{ color: k.label }} numberOfLines={1}>
+        <Text variant="eyebrow" color="secondary" numberOfLines={1}>
           {event.community.name}
         </Text>
         <Text weight="semibold">{event.title}</Text>
@@ -108,7 +113,7 @@ function EventRow({ event, going }: { event: CalendarEvent; going: boolean }) {
           {event.goingCount} going
         </Text>
       </View>
-      {going && <Badge label="Going" variant="success" />}
+      {going && <Pill label="Going" />}
     </Card>
   );
 }
@@ -130,7 +135,7 @@ export default function Events() {
         canCreate && (
           <Button
             label="New event"
-            variant="ink"
+            variant="secondary"
             size="sm"
             icon="plus"
             onPress={() => router.push('/events/new')}
@@ -186,15 +191,16 @@ export default function Events() {
 const TILE_WIDTH = 64;
 const TILE_HEIGHT = 72;
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((t) => ({
   hero: {
-    backgroundColor: colors.brand,
-    borderRadius: radius.card,
+    ...reading(t),
+    borderRadius: radius.box,
     padding: spacing.md,
     gap: spacing.md,
     overflow: 'hidden',
   },
-  heroDate: { position: 'absolute', right: -6, top: -22, color: colors.brandPressed },
+  heroDate: { position: 'absolute', right: -6, top: -22, color: t.tint.pressed },
+  heroLit: { position: 'absolute', top: 0, left: 0, right: 0 },
   heroText: { gap: spacing.xs },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   place: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
@@ -205,8 +211,8 @@ const styles = StyleSheet.create({
   tile: {
     width: TILE_WIDTH,
     height: TILE_HEIGHT,
-    borderRadius: radius.lg,
+    borderRadius: radius.box,
     alignItems: 'center',
     justifyContent: 'center',
   },
-});
+}));

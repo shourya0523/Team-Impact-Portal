@@ -1,8 +1,8 @@
 import { router } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, spacing } from '@team-impact/ui-tokens';
-import { Button, Icon, Text } from '@/ui';
+import { Button, Icon, Text, makeStyles } from '@/ui';
 
 const BADGE = 64;
 
@@ -11,6 +11,7 @@ const BADGE = 64;
  * then adds the child to their team's join request; the child's profile is run by the parent.
  */
 export default function Under13() {
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   return (
     <View
@@ -21,12 +22,12 @@ export default function Under13() {
     >
       <View style={styles.hero}>
         <View style={styles.badge}>
-          <Icon name="child" size={30} color={colors.onBrand.text} />
+          <Icon name="child" size={30} color={colors.white} />
         </View>
-        <Text variant="display" size="xxl" color="onBrand">
+        <Text variant="display" size="xl" color="ink">
           A grown-up{'\n'}sets this up
         </Text>
-        <Text color="onBrandSecondary">
+        <Text color="secondary">
           You need to be 13 or older for your own account. Ask your parent or guardian to sign up.
           They can add you to your team, and you’ll be on it as soon as the coach says yes.
         </Text>
@@ -34,13 +35,13 @@ export default function Under13() {
       <View style={styles.actions}>
         <Button
           label="I’m a parent: sign up"
-          variant="onBrand"
+          variant="secondary"
           size="lg"
           onPress={() => router.replace('/sign-up')}
         />
         <Button
           label="Back to welcome"
-          variant="ghostOnBrand"
+          variant="ghost"
           size="lg"
           onPress={() => router.replace('/welcome')}
         />
@@ -49,8 +50,8 @@ export default function Under13() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.brand, paddingHorizontal: spacing.lg },
+const useStyles = makeStyles((t) => ({
+  screen: { flex: 1, backgroundColor: t.ground, paddingHorizontal: spacing.lg },
   hero: { flex: 1, justifyContent: 'center', gap: spacing.md },
   badge: {
     width: BADGE,
@@ -61,4 +62,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   actions: { gap: spacing.sm },
-});
+}));

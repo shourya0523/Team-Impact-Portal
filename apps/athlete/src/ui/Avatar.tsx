@@ -2,6 +2,7 @@ import { Image, StyleSheet, View } from 'react-native';
 import type { Role } from '@team-impact/contracts';
 import { colors, layout, onTeamColor, resolveTeamColor } from '@team-impact/ui-tokens';
 import { Text } from './Text';
+import { useTheme } from './theme';
 
 type Size = keyof typeof layout.avatar;
 
@@ -65,12 +66,18 @@ function Disc({
   );
 }
 
+function NeutralDisc(props: AvatarProps) {
+  const theme = useTheme();
+  return <Disc {...props} background={theme.pill.bg} color={theme.text.primary} />;
+}
+
+/** A person: a circle (the only round shape besides dots) with a photo or initials. */
 export function Avatar({ role, ...props }: AvatarProps) {
   if (role) {
     const bg = ROLE_BG[role];
     return <Disc {...props} background={bg} color={onTeamColor(bg)} />;
   }
-  return <Disc {...props} background={colors.line} color={colors.ink} />;
+  return <NeutralDisc {...props} />;
 }
 
 export type TeamAvatarProps = Omit<AvatarProps, 'role'> & {

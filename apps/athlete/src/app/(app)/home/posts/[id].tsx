@@ -1,8 +1,8 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { Image, View } from 'react-native';
 import { canCommentIn, type Comment, type CommunityKind, type Post } from '@team-impact/contracts';
-import { colors, radius, spacing } from '@team-impact/ui-tokens';
+import { radius, spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { describeError } from '@/api/errors';
 import { HeldNote, Rally } from '@/components/activity';
@@ -11,13 +11,14 @@ import { blockable, ReportButton } from '@/components/Report';
 import { Async, EmptyState, ErrorText, Gutter, Screen, SectionLabel } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
-import { Avatar, Badge, Button, Card, Input, Text } from '@/ui';
+import { Avatar, Pill, Button, Card, Input, Text, makeStyles } from '@/ui';
 
 const PHOTO = 220;
 
 const fullName = (p: { firstName: string; lastName: string }) => `${p.firstName} ${p.lastName}`;
 
 function Byline({ who, when }: { who: Post['author']; when: string }) {
+  const styles = useStyles();
   return (
     <View style={styles.byline}>
       <Avatar name={fullName(who)} role={who.role} />
@@ -41,6 +42,7 @@ function CommentRow({
   where: CommunityKind;
   onChanged: () => void;
 }) {
+  const styles = useStyles();
   const { me } = useRole();
   return (
     <Card>
@@ -67,6 +69,7 @@ function CommentRow({
  * like posts. Recruiters don't comment; teens comment only inside their team community.
  */
 export default function PostDetail() {
+  const styles = useStyles();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { role } = useRole();
   const post = useApi(() => api.getPost(id), [id]);
@@ -111,7 +114,7 @@ export default function PostDetail() {
               <Gutter>
                 <Card>
                   {p.kind === 'announcement' ? (
-                    <Badge label="Team IMPACT announcement" variant="brand" icon="megaphone" caps />
+                    <Pill label="Team IMPACT announcement" />
                   ) : (
                     <Byline who={p.author} when={p.createdAt} />
                   )}
@@ -177,7 +180,7 @@ export default function PostDetail() {
                     {error && <ErrorText>{error}</ErrorText>}
                     <Button
                       label={busy ? 'Sending…' : 'Comment'}
-                      variant="brand"
+                      variant="secondary"
                       disabled={busy || !draft.trim()}
                       onPress={send}
                     />
@@ -192,15 +195,15 @@ export default function PostDetail() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((t) => ({
   byline: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   grow: { flex: 1 },
   actions: { flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' },
   photo: {
     width: '100%',
     height: PHOTO,
-    borderRadius: radius.lg,
-    backgroundColor: colors.lineSoft,
+    borderRadius: radius.box,
+    backgroundColor: t.hairline,
   },
   box: { gap: spacing.sm, marginTop: spacing.sm },
-});
+}));

@@ -6,9 +6,9 @@ import {
   NewChild,
   type NewChild as NewChildInput,
 } from '@team-impact/contracts';
-import { colors, layout, spacing } from '@team-impact/ui-tokens';
+import { layout, spacing } from '@team-impact/ui-tokens';
 import { formatDateInput, isCompleteDate } from '@/components/signup';
-import { Avatar, Button, Card, Icon, Input, Text } from '@/ui';
+import { Avatar, Button, Card, Icon, Input, Text, useTheme } from '@/ui';
 
 /**
  * A parent adds their under-13 children to a join request (PRD §2). Children never log in: when
@@ -22,6 +22,7 @@ export function AddChildren({
   value: NewChildInput[];
   onChange: (children: NewChildInput[]) => void;
 }) {
+  const theme = useTheme();
   const [firstName, setFirstName] = useState('');
   const [lastInitial, setLastInitial] = useState('');
   const [birthDate, setBirthDate] = useState('');
@@ -43,7 +44,7 @@ export function AddChildren({
 
   return (
     <View style={styles.wrap}>
-      <Text variant="display" size="xs" color="brand">
+      <Text variant="display" size="xs" color="ink">
         Add your child
       </Text>
       <Text variant="small" color="secondary">
@@ -69,7 +70,7 @@ export function AddChildren({
             style={styles.remove}
           >
             <View style={styles.cross}>
-              <Icon name="plus" size={18} color={colors.text.secondary} />
+              <Icon name="plus" size={18} color={theme.text.secondary} />
             </View>
           </Pressable>
         </Card>

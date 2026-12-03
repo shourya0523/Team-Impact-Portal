@@ -14,8 +14,9 @@
     "lint": "eslint ."
   },
   "dependencies": {
-    "@expo-google-fonts/barlow": "^0.4.1",
-    "@expo-google-fonts/barlow-condensed": "^0.4.1",
+    "@expo-google-fonts/big-shoulders": "^0.4.1",
+    "@expo-google-fonts/jersey-25": "^0.4.1",
+    "@expo-google-fonts/plus-jakarta-sans": "^0.4.2",
     "@team-impact/contracts": "workspace:*",
     "@team-impact/ui-primitives": "workspace:*",
     "@team-impact/ui-tokens": "workspace:*",

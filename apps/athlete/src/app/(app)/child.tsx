@@ -1,15 +1,16 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import type { ChildProfile } from '@team-impact/contracts';
-import { colors, spacing } from '@team-impact/ui-tokens';
+import { spacing } from '@team-impact/ui-tokens';
 import { api, ApiRequestError } from '@/api';
 import { Async, ErrorText, Gutter, Screen, SectionLabel } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
-import { Avatar, Button, Card, Icon, Input, TeamAvatar, Text } from '@/ui';
+import { Avatar, Button, Card, Icon, Input, TeamAvatar, Text, makeStyles, useTheme } from '@/ui';
 
 /** The parent edits what the team sees: first name, age and an optional interests bio (PRD F3). */
 function ChildCard({ child }: { child: ChildProfile }) {
+  const styles = useStyles();
   const [current, setCurrent] = useState(child);
   const [editing, setEditing] = useState(false);
   const [firstName, setFirstName] = useState(child.firstName);
@@ -44,7 +45,7 @@ function ChildCard({ child }: { child: ChildProfile }) {
         <View style={styles.row}>
           <Avatar name={current.firstName} uri={current.photoUrl ?? undefined} size="lg" />
           <View style={styles.grow}>
-            <Text variant="display" size="sm" color="brand">
+            <Text variant="display" size="sm" color="ink">
               {current.firstName}, {current.age}
             </Text>
             {current.team ? (
@@ -107,7 +108,7 @@ function ChildCard({ child }: { child: ChildProfile }) {
               />
               <Button
                 label="See as the team does"
-                variant="brand"
+                variant="secondary"
                 size="sm"
                 stretch
                 onPress={() =>
@@ -124,13 +125,15 @@ function ChildCard({ child }: { child: ChildProfile }) {
 
 /** "/child": the parent runs their child's profile. Children never sign in. */
 export default function ChildProfileScreen() {
+  const styles = useStyles();
+  const theme = useTheme();
   const { state } = useApi(() => api.children());
   return (
     <Screen eyebrow="Your family" title="Child profile">
       <Gutter>
         <Card style={[styles.row, styles.tint]}>
-          <Icon name="lock" size={18} color={colors.brand} />
-          <Text variant="small" color="brand" style={styles.grow}>
+          <Icon name="lock" size={18} color={theme.text.primary} />
+          <Text variant="small" color="ink" style={styles.grow}>
             Visible only to your team and family. Never in search, recruiter views or card exports.
           </Text>
         </Card>
@@ -153,9 +156,9 @@ export default function ChildProfileScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((t) => ({
   block: { gap: spacing.sm },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  tint: { backgroundColor: colors.brandTint, borderColor: colors.brandTint },
+  tint: { backgroundColor: t.tint.pressed, borderColor: t.tint.pressed },
   grow: { flex: 1, gap: spacing.xs },
-});
+}));

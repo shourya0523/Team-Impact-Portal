@@ -1,6 +1,6 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { CreateJoinRequest, NewChild, ParentRelationship } from '@team-impact/contracts';
 import { api } from '@/api';
@@ -8,11 +8,18 @@ import { ApiRequestError } from '@/api/client';
 import { AddChildren } from '@/components/AddChildren';
 import { ROLE_LABEL } from '@/components/format';
 import { errorMessage } from '@/components/signup';
-import { colors, onTeamColor, radius, resolveTeamColor, spacing } from '@team-impact/ui-tokens';
+import {
+  alpha,
+  colors,
+  onTeamColor,
+  radius,
+  resolveTeamColor,
+  spacing,
+} from '@team-impact/ui-tokens';
 import { ErrorText, IconButton, Progress } from '@/components/ui';
 import { useRole } from '@/navigation/role';
 import { monogram } from '@/theme';
-import { Avatar, Button, Card, Icon, Text, withAlpha } from '@/ui';
+import { Avatar, Button, Card, Icon, Text, makeStyles, useTheme } from '@/ui';
 
 /** The big decorative monogram behind the banner text. */
 const MONOGRAM_ALPHA = 0.14;
@@ -22,6 +29,8 @@ const BADGE = 52;
 const YEARS = [2027, 2028, 2029, 2030];
 
 function Choice({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
+  const styles = useStyles();
+  const theme = useTheme();
   return (
     <Pressable
       onPress={onPress}
@@ -29,8 +38,8 @@ function Choice({ label, on, onPress }: { label: string; on: boolean; onPress: (
       accessibilityState={{ checked: on }}
       style={[styles.choice, on ? styles.choiceOn : null]}
     >
-      {on && <Icon name="check" size={20} color={colors.brand} strokeWidth={3} />}
-      <Text variant="display" size="xs" color={on ? 'brand' : 'ink'} accessibilityRole="none">
+      {on && <Icon name="check" size={20} color={theme.text.primary} strokeWidth={3} />}
+      <Text variant="display" size="xs" color={on ? 'ink' : 'ink'} accessibilityRole="none">
         {label}
       </Text>
     </Pressable>
@@ -42,6 +51,8 @@ function Choice({ label, on, onPress }: { label: string; on: boolean; onPress: (
  * guardian, teens just ask. Nothing about the team shows until a coach approves.
  */
 export default function Request() {
+  const styles = useStyles();
+  const theme = useTheme();
   const { teamId, teamName, division, teamColor } = useLocalSearchParams<{
     teamId: string;
     teamName: string;
@@ -107,12 +118,12 @@ export default function Request() {
           <Text
             variant="decor"
             size="md"
-            style={[styles.teamMonogram, { color: withAlpha(onBanner, MONOGRAM_ALPHA) }]}
+            style={[styles.teamMonogram, { color: alpha(onBanner, MONOGRAM_ALPHA) }]}
           >
             {monogram(teamName ?? '', true)}
           </Text>
           <View style={styles.teamBadge}>
-            <Text variant="display" size="xs" color="brand" accessibilityRole="none">
+            <Text variant="display" size="xs" color="ink" accessibilityRole="none">
               {monogram(teamName ?? '', true)}
             </Text>
           </View>
@@ -133,7 +144,7 @@ export default function Request() {
 
         {role === 'athlete' && (
           <View style={styles.section}>
-            <Text variant="display" size="lg" color="brand">
+            <Text variant="display" size="lg" color="ink">
               What’s your class?
             </Text>
             <View accessibilityRole="radiogroup" style={styles.grid}>
@@ -150,7 +161,7 @@ export default function Request() {
         )}
         {role === 'parent' && (
           <View style={styles.section}>
-            <Text variant="display" size="lg" color="brand">
+            <Text variant="display" size="lg" color="ink">
               You are their…
             </Text>
             <View accessibilityRole="radiogroup" style={styles.grid}>
@@ -169,7 +180,7 @@ export default function Request() {
           </View>
         )}
         {role === 'teen' && (
-          <Text variant="display" size="lg" color="brand">
+          <Text variant="display" size="lg" color="ink">
             Ready to ask?
           </Text>
         )}
@@ -208,7 +219,7 @@ export default function Request() {
 
         {role === 'parent' && (
           <View style={styles.lock}>
-            <Icon name="lock" size={18} color={colors.text.secondary} />
+            <Icon name="lock" size={18} color={theme.text.secondary} />
             <Text variant="small" color="secondary" style={styles.grow}>
               Your child’s profile is only ever seen by the team and family. Nothing about the team
               shows until the coach approves you.
@@ -238,8 +249,8 @@ export default function Request() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.ground },
+const useStyles = makeStyles((t) => ({
+  screen: { flex: 1, backgroundColor: t.ground },
   content: { padding: spacing.md, gap: spacing.lg, flexGrow: 1 },
   topBar: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   section: { gap: spacing.md },
@@ -248,7 +259,7 @@ const styles = StyleSheet.create({
   grow: { flex: 1 },
   teamCard: {
     backgroundColor: colors.brand,
-    borderRadius: radius.card,
+    borderRadius: radius.box,
     padding: spacing.md,
     flexDirection: 'row',
     alignItems: 'center',
@@ -259,13 +270,13 @@ const styles = StyleSheet.create({
     position: 'absolute',
     right: -8,
     bottom: -34,
-    color: colors.brandRaised,
+    color: t.text.primary,
   },
   teamBadge: {
     width: BADGE,
     height: BADGE,
     borderRadius: BADGE / 2,
-    backgroundColor: colors.surface,
+    backgroundColor: t.glass.dark.top,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -274,14 +285,14 @@ const styles = StyleSheet.create({
     width: '48%',
     flexGrow: 1,
     minHeight: spacing['3xl'],
-    borderRadius: radius.card,
+    borderRadius: radius.box,
     borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.surface,
+    borderColor: t.hairline,
+    backgroundColor: t.glass.dark.top,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.sm,
   },
-  choiceOn: { borderWidth: 2, borderColor: colors.brand, backgroundColor: colors.brandTint },
-});
+  choiceOn: { borderWidth: 2, borderColor: t.text.primary, backgroundColor: t.tint.pressed },
+}));

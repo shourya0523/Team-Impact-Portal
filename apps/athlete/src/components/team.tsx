@@ -1,10 +1,10 @@
 import { router } from 'expo-router';
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import type { TeamMember, UserSummary } from '@team-impact/contracts';
-import { radius, spacing, colors } from '@team-impact/ui-tokens';
+import { radius, spacing } from '@team-impact/ui-tokens';
 import { useRole } from '@/navigation/role';
-import { Avatar, Text } from '@/ui';
+import { Avatar, Text, makeStyles } from '@/ui';
 import { ROLE_LABEL, shortDate } from './format';
 
 /**
@@ -53,6 +53,7 @@ export function PersonRow({
   /** Opens the person's profile (where they can be reported or blocked). */
   onPress?: () => void;
 }) {
+  const styles = useStyles();
   const who = (
     <>
       <Avatar name={fullName(user)} role={user.role} uri={user.avatarUrl ?? undefined} />
@@ -91,9 +92,10 @@ export const openProfile = (userId: string) =>
 
 /** Shown when the signed-in account isn't on a team yet. */
 export function NoTeam() {
+  const styles = useStyles();
   return (
     <View style={styles.empty}>
-      <Text variant="display" size="xs" color="brand">
+      <Text variant="display" size="xs" color="ink">
         No team yet
       </Text>
       <Text variant="small" color="secondary" style={styles.center}>
@@ -103,17 +105,17 @@ export function NoTeam() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((t) => ({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   grow: { flex: 1, gap: spacing.xs },
   center: { textAlign: 'center' },
   empty: {
     borderWidth: 2,
     borderStyle: 'dashed',
-    borderColor: colors.line,
-    borderRadius: radius.xl,
+    borderColor: t.hairline,
+    borderRadius: radius.box,
     padding: spacing.lg,
     alignItems: 'center',
     gap: spacing.sm,
   },
-});
+}));

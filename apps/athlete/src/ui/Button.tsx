@@ -1,21 +1,36 @@
+import { useEffect } from 'react';
 import { Pressable, StyleSheet, View, type PressableProps } from 'react-native';
-import { colors, layout, radius, spacing } from '@team-impact/ui-tokens';
+import Animated, {
+  cancelAnimation,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withRepeat,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
+import {
+  alpha,
+  colors,
+  duration,
+  layout,
+  press,
+  radius,
+  spacing,
+  typography,
+} from '@team-impact/ui-tokens';
 import { Icon, type IconName } from './Icon';
-import { Text, type TextColor } from './Text';
+import { control, makeStyles, useTheme } from './theme';
+import { Text, typeStyle } from './Text';
+import { useReducedMotion } from './useReducedMotion';
 
 export type ButtonVariant =
-  /** Filled action red: the main action on a screen. */
+  /** Filled action red: the one main action on a screen. */
   | 'primary'
-  /** Surface with an ink outline. */
+  /** Light glass with a hairline: everything else. */
   | 'secondary'
-  /** Filled navy. */
-  | 'brand'
-  /** Filled ink. */
-  | 'ink'
-  /** White fill on a navy ground. */
-  | 'onBrand'
-  /** Outline on a navy ground. */
-  | 'ghostOnBrand';
+  /** No surface: a quiet action in a row. */
+  | 'ghost';
 
 export type ButtonProps = Omit<PressableProps, 'children' | 'style'> & {
   label: string;
@@ -28,29 +43,41 @@ export type ButtonProps = Omit<PressableProps, 'children' | 'style'> & {
   stretch?: boolean;
 };
 
-type Look = { bg: string; pressed: string; fg: TextColor; border?: string };
+const SHEEN_WIDTH = spacing['3xl'];
+const SHEEN_TRAVEL = 480;
 
-const look: Record<ButtonVariant, Look> = {
-  primary: { bg: colors.action, pressed: colors.actionPressed, fg: 'onBrand' },
-  secondary: { bg: colors.surface, pressed: colors.ground, fg: 'ink', border: colors.ink },
-  brand: { bg: colors.brand, pressed: colors.brandPressed, fg: 'onBrand' },
-  ink: { bg: colors.ink, pressed: colors.text.secondary, fg: 'onBrand' },
-  onBrand: { bg: colors.surface, pressed: colors.brandTint, fg: 'brand' },
-  ghostOnBrand: {
-    bg: colors.brand,
-    pressed: colors.brandPressed,
-    fg: 'onBrand',
-    border: colors.onBrand.muted,
+/** A band of light that crosses a primary button now and then. Transform only, UI thread. */
+function Sheen() {
+  const x = useSharedValue(0);
+  useEffect(() => {
+    x.value = withRepeat(
+      withSequence(
+        withTiming(0, { duration: 0 }),
+        withDelay(duration.sheen * 0.7, withTiming(1, { duration: duration.sheen * 0.3 })),
+      ),
+      -1,
+    );
+    return () => cancelAnimation(x);
+  }, [x]);
+  const style = useAnimatedStyle(() => ({
+    transform: [{ translateX: -SHEEN_WIDTH + x.value * SHEEN_TRAVEL }, { skewX: '-20deg' }],
+  }));
+  return <Animated.View style={[sheen.band, style]} />;
+}
+
+const sheen = StyleSheet.create({
+  band: {
+    pointerEvents: 'none',
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    width: SHEEN_WIDTH,
+    backgroundColor: alpha(colors.white, 0.16),
   },
-};
+});
 
-const iconColor: Partial<Record<TextColor, string>> = {
-  ink: colors.ink,
-  brand: colors.brand,
-  onBrand: colors.onBrand.text,
-};
-
-/** States: default, pressed, disabled. Focus shows a brand ring (3:1 on ground and surface). */
+/** States: default, pressed (scales down a touch), disabled. Labels are the display face at 18. */
 export function Button({
   label,
   variant = 'primary',
@@ -60,7 +87,12 @@ export function Button({
   disabled,
   ...rest
 }: ButtonProps) {
-  const l = look[variant];
+  const theme = useTheme();
+  const styles = useStyles();
+  const reduced = useReducedMotion();
+  const primary = variant === 'primary';
+  const fg = primary ? colors.white : theme.text.primary;
+  const type = typeStyle(size === 'sm' ? typography.buttonSm : typography.button);
   return (
     <Pressable
       accessibilityRole="button"
@@ -69,46 +101,40 @@ export function Button({
       {...rest}
       style={({ pressed }) => [
         styles.base,
+        styles[variant],
         {
           minHeight: layout.buttonHeight[size],
           paddingHorizontal: size === 'sm' ? spacing.md : spacing.lg,
-          backgroundColor: pressed ? l.pressed : l.bg,
         },
-        l.border ? { borderWidth: 1, borderColor: l.border } : null,
+        pressed && (primary ? styles.primaryPressed : styles.pressed),
+        pressed && !reduced && styles.scaled,
         stretch && styles.stretch,
-        disabled && styles.disabled,
+        disabled && { opacity: theme.disabledOpacity },
       ]}
     >
-      {icon ? (
-        <View style={styles.row}>
-          <Icon
-            name={icon}
-            size={size === 'sm' ? 16 : 18}
-            color={iconColor[l.fg]}
-            strokeWidth={2.4}
-          />
-          <Text variant={size === 'sm' ? 'small' : 'body'} weight="semibold" color={l.fg}>
-            {label}
-          </Text>
-        </View>
-      ) : (
-        <Text variant={size === 'sm' ? 'small' : 'body'} weight="semibold" color={l.fg}>
-          {label}
-        </Text>
-      )}
+      {primary && !disabled && !reduced && <Sheen />}
+      <View style={styles.row}>
+        {icon && <Icon name={icon} size={size === 'sm' ? 16 : 20} color={fg} />}
+        <Text style={[type, { color: fg }]}>{label}</Text>
+      </View>
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((t) => ({
   base: {
     minWidth: layout.minTouchTarget,
-    borderRadius: radius.md,
+    borderRadius: radius.control,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
   },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  primary: { backgroundColor: colors.action },
+  primaryPressed: { backgroundColor: colors.actionPressed },
+  secondary: control(t),
+  ghost: {},
+  pressed: { backgroundColor: t.tint.pressed },
+  scaled: { transform: [{ scale: press.scale }] },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   stretch: { alignSelf: 'stretch', flexGrow: 1, flexBasis: 0 },
-  // Disabled controls are exempt from WCAG contrast; dimming keeps them recognisably inactive.
-  disabled: { opacity: 0.4 },
-});
+}));

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { ContactSharing, MySettings, UpdateMySettingsRequest } from '@team-impact/contracts';
 import { api, ApiRequestError } from '@/api';
 import { SwitchRow } from '@/components/SwitchRow';
-import { Async, ErrorText, Gutter, Screen, SectionLabel } from '@/components/ui';
+import { Async, ErrorText, Gutter, Info, Screen, SectionLabel } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { Button, Card, Input, Text } from '@/ui';
 
@@ -124,10 +124,10 @@ export default function Recruiting() {
           }
           return (
             <Gutter>
-              <Text color="secondary">
+              <Info label="How people reach you">
                 There’s no messaging in the app: people reach you through the details you share.
                 Teen teammates never see them.
-              </Text>
+              </Info>
 
               <SectionLabel>Your details</SectionLabel>
               <ContactForm contact={s.contact} onSave={update} />

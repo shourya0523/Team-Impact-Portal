@@ -1,11 +1,22 @@
 import { router, Stack } from 'expo-router';
-import type { ReactElement, ReactNode } from 'react';
-import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useState, type ReactElement, type ReactNode } from 'react';
+import { ActivityIndicator, Pressable, View } from 'react-native';
+import Animated, { useAnimatedScrollHandler } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, layout, radius, spacing } from '@team-impact/ui-tokens';
 import { describeError, isNotFound } from '@/api/errors';
 import type { Loadable } from '@/hooks/useApi';
-import { Button, Icon, Text, type IconName } from '@/ui';
+import {
+  Button,
+  control,
+  Icon,
+  makeStyles,
+  reading,
+  Text,
+  useScrollLight,
+  useTheme,
+  type IconName,
+} from '@/ui';
 
 /**
  * App-level composites built on the src/ui primitives. Screens own their header (eyebrow plus a
@@ -26,16 +37,17 @@ type ScreenProps = {
 };
 
 function ScreenHeader({ eyebrow, title, right, back }: ScreenProps) {
+  const styles = useStyles();
   return (
     <View style={styles.header}>
       {back && <IconButton icon="back" label="Back" onPress={() => router.back()} />}
       <View style={styles.headerText}>
         {eyebrow && (
-          <Text variant="eyebrow" color="action">
+          <Text variant="eyebrow" color="attention">
             {eyebrow}
           </Text>
         )}
-        <Text variant="display" size="lg" color="brand" numberOfLines={2}>
+        <Text variant="display" size="lg" numberOfLines={2}>
           {title}
         </Text>
       </View>
@@ -44,6 +56,15 @@ function ScreenHeader({ eyebrow, title, right, back }: ScreenProps) {
   );
 }
 
+/** Scrolling one screen-length moves the lit edges across once. UI thread only: no re-render. */
+const LIGHT_TRAVEL = 600;
+const useLightOnScroll = () => {
+  const light = useScrollLight();
+  return useAnimatedScrollHandler((e) => {
+    light.value = (e.contentOffset.y % LIGHT_TRAVEL) / LIGHT_TRAVEL;
+  });
+};
+
 /** Same top and bottom room on every screen, scrolling or list. */
 const useScreenContent = () => {
   const insets = useSafeAreaInsets();
@@ -51,13 +72,18 @@ const useScreenContent = () => {
 };
 
 export function Screen({ children, ...props }: ScreenProps & { children?: ReactNode }) {
+  const styles = useStyles();
   return (
     <View style={styles.screen}>
       <Stack.Screen options={{ headerShown: false, title: props.title }} />
-      <ScrollView contentContainerStyle={useScreenContent()}>
+      <Animated.ScrollView
+        contentContainerStyle={useScreenContent()}
+        onScroll={useLightOnScroll()}
+        scrollEventThrottle={16}
+      >
         <ScreenHeader {...props} />
         {children}
-      </ScrollView>
+      </Animated.ScrollView>
       {props.floating}
     </View>
   );
@@ -89,13 +115,19 @@ export function ScreenList<T extends { id: string }>({
   refreshing?: boolean;
   onRefresh?: () => void;
 }) {
+  const styles = useStyles();
+  const onScroll = useLightOnScroll();
   return (
     <View style={styles.screen}>
       <Stack.Screen options={{ headerShown: false, title: props.title }} />
-      <FlatList
+      <Animated.FlatList
+        onScroll={onScroll}
+        scrollEventThrottle={16}
         data={data}
         keyExtractor={(item) => item.id}
-        renderItem={({ item }) => <View style={styles.gutter}>{renderItem(item)}</View>}
+        renderItem={({ item }: { item: T }) => (
+          <View style={styles.gutter}>{renderItem(item)}</View>
+        )}
         ListHeaderComponent={
           <View style={styles.listTop}>
             <ScreenHeader {...props} />
@@ -122,6 +154,7 @@ export function Gutter({
   children: ReactNode;
   gap?: keyof typeof spacing;
 }) {
+  const styles = useStyles();
   return <View style={[styles.gutter, { gap: spacing[gap] }]}>{children}</View>;
 }
 
@@ -138,14 +171,19 @@ export function IconButton({
   onPress: () => void;
   dot?: boolean;
 }) {
+  const styles = useStyles();
+  const theme = useTheme();
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
-      style={({ pressed }) => [styles.iconButton, pressed && { backgroundColor: colors.lineSoft }]}
+      style={({ pressed }) => [
+        styles.iconButton,
+        pressed && { backgroundColor: theme.tint.pressed },
+      ]}
     >
-      <Icon name={icon} size={20} color={colors.ink} />
+      <Icon name={icon} size={20} />
       {dot && <View style={styles.dot} />}
     </Pressable>
   );
@@ -160,6 +198,7 @@ export function Chip({
   selected: boolean;
   onPress: () => void;
 }) {
+  const styles = useStyles();
   return (
     <Pressable
       onPress={onPress}
@@ -167,7 +206,7 @@ export function Chip({
       accessibilityState={{ selected }}
       style={[styles.chip, selected ? styles.chipOn : styles.chipOff]}
     >
-      <Text variant="small" weight="semibold" color={selected ? 'onBrand' : 'ink'}>
+      <Text variant="small" weight="semibold" color={selected ? 'ink' : 'secondary'}>
         {label}
       </Text>
     </Pressable>
@@ -186,6 +225,7 @@ export function Segmented<T extends string>({
   onChange: (v: T) => void;
   label: string;
 }) {
+  const styles = useStyles();
   return (
     <View accessibilityRole="tablist" accessibilityLabel={label} style={styles.segmented}>
       {options.map((o) => {
@@ -196,7 +236,7 @@ export function Segmented<T extends string>({
             onPress={() => onChange(o.value)}
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
-            style={[styles.segment, on && { backgroundColor: colors.surface }]}
+            style={[styles.segment, on && styles.segmentOn]}
           >
             <Text variant="small" weight="semibold" color={on ? 'ink' : 'secondary'}>
               {o.label}
@@ -208,7 +248,38 @@ export function Segmented<T extends string>({
   );
 }
 
+/**
+ * Rules and disclaimers live behind this pill, never as a paragraph in the layout: tap to read,
+ * tap again to tuck it away.
+ */
+export function Info({ label, children }: { label: string; children: ReactNode }) {
+  const styles = useStyles();
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={styles.info}>
+      <Pressable
+        onPress={() => setOpen((o) => !o)}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        style={styles.infoPill}
+      >
+        <Icon name="info" size={16} />
+        <Text variant="small" weight="semibold">
+          {label}
+        </Text>
+        <Icon name={open ? 'close' : 'chevron-down'} size={14} />
+      </Pressable>
+      {open && (
+        <Text variant="small" color="secondary">
+          {children}
+        </Text>
+      )}
+    </View>
+  );
+}
+
 export function SectionLabel({ children }: { children: string }) {
+  const styles = useStyles();
   return (
     <Text variant="eyebrow" color="secondary" style={styles.section}>
       {children}
@@ -219,15 +290,9 @@ export function SectionLabel({ children }: { children: string }) {
 const BAR = 4;
 
 /** Step bars for the join flow. */
-export function Progress({
-  step,
-  total,
-  onNavy,
-}: {
-  step: number;
-  total: number;
-  onNavy?: boolean;
-}) {
+export function Progress({ step, total }: { step: number; total: number }) {
+  const styles = useStyles();
+  const theme = useTheme();
   return (
     <View
       accessibilityRole="progressbar"
@@ -240,7 +305,7 @@ export function Progress({
           style={[
             styles.bar,
             {
-              backgroundColor: i < step ? colors.action : onNavy ? colors.brandRaised : colors.line,
+              backgroundColor: i < step ? colors.action : theme.hairline,
             },
           ]}
         />
@@ -252,7 +317,7 @@ export function Progress({
 /** An error line under a form or list. */
 export function ErrorText({ children }: { children: ReactNode }) {
   return (
-    <Text weight="medium" color="danger" accessibilityRole="alert">
+    <Text weight="medium" color="attention" accessibilityRole="alert">
       {children}
     </Text>
   );
@@ -271,9 +336,10 @@ export function EmptyState({
   children?: ReactNode;
   action?: { label: string; onPress: () => void };
 }) {
+  const styles = useStyles();
   return (
     <View style={styles.empty}>
-      <Text variant="display" size="xs" color="brand" style={styles.center}>
+      <Text variant="display" size="xs" color="ink" style={styles.center}>
         {title}
       </Text>
       {children && (
@@ -306,10 +372,12 @@ export function PageFooter({
   caughtUp: boolean;
   onRetry: () => void;
 }) {
+  const styles = useStyles();
+  const theme = useTheme();
   if (loading) {
     return (
       <ActivityIndicator
-        color={colors.brand}
+        color={theme.text.primary}
         style={styles.loading}
         accessibilityLabel="Loading more posts"
       />
@@ -333,6 +401,7 @@ export function PageFooter({
 
 /** Above a paged list: a pull to refresh that failed. What's shown stays, and paging still works. */
 export function RefreshError({ failure, onRetry }: { failure: PageFailure; onRetry: () => void }) {
+  const styles = useStyles();
   if (failure?.during !== 'refresh') return null;
   return (
     <View style={[styles.gutter, styles.footer]}>
@@ -360,8 +429,10 @@ export function Async<T>({
   onRetry?: () => void;
   notFound?: ReactNode;
 }) {
+  const styles = useStyles();
+  const theme = useTheme();
   if (state.status === 'loading')
-    return loading ?? <ActivityIndicator color={colors.brand} style={styles.loading} />;
+    return loading ?? <ActivityIndicator color={theme.text.primary} style={styles.loading} />;
   if (state.status === 'error') {
     if (notFound && isNotFound(state.error)) return <>{notFound}</>;
     return (
@@ -379,11 +450,11 @@ export function Async<T>({
   return <>{children(state.data)}</>;
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.ground },
+const useStyles = makeStyles((t) => ({
+  screen: { flex: 1, backgroundColor: t.ground },
   header: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
+    alignItems: 'center',
     gap: spacing.sm,
     paddingHorizontal: spacing.md,
   },
@@ -392,10 +463,8 @@ const styles = StyleSheet.create({
   listTop: { gap: spacing.md },
   footer: { gap: spacing.sm, alignItems: 'flex-start' },
   empty: {
-    borderWidth: 2,
-    borderStyle: 'dashed',
-    borderColor: colors.line,
-    borderRadius: radius.xl,
+    ...reading(t),
+    borderRadius: radius.box,
     padding: spacing.lg,
     alignItems: 'center',
     gap: spacing.sm,
@@ -404,10 +473,8 @@ const styles = StyleSheet.create({
   iconButton: {
     width: layout.minTouchTarget,
     height: layout.minTouchTarget,
-    borderRadius: layout.minTouchTarget / 2,
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.surface,
+    borderRadius: radius.control,
+    ...control(t),
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -419,34 +486,43 @@ const styles = StyleSheet.create({
     height: DOT,
     borderRadius: DOT / 2,
     backgroundColor: colors.action,
-    borderWidth: 2,
-    borderColor: colors.surface,
   },
   chip: {
     minHeight: layout.chipHeight,
     paddingHorizontal: spacing.md,
-    borderRadius: radius.md,
+    borderRadius: radius.control,
     justifyContent: 'center',
   },
-  chipOn: { backgroundColor: colors.ink },
-  chipOff: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.line },
+  chipOn: { backgroundColor: t.tint.pressed, borderWidth: 1, borderColor: t.text.primary },
+  chipOff: control(t),
   segmented: {
     flexDirection: 'row',
     gap: spacing.xs,
     padding: spacing.xs,
-    borderRadius: radius.xl,
-    backgroundColor: colors.lineSoft,
+    borderRadius: radius.box,
+    ...control(t),
   },
+  segmentOn: { backgroundColor: t.tint.pressed },
   segment: {
     flex: 1,
     minHeight: layout.chipHeight,
-    borderRadius: radius.md,
+    borderRadius: radius.control,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  info: { gap: spacing.sm, alignItems: 'flex-start' },
+  infoPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.tight,
+    minHeight: layout.minTouchTarget,
+    paddingHorizontal: spacing.snug,
+    borderRadius: radius.tag,
+    ...control(t),
   },
   section: { paddingHorizontal: spacing.md, marginTop: spacing.xs },
   progress: { flexDirection: 'row', gap: spacing.xs, flex: 1 },
   bar: { flex: 1, height: BAR, borderRadius: BAR / 2 },
   loading: { marginTop: spacing.lg },
   caughtUp: { marginTop: spacing.lg },
-});
+}));

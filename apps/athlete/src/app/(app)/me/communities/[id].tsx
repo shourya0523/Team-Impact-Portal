@@ -1,10 +1,10 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { FlatList, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Stack } from 'expo-router';
 import { canJoinCommunity, canPostIn, type Community } from '@team-impact/contracts';
-import { colors, layout, spacing } from '@team-impact/ui-tokens';
+import { layout, radius, spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { describeError } from '@/api/errors';
 import { KIND_LABEL, ROLE_LABEL, shortDate } from '@/components/format';
@@ -28,7 +28,7 @@ import { useRefreshOnPostsChanged } from '@/hooks/postsChanged';
 import { usePaged } from '@/hooks/usePaged';
 import { useRole } from '@/navigation/role';
 import { KIND_STYLE, monogram } from '@/theme';
-import { Avatar, Badge, Button, Card, Icon, Text } from '@/ui';
+import { Avatar, Pill, Button, Card, Icon, Text, makeStyles, useTheme } from '@/ui';
 
 const COVER = 196;
 
@@ -52,6 +52,8 @@ function Findable({
   community: Community & { kind: 'interest' };
   onChange: (c: Community) => void;
 }) {
+  const styles = useStyles();
+  const theme = useTheme();
   const on = community.myMembership?.recruiterSearchOptIn ?? false;
   const [error, setError] = useState<string | null>(null);
   const toggle = () =>
@@ -74,7 +76,7 @@ function Findable({
           style={[
             styles.switch,
             {
-              backgroundColor: on ? colors.brand : colors.text.muted,
+              backgroundColor: on ? theme.text.primary : theme.text.muted,
               alignItems: on ? 'flex-end' : 'flex-start',
             },
           ]}
@@ -89,6 +91,7 @@ function Findable({
 
 /** The creator's queue for a private community: approve or decline each request. */
 function JoinRequests({ communityId, onChange }: { communityId: string; onChange: () => void }) {
+  const styles = useStyles();
   const { state, reload } = useApi(() => api.communityJoinRequests(communityId), [communityId]);
   const decide = (userId: string, decision: 'approve' | 'decline') =>
     api.decideCommunityJoin(communityId, userId, decision).then(() => {
@@ -120,7 +123,7 @@ function JoinRequests({ communityId, onChange }: { communityId: string; onChange
                 />
                 <Button
                   label="Approve"
-                  variant="brand"
+                  variant="secondary"
                   size="sm"
                   onPress={() => decide(r.user.id, 'approve')}
                 />
@@ -135,6 +138,8 @@ function JoinRequests({ communityId, onChange }: { communityId: string; onChange
 
 /** "/me/communities/[id]": a community's page and its own feed. */
 export default function CommunityDetail() {
+  const styles = useStyles();
+  const theme = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { role, me } = useRole();
   const insets = useSafeAreaInsets();
@@ -215,12 +220,10 @@ export default function CommunityDetail() {
                   accessibilityLabel="Back"
                   style={[styles.back, { top: insets.top + spacing.md }]}
                 >
-                  <Icon name="back" size={20} color={colors.ink} />
+                  <Icon name="back" size={20} color={theme.text.primary} />
                 </Pressable>
-                <Badge
-                  variant="ink"
-                  caps
-                  icon={official ? 'shield' : isPrivate ? 'lock' : 'users'}
+                <Pill
+                  onFill
                   label={
                     official
                       ? 'Official'
@@ -234,7 +237,7 @@ export default function CommunityDetail() {
               <View style={styles.body}>
                 <View style={styles.between}>
                   <View style={[styles.titleBlock, styles.grow]}>
-                    <Text variant="display" size="lg" color="brand">
+                    <Text variant="display" size="lg" color="ink">
                       {x.name}
                     </Text>
                     <Text color="secondary">{x.about}</Text>
@@ -277,7 +280,7 @@ export default function CommunityDetail() {
                     ) : (
                       <Button
                         label={isPrivate ? 'Ask to join' : 'Join'}
-                        variant="brand"
+                        variant="secondary"
                         size="sm"
                         onPress={join}
                       />
@@ -292,8 +295,8 @@ export default function CommunityDetail() {
 
                 {x.kind === 'medical' && x.myMembership && (
                   <Card style={[styles.note, styles.noteTint]}>
-                    <Icon name="lock" size={18} color={colors.brand} />
-                    <Text variant="small" color="brand" style={styles.grow}>
+                    <Icon name="lock" size={18} color={theme.text.primary} />
+                    <Text variant="small" color="ink" style={styles.grow}>
                       Your membership is private. It never shows on your profile, in search or to
                       recruiters.
                     </Text>
@@ -302,7 +305,7 @@ export default function CommunityDetail() {
 
                 {isPrivate && !x.myMembership && (
                   <Card style={styles.note}>
-                    <Icon name="lock" size={18} color={colors.brand} />
+                    <Icon name="lock" size={18} color={theme.text.primary} />
                     <Text variant="small" color="secondary" style={styles.grow}>
                       {userMade?.myJoinRequest
                         ? `You asked to join. ${userMade.createdBy.firstName} will let you in.`
@@ -394,8 +397,8 @@ export default function CommunityDetail() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.ground },
+const useStyles = makeStyles((t) => ({
+  screen: { flex: 1, backgroundColor: t.ground },
   scroll: { paddingBottom: SCROLL_END, gap: spacing.md },
   gutter: { paddingHorizontal: spacing.md },
   bare: { paddingHorizontal: spacing.md, paddingBottom: spacing.md },
@@ -412,8 +415,8 @@ const styles = StyleSheet.create({
     left: 16,
     width: layout.minTouchTarget,
     height: layout.minTouchTarget,
-    borderRadius: layout.minTouchTarget / 2,
-    backgroundColor: colors.surface,
+    borderRadius: radius.control,
+    backgroundColor: t.wash.strong,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -429,7 +432,7 @@ const styles = StyleSheet.create({
   person: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   grow: { flex: 1 },
   note: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center' },
-  noteTint: { backgroundColor: colors.brandTint, borderColor: colors.brandTint },
+  noteTint: { backgroundColor: t.tint.pressed, borderColor: t.tint.pressed },
   tabs: { marginTop: spacing.xs },
   findable: { flexDirection: 'row', gap: spacing.md, alignItems: 'flex-start' },
   findableText: { flex: 1, gap: spacing.xs },
@@ -440,5 +443,5 @@ const styles = StyleSheet.create({
     padding: (SWITCH_H - KNOB) / 2,
     justifyContent: 'center',
   },
-  knob: { width: KNOB, height: KNOB, borderRadius: KNOB / 2, backgroundColor: colors.surface },
-});
+  knob: { width: KNOB, height: KNOB, borderRadius: KNOB / 2, backgroundColor: t.glass.dark.top },
+}));

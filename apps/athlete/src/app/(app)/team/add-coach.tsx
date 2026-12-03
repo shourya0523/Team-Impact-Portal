@@ -1,19 +1,20 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Email } from '@team-impact/contracts';
-import { colors, spacing } from '@team-impact/ui-tokens';
+import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { dateTime, shortDate } from '@/components/format';
 import { fullName, NoTeam, useTeamId } from '@/components/team';
 import { Async, ErrorText, Gutter, Screen, SectionLabel } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
-import { Button, Card, Icon, Input, Text } from '@/ui';
+import { Button, Card, Icon, Input, Text, useTheme } from '@/ui';
 
 /**
  * "/team/add-coach": a coach invites another coach by email. The invite is single-use, lasts 7
  * days and only works for that email; it's accepted from the emailed link.
  */
 export default function AddCoach() {
+  const theme = useTheme();
   const teamId = useTeamId();
   const invites = useApi(
     () => (teamId ? api.coachInvites(teamId) : Promise.resolve(null)),
@@ -83,8 +84,8 @@ export default function AddCoach() {
               {error && <ErrorText>{error}</ErrorText>}
               {sent && (
                 <View style={styles.sent}>
-                  <Icon name="check" size={18} color={colors.success.text} />
-                  <Text variant="small" color="success">
+                  <Icon name="check" size={18} color={theme.text.primary} />
+                  <Text variant="small" color="ink">
                     Invite sent to {sent}
                   </Text>
                 </View>

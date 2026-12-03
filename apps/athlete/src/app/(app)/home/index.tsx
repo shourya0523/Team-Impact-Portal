@@ -1,8 +1,8 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import type { Community, FeedScope } from '@team-impact/contracts';
-import { colors, radius, spacing } from '@team-impact/ui-tokens';
+import { alpha, colors, radius, spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { PostCard } from '@/components/post-card';
 import { FeedSkeleton } from '@/components/post-skeleton';
@@ -21,7 +21,7 @@ import { useRefreshOnPostsChanged } from '@/hooks/postsChanged';
 import { usePaged } from '@/hooks/usePaged';
 import { useRole } from '@/navigation/role';
 import { KIND_STYLE, monogram } from '@/theme';
-import { Avatar, Icon, Text, withAlpha } from '@/ui';
+import { Avatar, Icon, Text, makeStyles, useTheme } from '@/ui';
 
 const BUBBLE = 64;
 const LOCK = 22;
@@ -52,6 +52,8 @@ const isPrivate = (x: Community) =>
  * this row, so it shows your own memberships. Private communities carry a small lock.
  */
 function CommunityBubbles({ communities }: { communities: Community[] }) {
+  const styles = useStyles();
+  const theme = useTheme();
   const shown = communities.filter((x) => x.myMembership);
   const open = (id: string) => router.push({ pathname: '/me/communities/[id]', params: { id } });
   return (
@@ -80,7 +82,7 @@ function CommunityBubbles({ communities }: { communities: Community[] }) {
               </View>
               {isPrivate(x) && (
                 <View style={styles.lockBadge}>
-                  <Icon name="lock" size={11} color={colors.brand} strokeWidth={2.8} />
+                  <Icon name="lock" size={11} color={theme.text.primary} strokeWidth={2.8} />
                 </View>
               )}
             </View>
@@ -96,7 +98,7 @@ function CommunityBubbles({ communities }: { communities: Community[] }) {
         style={styles.bubble}
       >
         <View style={[styles.ring, styles.more]}>
-          <Icon name="plus" size={24} color={colors.text.secondary} />
+          <Icon name="plus" size={24} color={theme.text.secondary} />
         </View>
         <Text variant="caption" weight="semibold">
           Find more
@@ -112,6 +114,7 @@ function CommunityBubbles({ communities }: { communities: Community[] }) {
  * so they get no compose button (F5).
  */
 export default function Home() {
+  const styles = useStyles();
   const { role, me } = useRole();
   const [filter, setFilter] = useState<FeedScope>('all');
   // A new list from page 1 per chip: the server filters, so every page is full (step 3a, `scope`).
@@ -151,7 +154,7 @@ export default function Home() {
             accessibilityLabel="New post"
             style={styles.fab}
           >
-            <Icon name="plus" size={26} color={colors.onBrand.text} strokeWidth={2.4} />
+            <Icon name="plus" size={26} color={colors.white} strokeWidth={2.4} />
           </Pressable>
         )
       }
@@ -211,7 +214,7 @@ export default function Home() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((t) => ({
   bubbles: { paddingHorizontal: spacing.md, gap: spacing.md },
   bubble: { width: BUBBLE, alignItems: 'center', gap: spacing.xs },
   ring: {
@@ -223,7 +226,7 @@ const styles = StyleSheet.create({
   },
   more: {
     borderStyle: 'dashed',
-    borderColor: colors.text.muted,
+    borderColor: t.text.muted,
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
@@ -241,9 +244,9 @@ const styles = StyleSheet.create({
     width: LOCK,
     height: LOCK,
     borderRadius: LOCK / 2,
-    backgroundColor: colors.surface,
+    backgroundColor: t.glass.dark.top,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: t.hairline,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -255,7 +258,7 @@ const styles = StyleSheet.create({
     bottom: spacing.md,
     width: FAB,
     height: FAB,
-    borderRadius: radius.xl,
+    borderRadius: radius.box,
     backgroundColor: colors.action,
     alignItems: 'center',
     justifyContent: 'center',
@@ -264,8 +267,8 @@ const styles = StyleSheet.create({
         offsetX: 0,
         offsetY: spacing.sm,
         blurRadius: spacing.lg,
-        color: withAlpha(colors.action, 0.35),
+        color: alpha(colors.action, 0.35),
       },
     ],
   },
-});
+}));
