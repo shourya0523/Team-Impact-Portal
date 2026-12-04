@@ -23,6 +23,11 @@ export type DrawerProps = {
 export function Drawer({ open, title, onClose, children, foot }: DrawerProps) {
   const titleId = useId();
   const panel = useRef<HTMLDivElement>(null);
+  // Callers usually pass an inline `onClose`, a new function every render. Reading it from a ref
+  // keeps the effect below tied to `open` alone: re-running it on each keystroke would pull focus
+  // out of the field being typed in.
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return;
@@ -30,7 +35,7 @@ export function Drawer({ open, title, onClose, children, foot }: DrawerProps) {
     panel.current?.focus();
     document.body.dataset.drawerOpen = 'true';
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') return onClose();
+      if (e.key === 'Escape') return onCloseRef.current();
       if (e.key !== 'Tab' || !panel.current) return;
       // Focus trap: Tab wraps between the panel's first and last control.
       const stops = panel.current.querySelectorAll<HTMLElement>(FOCUSABLE);
@@ -50,7 +55,7 @@ export function Drawer({ open, title, onClose, children, foot }: DrawerProps) {
       delete document.body.dataset.drawerOpen;
       previous?.focus();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
   return (
