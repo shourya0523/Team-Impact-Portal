@@ -50,6 +50,7 @@ function Review({ extraction }: { extraction: ResumeExtraction }) {
     () => new Set(fieldKeys.filter((k) => !extraction.check.includes(k))),
   );
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const acceptedEntries = entries.filter((_, i) => accepted.has(entryKey(i)));
 
   const confirm = () => {
@@ -57,9 +58,13 @@ function Review({ extraction }: { extraction: ResumeExtraction }) {
       fieldKeys.filter((k) => accepted.has(k)).map((k) => [k, extraction.fields[k]]),
     ) as UpdateCardRequest;
     if (acceptedEntries.length > 0) fields.experience = acceptedEntries;
+    setBusy(true);
     api.confirmResume({ draftId: extraction.id, fields }).then(
       () => router.replace('/card/editor'),
-      (e: Error) => setError(e.message),
+      (e: Error) => {
+        setError(e.message);
+        setBusy(false);
+      },
     );
   };
   const toggle = (k: string) => (on: boolean) =>
@@ -69,11 +74,16 @@ function Review({ extraction }: { extraction: ResumeExtraction }) {
       else next.delete(k);
       return next;
     });
-  const discard = () =>
+  const discard = () => {
+    setBusy(true);
     api.discardResume().then(
       () => router.replace('/card'),
-      (e: Error) => setError(e.message),
+      (e: Error) => {
+        setError(e.message);
+        setBusy(false);
+      },
     );
+  };
   const fieldRow = (k: (typeof fieldKeys)[number]) => (
     <AcceptRow
       key={k}
@@ -91,11 +101,11 @@ function Review({ extraction }: { extraction: ResumeExtraction }) {
       accent="resume"
       footer={
         <FooterRow>
-          <Button label="Discard" variant="secondary" stretch onPress={discard} />
+          <Button label="Discard" variant="secondary" stretch disabled={busy} onPress={discard} />
           <View style={styles.wide}>
             <Button
               label={`Use ${accepted.size} item${accepted.size === 1 ? '' : 's'}`}
-              disabled={accepted.size === 0}
+              disabled={busy || accepted.size === 0}
               onPress={confirm}
             />
           </View>

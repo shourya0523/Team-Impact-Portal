@@ -35,6 +35,9 @@ const KIND_ICON: Record<Community['kind'], IconName> = {
   medical: 'heart',
 };
 
+const iconFor = (x: Community): IconName =>
+  x.kind === 'interest' && x.official ? 'check-circle' : KIND_ICON[x.kind];
+
 /** Interest and medical communities set to private at creation (PRD v2.3). */
 const isPrivate = (x: Community) => (x.kind === 'interest' || x.kind === 'medical') && x.private;
 
@@ -78,7 +81,7 @@ function Tile({ x }: { x: Community }) {
           </View>
         )}
         <View style={styles.badge}>
-          <Icon name={KIND_ICON[x.kind]} size={18} strokeWidth={2} />
+          <Icon name={iconFor(x)} size={18} strokeWidth={2} />
         </View>
       </View>
       <View style={styles.tileText}>

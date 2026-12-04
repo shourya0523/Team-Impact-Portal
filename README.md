@@ -19,7 +19,7 @@ step for them; import them as `@team-impact/contracts` and `@team-impact/ui-toke
 
 ## Day-one commands
 
-Requires Node 22 and pnpm 10 (`corepack enable` picks up the pinned version).
+Requires Node 22 and pnpm 10 (`corepack enable` picks up the pinned version; Node 25 dropped corepack, so use `npx pnpm@10.28.0` there).
 
 ```bash
 pnpm install                 # one install for everything

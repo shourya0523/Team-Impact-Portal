@@ -8,7 +8,7 @@
     "dev": {
       "cache": false,
       "persistent": true,
-      "passThroughEnv": ["MOCK_API", "DEV_OUTBOX", "FLAG_*"]
+      "passThroughEnv": ["MOCK_API", "DEV_OUTBOX", "FLAG_*", "PORT", "EXPO_PUBLIC_API_URL"]
     },
     "lint": {},
     "typecheck": {},

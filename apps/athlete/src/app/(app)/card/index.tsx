@@ -185,7 +185,11 @@ export default function CardHome() {
               {card && !draft && (
                 <GlassPanel style={styles.panel}>
                   <Text variant="lead" weight="semibold">
-                    {card.visibility.published ? 'Visible to your team' : 'Only you see this card'}
+                    {!card.visibility.published
+                      ? 'Only you see this card'
+                      : card.visibility.openToRecruiting
+                        ? 'Visible to your team and partner recruiters'
+                        : 'Visible to your team'}
                   </Text>
                   <Info label="Publishing and unpublishing">
                     {card.visibility.published

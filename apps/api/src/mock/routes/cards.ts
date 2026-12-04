@@ -27,6 +27,9 @@ import { httpError, type Guards } from './context';
 /** Real resume reads (with a file) per athlete per hour. */
 export const RESUME_READS_PER_HOUR = 10;
 
+/** Current athletes graduate this year or within the next six; alumni keep the wide range. */
+export const CURRENT_CLASS_YEARS_AHEAD = 6;
+
 /**
  * The athlete's own Impact Card: draft, resume upload and review, publish, history, export.
  * Only card holders (current and alumni athletes) reach these, so parents can't make a card for
@@ -65,6 +68,18 @@ export const registerCardRoutes = (
     { schema: { body: UpdateCardRequest, response: { 200: MyCardState } } },
     async (request) => {
       const u = athlete(request);
+      const year = request.body.classYear;
+      const thisYear = new Date().getFullYear();
+      if (
+        u.role === 'athlete' &&
+        year !== undefined &&
+        (year < thisYear || year > thisYear + CURRENT_CLASS_YEARS_AHEAD)
+      ) {
+        throw httpError(
+          400,
+          `Class year should be between ${thisYear} and ${thisYear + CURRENT_CLASS_YEARS_AHEAD}.`,
+        );
+      }
       const draft = { ...world.profiles.drafts.get(u.id), ...request.body };
       world.profiles.drafts.set(u.id, draft);
       return myCardState(world, u);
