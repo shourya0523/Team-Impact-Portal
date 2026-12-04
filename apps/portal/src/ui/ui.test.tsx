@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { useState } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { colors, contrastRatio, onTeamColor } from '@team-impact/ui-tokens';
@@ -96,6 +97,29 @@ describe('portal primitives', () => {
     expect(screen.getByRole('dialog', { name: 'Hello' })).toBeTruthy();
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it('Drawer keeps focus in a field while typing, with an inline onClose', () => {
+    // Pages pass `onClose={() => ...}`, a new function every render; each keystroke re-renders.
+    const Harness = () => {
+      const [open, setOpen] = useState(true);
+      const [name, setName] = useState('');
+      return (
+        <Drawer open={open} title="New list" onClose={() => setOpen(false)}>
+          <Input label="Name" value={name} onChange={(e) => setName(e.target.value)} />
+        </Drawer>
+      );
+    };
+    render(<Harness />);
+    const input = screen.getByLabelText('Name') as HTMLInputElement;
+    input.focus();
+    for (const value of ['S', 'Su', 'Sum']) {
+      fireEvent.change(input, { target: { value } });
+      expect(document.activeElement).toBe(input);
+    }
+    expect(input.value).toBe('Sum');
+    fireEvent.keyDown(document, { key: 'Escape' }); // still closes with the latest onClose
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
 
