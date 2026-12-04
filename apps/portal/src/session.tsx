@@ -6,6 +6,7 @@ import {
   type Role,
 } from '@team-impact/contracts';
 import { api } from './api';
+import { auth } from './api/auth';
 
 interface Session {
   /** `undefined` while the first `/me` is in flight; `null` when signed out. */
@@ -17,7 +18,10 @@ interface Session {
    */
   mustAcceptTerms: boolean | undefined;
   acceptTerms: () => Promise<void>;
-  signIn: (role: Role) => Promise<Me>;
+  /** Email and password (Better Auth), then `/me`. Throws `AuthError` when refused. */
+  signIn: (email: string, password: string) => Promise<Me>;
+  /** Mock API only (`flags.devSignIn`): sign in as a role's fixture user. */
+  devSignIn: (role: Role) => Promise<Me>;
   signOut: () => Promise<void>;
 }
 
@@ -62,19 +66,30 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     setMustAcceptTerms(status.mustAccept);
   }, []);
 
-  const signIn = useCallback(async (role: Role) => {
+  const signIn = useCallback(async (email: string, password: string) => {
+    await auth.signIn(email, password);
+    const signedIn = await api.me();
+    setMe(signedIn);
+    return signedIn;
+  }, []);
+
+  const devSignIn = useCallback(async (role: Role) => {
     const signedIn = await api.devSignIn(role);
     setMe(signedIn);
     return signedIn;
   }, []);
 
+  // The mock API keeps its own sign-out; the real one is Better Auth's.
+  const devMode = flags?.devSignIn === true;
   const signOut = useCallback(async () => {
-    await api.signOut();
+    await (devMode ? api.signOut() : auth.signOut());
     setMe(null);
-  }, []);
+  }, [devMode]);
 
   return (
-    <SessionContext.Provider value={{ me, flags, mustAcceptTerms, acceptTerms, signIn, signOut }}>
+    <SessionContext.Provider
+      value={{ me, flags, mustAcceptTerms, acceptTerms, signIn, devSignIn, signOut }}
+    >
       {children}
     </SessionContext.Provider>
   );
