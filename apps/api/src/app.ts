@@ -12,6 +12,7 @@ import type { Db } from './db/client';
 import { isActiveUser, track } from './events-log';
 import { type AuthConfig, createAuth } from './identity/auth';
 import { createLogMailer } from './identity/mailer';
+import { meRoutes } from './identity/me';
 import { registerAuthRoutes } from './identity/routes';
 import { type Authenticate, sessionAuth } from './identity/session';
 import { type LogStream, loggerOptions } from './logging';
@@ -115,7 +116,14 @@ export const buildApp = async ({
     version: process.env.APP_VERSION ?? 'dev',
   }));
 
-  app.get('/config/flags', { schema: { response: { 200: FeatureFlags } } }, async () => flags);
+  // `devSignIn` comes from how the API runs, never from the flags passed in: only the mock API has
+  // passwordless sign-in, so only it tells the clients to show their dev sign-in.
+  const clientFlags: Flags = { ...flags, devSignIn: mock };
+  app.get(
+    '/config/flags',
+    { schema: { response: { 200: FeatureFlags } } },
+    async () => clientFlags,
+  );
 
   let authenticate: Authenticate | undefined;
   if (identity) {
@@ -152,6 +160,9 @@ export const buildApp = async ({
         if (refusal) throw httpError(...refusal);
         return reply.status(204).send();
       });
+
+      // The signed-in account and its terms status: what the clients load right after sign-in.
+      await app.register(meRoutes, { db: identity.db, authenticate });
 
       if (storage) await app.register(mediaRoutes, { db: identity.db, storage, authenticate });
     }

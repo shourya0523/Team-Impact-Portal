@@ -25,6 +25,15 @@ export const NotificationPrefs = z.object({
 });
 export type NotificationPrefs = z.infer<typeof NotificationPrefs>;
 
+/** What an account starts with until it changes them: everything but the email digest. */
+export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
+  approvals: true,
+  replies: true,
+  events: true,
+  announcements: true,
+  emailDigest: false,
+};
+
 /** The signed-in account. Birth date is collected only to check age and is never returned. */
 export const Me = UserSummary.extend({
   email: z.string(),
