@@ -72,7 +72,7 @@ export default function ScanQR() {
   const theme = useTheme();
   const stage = useStage();
   const params = useLocalSearchParams<{ code?: string }>();
-  const { me, role, setMe } = useRole();
+  const { me, role, setMe, devSignIn } = useRole();
   const [typed, setTyped] = useState(params.code ?? '');
   /** The cleaned-up code that `preview` belongs to; joining and sign-up use this one. */
   const [code, setCode] = useState<string | null>(null);
@@ -308,14 +308,18 @@ export default function ScanQR() {
         {preview && !me && code && (
           <Col>
             <Text>Create your account first. You’ll come straight back here and join.</Text>
-            {__DEV__ && (
-              <Button
-                label="Mock sign-in"
-                variant="ghost"
-                size="sm"
-                onPress={() => router.push('/dev-sign-in')}
-              />
-            )}
+            <Button
+              label="I already have an account"
+              variant="ghost"
+              size="sm"
+              onPress={() =>
+                router.push(
+                  devSignIn
+                    ? '/dev-sign-in'
+                    : { pathname: '/sign-in', params: { next: `/scan?code=${code}` } },
+                )
+              }
+            />
           </Col>
         )}
       </View>

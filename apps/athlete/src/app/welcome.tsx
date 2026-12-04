@@ -3,6 +3,7 @@ import { Image, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { spacing } from '@team-impact/ui-tokens';
 import { BrandRow, Col, FlowTitle } from '@/components/start/kit';
+import { useRole } from '@/navigation/role';
 import { Button, LitEdge, Text, makeStyles } from '@/ui';
 
 // Team Impact photo supplied by the project owner, who confirmed consent for its use here.
@@ -20,6 +21,8 @@ const HERO = 330;
 export default function Welcome() {
   const styles = useStyles();
   const insets = useSafeAreaInsets();
+  // The mock API signs in by picking a role; the real one with email and password.
+  const { devSignIn } = useRole();
   return (
     <Screen
       flush
@@ -33,6 +36,12 @@ export default function Welcome() {
             variant="secondary"
             icon="qr"
             onPress={() => router.push('/scan')}
+          />
+          <Button
+            label={devSignIn ? 'Mock sign-in' : 'I already have an account'}
+            variant="ghost"
+            size="sm"
+            onPress={() => router.push(devSignIn ? '/dev-sign-in' : '/sign-in')}
           />
         </>
       }
@@ -67,12 +76,6 @@ export default function Welcome() {
       </View>
       {__DEV__ && (
         <Col gap="sm" style={styles.dev}>
-          <Button
-            label="Mock sign-in"
-            variant="secondary"
-            size="sm"
-            onPress={() => router.push('/dev-sign-in')}
-          />
           <View style={styles.row}>
             <Button
               label="Card demo"

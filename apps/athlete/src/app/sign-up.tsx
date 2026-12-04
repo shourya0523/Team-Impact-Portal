@@ -13,6 +13,7 @@ import {
 } from '@team-impact/contracts';
 import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
+import { auth, AuthError, authMessage } from '@/api/auth';
 import {
   CheckRow,
   errorMessage,
@@ -50,7 +51,7 @@ export default function SignUp() {
   const styles = useStyles();
   const stage = useStage();
   const { qr } = useLocalSearchParams<{ qr?: string }>();
-  const { setMe, setRole } = useRole();
+  const { setMe, setRole, devSignIn } = useRole();
   const [step, setStep] = useState<Step>('birth');
   const [birthDate, setBirthDate] = useState('');
   const [role, setChosen] = useState<SelfSignupRole | null>(null);
@@ -106,6 +107,35 @@ export default function SignUp() {
     };
     setSending(true);
     setError(null);
+    if (!devSignIn) {
+      // The real API: nobody is signed in until the emailed link is opened (docs/auth.md). The
+      // API checks the age and role again and records the terms it serves (TI-107).
+      auth
+        .signUp({
+          email: email.trim(),
+          password,
+          firstName,
+          lastName,
+          birthDate,
+          role,
+          ...(isTeen ? { parentAgreed: true as const } : {}),
+        })
+        .then(
+          () =>
+            router.replace({
+              pathname: '/check-email',
+              params: { email: email.trim(), ...(qr ? { next: `/scan?code=${qr}` } : {}) },
+            }),
+          (e: unknown) => {
+            // A refusal about the birth date or role belongs on those steps.
+            if (e instanceof AuthError && e.field === 'birthDate') setStep('birth');
+            if (e instanceof AuthError && e.field === 'accountType') setStep('role');
+            setError(authMessage(e));
+            setSending(false);
+          },
+        );
+      return;
+    }
     api.signUp(body).then(
       (me) => {
         setMe(me);
