@@ -83,6 +83,13 @@ const EnvSchema = z
     /** docling-serve sidecar for photos and scans; without it they fall back to typing the card in. */
     DOCLING_URL: z.url().optional(),
     DOCLING_API_KEY: z.string().min(1).optional(),
+    /**
+     * Push notifications (src/push). `expo` sends through Expo's push service; `log` only logs
+     * (nothing leaves the machine). Defaults to `expo` in production and `log` everywhere else.
+     */
+    PUSH_SENDER: z.enum(['expo', 'log']).optional(),
+    /** Only needed when the Expo project turns on enhanced push security. */
+    EXPO_ACCESS_TOKEN: z.string().min(1).optional(),
   })
   .superRefine((env, ctx) => {
     if (!env.MOCK_API && !env.DATABASE_URL) {
@@ -164,6 +171,7 @@ const EnvSchema = z
     PORTAL_URL: env.PORTAL_URL ?? DEV_URLS.PORTAL_URL,
     ATHLETE_APP_URL: env.ATHLETE_APP_URL ?? DEV_URLS.ATHLETE_APP_URL,
     TRUST_PROXY: env.TRUST_PROXY ?? 0,
+    PUSH_SENDER: env.PUSH_SENDER ?? (env.NODE_ENV === 'production' ? 'expo' : 'log'),
   }));
 
 export type Env = z.infer<typeof EnvSchema>;

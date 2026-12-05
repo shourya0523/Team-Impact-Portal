@@ -77,6 +77,10 @@ export const notificationKind = pgEnum('notification_kind', [
   'warning',
 ]);
 export const notificationTarget = pgEnum('notification_target', ['post', 'event', 'community']);
+// Where a notification's push is (src/push/outbox.ts): `pending` until the worker sends it
+// (`sent`), decides not to (`skipped`: push switched off, nobody's phone, too old) or gives up
+// after repeated provider failures (`failed`).
+export const pushState = pgEnum('push_state', ['pending', 'sent', 'skipped', 'failed']);
 
 // Employer side
 export const orgTier = pgEnum('org_tier', ['standard', 'premium']);

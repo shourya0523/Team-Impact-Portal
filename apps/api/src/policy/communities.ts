@@ -200,3 +200,20 @@ export const joinApprovedNotice = (
         actorId: approver.id,
         text: `${approver.firstName} ${approver.lastName} let you into ${c.name}`,
       };
+
+/**
+ * What a push says instead of the in-app text when the community is medical or private. Push text
+ * shows on lock screens and passes through Expo, Apple and Google, so it never names the community,
+ * an event or a person in one (CLAUDE.md: medical membership is never shown; private communities
+ * show nothing to non-members).
+ */
+export const DISCREET_PUSH_TEXT = 'You have a new notification in Team Impact';
+
+/**
+ * The text a notification's push carries: its in-app text, or `DISCREET_PUSH_TEXT` when the
+ * community is medical, private, or unknown (`null`). Both backends push through this.
+ */
+export const pushTextFor = (
+  text: string,
+  community: { kind: CommunityKind; private?: boolean } | null,
+) => (!community || community.kind === 'medical' || community.private ? DISCREET_PUSH_TEXT : text);
