@@ -15,7 +15,7 @@
 import { getTableName, is, sql } from 'drizzle-orm';
 import { PgTable } from 'drizzle-orm/pg-core';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
-import type { FeatureFlags, Role } from '@team-impact/contracts';
+import { type FeatureFlags, requiresTwoFactor, type Role } from '@team-impact/contracts';
 import { buildApp } from '../app';
 import * as schema from '../db/schema';
 import { fixtureRows } from '../db/seed/fixtures';
@@ -30,6 +30,7 @@ import type { ZodApp } from '../zod';
 import { type Agent, agentFor, type Res } from './agents';
 import { createTestDb, DB_TIMEOUT_MS, type TestDb } from './db';
 import { isPorted } from './ported';
+import { totpCode, totpKeyOf } from './totp';
 
 export type { Agent, Res };
 export type BackendName = 'mock' | 'real';
@@ -51,6 +52,12 @@ export interface StartOptions {
 export interface SignInOptions {
   /** With a role: the fixture newcomer on no team yet (`NEWCOMERS`). */
   newcomer?: boolean;
+  /**
+   * Real backend: a recruiter (who must have two-factor sign-in) sets up an authenticator app on
+   * first sign-in, and answers the code step on later ones, like the portal. `false` leaves a
+   * recruiter who hasn't set it up as they are. The mock has no second factor.
+   */
+  twoFactor?: boolean;
 }
 
 /** A fresh app on one backend, starting from the fixture world. */
@@ -67,6 +74,11 @@ export interface BackendApp {
   db?: TestDb;
   /** Every email the real API sent, newest last (real backend only). Use `sentMail` for both. */
   mailer?: ReturnType<typeof createMemoryMailer>;
+  /**
+   * Real backend: the authenticator key of each account `signInAs` set two-factor up for, by
+   * email (`totpCode(key)` in ./totp.ts makes its codes).
+   */
+  totpKeys?: Map<string, Buffer>;
 }
 
 /** An email either backend "sent": the mock's outbox entry or the real mailer's message. */
@@ -159,6 +171,19 @@ const mockHarness = (closeLater: (close: () => Promise<void>) => void) => ({
 
 const ALL_TABLES = (Object.values(schema) as unknown[]).filter((v): v is PgTable => is(v, PgTable));
 
+/**
+ * Turns on two-factor sign-in for the agent's signed-in account, as the portal's set-up screen
+ * does: enable with the password, then confirm the first code. Returns the authenticator key.
+ */
+export const setUpTwoFactor = async (agent: Agent, password: string) => {
+  const enabled = await agent.post('/api/auth/two-factor/enable', { password });
+  expect(enabled.status, 'two-factor enable').toBe(200);
+  const key = totpKeyOf(enabled.body.totpURI as string);
+  const confirmed = await agent.post('/api/auth/two-factor/verify-totp', { code: totpCode(key) });
+  expect(confirmed.status, 'two-factor confirm').toBe(200);
+  return key;
+};
+
 /** Wipes every table and loads the fixture rows, as `pnpm db:seed` does. */
 export const reseed = async (testDb: TestDb) => {
   const names = ALL_TABLES.map((t) => `"${getTableName(t)}"`).join(', ');
@@ -197,14 +222,17 @@ const realHarness = (closeLater: (close: () => Promise<void>) => void) => {
         storage: createMemoryStorage().storage,
       });
       closeLater(() => app.close());
+      const totpKeys = new Map<string, Buffer>();
       return {
         backend: 'real',
         app,
         db,
         mailer,
+        totpKeys,
         anonymous: () => agentFor(app, { origin: PORTAL }),
-        // A real Better Auth session: the seeded user signs in with the seed's password.
-        signInAs: async (who, { newcomer = false } = {}) => {
+        // A real Better Auth session: the seeded user signs in with the seed's password, then
+        // gives an authenticator code or sets one up when their role needs it.
+        signInAs: async (who, { newcomer = false, twoFactor = true } = {}) => {
           const u = userFor(who, newcomer);
           const agent = agentFor(app, { origin: PORTAL });
           const res = await agent.post('/api/auth/sign-in/email', {
@@ -212,6 +240,16 @@ const realHarness = (closeLater: (close: () => Promise<void>) => void) => {
             password: DEV_PASSWORD,
           });
           expect(res.status, `sign in as ${u.email}`).toBe(200);
+          if (res.body?.twoFactorRedirect) {
+            const key = totpKeys.get(u.email);
+            if (!key) throw new Error(`${u.email} has two-factor on, but not through signInAs`);
+            const code = await agent.post('/api/auth/two-factor/verify-totp', {
+              code: totpCode(key),
+            });
+            expect(code.status, `authenticator code for ${u.email}`).toBe(200);
+          } else if (twoFactor && requiresTwoFactor(u.role)) {
+            totpKeys.set(u.email, await setUpTwoFactor(agent, DEV_PASSWORD));
+          }
           return agent;
         },
       };

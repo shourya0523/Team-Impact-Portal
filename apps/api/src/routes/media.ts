@@ -4,7 +4,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { IdParams, UploadRequest, UploadResponse } from '@team-impact/contracts';
 import type { Db } from '../db/client';
 import { children, communities, media, memberships } from '../db/schema';
-import type { Authenticate, SessionUser } from '../identity/session';
+import { type Authenticate, type SessionUser, TWO_FACTOR_REQUIRED } from '../identity/session';
 import type { Storage } from '../storage';
 import { matchesSignature, SIGNATURE_BYTES } from '../storage/sniff';
 import { httpError, type ZodTypeProvider } from '../zod';
@@ -40,6 +40,10 @@ export const mediaRoutes = async (
   const currentUser = async (request: FastifyRequest) => {
     const user = await authenticate(request);
     if (!user) throw httpError(401, 'Sign in first');
+    if (user.twoFactorPending) {
+      const { status, message, code } = TWO_FACTOR_REQUIRED;
+      throw httpError(status, message, code);
+    }
     return user;
   };
 

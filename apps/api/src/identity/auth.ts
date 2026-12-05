@@ -10,9 +10,11 @@
 //   - recruiters only on a domain staff registered for an active company, linked to that company
 //   - consent records for the terms (and a teen's "a parent agreed") in consent_records
 //   - suspended or deleted accounts, and recruiters of a suspended company, can't sign in
+//   - recruiters need two-factor sign-in (two-factor.ts); with it on, no Google or Apple sign-in
 //
 // Data: Better Auth uses our own `users` table as its user table, plus auth_sessions,
-// auth_accounts and auth_verifications (db/schema/auth.ts). Everything stays in our Postgres.
+// auth_accounts, auth_verifications and auth_two_factors (db/schema/auth.ts). Everything stays in
+// our Postgres.
 // =============================================================================================
 import { expo } from '@better-auth/expo';
 import { CURRENT_TERMS_VERSION } from '@team-impact/contracts';
@@ -32,6 +34,7 @@ import { accountExistsEmail, passwordResetEmail, verificationEmail } from './ema
 import type { Mailer, MailMessage } from './mailer';
 import { type AccountType, checkSelfSignup, domainCandidates } from './signup-rules';
 import { buildSocialProviders, pickAnswers, type SocialConfig, SignupContext } from './social';
+import { requiresTwoFactor, twoFactorPlugin } from './two-factor';
 
 const MINUTE = 60;
 const HOUR = 60 * MINUTE;
@@ -194,6 +197,7 @@ export const createAuth = (config: AuthConfig) => {
         session: schema.authSessions,
         account: schema.authAccounts,
         verification: schema.authVerifications,
+        twoFactor: schema.authTwoFactors,
       },
     }),
     socialProviders: buildSocialProviders(social, config.baseURL),
@@ -393,13 +397,14 @@ export const createAuth = (config: AuthConfig) => {
            * Runs only after the password checked out, so these answers reveal nothing to a
            * guesser. A deleted account reads as "no such account".
            */
-          before: async (session) => {
+          before: async (session, ctx) => {
             const [row] = await db
               .select({
                 status: schema.users.status,
                 deletedAt: schema.users.deletedAt,
                 userType: schema.users.userType,
                 orgStatus: schema.orgs.status,
+                twoFactorEnabled: schema.users.twoFactorEnabled,
               })
               .from(schema.users)
               .leftJoin(schema.orgs, eq(schema.orgs.id, schema.users.orgId))
@@ -418,12 +423,24 @@ export const createAuth = (config: AuthConfig) => {
                   'This account is suspended. Contact appdev@teamimpact.org if you think that’s a mistake.',
               });
             }
+            // The two-factor plugin only asks for a code after a password sign-in, so a Google or
+            // Apple sign-in would skip it: once a recruiter has turned two-factor on, they sign in
+            // with their password (two-factor.ts). Before that, the session they get can only
+            // reach `GET /me` and the set-up, which asks for their password.
+            if (row?.twoFactorEnabled && requiresTwoFactor(row.userType) && socialPath(ctx?.path)) {
+              throw new APIError('FORBIDDEN', {
+                code: 'PASSWORD_SIGN_IN_REQUIRED',
+                message:
+                  'Recruiters sign in with email, password and an authenticator app. No password yet? Use “Forgot your password?” to set one.',
+              });
+            }
           },
         },
       },
     },
 
-    plugins: [expo()],
+    // Two-factor sign-in (TOTP and backup codes), required for recruiters: ./two-factor.ts.
+    plugins: [expo(), twoFactorPlugin()],
   });
 };
 

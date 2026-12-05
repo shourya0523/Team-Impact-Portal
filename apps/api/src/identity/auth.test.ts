@@ -258,7 +258,11 @@ describe('email verification and sign-in', () => {
     expect(res.statusCode).toBe(200);
     const [cookie] = res.cookies;
     expect(cookie).toMatchObject({ name: 'ti.session_token', httpOnly: true, sameSite: 'Lax' });
-    expect((await whoami(cookieOf(res))).json()).toEqual({ id: user!.id, userType: 'athlete' });
+    expect((await whoami(cookieOf(res))).json()).toEqual({
+      id: user!.id,
+      userType: 'athlete',
+      twoFactorPending: false,
+    });
   });
 
   it('gives the same answer for a wrong password and an unknown email', async () => {

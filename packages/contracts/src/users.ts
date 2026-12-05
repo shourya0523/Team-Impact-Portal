@@ -31,8 +31,27 @@ export const Me = UserSummary.extend({
   teamIds: z.array(Id),
   notificationPrefs: NotificationPrefs,
   createdAt: Timestamp,
+  /** Whether sign-in asks for an authenticator-app code (two-factor sign-in is on). */
+  twoFactorEnabled: z.boolean(),
+  /**
+   * Whether this account must turn two-factor sign-in on (recruiters). While it is required and
+   * not enabled, every route but `GET /me` answers 403 `two_factor_required`.
+   */
+  twoFactorRequired: z.boolean(),
 });
 export type Me = z.infer<typeof Me>;
+
+/**
+ * Who must turn on two-factor sign-in before using the API: recruiters, who are let in on a
+ * verified partner-domain email with no staff approval. Staff aren't here yet: they also use the
+ * athlete app, which has no two-factor screens (docs/real-api-migration.md).
+ */
+export const TWO_FACTOR_ROLES: readonly Role[] = ['recruiter'];
+export const requiresTwoFactor = (role: Role) => TWO_FACTOR_ROLES.includes(role);
+
+/** True while the account can only set up two-factor sign-in, and do nothing else. */
+export const mustSetUpTwoFactor = (me: Pick<Me, 'twoFactorEnabled' | 'twoFactorRequired'>) =>
+  me.twoFactorRequired && !me.twoFactorEnabled;
 
 export const UpdateMeRequest = z.object({
   firstName: PersonName.optional(),

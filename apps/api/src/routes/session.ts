@@ -5,6 +5,7 @@ import {
   CURRENT_TERMS_VERSION,
   Me,
   mustAcceptTerms,
+  requiresTwoFactor,
   SignOutRequest,
   TermsStatus,
   UpdateMeRequest,
@@ -38,6 +39,7 @@ export const meOf = async (db: Db, userId: string): Promise<Me | undefined> => {
       email: users.email,
       notificationPrefs: users.notificationPrefs,
       createdAt: users.createdAt,
+      twoFactorEnabled: users.twoFactorEnabled,
     })
     .from(users)
     .where(eq(users.id, userId));
@@ -48,6 +50,8 @@ export const meOf = async (db: Db, userId: string): Promise<Me | undefined> => {
     teamIds: await teamIdsOf(db, u.id),
     notificationPrefs: withDefaults(u.notificationPrefs),
     createdAt: u.createdAt.toISOString(),
+    twoFactorEnabled: u.twoFactorEnabled,
+    twoFactorRequired: requiresTwoFactor(u.userType),
   };
 };
 
@@ -110,8 +114,10 @@ export const registerSessionRoutes = (app: ZodApp, { db, guards }: RealRouteDeps
     return reply.status(204).send();
   });
 
+  // The one route a recruiter can read before setting up two-factor sign-in: `twoFactorRequired`
+  // and `twoFactorEnabled` tell the portal to send them to set it up.
   app.get('/me', { schema: { response: { 200: Me } } }, async (request) =>
-    me((await viewer(request)).id),
+    me((await viewer(request, { beforeTwoFactor: true })).id),
   );
 
   /**

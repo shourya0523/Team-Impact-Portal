@@ -11,13 +11,15 @@
 //
 // Refusals and messages are the mock's, word for word, so clients see the same errors on both:
 // 401 "Sign in first", 403 for a suspended company, 403 for a suspended account, 403 for a role.
+// The real API adds one the mock doesn't have: 403 `two_factor_required` for a recruiter who hasn't
+// set up two-factor sign-in (the mock has no second factor; its recruiters count as set up).
 // =============================================================================================
 import { and, eq, gt } from 'drizzle-orm';
 import type { FastifyRequest } from 'fastify';
 import type { Actor, Role } from '@team-impact/contracts';
 import type { Db } from '../db/client';
 import { authSessions, communities, memberships, orgs, users } from '../db/schema';
-import type { Authenticate } from '../identity/session';
+import { type Authenticate, TWO_FACTOR_REQUIRED } from '../identity/session';
 import { httpError } from '../zod';
 
 export { httpError };
@@ -50,9 +52,20 @@ export interface Viewer {
   collegeId: string | null;
 }
 
+export interface ViewerOptions {
+  /**
+   * Let in a recruiter who hasn't set up two-factor sign-in yet. Only `GET /me` does, so the
+   * portal can see that and send them to set it up; every other route refuses them.
+   */
+  beforeTwoFactor?: boolean;
+}
+
 export interface Guards {
-  /** The signed-in, allowed account, or throws 401/403 with the mock's message. */
-  viewer: (request: FastifyRequest) => Promise<Viewer>;
+  /**
+   * The signed-in, allowed account, or throws 401/403 with the mock's message. A recruiter without
+   * two-factor sign-in gets 403 `two_factor_required` (identity/two-factor.ts).
+   */
+  viewer: (request: FastifyRequest, options?: ViewerOptions) => Promise<Viewer>;
   /** `viewer`, then 403 "Not available for your role" unless their role is one of `roles`. */
   requireRole: (request: FastifyRequest, ...roles: Role[]) => Promise<Viewer>;
 }
@@ -118,7 +131,10 @@ export const realGuards = ({ db, authenticate }: GuardDeps): Guards => {
   const selectViewer = () =>
     db.select(viewerColumns).from(users).leftJoin(orgs, eq(orgs.id, users.orgId));
 
-  const viewer = async (request: FastifyRequest): Promise<Viewer> => {
+  const viewer = async (
+    request: FastifyRequest,
+    { beforeTwoFactor = false }: ViewerOptions = {},
+  ): Promise<Viewer> => {
     // Read who the cookie names before `authenticate`, which deletes a blocked account's sessions,
     // so a suspension can be explained with the mock's 403 rather than a bare 401.
     const token = sessionToken(request);
@@ -133,6 +149,13 @@ export const realGuards = ({ db, authenticate }: GuardDeps): Guards => {
 
     const session = await authenticate(request);
     if (session) {
+      if (session.twoFactorPending && !beforeTwoFactor) {
+        throw httpError(
+          TWO_FACTOR_REQUIRED.status,
+          TWO_FACTOR_REQUIRED.message,
+          TWO_FACTOR_REQUIRED.code,
+        );
+      }
       if (named && named.id === session.id) return toViewer(named);
       const [row] = await selectViewer().where(eq(users.id, session.id));
       if (row) return toViewer(row);

@@ -47,6 +47,11 @@ export const ERROR_CODES = [
   'validation_error',
   'unauthenticated',
   'forbidden',
+  /**
+   * 403 for a recruiter who hasn't set up two-factor sign-in yet: every route but `GET /me`
+   * answers this until they do. The portal sends them to set it up (`Me.twoFactorEnabled`).
+   */
+  'two_factor_required',
   'not_found',
   'conflict',
   'rate_limited',

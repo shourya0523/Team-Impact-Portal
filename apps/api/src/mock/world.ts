@@ -15,6 +15,7 @@ import {
   type RecruiterList,
   type RecruiterListDetail,
   type RecruiterNote,
+  requiresTwoFactor,
   type StaffCommunity,
   type TeamSummary,
   type TrackedEvent,
@@ -181,6 +182,10 @@ export class MockWorld {
     teamIds: this.teamIdsOf(u.id),
     notificationPrefs: this.notificationPrefs.get(u.id) ?? DEFAULT_PREFS,
     createdAt: u.createdAt,
+    // The mock has no second factor: everyone who needs one counts as set up, so the portal goes
+    // straight in. The set-up and code screens run against the real API (VITE_AUTH=real).
+    twoFactorEnabled: requiresTwoFactor(u.role),
+    twoFactorRequired: requiresTwoFactor(u.role),
   });
 
   teamSummary = (teamId: string): TeamSummary => {

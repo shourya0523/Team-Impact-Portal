@@ -50,6 +50,9 @@ export const users = pgTable(
     emailVerifiedAt: at('email_verified_at'),
     // Avatar URL (Better Auth's `image`).
     image: text('image'),
+    // Better Auth's two-factor plugin: true once an authenticator app is confirmed with a code
+    // (auth_two_factors). Recruiters can't use the portal until it is (src/identity/two-factor.ts).
+    twoFactorEnabled: boolean('two_factor_enabled').notNull().default(false),
     status: userStatus('status').notNull().default('active'),
     // Requires a published card; enforced in the access layer.
     openToRecruiting: boolean('open_to_recruiting').notNull().default(false),

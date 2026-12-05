@@ -561,6 +561,29 @@ describe('Google: existing accounts', () => {
       .where(eq(schema.users.email, 'jo@northbeam.com'));
     expect(succeeded(await comeBack('google', await signIn()))).toBe(false);
   });
+
+  it('refuses a recruiter with two-factor sign-in on, which Google would skip', async () => {
+    await addCompany(['northbeam.com']);
+    tokenClaims.google = googleClaims({ email: 'jo@northbeam.com', sub: 'g-10' });
+    expect(
+      succeeded(await comeBack('google', await begin('google', { accountType: 'recruiter' }))),
+    ).toBe(true);
+    // Two-factor turned on (two-factor.ts): only a password sign-in can ask for the code.
+    await db
+      .update(schema.users)
+      .set({ twoFactorEnabled: true })
+      .where(eq(schema.users.email, 'jo@northbeam.com'));
+    const res = await comeBack(
+      'google',
+      await post('/api/auth/sign-in/social', {
+        provider: 'google',
+        callbackURL: DONE,
+        errorCallbackURL: OOPS,
+      }),
+    );
+    expect(errorOf(res)).toBe('PASSWORD_SIGN_IN_REQUIRED');
+    expect(res.cookies.filter((c) => c.name.includes('session_token') && c.value)).toHaveLength(0);
+  });
 });
 
 // Apple -------------------------------------------------------------------------------------------
