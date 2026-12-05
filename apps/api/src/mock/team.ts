@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import {
   QR_SHORT_CODE_ALPHABET,
   QrShortCode,
@@ -17,7 +17,15 @@ import {
   can,
 } from '@team-impact/contracts';
 import { isReadableTeamColor } from '@team-impact/ui-tokens';
-import { isLastActiveCoach } from '../policy';
+import { hashInviteToken } from '../coach-invites';
+import {
+  INVITE_DAYS,
+  inviteResendRefusal,
+  inviteSendRefusal,
+  inviteUsableRefusal,
+  isLastActiveCoach,
+  isPendingInvite,
+} from '../policy';
 import { notify } from './activity';
 import { id, summaryOf, USERS, type MockUser } from './fixtures';
 import { sendEmail } from './outbox';
@@ -78,7 +86,6 @@ export interface MockChild {
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const LIFETIME_HOURS: Record<QrCodeLifetime, number> = { tonight: 6, day: 24, week: 24 * 7 };
-const INVITE_DAYS = 7;
 
 /** Phones parents chose to give their team's coaches. Email comes from the account. */
 export const PARENT_PHONES: Record<string, string> = {
@@ -91,8 +98,8 @@ const LACROSSE = id(202);
 
 const newToken = () => randomBytes(24).toString('base64url');
 
-/** Invites store only this hash; the raw token exists only in the emailed link (data model: token_hash). */
-export const hashInviteToken = (token: string) => createHash('sha256').update(token).digest('hex');
+/** Invites store only this hash (`../coach-invites.ts`); the raw token exists only in the emailed link. */
+export { hashInviteToken };
 
 /** What the invite email links to: the athlete app's `/invite/[token]` screen. */
 export const inviteLink = (token: string) => `teamimpact://invite/${token}`;
@@ -690,8 +697,7 @@ export const coachInviteView = (world: MockWorld, invite: MockCoachInvite): Coac
   createdAt: invite.createdAt,
 });
 
-const isPending = (invite: MockCoachInvite, now = Date.now()) =>
-  invite.acceptedAt === null && invite.revokedAt === null && Date.parse(invite.expiresAt) > now;
+const isPending = (invite: MockCoachInvite, now = Date.now()) => isPendingInvite(invite, now);
 
 export const pendingCoachInvites = (world: MockWorld, teamId: string) =>
   world.coachInvites.filter((i) => i.teamId === teamId && isPending(i));
@@ -705,15 +711,15 @@ export const createCoachInvite = (
 ): { error: string; status: number } | { invite: MockCoachInvite; token: string } => {
   const t = world.teams.find((x) => x.id === teamId);
   if (!t) return { error: 'No such team', status: 404 };
-  if (t.status === 'archived') return { error: 'Restore the team first', status: 400 };
-  const alreadyCoach = world.teamMembers.some((m) => {
-    const member = world.user(m.userId);
-    return m.teamId === teamId && member?.role === 'coach' && member.email === email;
+  const refusal = inviteSendRefusal({
+    teamStatus: t.status,
+    alreadyCoach: world.teamMembers.some((m) => {
+      const member = world.user(m.userId);
+      return m.teamId === teamId && member?.role === 'coach' && member.email === email;
+    }),
+    pendingToSameEmail: pendingCoachInvites(world, teamId).some((i) => i.email === email),
   });
-  if (alreadyCoach) return { error: 'Already a coach on this team', status: 409 };
-  if (pendingCoachInvites(world, teamId).some((i) => i.email === email)) {
-    return { error: 'An invite to this email is already waiting', status: 409 };
-  }
+  if (refusal) return { error: refusal.message, status: refusal.status };
   const token = newToken();
   const invite: MockCoachInvite = {
     id: world.newId(),
@@ -745,14 +751,12 @@ export const usableInvite = (
   const hash = hashInviteToken(token);
   const invite = world.coachInvites.find((i) => i.tokenHash === hash);
   if (!invite) return { status: 404, message: 'No such invite' };
-  if (invite.revokedAt) return { status: 410, message: 'This invite was withdrawn' };
-  if (invite.acceptedAt) return { status: 410, message: 'This invite has already been used' };
-  if (Date.parse(invite.expiresAt) <= now) {
-    return { status: 410, message: 'This invite has expired. Ask Team Impact to resend it' };
-  }
-  if (world.teams.find((t) => t.id === invite.teamId)?.status === 'archived') {
-    return { status: 410, message: 'This team is archived. Ask Team Impact to restore it' };
-  }
+  const problem = inviteUsableRefusal(
+    invite,
+    world.teams.find((t) => t.id === invite.teamId)?.status === 'archived',
+    now,
+  );
+  if (problem) return { status: 410, message: problem.message };
   return invite;
 };
 
@@ -776,15 +780,14 @@ export const resendCoachInvite = (
   u: MockUser,
   old: MockCoachInvite,
 ): { error: string; status: number } | { invite: MockCoachInvite; token: string } => {
-  if (old.acceptedAt) return { error: 'Already accepted', status: 400 };
-  if (old.revokedAt) {
-    return { error: 'This invite was withdrawn. Send a new one instead', status: 409 };
-  }
-  // An older invite stays history once replaced, even if it expired rather than being revoked.
-  const newer = world.coachInvites
-    .slice(world.coachInvites.indexOf(old) + 1)
-    .some((i) => i.teamId === old.teamId && i.email === old.email);
-  if (newer) return { error: 'A newer invite already went to this email', status: 409 };
+  const refusal = inviteResendRefusal({
+    acceptedAt: old.acceptedAt,
+    revokedAt: old.revokedAt,
+    newerToSameEmail: world.coachInvites
+      .slice(world.coachInvites.indexOf(old) + 1)
+      .some((i) => i.teamId === old.teamId && i.email === old.email),
+  });
+  if (refusal) return { error: refusal.message, status: refusal.status };
   const pending = isPending(old);
   if (pending) old.revokedAt = new Date().toISOString();
   const result = createCoachInvite(world, u, old.teamId, old.email);
