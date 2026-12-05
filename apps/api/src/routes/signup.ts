@@ -361,8 +361,7 @@ const inviteRefusal = async (db: Db, rawToken: string) => {
     .innerJoin(teams, eq(teams.id, coachInvites.teamId))
     .where(eq(coachInvites.tokenHash, hashInviteToken(rawToken)));
   return (
-    inviteProblem(row && { ...row.invite, teamStatus: row.teamStatus }) ??
-    inviteProblem(undefined)
+    inviteProblem(row && { ...row.invite, teamStatus: row.teamStatus }) ?? inviteProblem(undefined)
   );
 };
 
