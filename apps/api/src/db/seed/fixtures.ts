@@ -259,6 +259,9 @@ export const fixtureRows = (now = Date.now()) => {
       experience: face.experience,
       skills: face.skills,
       lookingFor: face.lookingFor,
+      // Each version keeps the name it was published with (routes/cards.ts publish).
+      firstName: face.firstName,
+      lastName: face.lastName,
     },
     ...overrides,
   });

@@ -14,6 +14,7 @@ import type { Db } from '../db/client';
 import { authSessions, consentRecords, deviceTokens, users } from '../db/schema';
 import { termsAcceptProblem, termsFlags } from '../policy';
 import type { ZodApp } from '../zod';
+import { renameCardDraft } from './cards';
 import { httpError, teamIdsOf } from './context';
 import type { RealRouteDeps } from './deps';
 import { summaryOf } from './team-rows';
@@ -143,9 +144,11 @@ export const registerSessionRoutes = (app: ZodApp, { db, guards }: RealRouteDeps
           .where(eq(users.id, u.id));
       }
       if (firstName !== undefined || lastName !== undefined) {
-        // TODO(real-api): call renameCardDraft after rename (profiles-cards branch). Once
-        // `routes/cards.ts` exports it: `await renameCardDraft(db, u.id, { firstName, lastName })`,
-        // so a name waiting in an unpublished card draft follows the account's new name.
+        // A name waiting in an unpublished card draft follows the account's new name.
+        await renameCardDraft(db, u.id, {
+          firstName: firstName ?? u.firstName,
+          lastName: lastName ?? u.lastName,
+        });
       }
       return me(u.id);
     },
