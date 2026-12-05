@@ -24,11 +24,12 @@ const YEARS = [2027, 2028, 2029, 2030];
  */
 export default function Request() {
   const styles = useStyles();
-  const { teamId, teamName, division, teamColor } = useLocalSearchParams<{
+  const { teamId, teamName, division, teamColor, teamLogo } = useLocalSearchParams<{
     teamId: string;
     teamName: string;
     division?: string;
     teamColor?: string;
+    teamLogo?: string;
   }>();
   const { role, me } = useRole();
   const [classYear, setClassYear] = useState<number | null>(null);
@@ -94,6 +95,7 @@ export default function Request() {
       <TeamBanner
         eyebrow={role === 'parent' ? 'Asking to join with your child' : 'Asking to join'}
         name={teamName ?? ''}
+        logoUrl={teamLogo || null}
         sub={division ? `Division ${division}` : undefined}
       />
       <View style={styles.page}>

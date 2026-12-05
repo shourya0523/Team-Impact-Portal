@@ -108,6 +108,7 @@ function Accept({ token, invite }: { token: string; invite: CoachInvitePreview }
               decorative
               name={teamName}
               initials={monogram(teamName)}
+              uri={invite.team.logoUrl}
               size={CREST}
               lead
             />
