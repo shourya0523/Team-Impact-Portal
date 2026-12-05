@@ -29,7 +29,9 @@ describeBackends('safety', 'reports', (h) => {
       const staff = await athlete.app.signInAs('staff');
       const tickets = await staff.get('/staff/moderation/tickets');
       expect(tickets.status).toBe(200);
-      const ticket = tickets.body.find((t: { target: { id: string } }) => t.target.id === COACH_POST);
+      const ticket = tickets.body.find(
+        (t: { target: { id: string } }) => t.target.id === COACH_POST,
+      );
       expect(ticket).toMatchObject({
         status: 'open',
         reportCount: 1,
@@ -45,18 +47,21 @@ describeBackends('safety', 'reports', (h) => {
     },
   );
 
-  h.itNeeds(['posts', 'communities'])('hides the reported post from the reporter only', async () => {
-    const athlete = await h.signInAs('athlete');
-    expect(postIds((await athlete.get('/feed')).body)).toContain(COACH_POST);
-    const sent = await athlete.post('/reports', {
-      target: { kind: 'post', id: COACH_POST },
-      reason: 'bullying',
-    });
-    expect(sent.status).toBe(201);
-    expect(postIds((await athlete.get('/feed')).body)).not.toContain(COACH_POST);
-    const parent = await athlete.app.signInAs('parent');
-    expect(postIds((await parent.get('/feed')).body)).toContain(COACH_POST);
-  });
+  h.itNeeds(['posts', 'communities'])(
+    'hides the reported post from the reporter only',
+    async () => {
+      const athlete = await h.signInAs('athlete');
+      expect(postIds((await athlete.get('/feed')).body)).toContain(COACH_POST);
+      const sent = await athlete.post('/reports', {
+        target: { kind: 'post', id: COACH_POST },
+        reason: 'bullying',
+      });
+      expect(sent.status).toBe(201);
+      expect(postIds((await athlete.get('/feed')).body)).not.toContain(COACH_POST);
+      const parent = await athlete.app.signInAs('parent');
+      expect(postIds((await parent.get('/feed')).body)).toContain(COACH_POST);
+    },
+  );
 
   it('refuses a duplicate with 409, but collects other people’s reports into one ticket', async () => {
     const athlete = await h.signInAs('athlete');

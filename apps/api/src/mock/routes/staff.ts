@@ -12,7 +12,6 @@ import {
 import {
   ALREADY_DECIDED,
   authorActionToTake,
-  noAuthorMessage,
   officialRefusal,
   ticketDecision,
 } from '../../policy';

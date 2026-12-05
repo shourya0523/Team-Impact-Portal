@@ -25,10 +25,10 @@ export const PORTED: Record<Area, boolean> = {
   notifications: false,
   recruiter: false,
   lists: false,
-  staff: false,
-  'staff-admin': false,
-  'staff-tools': false,
-  safety: false,
+  staff: true,
+  'staff-admin': true,
+  'staff-tools': true,
+  safety: true,
 };
 
 /** Whether every area in `areas` runs on the database: ported, or listed in `TEST_PORTED`. */
