@@ -38,6 +38,27 @@ What area PRs build on. Each area PR edits only its own `apps/api/src/routes/<ar
 - **Tests** (`src/test/README.md`). `describeBackends(areas, title, h => …)` runs a block on the mock and, once its areas are ported, on PGlite seeded from the mock fixtures with real Better Auth sessions (`h.signInAs(role)`). The hard-rule tests moved to `src/test/hard-rules.test.ts`.
 - **Schema** (`0006_schema_gaps`, with `drizzle/down/0006_schema_gaps.sql`): see the map below.
 
+### Phase 3: profiles, cards, uploads (branch `real-api/profiles-cards`)
+
+- **Routes.** `routes/profiles.ts` (`/profiles/:id`, `/children`, `/children/:id`, `/me/settings`, `/me/consent-history`) and `routes/cards.ts` (`/cards/me*`), with shared queries in `routes/profile-data.ts`. `routes/uploads.ts` registers nothing: `routes/media.ts` already serves every upload path.
+- **Cards in tables** (migration `0008_card_versions`). A card is one `cards` row per published version. The live one is the athlete's newest non-draft row: `published`, or `archived` once unpublished or replaced (at most one `published` row per athlete). Unsaved edits are one `draft` row (version 0, `payload` holds the partial). `published_at` orders the history. The email shared on the card is `users.contact_email`; phone and LinkedIn are `users.phone` / `linkedin_url`; who sees what is `contact_visibility`; open to recruiting is `users.open_to_recruiting`. Each version keeps the name it was published with, but the live card always shows the account's current name.
+- **A pending resume reading** is a `media` row (`purpose = 'resume'`, `parse_status` `parsed` or `failed`, the reading in `parsed_payload`, no file). Confirming sets `confirmed` and clears the payload; discarding or a new upload deletes it. Nothing in it reaches the draft or anyone else until the athlete confirms.
+- **Rules** moved out of the mock into `src/policy` (`cards.ts`, `profiles.ts`, `resume-text.ts`).
+- **Other areas touching cards.** `PATCH /me` (session) should call `renameCardDraft` (`routes/cards.ts`) after renaming. Recruiter reads of a card should use `liveCards` / `faceOf` / `cardFactsOf` (`routes/profile-data.ts`) and the same `can()` facts; recruiters see only `status = 'published'` rows of athletes with `open_to_recruiting`.
+
+### Uploads: mock and real
+
+One implementation per path: the real one is `routes/media.ts`. What a client can notice:
+
+|                                       | Mock                                           | Real                                                                                                           |
+| ------------------------------------- | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| The signed URL                        | `PUT /mock-storage/:id` on this API, in memory | a presigned bucket URL, with a `content-length` header too                                                     |
+| `GET /media/:id`                      | `200` with the bytes                           | `302` to a short-lived signed URL (images follow it; send the session cookie only to the API)                  |
+| Child photo `photoUrl`                | `<origin>/media/:id`                           | the same, built from the request's origin (behind the `/api` prefix proxy it lacks `/api`: see open questions) |
+| Child photo and blocks                | not across a block with the parent             | the same (added to `media.ts`)                                                                                 |
+| Error messages                        |                                                | the same (the "Only the child’s parent…" message now matches)                                                  |
+| Resume uploads (`purpose = 'resume'`) | not used by the app                            | a signed file is never served; the card's resume reading uses `POST /cards/me/resume`, which keeps no file     |
+
 ## Collection → table map
 
 Every `MockWorld` collection (`apps/api/src/mock/world.ts`) and where its data lives in Postgres. "Gap" rows were added by `0006_schema_gaps`. "Decide" rows have no table on purpose or need a product call before their area is ported.
