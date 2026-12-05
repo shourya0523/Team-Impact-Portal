@@ -28,7 +28,7 @@ export default function TermsUpdate() {
   const styles = useStyles();
   const tone = useTone('navy');
   const insets = useSafeAreaInsets();
-  const { role, ready, setMe, setRole } = useRole();
+  const { role, ready, signOut: endSession } = useRole();
   const [acceptTerms, setAcceptTerms] = useState(false);
   const [parentAgreed, setParentAgreed] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -56,9 +56,7 @@ export default function TermsUpdate() {
   };
 
   const signOut = () => {
-    void api.signOut().catch(() => undefined);
-    setMe(null);
-    setRole(null);
+    void endSession();
     router.replace('/welcome');
   };
 

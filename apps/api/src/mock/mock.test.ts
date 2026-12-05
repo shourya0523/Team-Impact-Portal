@@ -57,6 +57,16 @@ describe('mock API: session', () => {
     const res = await app.inject({ method: 'POST', url: '/auth/dev-sign-in', payload: {} });
     expect(res.statusCode).toBe(404);
   });
+
+  it('tells the clients to show dev sign-in only on the mock API, whatever the flags say', async () => {
+    const flags = { identitySearch: true, medicalCommunities: true, devSignIn: true };
+    for (const mock of [true, false]) {
+      const app = await buildApp({ sessionSecret: 'x'.repeat(32), corsOrigins: [], mock, flags });
+      const res = await app.inject({ method: 'GET', url: '/config/flags' });
+      expect(res.json().devSignIn, `mock: ${mock}`).toBe(mock);
+      await app.close();
+    }
+  });
 });
 
 describe('mock API: recruiter search', () => {

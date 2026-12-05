@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { Image, View, useWindowDimensions } from 'react-native';
 import { spacing } from '@team-impact/ui-tokens';
 import { BrandRow, Col, FlowTitle } from '@/components/start/kit';
+import { useRole } from '@/navigation/role';
 import { Button, LitEdge, Text, makeStyles } from '@/ui';
 
 // Team Impact photo supplied by the project owner, who confirmed consent for its use here.
@@ -26,6 +27,8 @@ export default function Welcome() {
   // Exactly one screen tall, so the photo shrinks into the space left instead of the page
   // scrolling (inside a ScrollView, flex alone has no height to shrink against).
   const { height } = useWindowDimensions();
+  // The mock API signs in by picking a role; the real one with email and password.
+  const { devSignIn } = useRole();
   return (
     <Screen
       flush
@@ -40,6 +43,12 @@ export default function Welcome() {
             variant="secondary"
             icon="qr"
             onPress={() => router.push('/scan')}
+          />
+          <Button
+            label={devSignIn ? 'Mock sign-in' : 'I already have an account'}
+            variant="ghost"
+            size="sm"
+            onPress={() => router.push(devSignIn ? '/dev-sign-in' : '/sign-in')}
           />
         </>
       }
@@ -74,17 +83,9 @@ export default function Welcome() {
         </Col>
       </View>
       {__DEV__ && (
-        // Dev builds only, on one row so they don't push the page past the screen. The two text
-        // buttons take their own width; Mock sign-in gets the rest, so its label stays on one line.
+        // Dev builds only, on one row so they don't push the page past the screen.
         <Col style={styles.dev}>
           <View style={styles.row}>
-            <Button
-              label="Mock sign-in"
-              variant="secondary"
-              size="sm"
-              stretch
-              onPress={() => router.push('/dev-sign-in')}
-            />
             <Button
               label="Card demo"
               variant="ghost"

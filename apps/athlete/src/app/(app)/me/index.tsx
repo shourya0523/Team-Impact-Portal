@@ -37,7 +37,7 @@ const cardStatus = (card: MyCard | null) =>
  */
 export default function Me() {
   const styles = useStyles();
-  const { role, me, setRole, setMe } = useRole();
+  const { role, me, signOut } = useRole();
   const { preference, setPreference } = useThemePreference();
   const holder = !!role && hasImpactCard(role);
   // Your own profile names your team (or a recruiter's company); your card gives the photo, class
@@ -135,10 +135,8 @@ export default function Me() {
           title="Sign out / switch role"
           quiet
           onPress={() => {
-            // Clear the session cookie too; go to the landing page even if the API is down.
-            void api.signOut().catch(() => undefined);
-            setMe(null);
-            setRole(null);
+            // End the session too; go to the landing page even if the API is down.
+            void signOut();
             router.replace('/welcome');
           }}
         />
