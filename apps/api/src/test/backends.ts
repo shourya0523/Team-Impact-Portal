@@ -23,6 +23,7 @@ import { createMemoryMailer } from '../identity/mailer';
 import { type MockUser, NEWCOMERS, SIGN_IN_AS } from '../mock/fixtures';
 import { SESSION_COOKIE } from '../mock/routes/context';
 import { MockWorld } from '../mock/world';
+import type { Screen } from '../moderation';
 import type { Area } from '../routes';
 import { createMemoryStorage } from '../storage/memory';
 import type { ZodApp } from '../zod';
@@ -41,6 +42,11 @@ const ALL_ON: FeatureFlags = { identitySearch: true, medicalCommunities: true };
 
 /** Who to sign in as: a role's fixture user (`SIGN_IN_AS`), or any fixture user. */
 export type Who = Role | MockUser;
+
+export interface StartOptions {
+  flags?: FeatureFlags;
+  screen?: Screen;
+}
 
 export interface SignInOptions {
   /** With a role: the fixture newcomer on no team yet (`NEWCOMERS`). */
@@ -66,12 +72,15 @@ export type It = (name: string, fn: () => Promise<void> | void, timeout?: number
 
 export interface Harness {
   backend: BackendName;
-  /** A fresh app on a fresh fixture world (the mock's world, or a reseeded database). */
-  start: (options?: { flags?: FeatureFlags }) => Promise<BackendApp>;
+  /**
+   * A fresh app on a fresh fixture world (the mock's world, or a reseeded database). `screen`
+   * replaces the moderation screen (by default everything non-staff is held for review).
+   */
+  start: (options?: StartOptions) => Promise<BackendApp>;
   /** `start()` then `signInAs(who)`: the usual first line of a test. */
   signInAs: (
     who: Who,
-    options?: SignInOptions & { flags?: FeatureFlags },
+    options?: SignInOptions & StartOptions,
   ) => Promise<Agent & { app: BackendApp }>;
   /**
    * `it` for a test that needs more areas than its block: skipped on the database until those are
@@ -92,8 +101,8 @@ const userFor = (who: Who, newcomer: boolean): MockUser => {
 // Mock -------------------------------------------------------------------------------------------
 
 const mockHarness = (closeLater: (close: () => Promise<void>) => void) => ({
-  start: async ({ flags = ALL_ON }: { flags?: FeatureFlags } = {}): Promise<BackendApp> => {
-    const world = new MockWorld(flags);
+  start: async ({ flags = ALL_ON, screen }: StartOptions = {}): Promise<BackendApp> => {
+    const world = new MockWorld(flags, { screen });
     const app = await buildApp({
       sessionSecret: SECRET,
       corsOrigins: [],
@@ -143,7 +152,7 @@ const realHarness = (closeLater: (close: () => Promise<void>) => void) => {
     dispose: async () => {
       if (testDb) await (await testDb).close();
     },
-    start: async ({ flags = ALL_ON }: { flags?: FeatureFlags } = {}): Promise<BackendApp> => {
+    start: async ({ flags = ALL_ON, screen }: StartOptions = {}): Promise<BackendApp> => {
       const db = await database();
       await reseed(db);
       const app = await buildApp({
@@ -151,6 +160,7 @@ const realHarness = (closeLater: (close: () => Promise<void>) => void) => {
         corsOrigins: [PORTAL],
         db: db.db,
         flags,
+        ...(screen ? { screen } : {}),
         identity: {
           db: db.db,
           secret: SECRET,
@@ -205,8 +215,8 @@ export const backendHarness = (
   return {
     backend,
     start: impl.start,
-    signInAs: async (who, { flags, ...options } = {}) => {
-      const app = await impl.start({ flags });
+    signInAs: async (who, { flags, screen, ...options } = {}) => {
+      const app = await impl.start({ flags, screen });
       return { ...(await app.signInAs(who, options)), app };
     },
     itNeeds: (more) => (backend === 'mock' || isPorted([...areas, ...more]) ? it : it.skip),
