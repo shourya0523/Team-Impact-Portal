@@ -282,6 +282,7 @@ export const fixtureRows = (now = Date.now()) => {
       ...(p.opportunity ? { opportunity: p.opportunity } : {}),
     },
     status: moderation(p.moderation),
+    likeCount: p.likeCount,
     createdAt: date(p.createdAt),
   }));
 
@@ -294,7 +295,8 @@ export const fixtureRows = (now = Date.now()) => {
     createdAt: date(c.createdAt),
   }));
 
-  // `goingCount` is a fixture number, not real RSVPs, so no rsvps rows.
+  // `goingCount` and `likeCount` are fixture numbers, not real RSVPs or rallies, so they seed the
+  // counters and no rsvps or reactions rows.
   const events: Row<typeof schema.events>[] = fx.EVENTS.map((e) => ({
     id: e.id,
     communityId: e.communityId,
@@ -305,6 +307,7 @@ export const fixtureRows = (now = Date.now()) => {
     endsAt: e.endsAt ? date(e.endsAt) : null,
     location: e.location,
     status: moderation(e.moderation),
+    goingCount: e.goingCount,
     createdAt: date(e.createdAt),
   }));
 
