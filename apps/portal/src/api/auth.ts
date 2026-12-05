@@ -70,7 +70,6 @@ export type RecruiterSignUp = {
   password: string;
   firstName: string;
   lastName: string;
-  birthDate: string;
 };
 
 /**
@@ -86,7 +85,6 @@ export const signUpRecruiter = async (body: RecruiterSignUp): Promise<SignUpRefu
       name: body.firstName,
       lastName: body.lastName,
       accountType: 'recruiter',
-      birthDate: body.birthDate,
       acceptTerms: true,
     },
   });

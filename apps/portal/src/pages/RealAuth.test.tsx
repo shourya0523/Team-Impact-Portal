@@ -45,7 +45,6 @@ const fillForm = () => {
   type('First name', 'Elena');
   type('Last name', 'Ward');
   type('Work email', 'elena@northbeam.com');
-  type(/^Birth date/, '19900421');
   type(/^Password/, 'a long enough password');
   fireEvent.click(screen.getByRole('checkbox'));
 };
@@ -69,9 +68,11 @@ describe('portal sign-up with real auth', () => {
       email: 'elena@northbeam.com',
       name: 'Elena',
       lastName: 'Ward',
-      birthDate: '1990-04-21',
       acceptTerms: true,
     });
+    // Recruiters are adults by role: the form asks no birth date and sends none.
+    expect(bodies[0]).not.toHaveProperty('birthDate');
+    expect(screen.queryByLabelText(/^Birth date/)).toBeNull();
   });
 
   it('shows a refused email, with the server message, next to the email field', async () => {
@@ -92,19 +93,6 @@ describe('portal sign-up with real auth', () => {
     );
   });
 
-  it('shows a refused birth date next to the birth date field', async () => {
-    fakeApi({
-      status: 400,
-      body: { code: 'SIGNUP_REFUSED', field: 'birthDate', message: 'Recruiters must be 18.' },
-    });
-    await load('real');
-    fillForm();
-    fireEvent.click(await screen.findByRole('button', { name: 'Create account' }));
-    const message = await screen.findByText('Recruiters must be 18.');
-    expect(message.closest('.ti-field')?.querySelector('input')?.id).toBe(
-      screen.getByLabelText(/^Birth date/).id,
-    );
-  });
 });
 
 describe('portal sign-up in dev mode', () => {

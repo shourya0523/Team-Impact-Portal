@@ -200,23 +200,16 @@ export const SignInCode = ({
   );
 };
 
-/** `YYYY-MM-DD` from what people type: digits only, dashes added as they go. */
-const formatDateInput = (raw: string) => {
-  const digits = raw.replace(/\D/g, '').slice(0, 8);
-  return [digits.slice(0, 4), digits.slice(4, 6), digits.slice(6, 8)].filter(Boolean).join('-');
-};
-
 /**
  * "/sign-up" (real auth): recruiters at partner companies. The work email's domain must belong to
- * a company staff registered, and the birth date is asked for like in the app (nobody under 18
- * can be a recruiter). The API's refusals show next to their field. Nobody is signed in until
- * the emailed link is opened (`/verified`).
+ * a company staff registered. No birth date is asked: recruiters are adults by role, like coaches
+ * and staff. The API's refusals show next to their field. Nobody is signed in until the emailed
+ * link is opened (`/verified`).
  */
 export const RecruiterSignUpPage = () => {
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
-  const [birthDate, setBirthDate] = useState('');
   const [password, setPassword] = useState('');
   const [acceptTerms, setAcceptTerms] = useState(false);
   const [refusal, setRefusal] = useState<SignUpRefusal | null>(null);
@@ -229,7 +222,6 @@ export const RecruiterSignUpPage = () => {
     lastName.trim() &&
     email.includes('@') &&
     !personal &&
-    /^\d{4}-\d{2}-\d{2}$/.test(birthDate) &&
     password.length >= 12 &&
     acceptTerms;
   const at = (field: string) => (refusal?.field === field ? refusal.message : undefined);
@@ -244,7 +236,6 @@ export const RecruiterSignUpPage = () => {
         password,
         firstName: firstName.trim(),
         lastName: lastName.trim(),
-        birthDate,
       });
       if (!refused) {
         setCreated(true);
@@ -317,17 +308,6 @@ export const RecruiterSignUpPage = () => {
             at('email') ??
             (personal ? 'Personal email addresses can’t be used. Use your work email.' : undefined)
           }
-        />
-        <Input
-          label="Birth date (YYYY-MM-DD)"
-          value={birthDate}
-          onChange={(e) => setBirthDate(formatDateInput(e.target.value))}
-          placeholder="1990-04-21"
-          inputMode="numeric"
-          autoComplete="bday"
-          maxLength={10}
-          required
-          error={at('birthDate') ?? at('accountType')}
         />
         <Input
           label="Password (12 characters or more)"

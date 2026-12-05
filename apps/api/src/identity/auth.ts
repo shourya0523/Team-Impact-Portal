@@ -355,7 +355,8 @@ export const createAuth = (config: AuthConfig) => {
             if (refusal) throw refuse(refusal.field, refusal.message);
             // Checked above: a self-sign-up type and a real ISO date.
             const userType = answers.accountType as AccountType;
-            const dob = answers.birthDate as string;
+            // Recruiters give no birth date (adults by role); everyone else's was checked above.
+            const dob = userType === 'recruiter' ? null : (answers.birthDate as string);
             const profile = viaSocial ? namesFrom(user) : {};
 
             if (userType !== 'recruiter') return { data: { ...user, ...profile, userType, dob } };

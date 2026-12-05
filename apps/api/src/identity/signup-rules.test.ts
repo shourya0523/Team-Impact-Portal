@@ -103,6 +103,17 @@ describe('sign-up rules: account types and terms', () => {
     }
   });
 
+  it('asks recruiters for no birth date: the age bands never apply to them', () => {
+    const recruiter = { accountType: 'recruiter', email: 'sam@northbeam.com' };
+    for (const birthDate of [undefined, '', 'not a date', bornYearsAgo(10), bornYearsAgo(15)]) {
+      expect(check({ ...recruiter, birthDate }), String(birthDate)).toBeNull();
+    }
+    // The terms are still required.
+    expect(check({ ...recruiter, birthDate: undefined, acceptTerms: false })).toMatchObject({
+      field: 'acceptTerms',
+    });
+  });
+
   it('refuses personal email addresses for recruiters', () => {
     for (const email of ['sam@gmail.com', 'sam@OUTLOOK.com', 'sam@icloud.com']) {
       expect(check({ accountType: 'recruiter', email }), email).toMatchObject({ field: 'email' });

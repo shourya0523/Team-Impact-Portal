@@ -36,7 +36,8 @@ export interface SocialConfig {
 /** The answers as they travel in the OAuth state's server context. Checked again at creation. */
 export const SignupContext = z.object({
   accountType: z.string(),
-  birthDate: z.string(),
+  /** Absent for recruiters, who give no birth date. */
+  birthDate: z.string().optional(),
   acceptTerms: z.boolean(),
   parentAgreed: z.boolean().optional(),
 });

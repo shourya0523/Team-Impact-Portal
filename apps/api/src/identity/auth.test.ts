@@ -207,7 +207,6 @@ describe('recruiter sign-up', () => {
   const recruiter = (email: string) => ({
     email,
     accountType: 'recruiter',
-    birthDate: '1990-02-02',
   });
 
   it('admits an address on a registered domain, or a subdomain, and links the company', async () => {
@@ -231,10 +230,14 @@ describe('recruiter sign-up', () => {
     expect(await db.select().from(schema.users)).toHaveLength(0);
   });
 
-  it('must be an adult', async () => {
+  it('asks no birth date, and keeps none even when one is sent', async () => {
     await addCompany(['northbeam.com']);
-    const res = await signUp({ ...recruiter('sam@northbeam.com'), birthDate: '2010-01-01' });
-    expect(res.statusCode).toBe(400);
+    expect((await signUp(recruiter('sam@northbeam.com'))).statusCode).toBe(200);
+    expect((await userByEmail('sam@northbeam.com'))!.dob).toBeNull();
+    // Recruiters are adults by role: a birth date is ignored, not age-checked or stored.
+    const sent = await signUp({ ...recruiter('jo@northbeam.com'), birthDate: '2015-01-01' });
+    expect(sent.statusCode).toBe(200);
+    expect((await userByEmail('jo@northbeam.com'))!.dob).toBeNull();
   });
 });
 
