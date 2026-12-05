@@ -4,7 +4,6 @@ import {
   canBeOpenToRecruiting,
   classYearProblem,
   hasImpactCard,
-  type CommunityKind,
   type ContactDetails,
   type ContactSharing,
   type Role,
@@ -110,26 +109,6 @@ export const settingsChangeProblem = (
   if (c.openToRecruiting && !c.published) {
     return { status: 400, error: 'Publish your Impact Card first' };
   }
-  return null;
-};
-
-export interface FindableFacts {
-  community: { kind: CommunityKind; official: boolean };
-  isMember: boolean;
-  cardPublished: boolean;
-}
-
-/**
- * Why the athlete can't set "recruiters can find me through this community", or null: official
- * interest communities only (never team, medical or private ones), for members with a published
- * card. Turning it off only needs the first two.
- */
-export const findableProblem = (f: FindableFacts, findable: boolean): string | null => {
-  if (f.community.kind !== 'interest' || !f.community.official) {
-    return 'Only official communities can make you findable';
-  }
-  if (!f.isMember) return 'Join the community first';
-  if (findable && !f.cardPublished) return 'Publish your Impact Card first';
   return null;
 };
 

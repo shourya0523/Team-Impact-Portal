@@ -476,11 +476,8 @@ export const registerProfileRoutes = (app: ZodApp, deps: RealRouteDeps): void =>
             throw httpError(404, 'No such community');
           }
           const problem = findableProblem(
-            {
-              community: { kind: c.kind, official: c.official },
-              isMember: r.memberId !== null,
-              cardPublished: published,
-            },
+            { kind: c.kind, official: c.official },
+            { isMember: r.memberId !== null, cardPublished: published },
             s.on,
           );
           if (problem) throw httpError(400, problem);

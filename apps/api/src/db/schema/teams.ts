@@ -99,10 +99,11 @@ export const communities = pgTable(
   },
   (t) => [
     index('communities_created_by_idx').on(t.createdBy),
-    // Names are unique per kind, ignoring case, among the kinds people create.
+    // Names are unique per kind, ignoring case, among the kinds people create. A removed
+    // community frees its name; a held one keeps it.
     uniqueIndex('communities_kind_name_key')
       .on(t.kind, sql`lower(${t.name})`)
-      .where(sql`${t.kind} in ('interest', 'medical')`),
+      .where(sql`${t.kind} in ('interest', 'medical') and ${t.status} <> 'removed'`),
     // There is exactly one Team Impact community.
     uniqueIndex('communities_team_impact_key')
       .on(t.kind)

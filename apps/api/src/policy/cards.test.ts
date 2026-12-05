@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   cardExportFileName,
   checkPublish,
-  findableProblem,
   recruitingReason,
   settingsChangeProblem,
   shareContact,
 } from './cards';
+import { findableProblem as findableRule } from './communities';
 import { fieldsFromLabelledText, withoutBadClassYear } from './resume-text';
 import { profileCommunities, profileContact, visibleTeamIds } from './profiles';
 
@@ -118,9 +118,15 @@ describe('recruitingReason', () => {
   });
 });
 
+// The rule lives in communities.ts (one copy for the profile and community routes).
 describe('findableProblem', () => {
-  const facts = {
-    community: { kind: 'interest' as const, official: true },
+  const findableProblem = (f: typeof facts, on: boolean) => findableRule(f.community, f, on);
+  const facts: {
+    community: Parameters<typeof findableRule>[0];
+    isMember: boolean;
+    cardPublished: boolean;
+  } = {
+    community: { kind: 'interest', official: true },
     isMember: true,
     cardPublished: true,
   };
