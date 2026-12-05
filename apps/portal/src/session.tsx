@@ -6,6 +6,7 @@ import {
   type Role,
 } from '@team-impact/contracts';
 import { api } from './api';
+import { authClient, authErrorMessage, REAL_AUTH, sessionMe } from './api/auth';
 
 interface Session {
   /** `undefined` while the first `/me` is in flight; `null` when signed out. */
@@ -17,7 +18,10 @@ interface Session {
    */
   mustAcceptTerms: boolean | undefined;
   acceptTerms: () => Promise<void>;
+  /** Dev sign-in against the mock API. */
   signIn: (role: Role) => Promise<Me>;
+  /** Real sign-in (`VITE_AUTH=real`). Throws an Error whose message is ready for the form. */
+  signInWithPassword: (email: string, password: string) => Promise<Me>;
   signOut: () => Promise<void>;
 }
 
@@ -31,7 +35,8 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
 
   useEffect(() => {
     // A 401 means signed out; any other failure also shows sign-in, with the API's error there.
-    api.me().then(setMe, () => setMe(null));
+    // Real auth reads Better Auth's session (TODO(real-api): switch to GET /me once ported).
+    (REAL_AUTH ? sessionMe() : api.me()).then(setMe, () => setMe(null));
     // If flags can't load, keep both gated features hidden rather than guessing they're on.
     api
       .flags()
@@ -68,13 +73,30 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     return signedIn;
   }, []);
 
+  const signInWithPassword = useCallback(async (email: string, password: string) => {
+    const { error } = await authClient.signIn.email({ email, password });
+    if (error) throw new Error(authErrorMessage(error));
+    const signedIn = await sessionMe();
+    if (!signedIn) throw new Error('Could not start your session. Try again.');
+    if (!isPortalRole(signedIn.role)) {
+      // The portal is for recruiters and staff: don't leave an athlete's session behind.
+      await authClient.signOut();
+      throw new Error('The portal is for recruiters and staff. Use the Team Impact app.');
+    }
+    setMe(signedIn);
+    return signedIn;
+  }, []);
+
   const signOut = useCallback(async () => {
-    await api.signOut();
+    if (REAL_AUTH) await authClient.signOut();
+    else await api.signOut();
     setMe(null);
   }, []);
 
   return (
-    <SessionContext.Provider value={{ me, flags, mustAcceptTerms, acceptTerms, signIn, signOut }}>
+    <SessionContext.Provider
+      value={{ me, flags, mustAcceptTerms, acceptTerms, signIn, signInWithPassword, signOut }}
+    >
       {children}
     </SessionContext.Provider>
   );

@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import type { Role } from '@team-impact/contracts';
+import { REAL_AUTH } from '../api/auth';
 import { homeFor, isPortalRole, useSession } from '../session';
 import { InfoPill, Text } from '../ui';
+import { PasswordSignIn } from './RealAuth';
 import { SignedOut } from './SignedOut';
 
 const CHOICES: { role: Role; title: string; who: string; detail: string }[] = [
@@ -20,11 +22,14 @@ const CHOICES: { role: Role; title: string; who: string; detail: string }[] = [
   },
 ];
 
+/** `VITE_AUTH=real` shows the email and password form; the default is the mock's role picker. */
+export const SignInPage = () => (REAL_AUTH ? <PasswordSignIn /> : <DevSignInPage />);
+
 /**
  * While the API runs on mocks there are no passwords: pick a role and you're signed in as its
- * fixture user. The real sign-in form replaces this once auth lands.
+ * fixture user.
  */
-export const SignInPage = () => {
+const DevSignInPage = () => {
   const { me, signIn } = useSession();
   const navigate = useNavigate();
   const from = (useLocation().state as { from?: string } | null)?.from;
