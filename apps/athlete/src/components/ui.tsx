@@ -28,6 +28,7 @@ import {
   chrome,
   control,
   gradient,
+  haptics,
   Icon,
   lightAt,
   makeStyles,
@@ -483,7 +484,10 @@ export function Segmented<T extends string>({
         return (
           <Pressable
             key={o.value}
-            onPress={() => onChange(o.value)}
+            onPress={() => {
+              if (!on) haptics.select();
+              onChange(o.value);
+            }}
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
             style={[styles.segment, on && styles.segmentOn]}

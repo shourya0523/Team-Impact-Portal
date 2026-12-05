@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { hasImpactCard, type CardFace } from '@team-impact/contracts';
 import {
   AthleteCardFace,
@@ -17,7 +18,7 @@ import { CardStage } from '@/components/card-stage';
 import { Async, ErrorText, Gutter, Info, Screen, SectionLabel } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
-import { Button, Card, Icon, Text, useTheme } from '@/ui';
+import { Button, Card, Icon, Text, useSharePulse, useStage, useTheme } from '@/ui';
 
 const MAX_PREVIEW = 270;
 const SIDES: readonly CardSide[] = ['front', 'back'];
@@ -102,24 +103,46 @@ function NativeSides({
 /** The flat face is the preview and what gets captured, so what you see is what you share. */
 function NativeSide({ data, side, fileName, width }: SideProps & { data: AthleteCardData }) {
   const face = useRef<View>(null);
+  const stage = useStage();
+  const pulse = useSharePulse();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const share = () => {
     setBusy(true);
     setError(null);
+    pulse.start();
     shareCardFace(face, fileNameFor(fileName, side))
-      .catch((e: unknown) =>
-        setError(e instanceof Error ? e.message : 'Couldn’t share your card. Try again.'),
+      .then(
+        () => pulse.done(true),
+        (e: unknown) => {
+          pulse.done(false);
+          setError(e instanceof Error ? e.message : 'Couldn’t share your card. Try again.');
+        },
       )
       .finally(() => setBusy(false));
   };
+  const size = { width, height: (width * CARD_HEIGHT) / CARD_WIDTH };
   return (
     <View style={styles.side}>
       <Gutter>
         <SectionLabel inGutter>{SIDE_LABEL[side]}</SectionLabel>
       </Gutter>
       <CardStage tight>
-        <AthleteCardFace ref={face} athlete={data} side={side} width={width} />
+        {/* The glow and pulse wrap the face; the face alone is captured, so neither is shared. */}
+        <View>
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.halo,
+              size,
+              { backgroundColor: stage.glow, shadowColor: stage.glow },
+              pulse.halo,
+            ]}
+          />
+          <Animated.View style={pulse.card}>
+            <AthleteCardFace ref={face} athlete={data} side={side} width={width} />
+          </Animated.View>
+        </View>
       </CardStage>
       <Gutter gap="sm">
         {error && <ErrorText>{error}</ErrorText>}
@@ -185,4 +208,14 @@ const styles = StyleSheet.create({
   grow: { flex: 1 },
   side: { gap: spacing.none },
   preview: { borderRadius: radius.box },
+  halo: {
+    position: 'absolute',
+    top: spacing.none,
+    left: spacing.none,
+    opacity: 0,
+    borderRadius: radius.box,
+    shadowOpacity: 1,
+    shadowRadius: spacing.lg,
+    shadowOffset: { width: spacing.none, height: spacing.none },
+  },
 });

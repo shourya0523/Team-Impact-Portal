@@ -1,7 +1,9 @@
 import { router, type Href } from 'expo-router';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import Animated, {
+  interpolate,
+  ReduceMotion,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
@@ -11,7 +13,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { alpha, colors, duration, layout, press, radius, spacing } from '@team-impact/ui-tokens';
 import {
   chrome,
+  ease,
   gradient,
+  haptics,
   Icon,
   LitBorder,
   LitEdge,
@@ -36,6 +40,12 @@ import {
  */
 
 const T = layout.app;
+/** How long the ticket stub takes to tear off and fall away. */
+const TEAR_MS = 560;
+/** The Going stamp lands once the stub is mostly gone. */
+const STAMP_AT_MS = 320;
+/** The stub's path as it tears: a little lift and tip at the perforation, then a drop. */
+const TEAR_PATH = { at: [0, 0.35, 1], x: [0, 4, 30], y: [0, -2, 50], turn: [0, 9, 28] };
 /** The unread dot on the bell. */
 const DOT = 10;
 
@@ -317,7 +327,7 @@ export type Tile = {
   onPress: () => void;
 };
 
-/** Community shortcuts (mock-up `tiles`): square glass tiles inside a ring, a lock when private. */
+/** Community shortcuts (mock-up `tiles`): square glass tiles inside a matching square ring, a lock when private. */
 export function CommunityTiles({ tiles, label }: { tiles: Tile[]; label: string }) {
   const styles = useStyles();
   const stage = useStage();
@@ -381,6 +391,7 @@ export function Ticket({
   stub = { label: 'Admit', value: '1' },
   onPress,
   accessibilityLabel,
+  torn = false,
 }: {
   eyebrow: string;
   home?: string;
@@ -390,9 +401,54 @@ export function Ticket({
   stub?: { label: string; value: string };
   onPress?: () => void;
   accessibilityLabel?: string;
+  /**
+   * You're going: the stub is torn off and a Going stamp sits in its place. Changing it to true
+   * tears the stub (it tips at the perforation and falls away, with a buzz) and stamps the ticket;
+   * back to false, the stub fades back as if never torn. A ticket that loads already torn just
+   * shows the stamp. Reduced motion: the stub fades instead of falling.
+   */
+  torn?: boolean;
 }) {
   const styles = useStyles();
   const stage = useStage();
+  const reduced = useReducedMotion();
+  const tear = useSharedValue(torn ? 1 : 0);
+  const [stamped, setStamped] = useState(torn);
+  const was = useRef(torn);
+
+  useEffect(() => {
+    if (was.current === torn) return;
+    was.current = torn;
+    const fade = { duration: duration.small, reduceMotion: ReduceMotion.Never };
+    if (!torn) {
+      setStamped(false);
+      tear.set(withTiming(0, fade));
+      return;
+    }
+    haptics.commit();
+    tear.set(
+      reduced ? withTiming(1, fade) : withTiming(1, { duration: TEAR_MS, easing: ease.cardDeal }),
+    );
+    const id = setTimeout(() => {
+      setStamped(true);
+      haptics.land();
+    }, STAMP_AT_MS);
+    return () => clearTimeout(id);
+  }, [torn, reduced, tear]);
+
+  const stubStyle = useAnimatedStyle(() => {
+    const t = tear.get();
+    const { at, x, y, turn } = TEAR_PATH;
+    if (reduced) return { opacity: 1 - t, transform: [] };
+    return {
+      opacity: interpolate(t, at, [1, 1, 0]),
+      transform: [
+        { translateX: interpolate(t, at, x) },
+        { translateY: interpolate(t, at, y) },
+        { rotate: `${interpolate(t, at, turn)}deg` },
+      ],
+    };
+  });
   return (
     <LitBorder
       onPress={onPress}
@@ -422,13 +478,23 @@ export function Ticket({
           </Text>
         )}
       </View>
-      <View style={styles.stub}>
-        <Text variant="caption" weight="semibold" color="secondary" style={styles.caps}>
-          {stub.label}
-        </Text>
-        <Text variant="numeral" size="ticket">
-          {stub.value}
-        </Text>
+      <View style={styles.stubSlot}>
+        <Animated.View style={[styles.stub, stubStyle]}>
+          <Text variant="caption" weight="semibold" color="secondary" style={styles.caps}>
+            {stub.label}
+          </Text>
+          <Text variant="numeral" size="ticket">
+            {stub.value}
+          </Text>
+        </Animated.View>
+        {stamped && (
+          <View style={styles.stampSpot} pointerEvents="none">
+            {/* Sized to its label, so the stamp never takes the slot's narrow width. */}
+            <View>
+              <Stamp label="Going" />
+            </View>
+          </View>
+        )}
       </View>
     </LitBorder>
   );
@@ -578,7 +644,7 @@ export function Stamp({ label }: { label: string }) {
   }));
   return (
     <Animated.View style={[styles.stamp, { borderColor: stage.accent }, style]}>
-      <Text variant="display" size="sm" style={{ color: stage.accent }}>
+      <Text variant="display" size="sm" numberOfLines={1} style={{ color: stage.accent }}>
         {label}
       </Text>
     </Animated.View>
@@ -670,13 +736,15 @@ const useStyles = makeStyles((t) => ({
   tileRing: {
     width: T.tile,
     height: T.tile,
-    borderRadius: T.tile / 2,
+    // A rounded square, like the face inside it. A round ring let the face's corners poke out.
+    // The face uses the next radius down, so the two curves stay concentric across the ring's width.
+    borderRadius: radius.box,
     padding: T.tileRing,
   },
   tileRingQuiet: { backgroundColor: t.stage.ring },
   tileFace: {
     flex: 1,
-    borderRadius: radius.box,
+    borderRadius: radius.control,
     borderWidth: 2,
     borderColor: t.ground,
     backgroundColor: t.stage.tile,
@@ -706,13 +774,26 @@ const useStyles = makeStyles((t) => ({
     gap: spacing['2xs'],
   },
   ticketTitle: { textTransform: 'uppercase' },
+  stubSlot: { width: T.ticketStub },
   stub: {
-    width: T.ticketStub,
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     borderLeftWidth: 2,
     borderStyle: 'dashed',
     borderColor: t.stage.panelEdge,
+    transformOrigin: 'left bottom',
+  },
+  // Over the torn edge's slot and reaching left past it: the stamp is wider than the stub, so it
+  // crosses the tear line instead of wrapping.
+  stampSpot: {
+    position: 'absolute',
+    top: spacing.none,
+    bottom: spacing.none,
+    right: spacing.xs,
+    left: spacing.none - spacing.xl,
+    justifyContent: 'center',
+    alignItems: 'flex-end',
   },
   fab: {
     position: 'absolute',

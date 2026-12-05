@@ -2,6 +2,7 @@ export { Avatar, TeamAvatar, type AvatarProps, type TeamAvatarProps } from './Av
 export { Button, type ButtonProps, type ButtonVariant } from './Button';
 export { Card, type CardProps } from './Card';
 export { FadeSlideIn } from './FadeSlideIn';
+export { haptics } from './haptics';
 export { Icon, type IconName } from './Icon';
 export { Input, type InputProps } from './Input';
 export { GlassPanel } from './GlassPanel';
@@ -33,4 +34,6 @@ export {
   useTheme,
   useThemePreference,
 } from './theme';
+export { useCardReveal } from './useCardReveal';
 export { useReducedMotion } from './useReducedMotion';
+export { useSharePulse } from './useSharePulse';

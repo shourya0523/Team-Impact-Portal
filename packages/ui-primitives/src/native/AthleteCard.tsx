@@ -336,20 +336,28 @@ export const AthleteCard = ({
             ),
           ]}
         />
-        <Animated.View style={[styles.face, frontStyle]} pointerEvents="none">
-          <Foil card={card} width={width} height={height} animate={live}>
-            <FrontFace card={card} width={width} />
-            <Holo width={width} height={height} animate={live} />
-            {tiltOn && <Shine side="front" {...shine} />}
-          </Foil>
-        </Animated.View>
-        <Animated.View style={[styles.face, backStyle]} pointerEvents="none">
-          <Foil card={card} width={width} height={height} animate={live}>
-            <BackFace card={card} width={width} />
-            <Holo width={width} height={impact.holoBack * (width / CARD_WIDTH)} animate={live} />
-            {tiltOn && <Shine side="back" {...shine} />}
-          </Foil>
-        </Animated.View>
+        {/*
+          The faces turn in 3D inside this plain view, which flattens them into one flat layer
+          above the halo. Without it, iOS depth-sorts the halo against a turning face, and the half
+          of the face that swings behind the halo's plane shows the halo through it as a block.
+          collapsable={false} keeps React Native from optimising the wrapper away.
+        */}
+        <View style={StyleSheet.absoluteFill} collapsable={false} pointerEvents="none">
+          <Animated.View style={[styles.face, frontStyle]} pointerEvents="none">
+            <Foil card={card} width={width} height={height} animate={live}>
+              <FrontFace card={card} width={width} />
+              <Holo width={width} height={height} animate={live} />
+              {tiltOn && <Shine side="front" {...shine} />}
+            </Foil>
+          </Animated.View>
+          <Animated.View style={[styles.face, backStyle]} pointerEvents="none">
+            <Foil card={card} width={width} height={height} animate={live}>
+              <BackFace card={card} width={width} />
+              <Holo width={width} height={impact.holoBack * (width / CARD_WIDTH)} animate={live} />
+              {tiltOn && <Shine side="back" {...shine} />}
+            </Foil>
+          </Animated.View>
+        </View>
       </Animated.View>
     </GestureDetector>
   );
