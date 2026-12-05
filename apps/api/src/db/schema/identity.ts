@@ -5,6 +5,7 @@ import {
   date,
   index,
   integer,
+  jsonb,
   pgTable,
   smallint,
   text,
@@ -22,7 +23,7 @@ import {
 } from './enums';
 import { media } from './cards';
 import { orgs } from './employer';
-import { colleges, teams } from './teams';
+import { colleges, joinRequests, teams } from './teams';
 
 /**
  * Everyone who logs in. Minor status is derived from `dob`, never stored. Type-specific columns are
@@ -50,6 +51,12 @@ export const users = pgTable(
     // Requires a published card; enforced in the access layer.
     openToRecruiting: boolean('open_to_recruiting').notNull().default(false),
     channelPreference: channelPreference('channel_preference').notNull().default('both'),
+    // Which notifications to get (contracts `NotificationPrefs`). Missing keys are the defaults,
+    // so `{}` means every default.
+    notificationPrefs: jsonb('notification_prefs')
+      .$type<Record<string, boolean>>()
+      .notNull()
+      .default({}),
     createdAt: createdAt(),
     updatedAt: at('updated_at')
       .notNull()
@@ -108,6 +115,12 @@ export const children = pgTable(
     // Copied from the parent's membership at join time.
     teamId: uuid('team_id').references(() => teams.id, { onDelete: 'set null' }),
     firstName: text('first_name').notNull(),
+    lastInitial: text('last_initial'),
+    // Set while the child waits on the coach with their parent's join request (team_id still
+    // null); approving it sets team_id, declining deletes the child.
+    joinRequestId: uuid('join_request_id').references((): AnyPgColumn => joinRequests.id, {
+      onDelete: 'set null',
+    }),
     // The current photo. Uploaded through media like every other file, never a raw storage key.
     photoMediaId: uuid('photo_media_id').references((): AnyPgColumn => media.id, {
       onDelete: 'set null',
@@ -120,6 +133,7 @@ export const children = pgTable(
     index('children_parent_user_id_idx').on(t.parentUserId),
     index('children_team_id_idx').on(t.teamId),
     index('children_photo_media_id_idx').on(t.photoMediaId),
+    index('children_join_request_id_idx').on(t.joinRequestId),
   ],
 );
 

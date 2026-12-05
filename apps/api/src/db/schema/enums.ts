@@ -93,7 +93,11 @@ export const targetType = pgEnum('target_type', [
   'community',
 ]);
 export const reportState = pgEnum('report_state', ['open', 'actioned', 'dismissed']);
+// A staff moderation ticket (PRD §9): reports on one item, or an item the screen held or blocked.
+export const ticketStatus = pgEnum('ticket_status', ['open', 'resolved']);
+export const ticketResolution = pgEnum('ticket_resolution', ['remove', 'dismiss']);
 export const reportSeverity = pgEnum('report_severity', ['low', 'medium', 'high']);
+// The staff log (contracts `ModerationAction`) writes `dismiss` for its `keep`, and `unsuspend`.
 export const moderationAction = pgEnum('moderation_action', [
   'dismiss',
   'remove',
@@ -102,4 +106,5 @@ export const moderationAction = pgEnum('moderation_action', [
   'appeal',
   'uphold',
   'overturn',
+  'unsuspend',
 ]);

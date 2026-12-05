@@ -181,12 +181,15 @@ export const fixtureRows = (now = Date.now()) => {
         : [],
   );
 
-  // The join request's role and class year have no columns yet.
+  // The role is the requester's own account type, so it has no column.
   const joinRequests: Row<typeof schema.joinRequests>[] = fx.JOIN_REQUESTS.map((r) => ({
     id: r.id,
     userId: r.requester.id,
     teamId: r.teamId,
     status: r.status,
+    classYear: r.role === 'athlete' ? r.classYear : null,
+    relationship: r.role === 'parent' ? r.relationship : null,
+    decisionNote: r.decisionNote ?? null,
     requestedAt: date(r.createdAt),
     decidedAt: r.decidedAt ? date(r.decidedAt) : null,
   }));
@@ -305,12 +308,15 @@ export const fixtureRows = (now = Date.now()) => {
     createdAt: date(e.createdAt),
   }));
 
-  // List colour, note and sharing have no columns yet.
   const shortlists: Row<typeof schema.shortlists>[] = fx.LISTS.map((l) => ({
     id: l.id,
     orgId: l.companyId,
     name: l.name,
+    color: l.color,
+    note: l.note,
     createdBy: l.ownerId,
+    createdAt: date(l.createdAt),
+    updatedAt: date(l.updatedAt),
   }));
   const shortlistEntries: Row<typeof schema.shortlistEntries>[] = fx.LISTS.flatMap((l) =>
     l.entries.map((e) => ({
@@ -321,10 +327,34 @@ export const fixtureRows = (now = Date.now()) => {
     })),
   );
 
-  // One report row per report a ticket counts. Profile tickets target the user.
+  // Company-wide recruiter notes on athletes.
+  const recruiterNotes: Row<typeof schema.recruiterNotes>[] = fx.NOTES.map((n) => ({
+    id: n.id,
+    orgId: n.companyId,
+    athleteId: n.athleteId,
+    authorId: n.author.id,
+    body: n.text,
+    createdAt: date(n.createdAt),
+  }));
+
+  // Staff tickets, and one report row per report a ticket counts. Profiles are user targets.
+  const targetType = (t: (typeof fx.TICKETS)[number]) =>
+    t.target.kind === 'profile' ? ('user' as const) : t.target.kind;
+  const moderationTickets: Row<typeof schema.moderationTickets>[] = fx.TICKETS.map((t) => ({
+    id: t.id,
+    targetType: targetType(t),
+    targetId: t.target.id,
+    preview: t.preview,
+    flags: t.flags,
+    status: t.status,
+    resolution: t.resolution,
+    resolvedAt: t.status === 'resolved' ? date(t.createdAt) : null,
+    createdAt: date(t.createdAt),
+  }));
   const reports: Row<typeof schema.reports>[] = fx.TICKETS.flatMap((t) =>
     Array.from({ length: t.reportCount }, (_, i) => ({
-      targetType: t.target.kind === 'profile' ? ('user' as const) : t.target.kind,
+      ticketId: t.id,
+      targetType: targetType(t),
       targetId: t.target.id,
       reason: t.reasons[i % t.reasons.length] ?? 'other',
       state:
@@ -360,6 +390,8 @@ export const fixtureRows = (now = Date.now()) => {
     [schema.events, events],
     [schema.shortlists, shortlists],
     [schema.shortlistEntries, shortlistEntries],
+    [schema.recruiterNotes, recruiterNotes],
+    [schema.moderationTickets, moderationTickets],
     [schema.reports, reports],
   ] as [PgTable, object[]][];
 };

@@ -4,6 +4,7 @@ import {
   check,
   index,
   pgTable,
+  smallint,
   text,
   unique,
   uniqueIndex,
@@ -102,6 +103,10 @@ export const communities = pgTable(
     uniqueIndex('communities_kind_name_key')
       .on(t.kind, sql`lower(${t.name})`)
       .where(sql`${t.kind} in ('interest', 'medical')`),
+    // There is exactly one Team Impact community.
+    uniqueIndex('communities_team_impact_key')
+      .on(t.kind)
+      .where(sql`${t.kind} = 'team_impact'`),
     check('communities_team_id_check', sql`(${t.kind} = 'team') = (${t.teamId} is not null)`),
     check(
       'communities_private_check',
@@ -185,9 +190,14 @@ export const joinRequests = pgTable(
       .notNull()
       .references(() => teams.id, { onDelete: 'cascade' }),
     status: joinRequestStatus('status').notNull().default('pending'),
+    // What the requester told the coach. The role is the account's own (`users.user_type`).
+    classYear: smallint('class_year'), // athletes
+    relationship: text('relationship'), // parents: contracts `ParentRelationship`
     requestedAt: at('requested_at').notNull().defaultNow(),
     decidedBy: uuid('decided_by').references(() => users.id, { onDelete: 'set null' }),
     decidedAt: at('decided_at'),
+    // Why Team Impact declined it (archiving the team), rather than a coach.
+    decisionNote: text('decision_note'),
   },
   (t) => [
     index('join_requests_user_id_idx').on(t.userId),

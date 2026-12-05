@@ -42,6 +42,11 @@ export const cards = pgTable(
     division: text('division'),
     payload: jsonb('payload').notNull().default({}),
     createdAt: createdAt(),
+    // Last change to the card or its settings (the mock's `profiles.updatedAt`).
+    updatedAt: at('updated_at')
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
   },
   (t) => [
     unique('cards_athlete_season_version_key').on(t.athleteId, t.season, t.version),

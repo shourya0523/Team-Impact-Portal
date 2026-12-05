@@ -54,6 +54,15 @@ export const shortlists = pgTable(
     name: text('name').notNull(),
     createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
     isDefault: boolean('is_default').notNull().default(false),
+    // Contracts `RecruiterList`: a hex colour and what the list is for. Null colour: the route's
+    // default.
+    color: text('color'),
+    note: text('note'),
+    createdAt: createdAt(),
+    updatedAt: at('updated_at')
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
   },
   (t) => [
     index('shortlists_org_id_idx').on(t.orgId),
@@ -98,5 +107,32 @@ export const shortlistNotes = pgTable(
   (t) => [
     index('shortlist_notes_entry_id_idx').on(t.shortlistEntryId),
     index('shortlist_notes_author_id_idx').on(t.authorId),
+  ],
+);
+
+/**
+ * Company-wide notes on an athlete (contracts `RecruiterNote`). They belong to the company, not a
+ * list, so deleting a list or the colleague who wrote one keeps them. The athlete never sees them.
+ * The newest one per (org, athlete) is the "latest note" on every list. Erasing the athlete's
+ * account deletes them.
+ */
+export const recruiterNotes = pgTable(
+  'recruiter_notes',
+  {
+    id: id(),
+    orgId: uuid('org_id')
+      .notNull()
+      .references(() => orgs.id, { onDelete: 'cascade' }),
+    athleteId: uuid('athlete_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    authorId: uuid('author_id').references(() => users.id, { onDelete: 'set null' }),
+    body: text('body').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('recruiter_notes_org_athlete_created_idx').on(t.orgId, t.athleteId, t.createdAt),
+    index('recruiter_notes_athlete_id_idx').on(t.athleteId),
+    index('recruiter_notes_author_id_idx').on(t.authorId),
   ],
 );

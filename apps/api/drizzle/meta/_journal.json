@@ -43,6 +43,13 @@
       "when": 1794600153070,
       "tag": "0005_media_uploads",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796448966057,
+      "tag": "0006_schema_gaps",
+      "breakpoints": true
     }
   ]
 }
