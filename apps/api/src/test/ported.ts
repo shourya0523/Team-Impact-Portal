@@ -22,7 +22,7 @@ export const PORTED: Record<Area, boolean> = {
   'community-members': false,
   posts: false,
   events: false,
-  notifications: false,
+  notifications: true,
   recruiter: false,
   lists: false,
   staff: false,
