@@ -71,6 +71,13 @@
       "when": 1796450400000,
       "tag": "0009_feed_counters",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796450715942,
+      "tag": "0010_list_name_unique",
+      "breakpoints": true
     }
   ]
 }

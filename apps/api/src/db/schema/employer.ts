@@ -1,4 +1,14 @@
-import { boolean, index, jsonb, pgTable, text, unique, uuid } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import {
+  boolean,
+  index,
+  jsonb,
+  pgTable,
+  text,
+  unique,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
 import { at, createdAt, id } from './columns';
 import { orgStatus, orgTier, shortlistEntryStatus } from './enums';
 import { users } from './identity';
@@ -67,6 +77,8 @@ export const shortlists = pgTable(
   (t) => [
     index('shortlists_org_id_idx').on(t.orgId),
     index('shortlists_created_by_idx').on(t.createdBy),
+    // Names are unique within a company, ignoring case and outer spaces (policy `listNameKey`).
+    uniqueIndex('shortlists_org_name_key').on(t.orgId, sql`lower(btrim(${t.name}))`),
   ],
 );
 

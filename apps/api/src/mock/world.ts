@@ -1,13 +1,11 @@
 import {
   type CalendarEvent,
   can,
-  contactAudience,
   recruiterVisible,
   type CardFace,
   type CardWithContact,
   type Community,
   consentFlags,
-  type ContactSharing,
   type FeatureFlags,
   type FeedScope,
   type IdentitySearchLogEntry,
@@ -31,11 +29,12 @@ import {
   inFeedScope,
   inTeamImpact,
   joinOutcome,
+  listAccess,
   namesCreator,
   NO_SUCH_REQUEST,
   seesModerated,
-  shareContact,
   teenOutsideTeam,
+  visibleContact,
 } from '../policy';
 import { COMMENTS, DEFAULT_PREFS } from './activity';
 import type { MockComment, MockDevice, MockNotification, MockPush, MockRsvp } from './activity';
@@ -576,25 +575,23 @@ export class MockWorld {
   cardFor = (athleteId: string, u: MockUser): CardWithContact | null => {
     const card = this.cards.find((c) => c.face.athleteId === athleteId);
     if (!card) return null;
-    const face = this.cardFace(card);
-    const none: ContactSharing = { email: false, phone: false, linkedin: false };
     const facts = cardFacts(this, card, u);
     const actor = actorOf(this, u);
     if (!can(actor, 'card.read', facts)) return null;
-    const all: ContactSharing = { email: true, phone: true, linkedin: true };
-    const sharing = {
-      owner: all,
+    const contact = visibleContact(actor, facts, card.contact, {
       recruiters: card.visibility.recruitersSee,
       families: card.visibility.familiesSee,
-      none,
-    }[contactAudience(actor, facts)];
-    return { ...face, contact: shareContact(card.contact, sharing) };
+    });
+    return { ...this.cardFace(card), contact };
   };
 
   // Lists ----------------------------------------------------------------------------------------
 
   /** Every list at the recruiter's company: lists and notes are shared company-wide. */
-  listsFor = (u: MockUser) => this.lists.filter((l) => l.companyId === u.companyId);
+  listsFor = (u: MockUser) =>
+    this.lists.filter(
+      (l) => listAccess(u, { companyId: l.companyId, ownerId: l.ownerId }) !== 'none',
+    );
 
   /**
    * On the employer portal now, and not across a block with `u`; anyone else on a list reads "no
