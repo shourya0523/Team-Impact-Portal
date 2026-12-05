@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import {
   type AnyPgColumn,
   boolean,
+  check,
   date,
   index,
   integer,
@@ -42,7 +43,9 @@ export const users = pgTable(
     emailVerified: boolean('email_verified').notNull().default(false),
     firstName: text('first_name').notNull(),
     lastName: text('last_name').notNull(),
-    dob: date('dob', { mode: 'string' }).notNull(),
+    // Every self-sign-up gives one (the age gate). Accounts the server makes (coaches by invite,
+    // staff by script) are adults by role and may have none: see users_dob_check.
+    dob: date('dob', { mode: 'string' }),
     // When the email was verified; set alongside `emailVerified` by the auth hooks.
     emailVerifiedAt: at('email_verified_at'),
     // Avatar URL (Better Auth's `image`).
@@ -82,6 +85,7 @@ export const users = pgTable(
   (t) => [
     index('users_college_id_idx').on(t.collegeId),
     index('users_org_id_idx').on(t.orgId),
+    check('users_dob_check', sql`${t.dob} is not null or ${t.userType} in ('coach', 'staff')`),
     index('users_pending_erasure_idx')
       .on(t.deletedAt)
       .where(sql`${t.deletedAt} is not null`),
