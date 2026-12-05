@@ -1,11 +1,12 @@
 import { router } from 'expo-router';
+import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import type { Notification, NotificationKind } from '@team-impact/contracts';
 import { colors, layout, spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { shortDate } from '@/components/format';
-import { Async, EmptyState, Gutter, Screen } from '@/components/ui';
-import { useApi } from '@/hooks/useApi';
+import { Async, EmptyState, Gutter, PageFooter, RefreshError, ScreenList } from '@/components/ui';
+import { usePaged } from '@/hooks/usePaged';
 import { Button, Icon, Text, type IconName, makeStyles, useTheme } from '@/ui';
 
 const TILE = layout.avatar.md;
@@ -66,63 +67,78 @@ function NotificationRow({ n, onPress }: { n: Notification; onPress: () => void 
  * your notification settings.
  */
 export default function Notifications() {
-  const styles = useStyles();
-  const { state, reload } = useApi(() => api.notifications());
+  // `unreadCount` counts every page, so it's kept from whichever page came back last.
+  const [unread, setUnread] = useState(0);
+  const list = usePaged((cursor) =>
+    api.notifications(cursor).then((page) => {
+      setUnread(page.unreadCount);
+      return page;
+    }),
+  );
 
   const tap = (n: Notification) => {
-    if (!n.read) void api.markNotificationsRead([n.id]).then(reload);
+    if (!n.read) void api.markNotificationsRead([n.id]).then(list.refresh);
     open(n);
   };
 
   return (
-    <Screen
+    <ScreenList
       back="Home"
       fallback="/home"
       eyebrow="Home"
       title="Notifications"
       accent
       barRight={
-        state.status === 'ready' && state.data.unreadCount > 0 ? (
+        unread > 0 ? (
           <Button
             label="Mark all read"
             variant="ghost"
             size="sm"
             icon="check"
-            onPress={() => void api.markNotificationsRead().then(reload)}
+            onPress={() => void api.markNotificationsRead().then(list.refresh)}
           />
         ) : undefined
       }
-    >
-      <Async state={state}>
-        {(list) =>
-          list.items.length ? (
-            <View style={styles.list}>
-              {list.items.map((n) => (
-                <NotificationRow key={n.id} n={n} onPress={() => tap(n)} />
-              ))}
-            </View>
-          ) : (
+      top={<RefreshError failure={list.failure} onRetry={list.refresh} />}
+      data={list.state.status === 'ready' ? list.state.data : []}
+      renderItem={(n) => <NotificationRow n={n} onPress={() => tap(n)} />}
+      bleed
+      onEndReached={list.loadMore}
+      refreshing={list.refreshing}
+      onRefresh={list.refresh}
+      empty={
+        <Async state={list.state} onRetry={list.refresh}>
+          {() => (
             <Gutter>
               <EmptyState title="All caught up">
                 Replies, approvals, events and announcements show up here.
               </EmptyState>
             </Gutter>
-          )
-        }
-      </Async>
-      <Gutter>
-        <Button
-          label="Notification settings"
-          variant="secondary"
-          onPress={() => router.push('/me/safety')}
-        />
-      </Gutter>
-    </Screen>
+          )}
+        </Async>
+      }
+      footer={
+        <>
+          <PageFooter
+            loading={list.loadingMore}
+            failure={list.failure}
+            caughtUp={list.caughtUp}
+            onRetry={list.retryMore}
+          />
+          <Gutter>
+            <Button
+              label="Notification settings"
+              variant="secondary"
+              onPress={() => router.push('/me/safety')}
+            />
+          </Gutter>
+        </>
+      }
+    />
   );
 }
 
 const useStyles = makeStyles((t) => ({
-  list: { marginBottom: spacing.sm },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
