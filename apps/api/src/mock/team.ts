@@ -17,6 +17,7 @@ import {
   can,
 } from '@team-impact/contracts';
 import { isReadableTeamColor } from '@team-impact/ui-tokens';
+import { isLastActiveCoach } from '../policy';
 import { notify } from './activity';
 import { id, summaryOf, USERS, type MockUser } from './fixtures';
 import { sendEmail } from './outbox';
@@ -319,11 +320,15 @@ export const activeCoachIds = (world: MockWorld, teamId: string) =>
  * deleting them would leave it with nobody to approve members (PRD §3: a live team always keeps
  * at least one coach). Suspended coaches don't count. One rule for all three paths.
  */
-export const isLastCoach = (world: MockWorld, teamId: string, userId: string) => {
-  if (!isTeamLive(world, teamId) || world.user(userId)?.role !== 'coach') return false;
-  if (!world.teamMembers.some((m) => m.teamId === teamId && m.userId === userId)) return false;
-  return activeCoachIds(world, teamId).every((id) => id === userId);
-};
+export const isLastCoach = (world: MockWorld, teamId: string, userId: string) =>
+  isLastActiveCoach({
+    teamLive: isTeamLive(world, teamId),
+    activeCoachIds: activeCoachIds(world, teamId),
+    userId,
+    isCoachHere:
+      world.user(userId)?.role === 'coach' &&
+      world.teamMembers.some((m) => m.teamId === teamId && m.userId === userId),
+  });
 
 // Roster ------------------------------------------------------------------------------------------
 

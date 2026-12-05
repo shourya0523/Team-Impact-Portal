@@ -9,6 +9,13 @@ import {
   StaffCommunity,
   Team,
 } from '@team-impact/contracts';
+import {
+  ALREADY_DECIDED,
+  authorActionToTake,
+  noAuthorMessage,
+  officialRefusal,
+  ticketDecision,
+} from '../../policy';
 import type { ZodApp } from '../../zod';
 import { applyResolution } from '../activity';
 import { authorOf, cannotSuspend, logAction, suspend, warn } from '../staff-tools';
@@ -62,16 +69,14 @@ export const registerStaffRoutes = (app: ZodApp, world: MockWorld, { requireRole
       const { resolution, authorAction, note } = request.body;
       // A decided ticket stays decided; it's reopened only to act on the author (e.g. of what the
       // screen blocked), which must not log a second decision on the item.
-      const decided = ticket.status === 'resolved';
-      if (decided && ticket.resolution !== resolution) {
-        throw httpError(409, 'This ticket is already decided');
-      }
+      const decision = ticketDecision(ticket, resolution);
+      if (decision === 'conflict') throw httpError(409, ALREADY_DECIDED);
+      const decided = decision === 'already-decided';
       // A retried request must not warn or suspend the author a second time from this ticket.
-      const action =
-        authorAction &&
-        !world.staffTools.log.some((e) => e.ticketId === ticket.id && e.action === authorAction)
-          ? authorAction
-          : undefined;
+      const action = authorActionToTake(
+        authorAction,
+        world.staffTools.log.filter((e) => e.ticketId === ticket.id).map((e) => e.action),
+      );
       // Check the author action first, so a refused suspension leaves the ticket untouched.
       const author = action ? authorOf(world, ticket.target) : null;
       if (author && 'status' in author) throw httpError(author.status, author.message);
@@ -124,15 +129,12 @@ export const registerStaffRoutes = (app: ZodApp, world: MockWorld, { requireRole
       const u = requireRole(request, 'staff');
       const c = world.communities.find((x) => x.id === request.params.id);
       if (!c || !world.canSeeCommunity(c, u)) throw httpError(404, 'No such community');
-      if (c.kind !== 'interest') {
-        throw httpError(400, 'Only interest communities can be official');
-      }
-      if (request.body.official && c.private) {
-        throw httpError(400, 'Private communities can’t be official');
-      }
-      if (request.body.official && c.moderation !== 'approved') {
-        throw httpError(400, 'Approve the community before marking it official');
-      }
+      const refused = officialRefusal(
+        { kind: c.kind, private: 'private' in c && c.private, moderation: c.moderation },
+        request.body.official,
+      );
+      if (refused) throw httpError(400, refused);
+      if (c.kind !== 'interest') return world.staffCommunity(c, u);
       c.official = request.body.official;
       return world.staffCommunity(c, u);
     },
