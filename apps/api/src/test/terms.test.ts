@@ -242,10 +242,13 @@ describeBackends('session', 'accepting the terms again after they change (TI-107
     expect((await agent.post('/me/terms', accept)).status).toBe(400);
     const res = await agent.post('/me/terms', { ...accept, parentAgreed: true });
     expect(res.status).toBe(200);
-    expect((await records(b, id)).slice(-2)).toEqual([
-      [CONSENT_FLAGS.terms, CURRENT_TERMS_VERSION],
-      [CONSENT_FLAGS.parentAgreed, CURRENT_TERMS_VERSION],
-    ]);
+    // Both are written at once, so on the database they share a timestamp: either order.
+    expect((await records(b, id)).slice(-2)).toEqual(
+      expect.arrayContaining([
+        [CONSENT_FLAGS.terms, CURRENT_TERMS_VERSION],
+        [CONSENT_FLAGS.parentAgreed, CURRENT_TERMS_VERSION],
+      ]),
+    );
   });
 
   it('needs a session', async () => {
