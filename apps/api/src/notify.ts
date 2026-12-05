@@ -21,34 +21,9 @@
 // this: it will read these rows later.
 // =============================================================================================
 import { and, eq, or } from 'drizzle-orm';
-import {
-  NOTIFICATION_PREF,
-  type NotificationKind,
-  type NotificationPrefs,
-} from '@team-impact/contracts';
+import { NOTIFICATION_PREF, type NotificationKind, withDefaults } from '@team-impact/contracts';
 import type { Db } from './db/client';
 import { blocks, notifications, users } from './db/schema';
-
-/** What each switch means when the user has never touched it (a missing key). */
-export const DEFAULT_PREFS: NotificationPrefs = {
-  approvals: true,
-  replies: true,
-  events: true,
-  announcements: true,
-  emailDigest: false,
-};
-
-/** The stored switches (`users.notification_prefs`, possibly `{}`) over the defaults. */
-export const withDefaults = (
-  stored: Record<string, boolean> | null | undefined,
-): NotificationPrefs => {
-  const out = { ...DEFAULT_PREFS };
-  for (const key of Object.keys(DEFAULT_PREFS) as (keyof NotificationPrefs)[]) {
-    const v = stored?.[key];
-    if (typeof v === 'boolean') out[key] = v;
-  }
-  return out;
-};
 
 /**
  * Kinds that are about another person's own activity, so a block between the reader and that
