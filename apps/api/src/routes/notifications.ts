@@ -9,15 +9,15 @@ import {
   RegisterDeviceRequest,
   UnregisterDeviceRequest,
   NotificationQuery,
-  withDefaults,
   type Actor,
 } from '@team-impact/contracts';
 import { alias } from 'drizzle-orm/pg-core';
 import { blocks, communities, deviceTokens, memberships, notifications, users } from '../db/schema';
 import { SILENCED_BY_BLOCKS } from '../notify';
 import type { ZodApp } from '../zod';
-import { actorOf, httpError, paginate, teamIdsOf, type Viewer } from './context';
+import { actorOf, httpError, paginate, type Viewer } from './context';
 import type { RealRouteDeps } from './deps';
+import { meOf } from './session';
 
 /**
  * Real routes for this area (migration phase 6, docs/real-api-migration.md): notifications,
@@ -138,24 +138,6 @@ export const registerNotificationRoutes = (app: ZodApp, deps: RealRouteDeps): vo
     return { ...page, unreadCount: unread };
   };
 
-  const meOf = async (u: Viewer): Promise<Me> => {
-    const [row] = await db
-      .select({ prefs: users.notificationPrefs, image: users.image })
-      .from(users)
-      .where(eq(users.id, u.id));
-    return {
-      id: u.id,
-      firstName: u.firstName,
-      lastName: u.lastName,
-      role: u.role,
-      avatarUrl: row?.image ?? null,
-      email: u.email,
-      teamIds: await teamIdsOf(db, u.id),
-      notificationPrefs: withDefaults(row?.prefs),
-      createdAt: u.createdAt,
-    };
-  };
-
   app.get(
     '/notifications',
     { schema: { querystring: NotificationQuery, response: { 200: NotificationList } } },
@@ -192,7 +174,10 @@ export const registerNotificationRoutes = (app: ZodApp, deps: RealRouteDeps): vo
           notificationPrefs: sql`${users.notificationPrefs} || ${JSON.stringify(changes)}::jsonb`,
         })
         .where(eq(users.id, u.id));
-      return meOf(u);
+      // The same `Me` as GET /me (session.ts), which the clients keep as the signed-in user.
+      const me = await meOf(db, u.id);
+      if (!me) throw httpError(401, 'Sign in first.');
+      return me;
     },
   );
 
