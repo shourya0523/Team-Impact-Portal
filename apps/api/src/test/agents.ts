@@ -46,7 +46,7 @@ export interface Agent {
   call: (method: Method, url: string, payload?: object) => Promise<Res>;
 }
 
-const agentFor = (app: App, headers: Record<string, string> = {}): Agent => {
+export const agentFor = (app: App, headers: Record<string, string> = {}): Agent => {
   let cookies: Record<string, string> = {};
   const call = async (method: Method, url: string, payload?: object) => {
     const options: InjectOptions = { method, url, cookies, headers };
