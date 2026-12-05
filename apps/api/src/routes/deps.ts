@@ -32,8 +32,6 @@ export interface RealRouteDeps {
    * text, which can name the recipient, never reaches a client.
    */
   mailer: Mailer;
-  /** Where emailed links point (`PORTAL_URL`, `ATHLETE_APP_URL`). */
-  links: { portalUrl: string; athleteAppUrl: string };
 }
 
 /** One area's routes. Register on `app` directly (no plugin), like the mock does. */

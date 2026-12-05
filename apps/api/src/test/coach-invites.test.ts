@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { coachInvites } from '../db/schema';
-import { findCoachInvite as findCoachInviteInDb, hashInviteToken } from '../coach-invites';
+import { findCoachInvite as findCoachInviteInDb } from '../coach-invites';
+import { hashInviteToken } from '../team-tokens';
 import { id, USERS } from '../mock/fixtures';
 import { findCoachInvite as findCoachInviteInWorld } from '../mock/team';
 import { INVITE_TOKENS } from '../mock/team';
@@ -16,11 +17,14 @@ const EXPIRED_INVITE = id(1403);
 const DANA = 'dana.rivera@tufts.edu';
 const PAT = 'pat.nguyen@tufts.edu';
 
+const usable = (found: { state: string; problem: unknown } | null) =>
+  found?.state === 'valid' && !found.problem;
+
 /** Whether this raw token opens a pending invite, on either backend. */
 const resolves = async (app: BackendApp, token: string) =>
   app.world
     ? findCoachInviteInWorld(app.world, token) !== null
-    : (await findCoachInviteInDb(app.db!.db, token)) !== null;
+    : usable(await findCoachInviteInDb(app.db!.db, token));
 
 /** The stored row of an invite, as JSON, on either backend. */
 const stored = async (app: BackendApp, inviteId: string) => {

@@ -1,41 +1,45 @@
 // =============================================================================================
-// Coach invite tokens (TI-149). The raw token exists only in the emailed link; the table keeps its
-// SHA-256 hash (`coach_invites.token_hash`), so a copy of the database can't be used to join a team.
-// Like Better Auth's reset and verification links, the token is long, random and never logged.
+// Reading a coach invite from its link (TI-149). The token scheme (24 random bytes, only the
+// SHA-256 hash stored) is `team-tokens.ts`; the raw token exists only in the emailed link and is
+// never logged.
 // =============================================================================================
-import { createHash, randomBytes } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import type { Db } from './db/client';
 import { coachInvites, teams } from './db/schema';
 import { inviteUsableRefusal, type Refusal } from './policy';
-
-/** A fresh unguessable token: 24 random bytes, 32 characters of base64url. */
-export const newInviteToken = () => randomBytes(24).toString('base64url');
-
-/** What `coach_invites.token_hash` holds. The mock and the seed hash their tokens the same way. */
-export const hashInviteToken = (token: string) => createHash('sha256').update(token).digest('hex');
-
-/** The link the email carries: the athlete app's `/invite/[token]` screen. */
-export const inviteUrl = (athleteAppUrl: string, token: string) =>
-  `${athleteAppUrl.replace(/\/+$/, '')}/invite/${token}`;
+import { hashInviteToken } from './team-tokens';
 
 type Invite = typeof coachInvites.$inferSelect;
 
+/** Why a link can't be used, in the order acceptance checks them. */
+export type InviteState = 'valid' | 'used' | 'revoked' | 'expired';
+
+export interface FoundInvite {
+  invite: Invite;
+  state: InviteState;
+  /**
+   * For a state other than `valid`, or for a valid invite whose team is archived: the 410 the
+   * mock's `/invites/:token` answers, message included.
+   */
+  problem: Refusal | null;
+}
+
 /**
- * The invite a link's raw token belongs to, or why it can't be used: 404 for an unknown token, 410
- * for one used, withdrawn or expired, or whose team is archived. Hashes the token itself.
+ * The invite a raw link token belongs to, or null only when no invite has that token. Otherwise its
+ * state (`valid`, `used`, `revoked`, `expired`) so acceptance can answer 410 with the right message.
+ * An archived team makes an otherwise valid invite carry a `problem`, with state still `valid`.
  */
-export const coachInviteFor = async (
+export const findCoachInvite = async (
   db: Db,
   rawToken: string,
   now = Date.now(),
-): Promise<{ invite: Invite } | { problem: Refusal }> => {
+): Promise<FoundInvite | null> => {
   const [row] = await db
     .select({ invite: coachInvites, teamStatus: teams.status })
     .from(coachInvites)
     .innerJoin(teams, eq(teams.id, coachInvites.teamId))
     .where(eq(coachInvites.tokenHash, hashInviteToken(rawToken)));
-  if (!row) return { problem: { status: 404, message: 'No such invite' } };
+  if (!row) return null;
   const { invite } = row;
   const problem = inviteUsableRefusal(
     {
@@ -46,18 +50,12 @@ export const coachInviteFor = async (
     row.teamStatus === 'archived',
     now,
   );
-  return problem ? { problem } : { invite };
-};
-
-/**
- * A pending invite for this raw token, or null if it is used, withdrawn, expired, on an archived
- * team, or unknown. For accepting an invite (the sign-up area) and previewing its link.
- */
-export const findCoachInvite = async (
-  db: Db,
-  rawToken: string,
-  now = Date.now(),
-): Promise<Invite | null> => {
-  const found = await coachInviteFor(db, rawToken, now);
-  return 'invite' in found ? found.invite : null;
+  const state: InviteState = invite.revokedAt
+    ? 'revoked'
+    : invite.acceptedAt
+      ? 'used'
+      : invite.expiresAt.getTime() <= now
+        ? 'expired'
+        : 'valid';
+  return { invite, state, problem };
 };

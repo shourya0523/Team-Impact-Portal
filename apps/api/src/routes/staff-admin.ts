@@ -39,11 +39,11 @@ import {
   teams,
   users,
 } from '../db/schema';
-import { coachInviteEmail } from '../emails/coach-invite';
+import { sendCoachInvite } from '../emails/coach-invite';
 import { track } from '../events-log';
-import { hashInviteToken, inviteUrl, newInviteToken } from '../coach-invites';
 import { ARCHIVED_DECLINE_NOTE } from '../mock/team';
 import { notify } from '../notify';
+import { hashInviteToken, inviteLink, newToken } from '../team-tokens';
 import {
   INVITE_DAYS,
   inviteResendRefusal,
@@ -80,7 +80,7 @@ const unreadableTeamColor = (color: string | null | undefined) =>
  * `src/mock/routes/staff-admin.ts`; every route is staff only.
  *
  * Coach invites email a link whose token is stored only as a hash (`src/coach-invites.ts`). Accepting
- * an invite belongs to the sign-up area, which reads it with `findCoachInvite`.
+ * an invite belongs to the sign-up area, which reads it with `findCoachInvite` (`src/coach-invites.ts`).
  */
 export const registerStaffAdminRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
   const { db, flags } = deps;
@@ -512,7 +512,7 @@ export const registerStaffAdminRoutes = (app: ZodApp, deps: RealRouteDeps): void
       pendingToSameEmail: !!pending,
     });
     if (refusal) throw httpError(refusal.status, refusal.message);
-    const token = newInviteToken();
+    const token = newToken();
     const [invite] = await tx
       .insert(coachInvites)
       .values({
@@ -532,14 +532,12 @@ export const registerStaffAdminRoutes = (app: ZodApp, deps: RealRouteDeps): void
     teamName: string,
     by: { firstName: string; lastName: string },
   ) =>
-    deps.mailer.send(
-      coachInviteEmail({
-        to: sent.invite.email,
-        teamName,
-        invitedBy: `${by.firstName} ${by.lastName}`,
-        url: inviteUrl(deps.links.athleteAppUrl, sent.token),
-      }),
-    );
+    sendCoachInvite(deps.mailer, {
+      to: sent.invite.email,
+      team: teamName,
+      invitedBy: `${by.firstName} ${by.lastName}`,
+      link: inviteLink(sent.token),
+    });
 
   const inviteView = async (row: typeof coachInvites.$inferSelect) => {
     const [view] = await inviteViews([row]);

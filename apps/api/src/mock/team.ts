@@ -17,7 +17,6 @@ import {
   can,
 } from '@team-impact/contracts';
 import { isReadableTeamColor } from '@team-impact/ui-tokens';
-import { hashInviteToken } from '../coach-invites';
 import {
   INVITE_DAYS,
   inviteResendRefusal,
@@ -26,6 +25,7 @@ import {
   isLastActiveCoach,
   isPendingInvite,
 } from '../policy';
+import { hashInviteToken } from '../team-tokens';
 import { notify } from './activity';
 import { id, summaryOf, USERS, type MockUser } from './fixtures';
 import { sendEmail } from './outbox';
@@ -98,7 +98,7 @@ const LACROSSE = id(202);
 
 const newToken = () => randomBytes(24).toString('base64url');
 
-/** Invites store only this hash (`../coach-invites.ts`); the raw token exists only in the emailed link. */
+/** Invites store only this hash (`../team-tokens.ts`); the raw token exists only in the emailed link. */
 export { hashInviteToken };
 
 /** What the invite email links to: the athlete app's `/invite/[token]` screen. */

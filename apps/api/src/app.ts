@@ -181,7 +181,7 @@ export const buildApp = async ({
 
     // Every area's database routes (routes/index.ts), signed in through the real session. Areas
     // fill in their own module; nothing here changes as they are ported.
-    if (authenticate && identity && mailer) {
+    if (authenticate && mailer) {
       const sender = mailer;
       await registerRealRoutes(app, {
         // Like the auth emails: a failed send is logged (subject only) and never thrown.
@@ -193,7 +193,6 @@ export const buildApp = async ({
                 app.log.error({ err: error, subject: message.subject }, 'Email failed'),
               ),
         },
-        links: identity.links,
         db,
         authenticate,
         guards: realGuards({ db, authenticate }),
