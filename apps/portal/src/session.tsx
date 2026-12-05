@@ -6,7 +6,7 @@ import {
   type Role,
 } from '@team-impact/contracts';
 import { api } from './api';
-import { authClient, authErrorMessage, REAL_AUTH, sessionMe } from './api/auth';
+import { authClient, authErrorMessage, REAL_AUTH } from './api/auth';
 
 interface Session {
   /** `undefined` while the first `/me` is in flight; `null` when signed out. */
@@ -35,8 +35,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
 
   useEffect(() => {
     // A 401 means signed out; any other failure also shows sign-in, with the API's error there.
-    // Real auth reads Better Auth's session (TODO(real-api): switch to GET /me once ported).
-    (REAL_AUTH ? sessionMe() : api.me()).then(setMe, () => setMe(null));
+    api.me().then(setMe, () => setMe(null));
     // If flags can't load, keep both gated features hidden rather than guessing they're on.
     api
       .flags()
@@ -76,8 +75,9 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
   const signInWithPassword = useCallback(async (email: string, password: string) => {
     const { error } = await authClient.signIn.email({ email, password });
     if (error) throw new Error(authErrorMessage(error));
-    const signedIn = await sessionMe();
-    if (!signedIn) throw new Error('Could not start your session. Try again.');
+    const signedIn = await api.me().catch(() => {
+      throw new Error('Could not start your session. Try again.');
+    });
     if (!isPortalRole(signedIn.role)) {
       // The portal is for recruiters and staff: don't leave an athlete's session behind.
       await authClient.signOut();

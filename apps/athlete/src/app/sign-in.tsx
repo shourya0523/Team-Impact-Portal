@@ -36,9 +36,11 @@ export default function SignIn() {
       (me) => {
         setMe(me);
         setRole(me.role);
-        // TODO(real-api): once GET /me has teams, send athletes, parents and teens with no team
-        // to /onboarding/find-team like a fresh sign-up does.
-        router.replace(firstTab(me.role));
+        // Athletes, parents and teens with no team yet pick one first, as after a fresh sign-up.
+        const needsTeam = me.role === 'athlete' || me.role === 'parent' || me.role === 'teen';
+        router.replace(
+          needsTeam && me.teamIds.length === 0 ? '/onboarding/find-team' : firstTab(me.role),
+        );
       },
       (e: Error) => {
         setError(e.message);

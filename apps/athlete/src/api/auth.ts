@@ -2,7 +2,8 @@ import { expoClient } from '@better-auth/expo/client';
 import { createAuthClient } from 'better-auth/react';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
-import type { Me, Role } from '@team-impact/contracts';
+import type { Me } from '@team-impact/contracts';
+import { request } from './client';
 import { API_URL } from './config';
 
 /**
@@ -55,54 +56,14 @@ export const authProblem = (error: unknown): AuthProblem => {
   return new AuthProblem(message || 'Something went wrong. Try again in a moment.', code, field);
 };
 
-/** What `get-session` returns for the user: our fields ride along (`name` is the first name). */
-type AuthUser = {
-  id: string;
-  name: string;
-  lastName?: string;
-  email: string;
-  userType?: Role;
-  image?: string | null;
-  createdAt: string | Date;
-};
-
-/**
- * TODO(real-api): switch to GET /me once ported. Until then the signed-in user comes from
- * `get-session`, which has no team memberships or notification settings, so `teamIds` and the
- * prefs are placeholders. Screens that need the full `Me` (team, notifications) stay empty in real
- * mode until `/me` exists.
- */
-export const meFromAuthUser = (user: AuthUser): Me => ({
-  id: user.id,
-  firstName: user.name,
-  lastName: user.lastName ?? '',
-  role: user.userType ?? 'athlete',
-  avatarUrl: user.image ?? null,
-  email: user.email,
-  teamIds: [],
-  notificationPrefs: {
-    approvals: true,
-    replies: true,
-    events: true,
-    announcements: true,
-    emailDigest: false,
-  },
-  createdAt: new Date(user.createdAt).toISOString(),
-});
-
-/** Who is signed in per Better Auth, or null. */
-export const sessionMe = async (): Promise<Me | null> => {
-  const { data } = await authClient.getSession();
-  return data?.user ? meFromAuthUser(data.user as unknown as AuthUser) : null;
-};
-
 /** Email and password sign-in; returns who signed in. Throws an `AuthProblem`. */
 export const signInWithPassword = async (email: string, password: string): Promise<Me> => {
   const { error } = await authClient.signIn.email({ email, password });
   if (error) throw authProblem(error);
-  const me = await sessionMe();
-  if (!me) throw new AuthProblem('Could not start your session. Try again.');
-  return me;
+  // The full account (teams, notification settings) is the API's `GET /me`, as in mock mode.
+  return request<Me>('/me').catch(() => {
+    throw new AuthProblem('Could not start your session. Try again.');
+  });
 };
 
 /** Sends the reset email. The API always answers the same, so this never says if the address exists. */

@@ -6,17 +6,14 @@ import type {
   TermsStatus,
   UpdateMeRequest,
 } from '@team-impact/contracts';
-import { authClient, sessionMe } from './auth';
+import { authClient } from './auth';
 import { request, post } from './client';
 import { REAL_AUTH } from './config';
 
 export const session = {
   health: () => request<HealthResponse>('/health'),
-  // TODO(real-api): switch to GET /me once ported; until then real mode reads Better Auth's session.
-  me: () =>
-    REAL_AUTH
-      ? sessionMe().then((m) => m ?? Promise.reject(new Error('Signed out')))
-      : request<Me>('/me'),
+  /** Who is signed in, with their teams and settings. Rejects (401) when nobody is. */
+  me: () => request<Me>('/me'),
   /** The owner edits their plain profile (name). */
   updateMe: (body: UpdateMeRequest) =>
     request<Me>('/me', { method: 'PATCH', body: JSON.stringify(body) }),

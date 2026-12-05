@@ -1,5 +1,4 @@
 import { createAuthClient } from 'better-auth/react';
-import type { Me, Role } from '@team-impact/contracts';
 import { API_BASE } from './client';
 
 /**
@@ -39,46 +38,6 @@ export const authErrorMessage = (error: unknown): string => {
   if (code && MESSAGES[code]) return MESSAGES[code];
   if (status === 429) return 'Too many tries. Wait a minute and try again.';
   return message || 'Something went wrong. Try again in a moment.';
-};
-
-/** What `get-session` returns for the user: our fields ride along (`name` is the first name). */
-type AuthUser = {
-  id: string;
-  name: string;
-  lastName?: string;
-  email: string;
-  userType?: Role;
-  image?: string | null;
-  createdAt: string | Date;
-};
-
-/**
- * TODO(real-api): switch to GET /me once ported. Until then the signed-in user comes from
- * `get-session`, which has no team memberships or notification settings, so those are placeholders
- * and nothing in the portal may rely on them.
- */
-export const meFromAuthUser = (user: AuthUser): Me => ({
-  id: user.id,
-  firstName: user.name,
-  lastName: user.lastName ?? '',
-  role: user.userType ?? 'recruiter',
-  avatarUrl: user.image ?? null,
-  email: user.email,
-  teamIds: [],
-  notificationPrefs: {
-    approvals: true,
-    replies: true,
-    events: true,
-    announcements: true,
-    emailDigest: false,
-  },
-  createdAt: new Date(user.createdAt).toISOString(),
-});
-
-/** Who is signed in per Better Auth, or null. */
-export const sessionMe = async (): Promise<Me | null> => {
-  const { data } = await authClient.getSession();
-  return data?.user ? meFromAuthUser(data.user as unknown as AuthUser) : null;
 };
 
 /** A refusal from sign-up: the message, and the input it belongs to when the API names one. */
