@@ -139,9 +139,23 @@ How a change reaches staging:
    ("Run workflow"). It reads public URLs only and needs no secrets; set the repository variable
    `STAGING_URL` if the URL changes.
 
+4. **Smoke test passes → athlete app update** (`.github/workflows/athlete-update.yml`): when the
+   merge touched `apps/athlete`, `packages/` or the lockfile, publishes the app's JavaScript to the
+   EAS Update `preview` channel, which preview builds (`eas.json`) read. Idle until set up: run
+   `npx eas-cli@latest update:configure` in `apps/athlete` while logged in to the Expo account that
+   should own the app (it adds `updates.url` and the project ID to `app.json` and channels to
+   `eas.json`; commit that), then add an `EXPO_TOKEN` repository secret (an Expo robot token).
+   Until both exist, runs end early with a notice.
+
 `main` is protected by the "Main" ruleset (PR with one approval, no force-push or deletion); CI's
 `check` job should be a required status check there so a red PR cannot merge.
 
-Not automated yet: publishing the athlete app to an EAS Update channel on merge. It needs an Expo
-account linked to the project (`eas init`, which adds the project ID to `app.json`),
-`npx expo install expo-updates`, and an `EXPO_TOKEN` repository secret.
+### Production (when it exists)
+
+Production deploys from a `prod` branch; `main` stays staging. To release, open a PR from `main`
+into `prod` once staging looks right, and merge it. `.github/workflows/release.yml` then tags the
+commit (`v2026.12.05`, then `.2`, `.3` the same day) and publishes a GitHub release whose notes list
+the PRs merged since the last one. For an urgent fix, branch from `prod`, merge into `prod`, then
+merge `prod` back into `main`. Protect `prod` with its own ruleset (PR required, CI required, no
+force-push or deletion). The production app itself (its own spec, database, bucket and keys, in
+Team Impact's account) is not set up yet.

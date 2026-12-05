@@ -1,0 +1,36 @@
+name: Release
+
+# Production deploys from the `prod` branch (main stays staging; docs/deploy-staging.md, "CI/CD").
+# Every push to prod (a merged main -> prod PR) gets a dated tag, v2026.12.05 (then .2, .3 on the
+# same day), and a GitHub release whose notes list the PRs merged since the previous release.
+
+on:
+  push:
+    branches: [prod]
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Tag and publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          base="v$(date -u +%Y.%m.%d)"
+          tag="$base"; n=2
+          while git rev-parse -q --verify "refs/tags/$tag" >/dev/null; do tag="$base.$n"; n=$((n+1)); done
+          gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" --generate-notes
+          echo "### Released $tag" >> "$GITHUB_STEP_SUMMARY"
+          echo "Commit \`$GITHUB_SHA\` on prod." >> "$GITHUB_STEP_SUMMARY"
