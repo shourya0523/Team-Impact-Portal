@@ -153,6 +153,12 @@ export const TRACKED_EVENTS = {
       role: Role.extract(['athlete', 'parent', 'teen']),
     }),
   },
+  /** The requester took back a request the coach hadn't answered yet; it is deleted. */
+  'join_request.withdrawn': {
+    source: 'api',
+    subject: false,
+    properties: z.strictObject({ joinRequestId: Id, teamId: Id }),
+  },
   /** The fast lane: a team code was redeemed and the user is on the team. */
   'qr_code.redeemed': {
     source: 'api',

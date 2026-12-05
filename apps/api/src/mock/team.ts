@@ -541,6 +541,26 @@ export const decideJoinRequest = (
   return { request };
 };
 
+/**
+ * The requester takes back their own request to `teamId` while it waits on the coach, e.g. to ask
+ * a different team instead. It is deleted, children and all, so the coach can't approve it later.
+ */
+export const withdrawJoinRequest = (
+  world: MockWorld,
+  u: MockUser,
+  teamId: string,
+): { error: string; status: number } | { request: JoinRequest } => {
+  const mine = world.joinRequests.filter((r) => r.requester.id === u.id && r.teamId === teamId);
+  const pending = mine.find((r) => r.status === 'pending');
+  if (!pending) {
+    return mine.some((r) => r.status === 'approved') && world.teamIdsOf(u.id).includes(teamId)
+      ? { error: 'The coach already let you in', status: 409 }
+      : { error: 'No request waiting for this team', status: 404 };
+  }
+  world.joinRequests.splice(world.joinRequests.indexOf(pending), 1);
+  return { request: pending };
+};
+
 // QR codes ----------------------------------------------------------------------------------------
 
 export const qrCodeView = (world: MockWorld, code: MockQrCode): TeamQrCode => ({

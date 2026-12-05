@@ -6,7 +6,7 @@ import { spacing } from '@team-impact/ui-tokens';
 import { errorMessage } from '@/components/signup';
 import { Panel } from '@/components/start/controls';
 import { Badge, BrandRow, Col, FlowTitle, StepBars, useTone } from '@/components/start/kit';
-import { api } from '@/api';
+import { api, ApiRequestError } from '@/api';
 import { useRole } from '@/navigation/role';
 import { Button, Icon, Text, makeStyles, useTheme } from '@/ui';
 import { Screen } from '@/components/ui';
@@ -111,6 +111,27 @@ export default function Pending() {
     [teamId, teamName, setMe],
   );
 
+  // Asking another team takes this request back first, so the coach can't let you in later and
+  // leave you on two teams. If they already said yes, go where an approval goes instead.
+  const [switching, setSwitching] = useState(false);
+  const pickDifferentTeam = () => {
+    if (!teamId) return router.replace('/onboarding/find-team');
+    setSwitching(true);
+    setError(null);
+    api.withdrawJoinRequest(teamId).then(
+      () => router.replace('/onboarding/find-team'),
+      (e: unknown) => {
+        setSwitching(false);
+        if (e instanceof ApiRequestError && e.status === 409) return void check(true);
+        // Nothing left to withdraw (the coach declined it, say): carry on to the search.
+        if (e instanceof ApiRequestError && e.status === 404) {
+          return router.replace('/onboarding/find-team');
+        }
+        setError(errorMessage(e));
+      },
+    );
+  };
+
   const signOut = () => {
     void api.signOut().catch(() => undefined);
     setMe(null);
@@ -143,9 +164,10 @@ export default function Pending() {
             onPress={() => router.push('/scan')}
           />
           <Button
-            label="Pick a different team"
+            label={switching ? 'Withdrawing request…' : 'Pick a different team'}
             variant="ghost"
-            onPress={() => router.replace('/onboarding/find-team')}
+            disabled={switching}
+            onPress={pickDifferentTeam}
           />
           <Button label="Sign out" variant="ghost" onPress={signOut} />
         </>

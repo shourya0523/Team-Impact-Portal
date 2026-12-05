@@ -303,6 +303,66 @@ describe('team: removing members', () => {
   });
 });
 
+describe('team: withdrawing a join request (athlete smoke test B5 follow-up)', () => {
+  /** One mock API with a newcomer athlete (Leo) and the soccer coach signed in. */
+  const twoUsers = async () => {
+    const app = await buildApp({ sessionSecret: 'x'.repeat(32), corsOrigins: [], mock: true });
+    close = () => app.close();
+    const as = async (role: Role, newcomer = false) => {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/auth/dev-sign-in',
+        payload: { role, newcomer },
+      });
+      const cookies = { [res.cookies[0]!.name]: res.cookies[0]!.value };
+      return async (method: 'GET' | 'POST' | 'DELETE', url: string, payload?: object) => {
+        const r = await app.inject({ method, url, payload, cookies });
+        return { status: r.statusCode, body: r.body ? r.json() : undefined };
+      };
+    };
+    return { leo: await as('athlete', true), coach: await as('coach') };
+  };
+  const ask = { role: 'athlete', teamId: TEAM, classYear: 2029 };
+  const waiting = async (coach: Awaited<ReturnType<typeof twoUsers>>['coach']) =>
+    ((await coach('GET', `/teams/${TEAM}/join-requests`)).body as { requester: { id: string } }[])
+      .map((r) => r.requester.id)
+      .filter((u) => u === USERS.leo.id);
+
+  it('deletes the request, so the coach can no longer let them in', async () => {
+    const { leo, coach } = await twoUsers();
+    const request = await leo('POST', '/join-requests', ask);
+    expect(request.status).toBe(201);
+    expect(await waiting(coach)).toEqual([USERS.leo.id]);
+
+    expect((await leo('DELETE', `/teams/${TEAM}/join-request`)).status).toBe(204);
+    expect(await waiting(coach)).toEqual([]);
+    const decide = { decision: 'approve' };
+    expect((await coach('POST', `/join-requests/${request.body.id}/decision`, decide)).status).toBe(
+      404,
+    );
+    expect((await leo('GET', '/me')).body.teamIds).toEqual([]);
+    // Nothing left to withdraw, and they can ask again.
+    expect((await leo('DELETE', `/teams/${TEAM}/join-request`)).status).toBe(404);
+    expect((await leo('POST', '/join-requests', ask)).status).toBe(201);
+  });
+
+  it('says so once the coach has already let them in', async () => {
+    const { leo, coach } = await twoUsers();
+    const request = await leo('POST', '/join-requests', ask);
+    await coach('POST', `/join-requests/${request.body.id}/decision`, { decision: 'approve' });
+    expect((await leo('DELETE', `/teams/${TEAM}/join-request`)).status).toBe(409);
+    expect((await leo('GET', '/me')).body.teamIds).toContain(TEAM);
+  });
+
+  it('only withdraws the requester’s own request', async () => {
+    const { leo, coach } = await twoUsers();
+    await leo('POST', '/join-requests', ask);
+    // The coach has no request of their own to this team; Leo's stays.
+    expect((await coach('DELETE', `/teams/${TEAM}/join-request`)).status).toBe(403);
+    expect(await waiting(coach)).toEqual([USERS.leo.id]);
+  });
+});
+
 describe('team: a parent leaving', () => {
   it('takes the parent and their child off the team', async () => {
     const { call } = await signIn('parent');

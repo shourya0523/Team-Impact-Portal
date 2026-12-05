@@ -3,6 +3,7 @@ import {
   College,
   CreateJoinRequest,
   FindTeamsQuery,
+  IdParams,
   JoinRequest,
   searchFilters,
   TeamSummary,
@@ -10,7 +11,7 @@ import {
 import type { ZodApp } from '../../zod';
 import { summaryOf } from '../fixtures';
 import { pendingChildren } from '../signup';
-import { isTeamLive } from '../team';
+import { isTeamLive, withdrawJoinRequest } from '../team';
 import type { MockWorld } from '../world';
 import { httpError, type Guards } from './context';
 
@@ -96,6 +97,22 @@ export const registerJoinRoutes = (
         properties: { joinRequestId: created.id, teamId: team.id, role: created.role },
       });
       return reply.status(201).send(created);
+    },
+  );
+
+  /** The requester withdraws their own request to team :id while it still waits on the coach. */
+  app.delete(
+    '/teams/:id/join-request',
+    { schema: { params: IdParams } },
+    async (request, reply) => {
+      const u = requireRole(request, 'athlete', 'parent', 'teen');
+      const result = withdrawJoinRequest(world, u, request.params.id);
+      if ('error' in result) throw httpError(result.status, result.error);
+      world.track(u.id, {
+        name: 'join_request.withdrawn',
+        properties: { joinRequestId: result.request.id, teamId: request.params.id },
+      });
+      return reply.status(204).send();
     },
   );
   // Coaches decide in routes/team.ts (`POST /join-requests/:id/decision`).

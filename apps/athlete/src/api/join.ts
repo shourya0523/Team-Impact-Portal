@@ -9,4 +9,7 @@ export const join = {
       `/teams?collegeId=${collegeId}${sport ? `&sport=${encodeURIComponent(sport)}` : ''}`,
     ),
   requestToJoin: (body: CreateJoinRequest) => post<JoinRequest>('/join-requests', body),
+  /** Take back your own request to a team while it still waits on the coach. */
+  withdrawJoinRequest: (teamId: string) =>
+    request<void>(`/teams/${teamId}/join-request`, { method: 'DELETE' }),
 };

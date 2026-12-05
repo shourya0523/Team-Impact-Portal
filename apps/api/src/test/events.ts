@@ -42,6 +42,10 @@ export const sampleEvents = (
     name: 'join_request.created',
     properties: { joinRequestId: id, teamId: id, role: 'athlete' },
   },
+  'join_request.withdrawn': {
+    name: 'join_request.withdrawn',
+    properties: { joinRequestId: id, teamId: id },
+  },
   'qr_code.redeemed': { name: 'qr_code.redeemed', properties: { teamId: id, qrCodeId: id } },
   'card.published': { name: 'card.published', properties: { cardId: id } },
   'post.created': { name: 'post.created', properties: { postId: id, kind: 'post' } },
