@@ -11,6 +11,7 @@ import {
   UpdateCardRequest,
 } from '@team-impact/contracts';
 import type { FastifyRequest } from 'fastify';
+import { cardExportFileName, withoutBadClassYear } from '../../policy';
 import { readResume, type ResumeReaderConfig } from '../../resume';
 import type { ZodApp } from '../../zod';
 import {
@@ -33,24 +34,6 @@ export const RESUME_READS_PER_HOUR = 10;
 const checkClassYear = (u: MockUser, year: number | undefined) => {
   const problem = year === undefined ? null : classYearProblem(u.role, year);
   if (problem) throw httpError(400, problem);
-};
-
-/**
- * A resume's class year that the athlete couldn't save (an old graduation year on a current
- * athlete's resume, say) is left out of the reading rather than offered and then refused.
- */
-const withoutBadClassYear = (x: ResumeExtraction, u: MockUser): ResumeExtraction => {
-  const year = x.fields.classYear;
-  if (year === undefined || !classYearProblem(u.role, year)) return x;
-  const fields = { ...x.fields };
-  delete fields.classYear;
-  const keep = (k: string) => k !== 'classYear';
-  return {
-    ...x,
-    fields,
-    needsReview: x.needsReview.filter(keep),
-    check: x.check.filter(keep),
-  };
 };
 
 /**
@@ -165,7 +148,7 @@ export const registerCardRoutes = (
       } else {
         extraction = extractResume(world, fileName, text, now());
       }
-      extraction = withoutBadClassYear(extraction, u);
+      extraction = withoutBadClassYear(extraction, u.role);
       world.profiles.resumes.set(u.id, extraction);
       return extraction;
     },
@@ -210,7 +193,6 @@ export const registerCardRoutes = (
     const card = cardOf(world, u.id);
     if (!card?.visibility.published) throw httpError(400, 'Publish your Impact Card first');
     const face = world.cardFace(card);
-    const slug = `${face.firstName}-${face.lastName}`.toLowerCase().replace(/[^a-z0-9-]/g, '');
-    return { face, fileName: `${slug}-impact-card-${face.season}.png` };
+    return { face, fileName: cardExportFileName(face) };
   });
 };

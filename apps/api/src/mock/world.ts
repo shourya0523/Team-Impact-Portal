@@ -24,7 +24,7 @@ import {
 } from '@team-impact/contracts';
 import { eventRow } from '../events-log';
 import { holdEverything, type Screen } from '../moderation';
-import { teenOutsideTeam } from '../policy';
+import { findableProblem as findableRule, shareContact, teenOutsideTeam } from '../policy';
 import { COMMENTS, DEFAULT_PREFS } from './activity';
 import type { MockComment, MockDevice, MockNotification, MockPush, MockRsvp } from './activity';
 import * as fx from './fixtures';
@@ -503,12 +503,14 @@ export class MockWorld {
    * batch can be checked in full before any of it is applied.
    */
   findableProblem = (c: MockCommunity, u: MockUser, findable: boolean): string | null => {
-    if (c.kind !== 'interest' || !c.official)
-      return 'Only official communities can make you findable';
-    if (!c.members.some((m) => m.userId === u.id)) return 'Join the community first';
-    const card = this.cards.find((k) => k.face.athleteId === u.id);
-    if (findable && !card?.visibility.published) return 'Publish your Impact Card first';
-    return null;
+    return findableRule(
+      {
+        community: { kind: c.kind, official: c.kind === 'interest' && c.official },
+        isMember: c.members.some((m) => m.userId === u.id),
+        cardPublished: !!this.cards.find((k) => k.face.athleteId === u.id)?.visibility.published,
+      },
+      findable,
+    );
   };
 
   /** Sets the opt-in and records the change. Returns `findableProblem`'s error, or null. */
@@ -566,15 +568,6 @@ export class MockWorld {
   canReadCard = (card: MockCard, u: MockUser) =>
     can(actorOf(this, u), 'card.read', cardFacts(this, card, u));
 
-  private static share = (
-    contact: MockCard['contact'],
-    sharing: ContactSharing,
-  ): SharedContact => ({
-    ...(sharing.email && contact.email ? { email: contact.email } : {}),
-    ...(sharing.phone && contact.phone ? { phone: contact.phone } : {}),
-    ...(sharing.linkedin && contact.linkedinUrl ? { linkedinUrl: contact.linkedinUrl } : {}),
-  });
-
   /** A card as `u` may see it, with only the contacts shared with them; null if they can't. */
   cardFor = (athleteId: string, u: MockUser): CardWithContact | null => {
     const card = this.cards.find((c) => c.face.athleteId === athleteId);
@@ -591,7 +584,7 @@ export class MockWorld {
       families: card.visibility.familiesSee,
       none,
     }[contactAudience(actor, facts)];
-    return { ...face, contact: MockWorld.share(card.contact, sharing) };
+    return { ...face, contact: shareContact(card.contact, sharing) };
   };
 
   // Lists ----------------------------------------------------------------------------------------
