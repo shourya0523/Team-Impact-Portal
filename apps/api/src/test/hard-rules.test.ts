@@ -403,8 +403,9 @@ describeBackends('join', 'join flow', (h) => {
 
   it('takes a join request for a live team, as the account’s own role', async () => {
     const teen = await h.signInAs('teen');
-    const colleges = (await teen.get('/colleges')).body as { id: string }[];
-    const teams = (await teen.get(`/teams?collegeId=${colleges[0]!.id}`)).body as { id: string }[];
+    const colleges = (await teen.get('/colleges')).body as { id: string; name: string }[];
+    const tufts = colleges.find((c) => c.name === 'Tufts University')!;
+    const teams = (await teen.get(`/teams?collegeId=${tufts.id}`)).body as { id: string }[];
     // Live teams only: lacrosse is still waiting on its first coach.
     expect(teams.map((t) => t.id)).toEqual([id(201), id(210)]);
     // Already on it.
