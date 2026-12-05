@@ -24,6 +24,7 @@ import {
 } from '@team-impact/contracts';
 import { eventRow } from '../events-log';
 import { holdEverything, type Screen } from '../moderation';
+import { teenOutsideTeam } from '../policy';
 import { COMMENTS, DEFAULT_PREFS } from './activity';
 import type { MockComment, MockDevice, MockNotification, MockPush, MockRsvp } from './activity';
 import * as fx from './fixtures';
@@ -283,10 +284,17 @@ export class MockWorld {
    * A teen's name only ever shows in the community of a team they're on (CLAUDE.md hard rules):
    * not another team's, and not their old team's once a coach removes them. Posting and
    * commenting already enforce this; reads check again so nothing that slipped in can leak.
+   * The rule itself is shared with the real routes (`src/policy/teen-visibility.ts`).
    */
-  teenOutsideTeam = (authorId: string, c: MockCommunity) =>
-    this.user(authorId)?.role === 'teen' &&
-    (c.kind !== 'team' || !this.teamIdsOf(authorId).includes(c.teamId));
+  teenOutsideTeam = (authorId: string, c: MockCommunity) => {
+    const author = this.user(authorId);
+    // Only a teen's teams matter, so nobody else's are looked up.
+    if (author?.role !== 'teen') return false;
+    return teenOutsideTeam(
+      { role: author.role, teamIds: this.teamIdsOf(author.id) },
+      { kind: c.kind, teamId: c.kind === 'team' ? c.teamId : null },
+    );
+  };
 
   /**
    * Whether `u` sees post `p` in `c`, a community they read: approved, or their own while it waits
