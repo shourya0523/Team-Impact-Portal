@@ -111,7 +111,8 @@ URL>/`: the portal's sign-in screen (email and password) must load.
   error; sign out returns to sign-in; `/api/auth/dev-sign-in` answers 404.
 - Add each resource to the provisioning inventory (resource, provider, account, who pays, moved?)
   and tick the matching TI-5 criteria.
-- Point a build of the athlete app at it with `EXPO_PUBLIC_API_URL=<app URL>/api`.
+- The athlete app's `preview` EAS build profile (`apps/athlete/eas.json`) points at staging's
+  `/api`; change it there if the staging URL changes.
 - Migrations run on every deploy before the server starts (`node dist/migrate.js`). To roll one
   back, run `db:rollback` from a machine allowed to reach the cluster (Databases → Settings →
   Trusted sources).
@@ -120,3 +121,41 @@ URL>/`: the portal's sign-in screen (email and password) must load.
 - Before real users: a custom domain and the move to Team Impact's own account (Stack decisions §2).
   `MAIL_FROM` must stay on a domain Resend has verified (`updates.teamimpact.app` today), or Resend
   refuses the mail.
+
+## CI/CD (TI-1)
+
+How a change reaches staging:
+
+1. **Pull request → CI** (`.github/workflows/ci.yml`): format check, then typecheck, lint and build,
+   then tests against a throwaway Postgres. On PRs Turborepo runs only the packages the PR changed
+   and their dependents.
+2. **Merge to `main` → deploy.** App Platform builds and deploys `main` on every push
+   (`deploy_on_push` in `.do/app.yaml`); nothing else has to run.
+3. **Deploy → smoke test** (`.github/workflows/staging-smoke.yml`): waits until `/api/health`
+   reports the merged commit (15-minute budget), then checks the flags, that a signed-out
+   `get-session` is `null`, that `/api/auth/dev-sign-in` is 404 (so `MOCK_API` is off), and that the
+   portal and its client-side routes load. A red run means the deploy failed, was slow, or went out
+   broken: read the `api` component's logs in DigitalOcean. Run it by hand from the Actions tab
+   ("Run workflow"). It reads public URLs only and needs no secrets; set the repository variable
+   `STAGING_URL` if the URL changes.
+
+4. **Smoke test passes → athlete app update** (`.github/workflows/athlete-update.yml`): when the
+   merge touched `apps/athlete`, `packages/` or the lockfile, publishes the app's JavaScript to the
+   EAS Update `preview` channel, which preview builds (`eas.json`) read. Idle until set up: run
+   `npx eas-cli@latest update:configure` in `apps/athlete` while logged in to the Expo account that
+   should own the app (it adds `updates.url` and the project ID to `app.json` and channels to
+   `eas.json`; commit that), then add an `EXPO_TOKEN` repository secret (an Expo robot token).
+   Until both exist, runs end early with a notice.
+
+`main` is protected by the "Main" ruleset (PR with one approval, no force-push or deletion); CI's
+`check` job should be a required status check there so a red PR cannot merge.
+
+### Production (when it exists)
+
+Production deploys from a `prod` branch; `main` stays staging. To release, open a PR from `main`
+into `prod` once staging looks right, and merge it. `.github/workflows/release.yml` then tags the
+commit (`v2026.12.05`, then `.2`, `.3` the same day) and publishes a GitHub release whose notes list
+the PRs merged since the last one. For an urgent fix, branch from `prod`, merge into `prod`, then
+merge `prod` back into `main`. Protect `prod` with its own ruleset (PR required, CI required, no
+force-push or deletion). The production app itself (its own spec, database, bucket and keys, in
+Team Impact's account) is not set up yet.
