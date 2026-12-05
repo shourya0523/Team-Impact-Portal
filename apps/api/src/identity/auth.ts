@@ -66,6 +66,13 @@ export interface AuthConfig {
   social?: SocialConfig;
 }
 
+/**
+ * The answers of a native ID-token sign-up, by request. Better Auth validates that endpoint's body
+ * against a schema that drops unknown fields before the user is created, so the create hook can't
+ * read them from `ctx.body`; the request hook (which sees the raw body) leaves them here.
+ */
+const nativeAnswers = new WeakMap<object, Record<string, unknown>>();
+
 /** Whether a request path is a social sign-in: the app's request, or the provider's callback. */
 const socialPath = (path: unknown) =>
   path === '/sign-in/social'
@@ -294,6 +301,7 @@ export const createAuth = (config: AuthConfig) => {
         const refusal = checkSelfSignup(answers);
         if (refusal) throw refuse(refusal.field, refusal.message);
         await addOAuthServerContext({ signup: answers });
+        if (body.idToken && ctx.request) nativeAnswers.set(ctx.request, answers);
       }),
     },
 
@@ -327,8 +335,15 @@ export const createAuth = (config: AuthConfig) => {
                 }
                 answers = stored.data;
               }
-              // 'request' (a native ID token) creates the account in the same request, so the
-              // answers are in its body, and are checked in full just below.
+              if (viaSocial === 'request') {
+                // A native ID token creates the account in the same request: the answers are the
+                // ones the request hook checked and set aside. They're checked in full just below.
+                const own = ctx.request && nativeAnswers.get(ctx.request);
+                if (!own) {
+                  throw refuse('accountType', 'Create your account from the sign-up screen first.');
+                }
+                answers = own;
+              }
             }
             const refusal = checkSelfSignup({ ...answers, email: user.email } as Parameters<
               typeof checkSelfSignup

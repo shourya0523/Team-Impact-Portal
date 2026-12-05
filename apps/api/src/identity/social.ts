@@ -125,7 +125,16 @@ export const buildSocialProviders = (config: SocialConfig, apiUrl: string): Soci
       redirectURI: redirectURI('apple'),
       disableImplicitSignUp: true,
       // Better Auth already reads Apple's string "true"; this makes it explicit and strict.
-      mapProfileToUser: (profile) => ({ emailVerified: isTrue(profile.email_verified) }),
+      // `lastName` is required by our user table and Better Auth checks for it before our create
+      // hook runs, so it is filled in here. Apple gives one full name, on first sign-in only.
+      mapProfileToUser: (profile) => {
+        const [first = '', ...rest] = (profile.name ?? '').trim().split(/\s+/);
+        return {
+          name: first,
+          lastName: rest.join(' '),
+          emailVerified: isTrue(profile.email_verified),
+        };
+      },
     };
   }
   return providers;

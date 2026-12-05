@@ -58,7 +58,7 @@ whose company is suspended, is refused at once. A deleted account reads as "no s
 ## Google and Sign in with Apple
 
 Both are optional: a provider is served only when its settings are present (Settings, below).
-Without them `/sign-in/social` and `/callback/*` answer 404.
+Without them `/sign-in/social` answers 404 and a callback only redirects to Better Auth's error page.
 
 **Signing in** with an existing account works from any screen: `POST /sign-in/social` with `provider`
 and `callbackURL`. If the provider's email is verified and matches an account whose own email is
