@@ -14,7 +14,7 @@ dev sign-in as the matching persona. Everything below was seen on the running ap
 | Card render (front/back, flip)              | Works                                                                                                                                        |
 | Export PNG front + back                     | Works: `jordan-lee-impact-card-2026.png` / `-back.png`; no email, phone, LinkedIn or community on either face (`09-export-pass.jpg`)         |
 | Resume upload + confirm                     | Confirm-before-show holds. The real reader garbles experience on a common layout (B3). The dev pasted-text box only reads `Key: value` lines |
-| Home feed                                   | Works; filters All / My team / Communities                                                                                                   |
+| Home feed                                   | Works; filters All / My team / Communities (hidden for viewers with no team, e.g. recruiters)                                                |
 | Join community                              | Works (Athletes in Finance, count 3 → 4). Official and unofficial look the same (B9)                                                         |
 | Open to recruiting off → on                 | Works on the portal API (see rule 3)                                                                                                         |
 
@@ -111,6 +111,9 @@ Gomez}` and `memberCount: 2` to every non-teen, non-recruiter account. The creat
   (`apps/athlete/src/app/onboarding/pending.tsx`). Someone who picked the wrong team is stuck until
   a coach acts.
 - **Screenshot:** `05-pending-dead-end.jpg`
+- **Status:** Fixed. "Pick a different team" first withdraws the waiting request
+  (`DELETE /teams/:id/join-request`), so an athlete can't end up approved onto two teams. If the
+  coach already said yes, the app goes to the Signed screen instead.
 
 ### B6 · P2 · Me tab is still the wireframe placeholder
 
@@ -130,6 +133,9 @@ Gomez}` and `memberCount: 2` to every non-teen, non-recruiter account. The creat
   miss the athlete. `ClassYear` is `min(1950).max(2100)` (`packages/contracts/src/common.ts:21`),
   presumably for alumni.
 - **Screenshot:** `02-health-text-published.jpg` (class shows 1999)
+- **Status:** Fixed. Current athletes are held to this year through six years ahead on save,
+  publish and resume confirm, and the resume reader leaves out a year outside that range
+  (`classYearProblem` in `packages/contracts/src/cards.ts`). Alumni keep any year.
 
 ### B8 · P3 · Welcome copy: "gives every athlete a Impact Card"
 

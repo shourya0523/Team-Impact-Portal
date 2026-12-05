@@ -114,7 +114,10 @@ function NextUp({ events }: { events: CalendarEvent[] }) {
 export default function Home() {
   const styles = useStyles();
   const { role, me } = useRole();
-  const [filter, setFilter] = useState<FeedScope>('all');
+  // Recruiters, mentors and staff have no team, so "My team" would be empty: no chips for them.
+  const hasTeam = (me?.teamIds.length ?? 0) > 0;
+  const [chosen, setFilter] = useState<FeedScope>('all');
+  const filter: FeedScope = hasTeam ? chosen : 'all';
   // A new list from page 1 per chip: the server filters, so every page is full (step 3a, `scope`).
   const feed = usePaged((cursor) => api.feed(cursor, filter), [filter]);
   useRefreshOnPostsChanged(feed.refresh);
@@ -147,15 +150,21 @@ export default function Home() {
       floating={canPost && <Fab label="New post" onPress={() => router.push('/home/compose')} />}
       top={
         <>
-          <View style={styles.chips}>
-            <Chip label="All" selected={filter === 'all'} onPress={() => setFilter('all')} />
-            <Chip label="My team" selected={filter === 'team'} onPress={() => setFilter('team')} />
-            <Chip
-              label="Communities"
-              selected={filter === 'communities'}
-              onPress={() => setFilter('communities')}
-            />
-          </View>
+          {hasTeam && (
+            <View style={styles.chips}>
+              <Chip label="All" selected={filter === 'all'} onPress={() => setFilter('all')} />
+              <Chip
+                label="My team"
+                selected={filter === 'team'}
+                onPress={() => setFilter('team')}
+              />
+              <Chip
+                label="Communities"
+                selected={filter === 'communities'}
+                onPress={() => setFilter('communities')}
+              />
+            </View>
+          )}
           {events.state.status === 'ready' && role !== 'recruiter' && (
             <NextUp events={events.state.data} />
           )}
