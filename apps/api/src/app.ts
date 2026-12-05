@@ -16,9 +16,11 @@ import { registerAuthRoutes } from './identity/routes';
 import { type Authenticate, sessionAuth } from './identity/session';
 import { type LogStream, loggerOptions } from './logging';
 import { registerMockRoutes } from './mock/routes';
-import type { Screen } from './moderation';
+import { holdEverything, type Screen } from './moderation';
 import type { ResumeReaderConfig } from './resume';
 import { MockWorld } from './mock/world';
+import { realGuards } from './routes/context';
+import { registerRealRoutes } from './routes';
 import { mediaRoutes } from './routes/media';
 import type { Storage } from './storage';
 import { httpError, useZodContracts } from './zod';
@@ -174,6 +176,20 @@ export const buildApp = async ({
       await track(db, userId, request.body);
       return reply.status(204).send();
     });
+
+    // Every area's database routes (routes/index.ts), signed in through the real session. Areas
+    // fill in their own module; nothing here changes as they are ported.
+    if (authenticate) {
+      await registerRealRoutes(app, {
+        db,
+        authenticate,
+        guards: realGuards({ db, authenticate }),
+        flags,
+        screen: screen ?? holdEverything,
+        resume,
+        storage,
+      });
+    }
   }
 
   return app;
