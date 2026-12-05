@@ -1,5 +1,4 @@
 import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
-import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import {
   can,
@@ -53,8 +52,6 @@ import {
   teamSummaries,
   userSummary,
 } from './profile-data';
-
-const origin = (request: FastifyRequest) => `${request.protocol}://${request.host}`;
 
 /** The contract's moderation status for a community row (`pending` is `in_review`). */
 const moderationOf = (status: string): ModerationStatus =>
@@ -212,7 +209,7 @@ export const registerProfileRoutes = (app: ZodApp, deps: RealRouteDeps): void =>
           parentBlocked: await blockedBetween(db, u.id, child.parentUserId),
         });
         if (!allowed) throw notFound();
-        return (await childProfiles([child], origin(request)))[0]!;
+        return (await childProfiles([child], deps.links.apiUrl))[0]!;
       }
 
       const [t] = await db
@@ -328,7 +325,7 @@ export const registerProfileRoutes = (app: ZodApp, deps: RealRouteDeps): void =>
         .from(children)
         .where(eq(children.parentUserId, u.id))
         .orderBy(asc(children.createdAt), asc(children.id));
-      return childProfiles(rows, origin(request));
+      return childProfiles(rows, deps.links.apiUrl);
     },
   );
 
@@ -348,7 +345,7 @@ export const registerProfileRoutes = (app: ZodApp, deps: RealRouteDeps): void =>
         .where(and(eq(children.id, request.params.id), eq(children.parentUserId, u.id)))
         .returning();
       if (!updated) throw httpError(404, 'No such child');
-      return (await childProfiles([updated], origin(request)))[0]!;
+      return (await childProfiles([updated], deps.links.apiUrl))[0]!;
     },
   );
 

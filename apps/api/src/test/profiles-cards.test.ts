@@ -479,6 +479,8 @@ describeBackends('profiles', 'profiles: a child’s photo', (h) => {
     const lisa = await app.signInAs('parent');
     const mine = await lisa.get('/children');
     expect(mine.body[0].photoUrl).toMatch(/\/media\/[\w-]+$/);
+    // On the database it is built from API_URL, so it keeps the /api prefix the proxy strips.
+    if (!app.world) expect(mine.body[0].photoUrl).toMatch(/^http:\/\/api\.test\/api\/media\//);
     const coach = await app.signInAs('coach');
     expect((await coach.get(`/profiles/${MATEO}`)).body.photoUrl).toBe(mine.body[0].photoUrl);
     const recruiter = await app.signInAs('recruiter');

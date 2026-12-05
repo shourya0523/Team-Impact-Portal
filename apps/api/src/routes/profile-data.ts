@@ -63,9 +63,13 @@ export const userSummary = (u: {
   avatarUrl: u.image,
 });
 
-/** The URL a stored file is read from (`GET /media/:id`, routes/media.ts). */
-export const mediaUrl = (origin: string, mediaId: string | null): string | null =>
-  mediaId ? `${origin}/media/${mediaId}` : null;
+/**
+ * The URL a stored file is read from (`GET /media/:id`, routes/media.ts). `apiUrl` is the public
+ * API base (`deps.links.apiUrl`, `API_URL`), so the link keeps the `/api` prefix the proxy strips;
+ * the request's own host would drop it.
+ */
+export const mediaUrl = (apiUrl: string, mediaId: string | null): string | null =>
+  mediaId ? `${apiUrl}/media/${mediaId}` : null;
 
 // Teams ------------------------------------------------------------------------------------------
 

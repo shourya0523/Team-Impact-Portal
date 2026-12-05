@@ -87,7 +87,7 @@ export const sentMail = (app: BackendApp): SentMail[] =>
         link: /https?:\/\/\S+|[a-z][a-z0-9+.-]*:\/\/\S+/i.exec(m.text)?.[0] ?? null,
       }));
 
-/** The token in an invite link: its last path segment. */
+/** The token in an invite link (`<athleteAppUrl>/invite/<token>`): its last path segment. */
 export const tokenOf = (link: string | null) => link?.split('/').pop() ?? '';
 
 /** `it`, or `it.skip`: a test's name and body. */
@@ -188,7 +188,8 @@ const realHarness = (closeLater: (close: () => Promise<void>) => void) => {
         identity: {
           db: db.db,
           secret: SECRET,
-          baseURL: 'http://localhost:3000',
+          // API_URL as on App Platform: the proxy serves this API under /api and strips it.
+          baseURL: 'http://api.test/api',
           links: { portalUrl: 'http://portal.test', athleteAppUrl: 'http://app.test' },
           mailer,
           production: false,
