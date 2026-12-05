@@ -415,3 +415,88 @@ describeBackends('join', 'join flow', (h) => {
     expect((await teen.post('/join-requests', asAthlete)).status).toBe(400);
   });
 });
+
+// Profiles and Impact Cards (profiles, cards areas; the recruiter-side card reads are above).
+describeBackends(['profiles', 'cards'], 'profiles and cards', (h) => {
+  const MATEO = id(150); // Lisa's child, on the team
+
+  it('shows child profiles to their team and family only, and gives them no card or export', async () => {
+    for (const role of ['parent', 'coach', 'athlete', 'teen'] as const) {
+      const res = await (await h.signInAs(role)).get(`/profiles/${MATEO}`);
+      expect(res.status, role).toBe(200);
+      expect(res.body.kind).toBe('child');
+    }
+    for (const role of ['recruiter', 'staff', 'alumni_mentor', 'alumni_athlete'] as const) {
+      const res = await (await h.signInAs(role)).get(`/profiles/${MATEO}`);
+      expect(res.status, role).toBe(404);
+      expect(res.text).not.toContain('Mateo');
+    }
+    const lisa = await h.signInAs('parent');
+    expect((await lisa.put('/cards/me', { major: 'Kindergarten' })).status).toBe(403);
+    expect((await lisa.post('/cards/me/publish')).status).toBe(403);
+    expect((await lisa.post('/cards/me/export')).status).toBe(403);
+  });
+
+  it('never shows teens an athlete’s contact details, and shows teens only to their team', async () => {
+    const noah = await h.signInAs('teen');
+    for (const athlete of [USERS.jordan, USERS.sam]) {
+      const res = await noah.get(`/profiles/${athlete.id}`);
+      expect(res.status).toBe(200);
+      expect(res.body.contact).toEqual({});
+      expect(res.text).not.toContain(athlete.email);
+    }
+    const jordan = await noah.app.signInAs('athlete');
+    const teen = await jordan.get(`/profiles/${USERS.noah.id}`);
+    expect(teen.status).toBe(200);
+    expect(teen.body).not.toHaveProperty('contact');
+    for (const who of ['recruiter', 'alumni_mentor'] as const) {
+      expect((await (await noah.app.signInAs(who)).get(`/profiles/${USERS.noah.id}`)).status).toBe(
+        404,
+      );
+    }
+    expect((await noah.put('/me/settings', { openToRecruiting: true })).status).toBe(403);
+  });
+
+  it('never puts a medical community on any profile, for any viewer', async () => {
+    for (const role of ['athlete', 'parent', 'coach', 'staff', 'teen', 'recruiter'] as const) {
+      const viewer = await h.signInAs(role);
+      for (const target of [USERS.jordan, USERS.lisa]) {
+        const res = await viewer.get(`/profiles/${target.id}`);
+        expect([200, 404], `${role} → ${target.firstName}`).toContain(res.status);
+        expect(res.text).not.toContain(MEDICAL);
+        expect(res.text).not.toContain('Heart warriors');
+      }
+    }
+  });
+
+  it('keeps health details out of the card, and a resume reading until it is confirmed', async () => {
+    const jordan = await h.signInAs('athlete');
+    const lookingFor = 'Finance internship. I manage type 1 diabetes.';
+    const refused = await jordan.put('/cards/me', { lookingFor });
+    expect(refused.status).toBe(400);
+    expect(refused.text).toContain('Please leave out health details');
+    const read = await jordan.post('/cards/me/resume', {
+      fileName: 'resume.pdf',
+      mimeType: 'application/pdf',
+      sizeBytes: 20_000,
+      text: `Major: Underwater Basketry\nLooking for: ${lookingFor}`,
+    });
+    expect(read.status).toBe(200);
+    expect(read.text).not.toContain('diabetes');
+    const sam = await jordan.app.signInAs(USERS.sam);
+    expect((await sam.get(`/profiles/${USERS.jordan.id}`)).text).not.toContain('Basketry');
+    const confirm = await jordan.post('/cards/me/resume/confirm', {
+      draftId: read.body.id,
+      fields: { lookingFor },
+    });
+    expect(confirm.status).toBe(400);
+  });
+
+  it('holds a card to three experience entries', async () => {
+    const jordan = await h.signInAs('athlete');
+    const entry = (role: string) => ({ role, organization: 'Lowell', period: '2025' });
+    const four = [entry('A'), entry('B'), entry('C'), entry('D')];
+    expect((await jordan.put('/cards/me', { experience: four })).status).toBe(400);
+    expect((await jordan.put('/cards/me', { experience: four.slice(0, 3) })).status).toBe(200);
+  });
+});

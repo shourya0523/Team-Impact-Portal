@@ -1,9 +1,4 @@
-import type {
-  CommunityKind,
-  ProfileCommunity,
-  Role,
-  SharedContact,
-} from '@team-impact/contracts';
+import type { CommunityKind, ProfileCommunity, Role, SharedContact } from '@team-impact/contracts';
 
 /**
  * What a profile shows its viewer (CLAUDE.md, PRD §2, §5, §6) as pure functions over plain data.

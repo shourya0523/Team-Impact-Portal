@@ -9,6 +9,7 @@ import {
   smallint,
   text,
   unique,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
 import { at, createdAt, id } from './columns';
@@ -42,6 +43,9 @@ export const cards = pgTable(
     division: text('division'),
     payload: jsonb('payload').notNull().default({}),
     createdAt: createdAt(),
+    // When this version was published (history). Null for a draft, and for a card that was
+    // created but never published.
+    publishedAt: at('published_at'),
     // Last change to the card or its settings (the mock's `profiles.updatedAt`).
     updatedAt: at('updated_at')
       .notNull()
@@ -50,6 +54,14 @@ export const cards = pgTable(
   },
   (t) => [
     unique('cards_athlete_season_version_key').on(t.athleteId, t.season, t.version),
+    // One live card per athlete: publishing archives the version it replaces.
+    uniqueIndex('cards_one_published_key')
+      .on(t.athleteId)
+      .where(sql`${t.status} = 'published'`),
+    // One unsaved-edits row per athlete (status draft, version 0).
+    uniqueIndex('cards_one_draft_key')
+      .on(t.athleteId)
+      .where(sql`${t.status} = 'draft'`),
     index('cards_ingested_record_id_idx').on(t.ingestedRecordId),
     ...(['sport', 'gradYear', 'major', 'region', 'city', 'division'] as const).map((col) =>
       index(`cards_published_${t[col].name}_idx`)

@@ -1,0 +1,255 @@
+// =============================================================================================
+// Queries and mappers shared by the profiles and cards areas (`routes/profiles.ts`, `cards.ts`):
+// the real counterparts of `src/mock/profiles.ts`'s lookups. Where the data lives:
+//
+//   a card            `cards`: one row per version. The live row is the athlete's newest
+//                     non-draft one (`published`, or `archived` once unpublished or replaced);
+//                     `draft` (version 0) holds the athlete's unsaved edits in `payload`.
+//   its contacts      `users.contact_email` / `phone` / `linkedin_url`, shared per audience
+//                     through `contact_visibility` (scope `family` / `recruiter`)
+//   open to recruit   `users.open_to_recruiting`
+//   a pending resume  `media` (purpose `resume`, `parse_status`, `parsed_payload`)
+// =============================================================================================
+import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
+import {
+  type CardFace,
+  type CardFacts,
+  type ContactSharing,
+  type ExperienceEntry,
+  type Region,
+  type TeamSummary,
+  type UserSummary,
+} from '@team-impact/contracts';
+import type { Db } from '../db/client';
+import {
+  blocks,
+  cards,
+  colleges,
+  consentRecords,
+  contactVisibility,
+  teams,
+  users,
+} from '../db/schema';
+
+export type CardRow = typeof cards.$inferSelect;
+
+/** What a card version keeps in `payload` (the columns hold the recruiter filters). */
+export interface CardPayload {
+  teamId?: string | null;
+  photoUrl?: string | null;
+  jerseyNumber?: string | null;
+  hometown?: string | null;
+  experience?: ExperienceEntry[];
+  skills?: string[];
+  lookingFor?: string | null;
+  /** The name when it was published; the live card always shows the account's current name. */
+  firstName?: string;
+  lastName?: string;
+}
+
+export const payloadOf = (row: CardRow): CardPayload => (row.payload ?? {}) as CardPayload;
+
+export const userSummary = (u: {
+  id: string;
+  firstName: string;
+  lastName: string;
+  userType: UserSummary['role'];
+  image: string | null;
+}): UserSummary => ({
+  id: u.id,
+  firstName: u.firstName,
+  lastName: u.lastName,
+  role: u.userType,
+  avatarUrl: u.image,
+});
+
+/** The URL a stored file is read from (`GET /media/:id`, routes/media.ts). */
+export const mediaUrl = (origin: string, mediaId: string | null): string | null =>
+  mediaId ? `${origin}/media/${mediaId}` : null;
+
+// Teams ------------------------------------------------------------------------------------------
+
+/** Team summaries for `ids`, one query. A team's logo has no public URL yet, so it is null. */
+export const teamSummaries = async (
+  db: Db,
+  ids: readonly string[],
+): Promise<Map<string, TeamSummary>> => {
+  const unique = [...new Set(ids)];
+  if (unique.length === 0) return new Map();
+  const rows = await db
+    .select({
+      id: teams.id,
+      name: teams.displayName,
+      sport: teams.sport,
+      gender: teams.gender,
+      division: teams.division,
+      color: teams.color,
+      collegeId: colleges.id,
+      collegeName: colleges.name,
+    })
+    .from(teams)
+    .innerJoin(colleges, eq(colleges.id, teams.collegeId))
+    .where(inArray(teams.id, unique));
+  return new Map(
+    rows.map((r) => [
+      r.id,
+      {
+        id: r.id,
+        name: r.name,
+        college: { id: r.collegeId, name: r.collegeName },
+        sport: r.sport,
+        // The enum also has `coed`, which the contract doesn't know yet.
+        gender: r.gender as TeamSummary['gender'],
+        division: (r.division ?? 'III') as TeamSummary['division'],
+        color: r.color,
+        logoUrl: null,
+      },
+    ]),
+  );
+};
+
+// Cards ------------------------------------------------------------------------------------------
+
+/**
+ * The live card of each athlete: their newest non-draft version. Published, or archived once
+ * unpublished. No row for an athlete who never published (and has no unpublished card).
+ */
+export const liveCards = async (
+  db: Db,
+  athleteIds: readonly string[],
+): Promise<Map<string, CardRow>> => {
+  if (athleteIds.length === 0) return new Map();
+  const rows = await db
+    .selectDistinctOn([cards.athleteId])
+    .from(cards)
+    .where(and(inArray(cards.athleteId, [...athleteIds]), sql`${cards.status} <> 'draft'`))
+    .orderBy(cards.athleteId, desc(cards.season), desc(cards.version));
+  return new Map(rows.flatMap((r) => (r.athleteId ? [[r.athleteId, r] as const] : [])));
+};
+
+export interface CardOwner {
+  firstName: string;
+  lastName: string;
+}
+
+/** A version as the face the card shows. `live` takes the owner's current name. */
+export const faceOf = (
+  row: CardRow,
+  owner: CardOwner,
+  team: TeamSummary | null,
+  live: boolean,
+): CardFace => {
+  const p = payloadOf(row);
+  return {
+    id: row.id,
+    athleteId: row.athleteId!,
+    season: Number(row.season),
+    team,
+    photoUrl: p.photoUrl ?? null,
+    firstName: live ? owner.firstName : (p.firstName ?? owner.firstName),
+    lastName: live ? owner.lastName : (p.lastName ?? owner.lastName),
+    jerseyNumber: p.jerseyNumber ?? null,
+    position: row.position,
+    classYear: row.gradYear!,
+    major: row.major ?? '',
+    hometown: p.hometown ?? null,
+    city: row.city,
+    region: (row.region as Region | null) ?? null,
+    experience: p.experience ?? [],
+    skills: p.skills ?? [],
+    lookingFor: p.lookingFor ?? null,
+  };
+};
+
+/** The policy facts (`can(..., 'card.read')`) for a card, for a viewer who may have blocked it. */
+export const cardFactsOf = (
+  row: CardRow,
+  owner: { role: CardFacts['ownerRole']; openToRecruiting: boolean; suspended: boolean },
+  blocked: boolean,
+): CardFacts => ({
+  athleteId: row.athleteId!,
+  ownerRole: owner.role,
+  teamId: payloadOf(row).teamId ?? null,
+  published: row.status === 'published',
+  openToRecruiting: owner.openToRecruiting,
+  ownerSuspended: owner.suspended,
+  blocked,
+});
+
+const NONE: ContactSharing = { email: false, phone: false, linkedin: false };
+
+/** What each audience may see of `userId`'s contact details: approved parents, and recruiters. */
+export const contactSharing = async (
+  db: Db,
+  userId: string,
+): Promise<{ families: ContactSharing; recruiters: ContactSharing }> => {
+  const rows = await db
+    .select({
+      scope: contactVisibility.scope,
+      channel: contactVisibility.channel,
+      visible: contactVisibility.visible,
+    })
+    .from(contactVisibility)
+    .where(eq(contactVisibility.userId, userId));
+  const families = { ...NONE };
+  const recruiters = { ...NONE };
+  for (const r of rows) (r.scope === 'family' ? families : recruiters)[r.channel] = r.visible;
+  return { families, recruiters };
+};
+
+// Blocks -----------------------------------------------------------------------------------------
+
+/** Either of the two blocked the other (PRD §9). Blocks cut both ways. */
+export const blockedBetween = async (db: Db, a: string, b: string): Promise<boolean> => {
+  if (a === b) return false;
+  const [row] = await db
+    .select({ id: blocks.id })
+    .from(blocks)
+    .where(
+      or(
+        and(eq(blocks.blockerId, a), eq(blocks.blockedId, b)),
+        and(eq(blocks.blockerId, b), eq(blocks.blockedId, a)),
+      ),
+    )
+    .limit(1);
+  return !!row;
+};
+
+// Consent ----------------------------------------------------------------------------------------
+
+/**
+ * Appends a privacy choice going from `previous` to `next` (`consent_records` is append-only).
+ * Nothing changes, nothing is written, so callers never add duplicate history.
+ */
+export const recordConsent = async (
+  db: Db,
+  userId: string,
+  flag: string,
+  previous: boolean,
+  next: boolean,
+): Promise<void> => {
+  if (previous === next) return;
+  await db.insert(consentRecords).values({ userId, flag, value: next, createdAt: new Date() });
+};
+
+/** Sets one `contact_visibility` channel for one audience. */
+export const setVisibility = async (
+  db: Db,
+  userId: string,
+  scope: 'family' | 'recruiter',
+  channel: 'email' | 'phone' | 'linkedin',
+  visible: boolean,
+): Promise<void> => {
+  await db
+    .insert(contactVisibility)
+    .values({ userId, scope, channel, visible })
+    .onConflictDoUpdate({
+      target: [contactVisibility.userId, contactVisibility.scope, contactVisibility.channel],
+      set: { visible },
+    });
+};
+
+export const userRow = async (db: Db, id: string) => {
+  const [row] = await db.select().from(users).where(eq(users.id, id));
+  return row;
+};
