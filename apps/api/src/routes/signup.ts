@@ -56,7 +56,7 @@ const SIGN_IN_PATH = '/api/auth/sign-in/email';
  * `GET /staff/recruiter-sign-ups` and its approve route stay registered so the portal's staff page
  * works, but with no pending queue the list is always empty and approving finds nothing.
  */
-export const registerSignupRoutes = (app: ZodApp, { db, guards }: RealRouteDeps): void => {
+export const registerSignupRoutes = (app: ZodApp, { db, guards, links }: RealRouteDeps): void => {
   const { viewer, requireRole } = guards;
 
   /** The signed-in user, or null: invite and QR previews work signed out. */
@@ -98,7 +98,7 @@ export const registerSignupRoutes = (app: ZodApp, { db, guards }: RealRouteDeps)
   const teamSummary = async (teamId: string) => {
     const t = await teamRow(db, teamId);
     if (!t) throw httpError(404, 'No such team');
-    return teamSummaryOf(t);
+    return teamSummaryOf(t, links.apiUrl);
   };
 
   app.get(

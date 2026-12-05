@@ -103,7 +103,7 @@ export const registerStaffRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
 
   app.get('/staff/teams', { schema: { response: { 200: z.array(Team) } } }, async (request) => {
     await requireRole(request, 'staff');
-    return loadTeams(db);
+    return loadTeams(db, deps.links.apiUrl);
   });
 
   app.get(

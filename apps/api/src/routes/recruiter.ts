@@ -159,10 +159,11 @@ const factsOf = (r: Row, blocked: boolean): CardFacts =>
   );
 
 /** Live card faces for rows (the account's current name), with their teams in one query. */
-const facesOf = async (db: Db, rows: Row[]): Promise<CardFace[]> => {
+const facesOf = async (db: Db, rows: Row[], apiUrl: string): Promise<CardFace[]> => {
   const teamsById = await teamSummaries(
     db,
     rows.flatMap((r) => payloadOf(r.card).teamId ?? []),
+    apiUrl,
   );
   return rows.map((r) => {
     const teamId = payloadOf(r.card).teamId;
@@ -187,6 +188,7 @@ export const recruiterCards = async (
   db: Db,
   v: Viewer,
   athleteIds: string[],
+  apiUrl: string,
 ): Promise<Map<string, CardWithContact>> => {
   const ids = [...new Set(athleteIds)];
   if (ids.length === 0 || v.role !== 'recruiter') return new Map();
@@ -198,7 +200,7 @@ export const recruiterCards = async (
   const actor = recruiterActor(v);
   const visible = rows.filter((r) => can(actor, 'card.read', factsOf(r, false)));
   const [faces, choices] = await Promise.all([
-    facesOf(db, visible),
+    facesOf(db, visible, apiUrl),
     contactSharingOf(
       db,
       visible.map((r) => r.card.athleteId!),
@@ -408,12 +410,18 @@ const latestNotes = async (db: Db, orgId: string, athleteIds: string[]) => {
  * A list with its entries as `v` sees them. Anyone off the employer portal for `v` (or withdrawn)
  * is "no longer available": no card, name, id or note. Five queries for any list size.
  */
-export const listDetail = async (db: Db, v: Viewer, l: ListRow): Promise<RecruiterListDetail> => {
+export const listDetail = async (
+  db: Db,
+  v: Viewer,
+  l: ListRow,
+  apiUrl: string,
+): Promise<RecruiterListDetail> => {
   const entries = await entriesOf(db, [l.id]);
   const shown = await recruiterCards(
     db,
     v,
     entries.flatMap((e) => liveAthlete(e) ?? []),
+    apiUrl,
   );
   const notes = await latestNotes(db, l.orgId, [...shown.keys()]);
   return {
@@ -522,7 +530,7 @@ export const registerRecruiterRoutes = (app: ZodApp, deps: RealRouteDeps): void 
       });
       // The rule once more, on the rows themselves (src/policy/README.md).
       const rows = results.items.filter((r) => can(actor, 'card.read', factsOf(r, false)));
-      const items = await facesOf(db, rows);
+      const items = await facesOf(db, rows, deps.links.apiUrl);
 
       // The search, then who it showed (PRD §12). An identity search is logged as one, not as
       // both, and must be logged: if the log can't be written, the search fails.
@@ -572,7 +580,7 @@ export const registerRecruiterRoutes = (app: ZodApp, deps: RealRouteDeps): void 
       const facts = factsOf(row, row.blocked);
       if (!can(actor, 'card.read', facts)) throw httpError(404, 'No such card');
       const [[face], choices] = await Promise.all([
-        facesOf(db, [row]),
+        facesOf(db, [row], deps.links.apiUrl),
         contactSharingOf(db, [athleteId]),
       ]);
       const contact = visibleContact(actor, facts, row.owner, choices.get(athleteId)!);
@@ -590,7 +598,7 @@ export const registerRecruiterRoutes = (app: ZodApp, deps: RealRouteDeps): void 
     { schema: { params: IdParams, response: { 200: RecruiterListDetail } } },
     async (request) => {
       const u = await requireRole(request, 'recruiter');
-      return listDetail(db, u, await companyList(db, u, request.params.id));
+      return listDetail(db, u, await companyList(db, u, request.params.id), deps.links.apiUrl);
     },
   );
 };

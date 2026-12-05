@@ -545,12 +545,18 @@ select.ti-input {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
   width: var(--ti-size-avatar-sm);
   height: var(--ti-size-avatar-sm);
   border-radius: var(--ti-radius-tag);
   border: 1px solid var(--ti-glass-light-border);
   font-family: var(--ti-font-numeral);
   font-size: var(--ti-type-small-size);
+}
+.ti-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 .ti-tile--md {
   width: var(--ti-size-avatar-md);

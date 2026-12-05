@@ -212,3 +212,48 @@ describe('child photos: who sees them', () => {
     expect((await (await w.as('coach')).get(`/media/${mediaId}`)).status).toBe(404);
   });
 });
+
+describe('team logos', () => {
+  const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...Array(24).fill(1)]);
+
+  const setLogo = async (w: Awaited<ReturnType<typeof world>>, role: Role, teamId: string) => {
+    const who = await w.as(role);
+    const asked = await who.post('/uploads', {
+      purpose: 'team_logo',
+      teamId,
+      mimeType: 'image/png',
+      sizeBytes: PNG.length,
+    });
+    expect(asked.status).toBe(201);
+    const { mediaId, url, headers } = asked.body;
+    const put = await w.raw('PUT', new URL(url).pathname, PNG, headers['content-type']);
+    expect(put.statusCode).toBe(200);
+    expect((await who.post(`/uploads/${mediaId}/complete`)).status).toBe(204);
+    return { who, mediaId: mediaId as string };
+  };
+
+  it('is set by the coach, shown in the team summary and served to everyone signed in', async () => {
+    const w = await world();
+    const teamId = (await (await w.as('coach')).get('/me')).body.teamIds[0] as string;
+    const { who, mediaId } = await setLogo(w, 'coach', teamId);
+    const members = await who.get(`/teams/${teamId}/members`);
+    expect(members.body.team.logoUrl).toMatch(new RegExp(`/media/${mediaId}$`));
+    const recruiter = await w.as('recruiter');
+    const file = await recruiter.get(`/media/${mediaId}`);
+    expect(file.status).toBe(200);
+    expect(Buffer.from(file.raw).equals(PNG)).toBe(true);
+    // A replacement drops the old file.
+    const second = await setLogo(w, 'staff', teamId);
+    expect((await recruiter.get(`/media/${mediaId}`)).status).toBe(404);
+    expect((await recruiter.get(`/media/${second.mediaId}`)).status).toBe(200);
+  });
+
+  it('is removed again, falling back to no logo', async () => {
+    const w = await world();
+    const teamId = (await (await w.as('coach')).get('/me')).body.teamIds[0] as string;
+    const { who, mediaId } = await setLogo(w, 'coach', teamId);
+    expect((await who.del(`/teams/${teamId}/logo`)).status).toBe(204);
+    expect((await who.get(`/teams/${teamId}/members`)).body.team.logoUrl).toBeNull();
+    expect((await who.get(`/media/${mediaId}`)).status).toBe(404);
+  });
+});

@@ -12,6 +12,7 @@ import { ALLOWED, type ScreenInput, type Verdict } from '../moderation';
 import {
   joinApprovedNotice,
   prefersNotification,
+  pushTextFor,
   seesModerated,
   silencedByBlock as silencedByBlockRule,
   skipsScreening,
@@ -155,13 +156,8 @@ export const settleScreen = (
 
 const name = (u: MockUser) => `${u.firstName} ${u.lastName}`;
 
-/**
- * What a push says instead of the in-app text when the community is medical or private. Push text
- * shows on lock screens and passes through Expo, Apple and Google, so it never names the community,
- * an event or a person in one (CLAUDE.md: medical membership is never shown; private communities
- * show nothing to non-members).
- */
-export const DISCREET_PUSH_TEXT = 'You have a new notification in Team Impact';
+/** Shared with the real push worker (src/policy/communities.ts). */
+export { DISCREET_PUSH_TEXT } from '../policy';
 
 /**
  * Whether `userId` may be told about something in `communityId`, by any channel. The in-app list
@@ -182,12 +178,6 @@ export const silencedByBlock = (
   world: MockWorld,
   n: Pick<MockNotification, 'userId' | 'kind' | 'actorId'>,
 ) => silencedByBlockRule(n.kind, !!n.actorId && blockedBetween(world, n.userId, n.actorId));
-
-/** True when push text must not say anything about the community. Unknown counts as discreet. */
-const isDiscreet = (world: MockWorld, communityId: string) => {
-  const c = world.communities.find((x) => x.id === communityId);
-  return !c || c.kind === 'medical' || ('private' in c && c.private);
-};
 
 /** `push: false` stores the in-app notification only, as when staff untick push on an announcement. */
 export interface NotifyOptions {
@@ -217,7 +207,11 @@ export const notify = (
   // The in-app list re-checks `canReceive` each time it's read; a push can't be taken back, so
   // it's checked once, now.
   if (!push || !canReceive(world, n.userId, n.communityId)) return;
-  const pushText = isDiscreet(world, n.communityId) ? DISCREET_PUSH_TEXT : n.text;
+  const c = world.communities.find((x) => x.id === n.communityId);
+  const pushText = pushTextFor(
+    n.text,
+    c ? { kind: c.kind, private: 'private' in c && c.private } : null,
+  );
   for (const d of world.devices.filter((x) => x.userId === n.userId)) {
     world.pushOutbox.push({
       notificationId: stored.id,

@@ -11,6 +11,7 @@ import type {
   NotificationList,
   NotificationPrefs,
   Post,
+  RegisterDeviceRequest,
   RsvpStatus,
 } from '@team-impact/contracts';
 import { post, put, request } from './client';
@@ -51,4 +52,9 @@ export const activity = {
     post<NotificationList>('/notifications/read', ids ? { ids } : {}),
   setNotificationPrefs: (prefs: Partial<NotificationPrefs>) =>
     put<Me>('/me/notification-prefs', prefs),
+  /** This phone's Expo push token, so the API pushes the signed-in user's notifications to it. */
+  registerDevice: (body: RegisterDeviceRequest) => post<void>('/me/devices', body),
+  /** Stop pushing to this phone (sign-out). 404 when it was never registered to this account. */
+  unregisterDevice: (token: string) =>
+    request<void>('/me/devices', { method: 'DELETE', body: JSON.stringify({ token }) }),
 };

@@ -15,10 +15,13 @@ export function TeamBanner({
   eyebrow,
   name,
   sub,
+  logoUrl,
 }: {
   eyebrow: string;
   name: string;
   sub?: string;
+  /** The team's logo; without one the crest shows the monogram. */
+  logoUrl?: string | null;
 }) {
   const styles = useStyles();
   const stage = useStage();
@@ -33,6 +36,7 @@ export function TeamBanner({
           decorative
           name={name}
           initials={mono}
+          uri={logoUrl}
           size={layout.avatar.lg - spacing.sm}
           solid
         />

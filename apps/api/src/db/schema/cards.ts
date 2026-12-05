@@ -15,7 +15,7 @@ import {
 import { at, createdAt, id } from './columns';
 import { cardStatus, ingestedStatus, mediaPurpose, mediaStatus, parseStatus } from './enums';
 import { children, users } from './identity';
-import { colleges } from './teams';
+import { colleges, teams } from './teams';
 
 /**
  * Impact Cards, one per athlete per season, versioned. Recruiter filters (TI-34) are real indexed
@@ -86,6 +86,8 @@ export const media = pgTable(
     status: mediaStatus('status').notNull().default('pending'),
     // Set for child photos; the access layer shows them only to the child's team and family.
     childId: uuid('child_id').references(() => children.id, { onDelete: 'cascade' }),
+    // Set for team logos; they are branding, so any signed-in user may read them.
+    teamId: uuid('team_id').references(() => teams.id, { onDelete: 'cascade' }),
     // Where the client PUTs the file. Its signed URL stays valid for minutes after the upload is
     // complete, so this object can still change: it is never served.
     storageKey: text('storage_key').notNull().unique(),
@@ -106,6 +108,7 @@ export const media = pgTable(
   (t) => [
     index('media_owner_user_id_idx').on(t.ownerUserId),
     index('media_child_id_idx').on(t.childId),
+    index('media_team_id_idx').on(t.teamId),
     check('media_ready_final_key_check', sql`${t.status} <> 'ready' or ${t.finalKey} is not null`),
   ],
 );

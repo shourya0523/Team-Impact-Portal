@@ -24,6 +24,7 @@ import { type MockUser, NEWCOMERS, SIGN_IN_AS } from '../mock/fixtures';
 import { SESSION_COOKIE } from '../mock/routes/context';
 import { MockWorld } from '../mock/world';
 import type { Screen } from '../moderation';
+import type { PushSender } from '../push/sender';
 import type { Area } from '../routes';
 import { createMemoryStorage } from '../storage/memory';
 import type { ZodApp } from '../zod';
@@ -47,6 +48,8 @@ export type Who = Role | MockUser;
 export interface StartOptions {
   flags?: FeatureFlags;
   screen?: Screen;
+  /** Real backend: the push sender (a fake). The worker never runs on a timer in tests. */
+  push?: PushSender;
 }
 
 export interface SignInOptions {
@@ -200,7 +203,7 @@ const realHarness = (closeLater: (close: () => Promise<void>) => void) => {
     dispose: async () => {
       if (testDb) await (await testDb).close();
     },
-    start: async ({ flags = ALL_ON, screen }: StartOptions = {}): Promise<BackendApp> => {
+    start: async ({ flags = ALL_ON, screen, push }: StartOptions = {}): Promise<BackendApp> => {
       const db = await database();
       await reseed(db);
       const mailer = createMemoryMailer();
@@ -210,6 +213,7 @@ const realHarness = (closeLater: (close: () => Promise<void>) => void) => {
         db: db.db,
         flags,
         ...(screen ? { screen } : {}),
+        push: { sender: push, intervalMs: 0 },
         identity: {
           db: db.db,
           secret: SECRET,
@@ -279,8 +283,8 @@ export const backendHarness = (
   return {
     backend,
     start: impl.start,
-    signInAs: async (who, { flags, screen, ...options } = {}) => {
-      const app = await impl.start({ flags, screen });
+    signInAs: async (who, { flags, screen, push, ...options } = {}) => {
+      const app = await impl.start({ flags, screen, push });
       return { ...(await app.signInAs(who, options)), app };
     },
     itNeeds: (more) => (backend === 'mock' || isPorted([...areas, ...more]) ? it : it.skip),

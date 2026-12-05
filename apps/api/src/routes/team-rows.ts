@@ -8,6 +8,7 @@ import type { Team, TeamMember, TeamSummary, UserSummary } from '@team-impact/co
 import type { Db } from '../db/client';
 import { colleges, communities, memberships, teams, users } from '../db/schema';
 import { teamCommunityName } from '../policy';
+import { mediaUrl } from './media-url';
 
 type MembershipSource = (typeof memberships.$inferInsert)['source'];
 
@@ -56,6 +57,7 @@ const teamColumns = {
   gender: teams.gender,
   division: teams.division,
   color: teams.color,
+  logoMediaId: teams.logoMediaId,
   about: teams.about,
   status: teams.status,
   createdAt: teams.createdAt,
@@ -77,10 +79,10 @@ export const teamRow = async (db: Db, id: string): Promise<TeamRow | undefined> 
   (await teamRows(db, [id]))[0];
 
 /**
- * A team row as `TeamSummary`. Logos are stored as a private storage key and no route serves
- * them yet, so `logoUrl` is null until team logos get their media route.
+ * A team row as `TeamSummary`. The logo is a media row, read through `GET /media/:id` like every
+ * file (`apiUrl` is `deps.links.apiUrl`, so the link keeps the `/api` prefix); null without one.
  */
-export const teamSummaryOf = (t: TeamRow): TeamSummary => ({
+export const teamSummaryOf = (t: TeamRow, apiUrl: string): TeamSummary => ({
   id: t.id,
   name: t.name,
   college: { id: t.collegeId, name: t.collegeName },
@@ -88,11 +90,11 @@ export const teamSummaryOf = (t: TeamRow): TeamSummary => ({
   gender: t.gender,
   division: t.division,
   color: t.color,
-  logoUrl: null,
+  logoUrl: mediaUrl(apiUrl, t.logoMediaId),
 });
 
-export const teamSummaries = async (db: Db, ids: readonly string[]) =>
-  new Map((await teamRows(db, ids)).map((t) => [t.id, teamSummaryOf(t)]));
+export const teamSummaries = async (db: Db, ids: readonly string[], apiUrl: string) =>
+  new Map((await teamRows(db, ids)).map((t) => [t.id, teamSummaryOf(t, apiUrl)]));
 
 /** The team's own community: where its members' memberships live. */
 export const teamCommunityId = async (db: Db, teamId: string): Promise<string | undefined> => {
@@ -128,7 +130,7 @@ export const ensureTeamCommunity = async (db: Db, teamId: string) => {
 };
 
 /** A team with its member count (people on it, any season), or undefined. */
-export const teamOf = async (db: Db, teamId: string): Promise<Team | undefined> => {
+export const teamOf = async (db: Db, teamId: string, apiUrl: string): Promise<Team | undefined> => {
   const t = await teamRow(db, teamId);
   if (!t) return undefined;
   const [count] = await db
@@ -137,7 +139,7 @@ export const teamOf = async (db: Db, teamId: string): Promise<Team | undefined> 
     .innerJoin(communities, eq(communities.id, memberships.communityId))
     .where(and(eq(communities.kind, 'team'), eq(communities.teamId, teamId)));
   return {
-    ...teamSummaryOf(t),
+    ...teamSummaryOf(t, apiUrl),
     about: t.about,
     status: t.status,
     memberCount: count?.n ?? 0,

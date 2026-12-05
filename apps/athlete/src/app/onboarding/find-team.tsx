@@ -120,6 +120,7 @@ function CollegeCard({ college }: { college: College }) {
                     decorative
                     name={t.name}
                     initials={monogram(`${t.college.name.split(' ')[0]} ${t.name}`)}
+                    uri={t.logoUrl}
                     size={CREST}
                     lead
                   />
@@ -141,6 +142,7 @@ function CollegeCard({ college }: { college: College }) {
                           teamName: `${t.college.name.split(' ')[0]} ${t.name}`,
                           division: t.division ?? '',
                           teamColor: t.color ?? '',
+                          teamLogo: t.logoUrl ?? '',
                         },
                       })
                     }

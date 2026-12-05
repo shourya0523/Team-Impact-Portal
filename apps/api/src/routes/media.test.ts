@@ -29,12 +29,14 @@ let testDb: Awaited<ReturnType<typeof createTestDb>>;
 let app: Awaited<ReturnType<typeof buildApp>>;
 const { storage, objects } = createMemoryStorage();
 /** Session cookies by person. */
-const cookies = { parent: '', teammate: '', outsider: '', staff: '' };
+const cookies = { parent: '', teammate: '', outsider: '', staff: '', coach: '', rival: '' };
 let childId: string;
+let teamId: string;
+let rivalTeamId: string;
 
 type Person = keyof typeof cookies;
 
-const addUser = async (name: Person, userType: 'parent' | 'athlete' | 'staff') => {
+const addUser = async (name: Person, userType: 'parent' | 'athlete' | 'staff' | 'coach') => {
   const [user] = await testDb.db
     .insert(users)
     .values({
@@ -75,6 +77,7 @@ beforeAll(async () => {
   app = await buildApp({
     sessionSecret: 's'.repeat(32),
     corsOrigins: [PORTAL],
+    db: testDb.db,
     identity: {
       db: testDb.db,
       secret: 's'.repeat(32),
@@ -90,6 +93,8 @@ beforeAll(async () => {
   const teammate = await addUser('teammate', 'athlete');
   await addUser('outsider', 'athlete');
   await addUser('staff', 'staff');
+  const coach = await addUser('coach', 'coach');
+  const rival = await addUser('rival', 'coach');
   const [college] = await testDb.db.insert(colleges).values({ name: 'Tufts' }).returning();
   const [team] = await testDb.db
     .insert(teams)
@@ -99,7 +104,19 @@ beforeAll(async () => {
     .insert(communities)
     .values({ kind: 'team', name: 'Jumbos', teamId: team!.id, status: 'approved' })
     .returning();
+  teamId = team!.id;
+  const [rivalTeam] = await testDb.db
+    .insert(teams)
+    .values({ collegeId: college!.id, sport: 'Lacrosse', gender: 'men', displayName: 'Rivals' })
+    .returning();
+  rivalTeamId = rivalTeam!.id;
+  const [rivalCommunity] = await testDb.db
+    .insert(communities)
+    .values({ kind: 'team', name: 'Rivals', teamId: rivalTeamId, status: 'approved' })
+    .returning();
   await testDb.db.insert(memberships).values([
+    { userId: coach.id, communityId: community!.id, source: 'coach_invite' },
+    { userId: rival.id, communityId: rivalCommunity!.id, source: 'coach_invite' },
     { userId: parent.id, communityId: community!.id, source: 'join_code' },
     { userId: teammate.id, communityId: community!.id, source: 'join_code' },
   ]);
@@ -481,5 +498,155 @@ describe('staff takedown', () => {
     const [child] = await testDb.db.select().from(children).where(eq(children.id, childId));
     expect(child!.photoMediaId).toBeNull();
     expect((await view('parent', mediaId)).statusCode).toBe(404);
+  });
+});
+
+describe('team logos', () => {
+  const logo = { mimeType: 'image/png', sizeBytes: 2000 } as const;
+  const logoUpload = (name: Person, id = teamId) =>
+    upload(name, { purpose: 'team_logo', teamId: id, ...logo });
+  const teamLogoUrl = async (id = teamId) => {
+    const res = await app.inject({
+      method: 'GET',
+      url: `/teams/${id}/members`,
+      headers: as('staff'),
+    });
+    return res.statusCode === 200 ? (res.json().team.logoUrl as string | null) : undefined;
+  };
+  const removeLogo = (name: Person, id = teamId) =>
+    app.inject({ method: 'DELETE', url: `/teams/${id}/logo`, headers: as(name) });
+
+  it('is refused for anyone but staff and the team’s own coaches', async () => {
+    for (const name of ['parent', 'teammate', 'outsider', 'rival'] as const) {
+      const res = await requestUpload(name, { purpose: 'team_logo', teamId, ...logo });
+      expect(res.statusCode).toBe(403);
+    }
+    // Outsiders learn nothing of the team (as for every team write); teammates are told no.
+    expect((await removeLogo('rival')).statusCode).toBe(404);
+    expect((await removeLogo('teammate')).statusCode).toBe(403);
+    const unknown = await requestUpload('staff', {
+      purpose: 'team_logo',
+      teamId: '00000000-0000-4000-8000-000000000000',
+      ...logo,
+    });
+    expect(unknown.statusCode).toBe(404);
+    const anonymous = await app.inject({
+      method: 'POST',
+      url: '/uploads',
+      payload: { purpose: 'team_logo', teamId, ...logo },
+    });
+    expect(anonymous.statusCode).toBe(401);
+  });
+
+  it('takes images only, up to 2 MB: no SVG, no PDF, nothing bigger', async () => {
+    for (const bad of [
+      { mimeType: 'image/svg+xml', sizeBytes: 500 },
+      { mimeType: 'application/pdf', sizeBytes: 500 },
+      { mimeType: 'image/png', sizeBytes: 3 * 1024 * 1024 },
+    ]) {
+      const res = await requestUpload('staff', { purpose: 'team_logo', teamId, ...bad });
+      expect(res.statusCode).toBe(400);
+    }
+    for (const mimeType of ['image/png', 'image/jpeg', 'image/webp']) {
+      const res = await requestUpload('coach', {
+        purpose: 'team_logo',
+        teamId,
+        mimeType,
+        sizeBytes: 500,
+      });
+      expect(res.statusCode).toBe(201);
+    }
+  });
+
+  it('is set by staff, served to any signed-in user, and replaced by a coach', async () => {
+    expect(await teamLogoUrl()).toBeNull();
+    const first = await logoUpload('staff');
+    expect(await teamLogoUrl()).toBe(`http://localhost:3000/media/${first}`);
+    const [team] = await testDb.db.select().from(teams).where(eq(teams.id, teamId));
+    expect(team!.logoMediaId).toBe(first);
+
+    // Branding, not personal data: a stranger and a rival coach both read it, through the media route.
+    for (const name of ['outsider', 'rival', 'parent'] as const) {
+      const res = await view(name, first);
+      expect(res.statusCode).toBe(302);
+    }
+    expect((await app.inject({ method: 'GET', url: `/media/${first}` })).statusCode).toBe(401);
+
+    // A coach replaces it: the new file is served, the old row and files are gone.
+    const second = await logoUpload('coach');
+    expect(await teamLogoUrl()).toBe(`http://localhost:3000/media/${second}`);
+    expect(await testDb.db.select().from(media).where(eq(media.id, first))).toEqual([]);
+    expect(objectsOf(first)).toEqual([]);
+    expect(objectsOf(second)).toHaveLength(1);
+    expect((await view('outsider', first)).statusCode).toBe(404);
+  });
+
+  it('shows up in team summaries everywhere they are built', async () => {
+    const id = await logoUpload('coach');
+    const expected = `http://localhost:3000/media/${id}`;
+    const join = await app.inject({
+      method: 'GET',
+      url: `/teams?collegeId=${(await testDb.db.select().from(teams).where(eq(teams.id, teamId)))[0]!.collegeId}`,
+      headers: as('outsider'),
+    });
+    expect(join.statusCode).toBe(200);
+    const found = (join.json() as { id: string; logoUrl: string | null }[]).find(
+      (t) => t.id === teamId,
+    );
+    expect(found?.logoUrl).toBe(expected);
+    const staffList = await app.inject({
+      method: 'GET',
+      url: '/staff/teams',
+      headers: as('staff'),
+    });
+    const listed = (staffList.json() as { id: string; logoUrl: string | null }[]).find(
+      (t) => t.id === teamId,
+    );
+    expect(listed?.logoUrl).toBe(expected);
+    const roster = await app.inject({
+      method: 'GET',
+      url: `/teams/${teamId}/members`,
+      headers: as('coach'),
+    });
+    expect(roster.json().team.logoUrl).toBe(expected);
+  });
+
+  it('is removed by a coach or staff, and the avatar falls back', async () => {
+    const id = await logoUpload('staff');
+    const { finalKey } = await rowOf(id);
+    expect((await removeLogo('coach')).statusCode).toBe(204);
+    expect(await teamLogoUrl()).toBeNull();
+    expect(await testDb.db.select().from(media).where(eq(media.id, id))).toEqual([]);
+    expect(objects.has(finalKey!)).toBe(false);
+    expect((await view('staff', id)).statusCode).toBe(404);
+    // Removing when there is none is harmless.
+    expect((await removeLogo('staff')).statusCode).toBe(204);
+  });
+
+  it('stops serving a logo staff take down', async () => {
+    const id = await logoUpload('coach');
+    const res = await app.inject({
+      method: 'POST',
+      url: `/staff/media/${id}/takedown`,
+      headers: as('staff'),
+    });
+    expect(res.statusCode).toBe(204);
+    expect(await teamLogoUrl()).toBeNull();
+    expect((await view('parent', id)).statusCode).toBe(404);
+  });
+
+  it('refuses to complete for a coach removed from the team meanwhile', async () => {
+    const row = await startUpload('coach', { purpose: 'team_logo', teamId, ...logo });
+    objects.set(row.storageKey, {
+      contentType: row.mimeType,
+      body: sampleFile('image/png', row.sizeBytes),
+    });
+    const [coachRow] = await testDb.db
+      .select()
+      .from(users)
+      .where(eq(users.email, 'coach@example.test'));
+    await testDb.db.delete(memberships).where(eq(memberships.userId, coachRow!.id));
+    expect((await complete('coach', row.id)).statusCode).toBe(403);
+    expect(await teamLogoUrl()).toBeNull();
   });
 });

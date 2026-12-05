@@ -6,6 +6,7 @@ import { scheduleEventsLogRetention } from './events-log';
 import { createSmtpMailer } from './identity/mailer';
 import { openAiScreen } from './moderation';
 import { resumeConfigFromEnv } from './resume';
+import { createExpoPushSender } from './push/sender';
 import { createS3Storage } from './storage';
 
 const env = loadEnv();
@@ -72,12 +73,22 @@ const app = await buildApp({
     medicalCommunities: env.FLAG_MEDICAL_COMMUNITIES,
   },
   resume: resumeConfigFromEnv(env),
+  // Without PUSH_SENDER=expo (the production default) the app's log sender stands in.
+  push: {
+    sender:
+      env.PUSH_SENDER === 'expo'
+        ? createExpoPushSender({ accessToken: env.EXPO_ACCESS_TOKEN })
+        : undefined,
+    intervalMs: 3_000,
+  },
 });
 
 if (env.MOCK_API) app.log.warn('MOCK_API is on: serving fixture data, not the database');
 if (env.MOCK_API && env.DEV_OUTBOX)
   app.log.warn('DEV_OUTBOX is on: /dev/outbox serves invite links');
 if (!screen) app.log.warn('OPENAI_API_KEY is not set: all new content waits for staff review');
+if (db && env.PUSH_SENDER === 'log')
+  app.log.warn('PUSH_SENDER is log: pushes are logged, not sent');
 if (db) scheduleEventsLogRetention(db, { days: env.EVENTS_LOG_RETENTION_DAYS, log: app.log });
 // Accounts deleted 30 days ago are erased daily, and the files they owned go from the bucket.
 if (db) {

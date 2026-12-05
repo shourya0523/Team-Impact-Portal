@@ -44,7 +44,14 @@ function FoundCard({ preview }: { preview: QrCodePreview }) {
     <Panel lit>
       <PanelLabel color={theme.stage.good}>Code found</PanelLabel>
       <View style={styles.team}>
-        <RingAvatar decorative name={name} initials={monogram(name)} size={CREST} lead />
+        <RingAvatar
+          decorative
+          name={name}
+          initials={monogram(name)}
+          uri={preview.team.logoUrl}
+          size={CREST}
+          lead
+        />
         <View style={styles.grow}>
           <Text variant="display" size="md">
             {name}

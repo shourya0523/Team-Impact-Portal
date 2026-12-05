@@ -3,9 +3,21 @@ import { RESUME_UPLOAD_LIMITS } from './cards';
 import { Id, Timestamp } from './common';
 
 /** One upload path for every file the platform stores (TI-111). */
-export const MEDIA_PURPOSES = ['card_photo', 'child_photo', 'post_image', 'resume'] as const;
+export const MEDIA_PURPOSES = [
+  'card_photo',
+  'child_photo',
+  'post_image',
+  'resume',
+  'team_logo',
+] as const;
 export const MediaPurpose = z.enum(MEDIA_PURPOSES);
 export type MediaPurpose = z.infer<typeof MediaPurpose>;
+
+// A logo is small branding. No SVG: nothing here sanitises it, and it can carry script.
+const LOGO_LIMITS = {
+  maxBytes: 2 * 1024 * 1024,
+  mimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
+} as const;
 
 const PHOTO_LIMITS = {
   maxBytes: 10 * 1024 * 1024,
@@ -19,6 +31,7 @@ export const UPLOAD_LIMITS = {
   child_photo: PHOTO_LIMITS,
   post_image: PHOTO_LIMITS,
   resume: RESUME_UPLOAD_LIMITS,
+  team_logo: LOGO_LIMITS,
 } as const satisfies Record<MediaPurpose, { maxBytes: number; mimeTypes: readonly string[] }>;
 
 const file = (purpose: MediaPurpose) => ({
@@ -39,6 +52,8 @@ export const UploadRequest = z.discriminatedUnion('purpose', [
   }),
   z.strictObject({ purpose: z.literal('post_image'), ...file('post_image'), rightsAffirmed }),
   z.strictObject({ purpose: z.literal('resume'), ...file('resume') }),
+  // Staff, or a coach of that team. A logo is branding, so no rights affirmation.
+  z.strictObject({ purpose: z.literal('team_logo'), teamId: Id, ...file('team_logo') }),
 ]);
 export type UploadRequest = z.infer<typeof UploadRequest>;
 

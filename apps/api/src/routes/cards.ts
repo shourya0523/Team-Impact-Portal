@@ -159,7 +159,9 @@ export const registerCardRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
     let card: MyCardState['card'] = null;
     if (live && owner) {
       const teamId = payloadOf(live).teamId;
-      const team = teamId ? ((await teamSummaries(db, [teamId])).get(teamId) ?? null) : null;
+      const team = teamId
+        ? ((await teamSummaries(db, [teamId], deps.links.apiUrl)).get(teamId) ?? null)
+        : null;
       const published = live.status === 'published';
       card = {
         ...faceOf(live, owner, team, true),
@@ -226,7 +228,9 @@ export const registerCardRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
       const teamId = livePayload
         ? (livePayload.teamId ?? null)
         : ((await teamIdsOf(tx, u.id))[0] ?? null);
-      const team = teamId ? (await teamSummaries(tx, [teamId])).get(teamId) : undefined;
+      const team = teamId
+        ? (await teamSummaries(tx, [teamId], deps.links.apiUrl)).get(teamId)
+        : undefined;
       const season = String(CURRENT_SEASON);
       const [versions] = await tx
         .select({ latest: sql<number>`coalesce(max(${cards.version}), 0)::int` })
@@ -340,7 +344,7 @@ export const registerCardRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
         userRow(db, u.id),
       ]);
       const teamIds = rows.flatMap((r) => payloadOf(r).teamId ?? []);
-      const summaries = await teamSummaries(db, teamIds);
+      const summaries = await teamSummaries(db, teamIds, deps.links.apiUrl);
       return rows.map((r) => ({
         version: r.version,
         season: Number(r.season),
@@ -467,7 +471,9 @@ export const registerCardRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
     const live = (await liveCards(db, [u.id])).get(u.id);
     if (live?.status !== 'published') throw httpError(400, 'Publish your Impact Card first');
     const teamId = payloadOf(live).teamId;
-    const team = teamId ? ((await teamSummaries(db, [teamId])).get(teamId) ?? null) : null;
+    const team = teamId
+      ? ((await teamSummaries(db, [teamId], deps.links.apiUrl)).get(teamId) ?? null)
+      : null;
     const face = faceOf(live, (await userRow(db, u.id))!, team, true);
     return { face, fileName: cardExportFileName(face) };
   });

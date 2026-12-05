@@ -75,3 +75,51 @@ describeBackends('uploads', 'uploads: asking, confirming and reading', (h) => {
     expect((await lisa.app.anonymous().get(`/media/${mediaId}`)).status).toBe(401);
   });
 });
+
+const SOCCER = id(201); // the coach's team
+const LACROSSE = id(202); // another team, with no coach yet
+
+const teamLogo = (overrides: object = {}) => ({
+  purpose: 'team_logo',
+  teamId: SOCCER,
+  mimeType: 'image/png',
+  sizeBytes: 64,
+  ...overrides,
+});
+
+describeBackends(['uploads', 'team'], 'team logos: who may change them', (h) => {
+  it('hands staff and the team’s coach a signed URL, without a rights affirmation', async () => {
+    const staff = await h.signInAs('staff');
+    expect((await staff.post('/uploads', teamLogo())).status).toBe(201);
+    const coach = await staff.app.signInAs('coach');
+    const res = await coach.post('/uploads', teamLogo());
+    expect(res.status).toBe(201);
+    expect(UploadResponse.parse(res.body).headers['content-type']).toBe('image/png');
+  });
+
+  it('refuses everyone else, another team’s logo, and files that are not plain images', async () => {
+    const coach = await h.signInAs('coach');
+    const other = await coach.post('/uploads', teamLogo({ teamId: LACROSSE }));
+    expect(other.status).toBe(403);
+    for (const role of ['athlete', 'parent', 'teen', 'recruiter'] as const) {
+      const who = await coach.app.signInAs(role);
+      expect((await who.post('/uploads', teamLogo())).status).toBe(403);
+    }
+    const svg = await coach.post('/uploads', teamLogo({ mimeType: 'image/svg+xml' }));
+    expect(svg.status).toBe(400);
+    const big = await coach.post('/uploads', teamLogo({ sizeBytes: 3 * 1024 * 1024 }));
+    expect(big.status).toBe(400);
+    expect((await coach.post('/uploads', teamLogo({ teamId: id(999) }))).status).toBe(404);
+    expect((await coach.app.anonymous().post('/uploads', teamLogo())).status).toBe(401);
+  });
+
+  it('lets staff and the team’s coach remove a logo, nobody else', async () => {
+    const athlete = await h.signInAs('athlete');
+    expect((await athlete.delete(`/teams/${SOCCER}/logo`)).status).toBe(403);
+    const coach = await athlete.app.signInAs('coach');
+    expect((await coach.delete(`/teams/${SOCCER}/logo`)).status).toBe(204);
+    expect((await coach.delete(`/teams/${LACROSSE}/logo`)).status).toBe(404);
+    const staff = await athlete.app.signInAs('staff');
+    expect((await staff.delete(`/teams/${SOCCER}/logo`)).status).toBe(204);
+  });
+});

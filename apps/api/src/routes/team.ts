@@ -34,6 +34,7 @@ import {
   contactVisibility,
   joinCodes,
   joinRequests,
+  media,
   memberships,
   teams,
   users,
@@ -162,7 +163,7 @@ const removeMember = async (
  */
 export const registerTeamRoutes = (
   app: ZodApp,
-  { db, guards, mailer, links }: RealRouteDeps,
+  { db, guards, mailer, links, storage }: RealRouteDeps,
 ): void => {
   const { viewer } = guards;
 
@@ -196,7 +197,7 @@ export const registerTeamRoutes = (
   // Roster ----------------------------------------------------------------------------------------
 
   const roster = async (teamId: string, v: Viewer, actor: Actor): Promise<TeamRoster> => {
-    const team = (await teamOf(db, teamId))!;
+    const team = (await teamOf(db, teamId, links.apiUrl))!;
     const manage = can(actor, 'team.manage', { teamId });
     // Family contact details go to the team's own coaches only. Staff manage the team but don't
     // need a family's phone; teens, athletes and other parents never get them.
@@ -395,9 +396,34 @@ export const registerTeamRoutes = (
           await track(tx, u.id, { name: 'team.updated', properties: { teamId: team.id, fields } });
         }
       });
-      return (await teamOf(db, team.id))!;
+      return (await teamOf(db, team.id, links.apiUrl))!;
     },
   );
+
+  /**
+   * Removes the team's logo: clears it, then deletes the media row and its files. The avatar falls
+   * back to the team colour and initials. Staff and the team's coaches, like the rest of the edit.
+   */
+  app.delete('/teams/:id/logo', { schema: { params: IdParams } }, async (request, reply) => {
+    const { team } = await managedTeam(request, request.params.id);
+    if (!team.logoMediaId) return reply.code(204).send();
+    const [old] = await db.select().from(media).where(eq(media.id, team.logoMediaId));
+    await db.transaction(async (tx) => {
+      await tx.update(teams).set({ logoMediaId: null }).where(eq(teams.id, team.id));
+      await tx.delete(media).where(eq(media.id, team.logoMediaId!));
+    });
+    if (old && storage) {
+      try {
+        await Promise.all([
+          storage.delete(old.storageKey),
+          ...(old.finalKey ? [storage.delete(old.finalKey)] : []),
+        ]);
+      } catch (error) {
+        request.log.warn({ err: error, mediaId: old.id }, 'Could not delete the old logo files');
+      }
+    }
+    return reply.code(204).send();
+  });
 
   // Join requests ---------------------------------------------------------------------------------
 

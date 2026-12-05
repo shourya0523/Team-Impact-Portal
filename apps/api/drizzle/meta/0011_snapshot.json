@@ -1,5 +1,5 @@
 {
-  "id": "2374a893-f6fe-42e4-9ee9-1167cbd659ca",
+  "id": "921b704e-5169-4ec8-8f02-d27b64a85c14",
   "prevId": "2e52fd62-f9a2-4dd8-8bba-4054e90aa426",
   "version": "7",
   "dialect": "postgresql",
@@ -232,86 +232,6 @@
           "nullsNotDistinct": false,
           "columns": [
             "token"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.auth_two_factors": {
-      "name": "auth_two_factors",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "secret": {
-          "name": "secret",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "backup_codes": {
-          "name": "backup_codes",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "verified": {
-          "name": "verified",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "failed_verification_count": {
-          "name": "failed_verification_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "locked_until": {
-          "name": "locked_until",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "auth_two_factors_user_id_users_id_fk": {
-          "name": "auth_two_factors_user_id_users_id_fk",
-          "tableFrom": "auth_two_factors",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "auth_two_factors_user_id_key": {
-          "name": "auth_two_factors_user_id_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "user_id"
           ]
         }
       },
@@ -897,6 +817,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "team_id": {
+          "name": "team_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "storage_key": {
           "name": "storage_key",
           "type": "text",
@@ -996,6 +922,21 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "media_team_id_idx": {
+          "name": "media_team_id_idx",
+          "columns": [
+            {
+              "expression": "team_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -1018,6 +959,19 @@
           "tableTo": "children",
           "columnsFrom": [
             "child_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "media_team_id_teams_id_fk": {
+          "name": "media_team_id_teams_id_fk",
+          "tableFrom": "media",
+          "tableTo": "teams",
+          "columnsFrom": [
+            "team_id"
           ],
           "columnsTo": [
             "id"
@@ -3198,13 +3152,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "two_factor_enabled": {
-          "name": "two_factor_enabled",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "status": {
           "name": "status",
           "type": "user_status",
@@ -4530,9 +4477,9 @@
           "primaryKey": false,
           "notNull": false
         },
-        "logo_storage_key": {
-          "name": "logo_storage_key",
-          "type": "text",
+        "logo_media_id": {
+          "name": "logo_media_id",
+          "type": "uuid",
           "primaryKey": false,
           "notNull": false
         },
@@ -4552,7 +4499,23 @@
           "default": "now()"
         }
       },
-      "indexes": {},
+      "indexes": {
+        "teams_logo_media_id_idx": {
+          "name": "teams_logo_media_id_idx",
+          "columns": [
+            {
+              "expression": "logo_media_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "teams_college_id_colleges_id_fk": {
           "name": "teams_college_id_colleges_id_fk",
@@ -4565,6 +4528,19 @@
             "id"
           ],
           "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "teams_logo_media_id_media_id_fk": {
+          "name": "teams_logo_media_id_media_id_fk",
+          "tableFrom": "teams",
+          "tableTo": "media",
+          "columnsFrom": [
+            "logo_media_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
@@ -5301,7 +5277,8 @@
         "card_photo",
         "child_photo",
         "post_image",
-        "resume"
+        "resume",
+        "team_logo"
       ]
     },
     "public.media_status": {
