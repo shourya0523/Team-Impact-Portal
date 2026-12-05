@@ -1,8 +1,17 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
-import { authClient, authErrorMessage } from '../api/auth';
+import {
+  CURRENT_TERMS_VERSION,
+  emailDomain,
+  isPersonalEmailDomain,
+  LEGAL_DOCUMENT_IDS,
+  LEGAL_DOCUMENT_NAMES,
+  LEGAL_DOCUMENTS,
+} from '@team-impact/contracts';
+import { authClient, authErrorMessage, signUpRecruiter, type SignUpRefusal } from '../api/auth';
+import { Checkbox } from '../forms';
 import { homeFor, isPortalRole, useSession } from '../session';
-import { Button, Input, Text } from '../ui';
+import { Button, Input, Pill, Text } from '../ui';
 import { SignedOut } from './SignedOut';
 
 /** Real email-and-password screens (`VITE_AUTH=real`, docs/auth.md). Staff accounts are made by the server, so there is no portal sign-up here. */
@@ -97,6 +106,192 @@ export const PasswordSignIn = () => {
       <div className="ti-form-foot">
         <Link to="/forgot-password" className="ti-link">
           Forgot your password?
+        </Link>
+        <Text color="secondary">Recruiter at a partner company?</Text>
+        <Link to="/sign-up" className="ti-button ti-button--secondary ti-button--sm">
+          Create an account
+        </Link>
+      </div>
+    </Shell>
+  );
+};
+
+/** `YYYY-MM-DD` from what people type: digits only, dashes added as they go. */
+const formatDateInput = (raw: string) => {
+  const digits = raw.replace(/\D/g, '').slice(0, 8);
+  return [digits.slice(0, 4), digits.slice(4, 6), digits.slice(6, 8)].filter(Boolean).join('-');
+};
+
+/**
+ * "/sign-up" (real auth): recruiters at partner companies. The work email's domain must belong to
+ * a company staff registered, and the birth date is asked for like in the app (nobody under 18
+ * can be a recruiter). The API's refusals show next to their field. Nobody is signed in until
+ * the emailed link is opened (`/verified`).
+ */
+export const RecruiterSignUpPage = () => {
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
+  const [email, setEmail] = useState('');
+  const [birthDate, setBirthDate] = useState('');
+  const [password, setPassword] = useState('');
+  const [acceptTerms, setAcceptTerms] = useState(false);
+  const [refusal, setRefusal] = useState<SignUpRefusal | null>(null);
+  const [created, setCreated] = useState(false);
+  const { busy, error, run } = useAction();
+
+  const personal = email.includes('@') && isPersonalEmailDomain(emailDomain(email));
+  const ready =
+    firstName.trim() &&
+    lastName.trim() &&
+    email.includes('@') &&
+    !personal &&
+    /^\d{4}-\d{2}-\d{2}$/.test(birthDate) &&
+    password.length >= 12 &&
+    acceptTerms;
+  const at = (field: string) => (refusal?.field === field ? refusal.message : undefined);
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!ready) return;
+    setRefusal(null);
+    void run(async () => {
+      const refused = await signUpRecruiter({
+        email: email.trim(),
+        password,
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        birthDate,
+      });
+      if (!refused) {
+        setCreated(true);
+        return;
+      }
+      // A refusal naming an input shows there; any other is a message under the button.
+      if (refused.field) setRefusal(refused);
+      else throw new Error(refused.message);
+    });
+  };
+
+  if (created) {
+    return (
+      <Shell label="Check your email">
+        <div className="ti-form-body">
+          <Pill label="Verify your email" live />
+          <Text as="h2" variant="display" size="md">
+            Check your email
+          </Text>
+          <Text color="secondary">
+            We sent a link to {email.trim()}. Open it to verify your address, then sign in.
+          </Text>
+        </div>
+        <div className="ti-form-foot">
+          <Link to="/sign-in" className="ti-link">
+            Back to sign in
+          </Link>
+        </div>
+      </Shell>
+    );
+  }
+
+  return (
+    <Shell label="Create your account">
+      <form onSubmit={submit} className="ti-form-body">
+        <div className="ti-row ti-row--nowrap">
+          <Text as="h2" variant="display" size="md" className="ti-grow">
+            Create your account
+          </Text>
+          <Pill label="Recruiters" />
+        </div>
+        <div className="ti-row ti-row--nowrap">
+          <div className="ti-grow">
+            <Input
+              label="First name"
+              value={firstName}
+              onChange={(e) => setFirstName(e.target.value)}
+              autoComplete="given-name"
+              required
+            />
+          </div>
+          <div className="ti-grow">
+            <Input
+              label="Last name"
+              value={lastName}
+              onChange={(e) => setLastName(e.target.value)}
+              autoComplete="family-name"
+              required
+            />
+          </div>
+        </div>
+        <Input
+          label="Work email"
+          type="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          autoComplete="email"
+          required
+          error={
+            at('email') ??
+            (personal ? 'Personal email addresses can’t be used. Use your work email.' : undefined)
+          }
+        />
+        <Input
+          label="Birth date (YYYY-MM-DD)"
+          value={birthDate}
+          onChange={(e) => setBirthDate(formatDateInput(e.target.value))}
+          placeholder="1990-04-21"
+          inputMode="numeric"
+          autoComplete="bday"
+          maxLength={10}
+          required
+          error={at('birthDate') ?? at('accountType')}
+        />
+        <Input
+          label="Password (12 characters or more)"
+          type="password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          autoComplete="new-password"
+          minLength={12}
+          maxLength={128}
+          required
+        />
+        <section aria-label="Legal terms">
+          <Text variant="caption" color="secondary">
+            Before you sign up, read the{' '}
+            {LEGAL_DOCUMENT_IDS.map((doc, i) => (
+              <span key={doc}>
+                {i > 0 && (i === LEGAL_DOCUMENT_IDS.length - 1 ? ' and ' : ', ')}
+                <strong>{LEGAL_DOCUMENTS[doc].title}</strong>
+              </span>
+            ))}{' '}
+            (version {CURRENT_TERMS_VERSION}). They cover how you may use athletes’ contact details
+            and identity search, and that every identity search is logged.
+          </Text>
+        </section>
+        <Checkbox
+          label={`I agree to the ${LEGAL_DOCUMENT_NAMES}`}
+          checked={acceptTerms}
+          onChange={setAcceptTerms}
+        />
+        {at('acceptTerms') && (
+          <Text role="alert" color="attention">
+            {at('acceptTerms')}
+          </Text>
+        )}
+        <Button
+          type="submit"
+          variant="primary"
+          size="lg"
+          block
+          label={busy ? 'Creating…' : 'Create account'}
+          disabled={!ready || busy}
+        />
+        <ErrorLine error={error} />
+      </form>
+      <div className="ti-form-foot">
+        <Text color="secondary">Already have an account?</Text>
+        <Link to="/sign-in" className="ti-button ti-button--secondary ti-button--sm">
+          Sign in
         </Link>
       </div>
     </Shell>

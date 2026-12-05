@@ -7,7 +7,12 @@ import { ListPage } from './pages/recruiter/List';
 import { ListsPage } from './pages/recruiter/Lists';
 import { SearchPage } from './pages/recruiter/Search';
 import { REAL_AUTH } from './api/auth';
-import { ForgotPasswordPage, ResetPasswordPage, VerifiedPage } from './pages/RealAuth';
+import {
+  ForgotPasswordPage,
+  RecruiterSignUpPage,
+  ResetPasswordPage,
+  VerifiedPage,
+} from './pages/RealAuth';
 import { SignInPage } from './pages/SignIn';
 import { AnnouncementsPage } from './pages/staff/Announcements';
 import { CollegesPage } from './pages/staff/Colleges';
@@ -56,8 +61,8 @@ export const AppRoutes = () => (
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/verified" element={<VerifiedPage />} />
-        {/* Staff are created by the server and recruiters get their account from Team Impact. */}
-        <Route path="/sign-up" element={<Navigate to="/sign-in" replace />} />
+        {/* Recruiters only: staff accounts are created by the server. */}
+        <Route path="/sign-up" element={<RecruiterSignUpPage />} />
       </>
     ) : (
       <Route path="/sign-up" element={<SignUpPage />} />

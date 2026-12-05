@@ -80,3 +80,45 @@ export const sessionMe = async (): Promise<Me | null> => {
   const { data } = await authClient.getSession();
   return data?.user ? meFromAuthUser(data.user as unknown as AuthUser) : null;
 };
+
+/** A refusal from sign-up: the message, and the input it belongs to when the API names one. */
+export type SignUpRefusal = { message: string; field?: string };
+
+/** `SIGNUP_REFUSED` carries a `field` (`birthDate`, `accountType`, `email`, `acceptTerms`, ...). */
+export const signUpRefusal = (error: unknown): SignUpRefusal => {
+  const { code, field, message } = (error ?? {}) as {
+    code?: string;
+    field?: string;
+    message?: string;
+  };
+  if (code === 'SIGNUP_REFUSED' && field) return { field, message: message ?? 'Check this field.' };
+  return { message: authErrorMessage(error) };
+};
+
+export type RecruiterSignUp = {
+  email: string;
+  password: string;
+  firstName: string;
+  lastName: string;
+  birthDate: string;
+};
+
+/**
+ * Real recruiter sign-up: `POST /api/auth/sign-up/email`. Nobody is signed in afterwards (the
+ * email has to be verified first). Resolves to the refusal, or null when the account was made.
+ */
+export const signUpRecruiter = async (body: RecruiterSignUp): Promise<SignUpRefusal | null> => {
+  const { error } = await authClient.$fetch('/sign-up/email', {
+    method: 'POST',
+    body: {
+      email: body.email,
+      password: body.password,
+      name: body.firstName,
+      lastName: body.lastName,
+      accountType: 'recruiter',
+      birthDate: body.birthDate,
+      acceptTerms: true,
+    },
+  });
+  return error ? signUpRefusal(error) : null;
+};
