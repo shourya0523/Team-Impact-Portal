@@ -210,7 +210,10 @@ export const SearchPage = () => {
                           teamColor={a.team?.color}
                         />
                         <span className="ti-cell-stack">
-                          <Link to={`/athletes/${a.athleteId}`} className="ti-link ti-ellipsis">
+                          <Link
+                            to={`/recruiter/athletes/${a.athleteId}`}
+                            className="ti-link ti-ellipsis"
+                          >
                             {a.firstName} {a.lastName}
                           </Link>
                           <span className="ti-meta ti-ellipsis">{a.position ?? '—'}</span>

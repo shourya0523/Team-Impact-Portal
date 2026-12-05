@@ -81,7 +81,7 @@ export const ListsPage = () => {
                   <span className="ti-cell-main">
                     {/* The list's own colour dot (runtime data, chosen by the recruiter). */}
                     <span aria-hidden="true" className="ti-dot" style={{ background: l.color }} />
-                    <Link to={`/lists/${l.id}`} className="ti-link ti-ellipsis">
+                    <Link to={`/recruiter/lists/${l.id}`} className="ti-link ti-ellipsis">
                       {l.name}
                     </Link>
                   </span>

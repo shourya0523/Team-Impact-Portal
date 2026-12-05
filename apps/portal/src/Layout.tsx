@@ -20,8 +20,8 @@ import {
 /** Each role's sidebar. A role never gets a link to a page its routes would refuse. */
 const NAV: Partial<Record<Role, { to: string; label: string; icon: IconName }[]>> = {
   recruiter: [
-    { to: '/search', label: 'Search', icon: 'search' },
-    { to: '/lists', label: 'Lists', icon: 'list' },
+    { to: '/recruiter/search', label: 'Search', icon: 'search' },
+    { to: '/recruiter/lists', label: 'Lists', icon: 'list' },
   ],
   staff: [
     { to: '/staff/teams', label: 'Teams', icon: 'team' },
@@ -37,7 +37,7 @@ const NAV: Partial<Record<Role, { to: string; label: string; icon: IconName }[]>
 };
 
 const COUNT_NAME: Record<string, string> = {
-  '/lists': 'lists',
+  '/recruiter/lists': 'lists',
   '/staff/recruiters': 'waiting for approval',
   '/staff/moderation': 'open reports',
 };
@@ -90,7 +90,7 @@ const useNavCounts = (role: Role | undefined, pathname: string) => {
     const load = () => {
       const jobs: [string, Promise<number>][] =
         role === 'recruiter'
-          ? [['/lists', api.lists().then((l) => l.length)]]
+          ? [['/recruiter/lists', api.lists().then((l) => l.length)]]
           : [
               ['/staff/recruiters', api.staff.recruiterSignUps().then((r) => r.length)],
               [

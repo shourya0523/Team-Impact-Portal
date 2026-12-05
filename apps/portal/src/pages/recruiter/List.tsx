@@ -135,7 +135,7 @@ export const ListPage = () => {
 
   return (
     <>
-      <Link to="/lists" className="ti-link ti-back">
+      <Link to="/recruiter/lists" className="ti-link ti-back">
         <Icon name="back" size={14} />
         All lists
       </Link>
@@ -194,7 +194,7 @@ export const ListPage = () => {
                             teamColor={e.card.team?.color}
                           />
                           <Link
-                            to={`/athletes/${e.card.athleteId}`}
+                            to={`/recruiter/athletes/${e.card.athleteId}`}
                             className="ti-link ti-ellipsis"
                           >
                             {fullName(e.card)}
@@ -268,7 +268,7 @@ export const ListPage = () => {
                 onConfirm={() =>
                   action.run(
                     () => api.deleteList(list.id),
-                    () => navigate('/lists'),
+                    () => navigate('/recruiter/lists'),
                   )
                 }
               />

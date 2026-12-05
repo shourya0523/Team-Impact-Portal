@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router';
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router';
 import type { Role } from '@team-impact/contracts';
 import { Layout } from './Layout';
 import { AthletePage } from './pages/recruiter/Athlete';
@@ -48,6 +48,16 @@ const Home = () => {
   return <Navigate to={me && isPortalRole(me.role) ? homeFor(me.role) : '/sign-in'} replace />;
 };
 
+/**
+ * Recruiter pages before they moved under /recruiter: old links and bookmarks still land on the
+ * same page, search filters (the query string) included.
+ */
+const Moved = ({ to }: { to: (id: string | undefined) => string }) => {
+  const { id } = useParams();
+  const { search } = useLocation();
+  return <Navigate to={`${to(id)}${search}`} replace />;
+};
+
 export const AppRoutes = () => (
   <Routes>
     <Route path="/" element={<Home />} />
@@ -57,6 +67,13 @@ export const AppRoutes = () => (
     <Route path="/verified" element={<VerifiedPage />} />
     <Route path="/forgot-password" element={<ForgotPasswordPage />} />
     <Route path="/reset-password" element={<ResetPasswordPage />} />
+    {/* Each role's section opens on its home; the guards below send anyone else to theirs. */}
+    <Route path="/recruiter" element={<Navigate to={homeFor('recruiter')} replace />} />
+    <Route path="/staff" element={<Navigate to={homeFor('staff')} replace />} />
+    <Route path="/search" element={<Moved to={() => '/recruiter/search'} />} />
+    <Route path="/lists" element={<Moved to={() => '/recruiter/lists'} />} />
+    <Route path="/lists/:id" element={<Moved to={(id) => `/recruiter/lists/${id}`} />} />
+    <Route path="/athletes/:id" element={<Moved to={(id) => `/recruiter/athletes/${id}`} />} />
     <Route
       element={
         <Guard allow={['recruiter', 'staff']}>
@@ -65,7 +82,7 @@ export const AppRoutes = () => (
       }
     >
       <Route
-        path="/search"
+        path="/recruiter/search"
         element={
           <Guard allow={['recruiter']}>
             <SearchPage />
@@ -73,7 +90,7 @@ export const AppRoutes = () => (
         }
       />
       <Route
-        path="/athletes/:id"
+        path="/recruiter/athletes/:id"
         element={
           <Guard allow={['recruiter']}>
             <AthletePage />
@@ -81,7 +98,7 @@ export const AppRoutes = () => (
         }
       />
       <Route
-        path="/lists"
+        path="/recruiter/lists"
         element={
           <Guard allow={['recruiter']}>
             <ListsPage />
@@ -89,7 +106,7 @@ export const AppRoutes = () => (
         }
       />
       <Route
-        path="/lists/:id"
+        path="/recruiter/lists/:id"
         element={
           <Guard allow={['recruiter']}>
             <ListPage />

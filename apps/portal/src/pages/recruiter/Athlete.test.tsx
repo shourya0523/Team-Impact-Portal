@@ -69,9 +69,9 @@ const fakeApi = (served: CardWithContact = card) => {
 
 const renderPage = ({ strict = false } = {}) => {
   const page = (
-    <MemoryRouter initialEntries={[`/athletes/${JORDAN}`]}>
+    <MemoryRouter initialEntries={[`/recruiter/athletes/${JORDAN}`]}>
       <Routes>
-        <Route path="/athletes/:id" element={<AthletePage />} />
+        <Route path="/recruiter/athletes/:id" element={<AthletePage />} />
       </Routes>
     </MemoryRouter>
   );
