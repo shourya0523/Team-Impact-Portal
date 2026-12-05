@@ -1,6 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
 import {
-  QR_SHORT_CODE_ALPHABET,
   QrShortCode,
   type CoachInvite,
   type JoinRequest,
@@ -16,7 +14,8 @@ import {
   type UpdateTeamRequest,
   can,
 } from '@team-impact/contracts';
-import { isReadableTeamColor } from '@team-impact/ui-tokens';
+import * as policy from '../policy';
+import { hashInviteToken, inviteLink, newShortCode, newToken } from '../team-tokens';
 import { notify } from './activity';
 import { id, summaryOf, USERS, type MockUser } from './fixtures';
 import { sendEmail } from './outbox';
@@ -76,8 +75,6 @@ export interface MockChild {
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-const LIFETIME_HOURS: Record<QrCodeLifetime, number> = { tonight: 6, day: 24, week: 24 * 7 };
-const INVITE_DAYS = 7;
 
 /** Phones parents chose to give their team's coaches. Email comes from the account. */
 export const PARENT_PHONES: Record<string, string> = {
@@ -88,24 +85,8 @@ export const PARENT_PHONES: Record<string, string> = {
 const SOCCER = id(201);
 const LACROSSE = id(202);
 
-const newToken = () => randomBytes(24).toString('base64url');
-
-/** Invites store only this hash; the raw token exists only in the emailed link (data model: token_hash). */
-export const hashInviteToken = (token: string) => createHash('sha256').update(token).digest('hex');
-
-/** What the invite email links to: the athlete app's `/invite/[token]` screen. */
-export const inviteLink = (token: string) => `teamimpact://invite/${token}`;
-
-const newShortCode = (taken: Set<string>) => {
-  for (;;) {
-    const bytes = randomBytes(8);
-    const code = Array.from(
-      bytes,
-      (b) => QR_SHORT_CODE_ALPHABET[b % QR_SHORT_CODE_ALPHABET.length],
-    ).join('');
-    if (!taken.has(code)) return code;
-  }
-};
+// Tokens are shared with the real routes (`../team-tokens.ts`).
+export { hashInviteToken, inviteLink };
 
 /** Codes the clients and tests point at. Dates are relative to now so they stay valid. */
 export const QR_TOKENS = {
@@ -245,24 +226,16 @@ type MockTeam = MockWorld['teams'][number];
 
 /** Which of an edit's fields would change the team: `team.updated` logs their names, not values. */
 export const changedTeamFields = (t: MockTeam, edit: StaffUpdateTeamRequest) =>
-  (Object.keys(edit) as (keyof StaffUpdateTeamRequest)[]).filter((k) => {
-    if (k === 'archived' || edit[k] === undefined) return false;
-    if (k === 'color') return edit.color?.toUpperCase() !== t.color?.toUpperCase();
-    return edit[k] !== (k === 'collegeId' ? t.college.id : t[k]);
-  });
+  policy.changedTeamFields({ ...t, collegeId: t.college.id }, edit);
 
 /** The team's private community is named after it, so it follows a rename or a college move. */
 export const renameTeamCommunity = (world: MockWorld, t: MockTeam) => {
   const c = world.communities.find((x) => x.kind === 'team' && x.teamId === t.id);
-  if (c) c.name = `${t.college.name} ${t.name}`;
+  if (c) c.name = policy.teamCommunityName(t.college.name, t.name);
 };
 
-/** A colour neither white nor ink text reaches 4.5:1 on (PRD §3). No colour means navy, which passes. */
-export const unreadableTeamColor = (color: string | null | undefined) =>
-  !!color && !isReadableTeamColor(color);
-
-export const UNREADABLE_COLOR_MESSAGE =
-  'Names can’t be read on that colour in white or dark text. Pick a darker or lighter one.';
+// The colour rule is shared with the real routes (`../policy/team-join.ts`).
+export { UNREADABLE_COLOR_MESSAGE, unreadableTeamColor } from '../policy';
 
 /** What a join request declined by archiving says, so the requester knows it wasn't the coach. */
 export const ARCHIVED_DECLINE_NOTE =
@@ -319,11 +292,13 @@ export const activeCoachIds = (world: MockWorld, teamId: string) =>
  * deleting them would leave it with nobody to approve members (PRD §3: a live team always keeps
  * at least one coach). Suspended coaches don't count. One rule for all three paths.
  */
-export const isLastCoach = (world: MockWorld, teamId: string, userId: string) => {
-  if (!isTeamLive(world, teamId) || world.user(userId)?.role !== 'coach') return false;
-  if (!world.teamMembers.some((m) => m.teamId === teamId && m.userId === userId)) return false;
-  return activeCoachIds(world, teamId).every((id) => id === userId);
-};
+export const isLastCoach = (world: MockWorld, teamId: string, userId: string) =>
+  policy.isLastCoach(userId, {
+    teamLive: isTeamLive(world, teamId),
+    role: world.user(userId)?.role,
+    onTeam: world.teamMembers.some((m) => m.teamId === teamId && m.userId === userId),
+    activeCoachIds: activeCoachIds(world, teamId),
+  });
 
 // Roster ------------------------------------------------------------------------------------------
 
@@ -423,10 +398,7 @@ export const removeMember = (
   const index = world.teamMembers.findIndex((m) => m.teamId === teamId && m.userId === userId);
   if (index < 0) return { error: 'Not on this team', status: 404 };
   if (isLastCoach(world, teamId, userId)) {
-    return {
-      error: 'A team always keeps at least one coach. Add another coach first.',
-      status: 409,
-    };
+    return { error: policy.LAST_COACH_MESSAGE, status: 409 };
   }
   world.teamMembers.splice(index, 1);
   const removedChildren = childrenOf(world, userId, teamId);
@@ -530,12 +502,11 @@ export const decideJoinRequest = (
 ): { error: string; status: number } | { request: JoinRequest } => {
   const request = world.joinRequests.find((r) => r.id === requestId);
   if (!request) return { error: 'No such request', status: 404 };
-  if (!canManageTeam(world, u, request.teamId)) {
-    return { error: 'Only this team’s coaches can decide', status: 403 };
-  }
-  if (request.status !== 'pending') {
-    return { error: 'This request was already decided', status: 409 };
-  }
+  const refused = policy.decisionProblem({
+    canManage: canManageTeam(world, u, request.teamId),
+    pending: request.status === 'pending',
+  });
+  if (refused) return { error: refused.message, status: refused.status };
   applyJoinDecision(world, request, decision);
   if (decision === 'approve') notifyTeamJoinApproved(world, request, u);
   return { request };
@@ -552,11 +523,12 @@ export const withdrawJoinRequest = (
 ): { error: string; status: number } | { request: JoinRequest } => {
   const mine = world.joinRequests.filter((r) => r.requester.id === u.id && r.teamId === teamId);
   const pending = mine.find((r) => r.status === 'pending');
-  if (!pending) {
-    return mine.some((r) => r.status === 'approved') && world.teamIdsOf(u.id).includes(teamId)
-      ? { error: 'The coach already let you in', status: 409 }
-      : { error: 'No request waiting for this team', status: 404 };
-  }
+  const refused = policy.withdrawProblem({
+    hasPending: !!pending,
+    approvedAndOnTeam:
+      mine.some((r) => r.status === 'approved') && world.teamIdsOf(u.id).includes(teamId),
+  });
+  if (refused || !pending) return { error: refused!.message, status: refused!.status };
   world.joinRequests.splice(world.joinRequests.indexOf(pending), 1);
   return { request: pending };
 };
@@ -593,7 +565,7 @@ export const createQrCode = (
     label: label ?? null,
     createdById: u.id,
     lifetime,
-    expiresAt: new Date(now + LIFETIME_HOURS[lifetime] * HOUR).toISOString(),
+    expiresAt: new Date(now + policy.QR_LIFETIME_HOURS[lifetime] * HOUR).toISOString(),
     revokedAt: null,
     createdAt: new Date(now).toISOString(),
     joins: [],
@@ -608,7 +580,7 @@ export const revokeQrCode = (code: MockQrCode) => {
 };
 
 /** Why a code or invite can't be used, as the route answers it. */
-export type Problem = { status: 403 | 404 | 409 | 410; message: string };
+export type Problem = policy.Problem;
 
 /** A scanned token or a typed short code (any case, with or without the dash). */
 const findQrCode = (world: MockWorld, tokenOrShortCode: string) => {
@@ -625,15 +597,9 @@ export const usableQrCode = (
   now = Date.now(),
 ): MockQrCode | Problem => {
   const code = findQrCode(world, tokenOrShortCode);
-  if (!code) return { status: 404, message: 'That code isn’t a Team IMPACT team code' };
-  if (code.revokedAt) return { status: 410, message: 'The coach turned this code off' };
-  if (Date.parse(code.expiresAt) <= now) {
-    return { status: 410, message: 'This code has expired. Ask the coach for a new one' };
-  }
-  if (!isTeamLive(world, code.teamId)) {
-    return { status: 410, message: 'This team isn’t taking new members' };
-  }
-  return code;
+  const team = code && world.teams.find((t) => t.id === code.teamId);
+  const refused = policy.qrCodeProblem(code && team && { ...code, teamStatus: team.status }, now);
+  return refused ?? code!;
 };
 
 /** A live code, or null. */
@@ -641,9 +607,6 @@ export const liveQrCode = (world: MockWorld, tokenOrShortCode: string, now = Dat
   const code = usableQrCode(world, tokenOrShortCode, now);
   return 'status' in code ? null : code;
 };
-
-/** Roles that join teams. Coaches are invited; alumni, recruiters and staff never join. */
-const JOINING_ROLES: readonly MockUser['role'][] = ['athlete', 'parent', 'teen'];
 
 /**
  * The fast lane: a live code joins the team straight away and the join lands on the code's join
@@ -657,9 +620,8 @@ export const redeemQrCode = (
 ): Problem | { code: MockQrCode; joined: boolean } => {
   const code = usableQrCode(world, tokenOrShortCode, now);
   if ('status' in code) return code;
-  if (!JOINING_ROLES.includes(u.role)) {
-    return { status: 403, message: 'Your account can’t join a team with a code' };
-  }
+  const refused = policy.scanRoleProblem(u.role);
+  if (refused) return refused;
   const joinedAt = new Date(now).toISOString();
   const joined = addTeamMember(world, code.teamId, u.id, 'qr_code', joinedAt);
   if (joined) code.joins.push({ userId: u.id, joinedAt });
@@ -686,7 +648,7 @@ export const coachInviteView = (world: MockWorld, invite: MockCoachInvite): Coac
 });
 
 const isPending = (invite: MockCoachInvite, now = Date.now()) =>
-  invite.acceptedAt === null && invite.revokedAt === null && Date.parse(invite.expiresAt) > now;
+  policy.isPendingInvite(invite, now);
 
 export const pendingCoachInvites = (world: MockWorld, teamId: string) =>
   world.coachInvites.filter((i) => i.teamId === teamId && isPending(i));
@@ -699,16 +661,15 @@ export const createCoachInvite = (
   now = Date.now(),
 ): { error: string; status: number } | { invite: MockCoachInvite; token: string } => {
   const t = world.teams.find((x) => x.id === teamId);
-  if (!t) return { error: 'No such team', status: 404 };
-  if (t.status === 'archived') return { error: 'Restore the team first', status: 400 };
-  const alreadyCoach = world.teamMembers.some((m) => {
-    const member = world.user(m.userId);
-    return m.teamId === teamId && member?.role === 'coach' && member.email === email;
+  const refused = policy.coachInviteProblem({
+    teamStatus: t?.status,
+    alreadyCoach: world.teamMembers.some((m) => {
+      const member = world.user(m.userId);
+      return m.teamId === teamId && member?.role === 'coach' && member.email === email;
+    }),
+    pendingForEmail: pendingCoachInvites(world, teamId).some((i) => i.email === email),
   });
-  if (alreadyCoach) return { error: 'Already a coach on this team', status: 409 };
-  if (pendingCoachInvites(world, teamId).some((i) => i.email === email)) {
-    return { error: 'An invite to this email is already waiting', status: 409 };
-  }
+  if (refused || !t) return { error: refused!.message, status: refused!.status };
   const token = newToken();
   const invite: MockCoachInvite = {
     id: world.newId(),
@@ -716,7 +677,7 @@ export const createCoachInvite = (
     email,
     tokenHash: hashInviteToken(token),
     invitedById: u.id,
-    expiresAt: new Date(now + INVITE_DAYS * 24 * HOUR).toISOString(),
+    expiresAt: new Date(now + policy.INVITE_DAYS * DAY).toISOString(),
     acceptedAt: null,
     revokedAt: null,
     createdAt: new Date(now).toISOString(),
@@ -739,23 +700,20 @@ export const usableInvite = (
 ): MockCoachInvite | Problem => {
   const hash = hashInviteToken(token);
   const invite = world.coachInvites.find((i) => i.tokenHash === hash);
-  if (!invite) return { status: 404, message: 'No such invite' };
-  if (invite.revokedAt) return { status: 410, message: 'This invite was withdrawn' };
-  if (invite.acceptedAt) return { status: 410, message: 'This invite has already been used' };
-  if (Date.parse(invite.expiresAt) <= now) {
-    return { status: 410, message: 'This invite has expired. Ask Team Impact to resend it' };
-  }
-  if (world.teams.find((t) => t.id === invite.teamId)?.status === 'archived') {
-    return { status: 410, message: 'This team is archived. Ask Team Impact to restore it' };
-  }
-  return invite;
+  const team = invite && world.teams.find((t) => t.id === invite.teamId);
+  const refused = policy.inviteProblem(
+    invite && team && { ...invite, teamStatus: team.status },
+    now,
+  );
+  return refused ?? invite!;
 };
 
 /** Withdraws an invite that hasn't been accepted. `changed` is false if it was already revoked. */
 export const revokeCoachInvite = (
   invite: MockCoachInvite,
 ): { error: string; status: number } | { invite: MockCoachInvite; changed: boolean } => {
-  if (invite.acceptedAt) return { error: 'Already accepted', status: 400 };
+  const refused = policy.revokeInviteProblem(invite);
+  if (refused) return { error: refused.message, status: refused.status };
   const changed = invite.revokedAt === null;
   invite.revokedAt ??= new Date().toISOString();
   return { invite, changed };

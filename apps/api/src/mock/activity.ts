@@ -8,6 +8,7 @@ import type {
   RsvpStatus,
 } from '@team-impact/contracts';
 import { NOTIFICATION_PREF } from '@team-impact/contracts';
+import { DEFAULT_PREFS } from '../policy';
 import { ALLOWED, type ScreenInput, type Verdict } from '../moderation';
 import { id, summaryOf, USERS } from './fixtures';
 import type { MockCommunity, MockPost, MockUser } from './fixtures';
@@ -96,13 +97,7 @@ export const COMMENTS: MockComment[] = [
   comment(1307, 408, USERS.jordan, 'I’ll bring the lineup ideas.'),
 ];
 
-export const DEFAULT_PREFS: NotificationPrefs = {
-  approvals: true,
-  replies: true,
-  events: true,
-  announcements: true,
-  emailDigest: false,
-};
+export { DEFAULT_PREFS };
 
 export const prefsOf = (world: MockWorld, userId: string): NotificationPrefs =>
   world.notificationPrefs.get(userId) ?? DEFAULT_PREFS;
