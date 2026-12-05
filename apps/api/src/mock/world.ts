@@ -1,13 +1,11 @@
 import {
   type CalendarEvent,
   can,
-  contactAudience,
   recruiterVisible,
   type CardFace,
   type CardWithContact,
   type Community,
   consentFlags,
-  type ContactSharing,
   type FeatureFlags,
   type FeedScope,
   type IdentitySearchLogEntry,
@@ -17,14 +15,13 @@ import {
   type RecruiterList,
   type RecruiterListDetail,
   type RecruiterNote,
-  type SharedContact,
   type StaffCommunity,
   type TeamSummary,
   type TrackedEvent,
 } from '@team-impact/contracts';
 import { eventRow } from '../events-log';
 import { holdEverything, type Screen } from '../moderation';
-import { teenOutsideTeam } from '../policy';
+import { listAccess, teenOutsideTeam, visibleContact } from '../policy';
 import { COMMENTS, DEFAULT_PREFS } from './activity';
 import type { MockComment, MockDevice, MockNotification, MockPush, MockRsvp } from './activity';
 import * as fx from './fixtures';
@@ -566,38 +563,27 @@ export class MockWorld {
   canReadCard = (card: MockCard, u: MockUser) =>
     can(actorOf(this, u), 'card.read', cardFacts(this, card, u));
 
-  private static share = (
-    contact: MockCard['contact'],
-    sharing: ContactSharing,
-  ): SharedContact => ({
-    ...(sharing.email && contact.email ? { email: contact.email } : {}),
-    ...(sharing.phone && contact.phone ? { phone: contact.phone } : {}),
-    ...(sharing.linkedin && contact.linkedinUrl ? { linkedinUrl: contact.linkedinUrl } : {}),
-  });
-
   /** A card as `u` may see it, with only the contacts shared with them; null if they can't. */
   cardFor = (athleteId: string, u: MockUser): CardWithContact | null => {
     const card = this.cards.find((c) => c.face.athleteId === athleteId);
     if (!card) return null;
-    const face = this.cardFace(card);
-    const none: ContactSharing = { email: false, phone: false, linkedin: false };
     const facts = cardFacts(this, card, u);
     const actor = actorOf(this, u);
     if (!can(actor, 'card.read', facts)) return null;
-    const all: ContactSharing = { email: true, phone: true, linkedin: true };
-    const sharing = {
-      owner: all,
+    const contact = visibleContact(actor, facts, card.contact, {
       recruiters: card.visibility.recruitersSee,
       families: card.visibility.familiesSee,
-      none,
-    }[contactAudience(actor, facts)];
-    return { ...face, contact: MockWorld.share(card.contact, sharing) };
+    });
+    return { ...this.cardFace(card), contact };
   };
 
   // Lists ----------------------------------------------------------------------------------------
 
   /** Every list at the recruiter's company: lists and notes are shared company-wide. */
-  listsFor = (u: MockUser) => this.lists.filter((l) => l.companyId === u.companyId);
+  listsFor = (u: MockUser) =>
+    this.lists.filter(
+      (l) => listAccess(u, { companyId: l.companyId, ownerId: l.ownerId }) !== 'none',
+    );
 
   /**
    * On the employer portal now, and not across a block with `u`; anyone else on a list reads "no

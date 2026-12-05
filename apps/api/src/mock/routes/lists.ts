@@ -10,6 +10,7 @@ import {
   SetListNoteRequest,
   UpdateListRequest,
 } from '@team-impact/contracts';
+import { listAccess, listNameKey } from '../../policy';
 import type { ZodApp } from '../../zod';
 import { summaryOf } from '../fixtures';
 import type { MockUser, MockWorld } from '../world';
@@ -32,7 +33,7 @@ export const registerListRoutes = (app: ZodApp, world: MockWorld, { requireRole 
   const ownListOf = (u: MockUser, id: string) => {
     const list = listOf(u, id);
     // Once its owner's account is gone, the list is the whole company's to manage.
-    if (list.ownerId !== null && list.ownerId !== u.id) {
+    if (listAccess(u, { companyId: list.companyId, ownerId: list.ownerId }) !== 'manage') {
       throw httpError(403, 'Only the list’s owner can do that');
     }
     return list;
@@ -42,9 +43,7 @@ export const registerListRoutes = (app: ZodApp, world: MockWorld, { requireRole 
   const nameTaken = (u: MockUser, name: string, except?: string) =>
     world.lists.some(
       (l) =>
-        l.companyId === u.companyId &&
-        l.id !== except &&
-        l.name.trim().toLowerCase() === name.trim().toLowerCase(),
+        l.companyId === u.companyId && l.id !== except && listNameKey(l.name) === listNameKey(name),
     );
 
   /**
