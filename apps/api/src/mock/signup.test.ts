@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import { CURRENT_TERMS_VERSION, type JoinRequest, type Role } from '@team-impact/contracts';
-import { buildApp } from '../app';
+import { describeBackends, type Harness } from '../test/backends';
 import { id, summaryOf, USERS } from './fixtures';
 import { applyJoinDecision, INVITE_TOKENS, QR_TOKENS } from './team';
 import { MockWorld } from './world';
@@ -10,30 +10,23 @@ const LACROSSE = id(202);
 const BASKETBALL = id(210);
 const TUFTS = id(701);
 
-let close: (() => Promise<void>) | undefined;
-afterEach(() => close?.());
-
 type Method = 'GET' | 'POST' | 'PUT';
 
-/** A fresh mock API with a cookie jar, so sign-up and sign-in carry over between calls. */
-const client = async () => {
-  const app = await buildApp({ sessionSecret: 'x'.repeat(32), corsOrigins: [], mock: true });
-  close = () => app.close();
-  let cookies: Record<string, string> = {};
-  const call = async (method: Method, url: string, payload?: object) => {
-    const r = await app.inject({ method, url, payload, cookies });
-    for (const c of r.cookies) cookies = { ...cookies, [c.name]: c.value };
-    return { status: r.statusCode, body: r.body ? r.json() : undefined };
-  };
+/**
+ * A fresh app on the block's backend, used by one person at a time: signed out to start, then
+ * whoever `signInAs` names. The agent's cookie jar carries sign-up and sign-in over between calls.
+ */
+const client = async (h: Harness) => {
+  const app = await h.start();
+  let agent = app.anonymous();
+  const call = (method: Method, url: string, payload?: object) => agent.call(method, url, payload);
   const signInAs = async (role: Role, newcomer = false) => {
-    cookies = {};
-    const r = await call('POST', '/auth/dev-sign-in', { role, newcomer });
-    expect(r.status).toBe(200);
+    agent = await app.signInAs(role, { newcomer });
   };
   const signOut = () => {
-    cookies = {};
+    agent = app.anonymous();
   };
-  return { app, call, signInAs, signOut };
+  return { call, signInAs, signOut };
 };
 
 /** An ISO date `years` ago (a day earlier, so the birthday has passed). */
@@ -56,9 +49,10 @@ const signup = (over: object = {}) => ({
   ...over,
 });
 
-describe('sign-up', () => {
-  it('creates an adult account and signs it in', async () => {
-    const { call } = await client();
+// Open sign-up is the mock's: the real API signs people up through Better Auth (src/identity).
+describeBackends('signup', 'sign-up', (h) => {
+  h.itMockOnly('creates an adult account and signs it in', async () => {
+    const { call } = await client(h);
     const res = await call('POST', '/auth/sign-up', signup());
     expect(res.status).toBe(201);
     expect(res.body).toMatchObject({
@@ -71,26 +65,28 @@ describe('sign-up', () => {
     expect(me.body.id).toBe(res.body.id);
   });
 
-  it('never creates an account for anyone under 13, and points them to a parent', async () => {
-    const { app, call } = await client();
-    const before = await call('GET', '/me');
-    expect(before.status).toBe(401);
-    for (const role of ['athlete', 'teen', 'parent']) {
-      const res = await call(
-        'POST',
-        '/auth/sign-up',
-        signup({ birthDate: bornYearsAgo(12), role }),
-      );
-      expect(res.status, role).toBe(400);
-      const messages = res.body.error.issues.map((i: { message: string }) => i.message);
-      expect(messages.join(' ')).toMatch(/13 or older.*parent or guardian/);
-    }
-    const me = await app.inject({ method: 'GET', url: '/me' });
-    expect(me.statusCode).toBe(401);
-  });
+  h.itMockOnly(
+    'never creates an account for anyone under 13, and points them to a parent',
+    async () => {
+      const { call } = await client(h);
+      const before = await call('GET', '/me');
+      expect(before.status).toBe(401);
+      for (const role of ['athlete', 'teen', 'parent']) {
+        const res = await call(
+          'POST',
+          '/auth/sign-up',
+          signup({ birthDate: bornYearsAgo(12), role }),
+        );
+        expect(res.status, role).toBe(400);
+        const messages = res.body.error.issues.map((i: { message: string }) => i.message);
+        expect(messages.join(' ')).toMatch(/13 or older.*parent or guardian/);
+      }
+      expect((await call('GET', '/me')).status).toBe(401);
+    },
+  );
 
-  it('signs 13–17 year olds up as teens only, with the teen terms agreed', async () => {
-    const { call } = await client();
+  h.itMockOnly('signs 13–17 year olds up as teens only, with the teen terms agreed', async () => {
+    const { call } = await client(h);
     const teen = { birthDate: bornYearsAgo(15), role: 'teen' };
     const noTerms = await call('POST', '/auth/sign-up', signup(teen));
     expect(noTerms.status).toBe(400);
@@ -108,17 +104,17 @@ describe('sign-up', () => {
     expect(ok.body.role).toBe('teen');
   });
 
-  it('keeps adults off the teen role and refuses a taken email', async () => {
-    const { call } = await client();
+  h.itMockOnly('keeps adults off the teen role and refuses a taken email', async () => {
+    const { call } = await client(h);
     expect((await call('POST', '/auth/sign-up', signup({ role: 'teen' }))).status).toBe(400);
     const taken = await call('POST', '/auth/sign-up', signup({ email: USERS.jordan.email }));
     expect(taken.status).toBe(409);
   });
 });
 
-describe('join flow: sport step', () => {
+describeBackends('join', 'join flow: sport step', (h) => {
   it('lists every live sport at a college and filters by sport', async () => {
-    const { call, signInAs } = await client();
+    const { call, signInAs } = await client(h);
     await signInAs('athlete', true);
     const all = await call('GET', `/teams?collegeId=${TUFTS}`);
     // Lacrosse is still waiting on its first coach, so it isn't listed.
@@ -128,7 +124,7 @@ describe('join flow: sport step', () => {
   });
 });
 
-describe('parents adding children to a join request', () => {
+describeBackends(['join', 'team', 'session'], 'parents adding children to a join request', (h) => {
   const child = (over: object = {}) => ({
     firstName: 'Lucia',
     lastInitial: 'd',
@@ -137,7 +133,7 @@ describe('parents adding children to a join request', () => {
   });
 
   it('creates the child profile on approval, never an account or login', async () => {
-    const { call, signInAs } = await client();
+    const { call, signInAs } = await client(h);
     await signInAs('parent', true);
     const sent = await call('POST', '/join-requests', {
       role: 'parent',
@@ -168,7 +164,7 @@ describe('parents adding children to a join request', () => {
     expect(again.status).toBe(409);
   });
 
-  it('approval adds a child row a parent runs, and no user', () => {
+  h.itMockOnly('approval adds a child row a parent runs, and no user', () => {
     const world = new MockWorld({ identitySearch: true, medicalCommunities: true });
     const users = world.users.length;
     const request: JoinRequest = {
@@ -192,7 +188,7 @@ describe('parents adding children to a join request', () => {
     expect(lucia).not.toHaveProperty('birthDate');
   });
 
-  it('declining adds no child', () => {
+  h.itMockOnly('declining adds no child', () => {
     const world = new MockWorld({ identitySearch: true, medicalCommunities: true });
     const before = world.children.length;
     const request: JoinRequest = {
@@ -211,8 +207,8 @@ describe('parents adding children to a join request', () => {
     expect(world.teamIdsOf(USERS.rosa.id)).toEqual([]);
   });
 
-  it('refuses children 13 or over, and a child can never sign up or sign in', async () => {
-    const { call, signInAs } = await client();
+  it('refuses children 13 or over', async () => {
+    const { call, signInAs } = await client(h);
     await signInAs('parent', true);
     const teen = await call('POST', '/join-requests', {
       role: 'parent',
@@ -222,7 +218,11 @@ describe('parents adding children to a join request', () => {
     });
     expect(teen.status).toBe(400);
     expect(teen.body.error.issues[0].message).toMatch(/sign up themselves/);
+  });
 
+  // The real API's sign-up is Better Auth's; its age gate is tested in src/identity.
+  h.itMockOnly('a child can never sign up or sign in', async () => {
+    const { call } = await client(h);
     // No route turns a child into an account: sign-up refuses, and sign-in has no child role.
     const asChild = await call(
       'POST',
@@ -234,9 +234,9 @@ describe('parents adding children to a join request', () => {
   });
 });
 
-describe('team QR codes', () => {
+describeBackends(['signup', 'session'], 'team QR codes', (h) => {
   it('previews a live code signed out, then joins straight away once signed in', async () => {
-    const { call, signInAs } = await client();
+    const { call, signInAs } = await client(h);
     const preview = await call('GET', `/qr/${QR_TOKENS.live}`);
     expect(preview.status).toBe(200);
     expect(preview.body.team.id).toBe(SOCCER);
@@ -253,7 +253,7 @@ describe('team QR codes', () => {
   });
 
   it('rejects revoked, expired and unknown codes', async () => {
-    const { call, signInAs } = await client();
+    const { call, signInAs } = await client(h);
     await signInAs('teen', true);
     for (const token of [QR_TOKENS.revoked, QR_TOKENS.expired]) {
       expect((await call('GET', `/qr/${token}`)).status, token).toBe(410);
@@ -264,7 +264,7 @@ describe('team QR codes', () => {
   });
 
   it('only lets people who could ask to join scan in', async () => {
-    const { call, signInAs } = await client();
+    const { call, signInAs } = await client(h);
     for (const role of ['recruiter', 'alumni_mentor'] as const) {
       await signInAs(role);
       expect((await call('POST', `/qr/${QR_TOKENS.live}/join`)).status, role).toBe(403);
@@ -272,9 +272,9 @@ describe('team QR codes', () => {
   });
 });
 
-describe('coach invites', () => {
+describeBackends(['signup', 'join', 'session'], 'coach invites', (h) => {
   it('creates the coach account, puts them on the team and makes the team live', async () => {
-    const { call, signInAs } = await client();
+    const { call, signInAs } = await client(h);
     const preview = await call('GET', `/invites/${INVITE_TOKENS.lacrosse}`);
     expect(preview.status).toBe(200);
     expect(preview.body).toMatchObject({ email: 'pat.nguyen@tufts.edu', hasAccount: false });
@@ -302,7 +302,7 @@ describe('coach invites', () => {
   });
 
   it('refuses revoked and expired invites, and someone else’s session', async () => {
-    const { call, signInAs } = await client();
+    const { call, signInAs } = await client(h);
     expect((await call('GET', `/invites/${INVITE_TOKENS.revoked}`)).status).toBe(410);
     expect((await call('GET', `/invites/${INVITE_TOKENS.expired}`)).status).toBe(410);
     await signInAs('coach');
@@ -311,7 +311,8 @@ describe('coach invites', () => {
   });
 });
 
-describe('recruiter sign-up', () => {
+// Recruiters sign up through Better Auth on the real API, with no pending queue.
+describeBackends('signup', 'recruiter sign-up', (h) => {
   const recruiter = (email: string) => ({
     email,
     password: 'correct horse battery',
@@ -321,8 +322,8 @@ describe('recruiter sign-up', () => {
     termsVersion: CURRENT_TERMS_VERSION,
   });
 
-  it('waits in pending with no session until staff approve', async () => {
-    const { call, signInAs, signOut } = await client();
+  h.itMockOnly('waits in pending with no session until staff approve', async () => {
+    const { call, signInAs, signOut } = await client(h);
     const res = await call(
       'POST',
       '/auth/recruiter-sign-up',
@@ -341,8 +342,8 @@ describe('recruiter sign-up', () => {
     signOut();
   });
 
-  it('rejects a suspended company, an unknown company and personal email', async () => {
-    const { call } = await client();
+  h.itMockOnly('rejects a suspended company, an unknown company and personal email', async () => {
+    const { call } = await client(h);
     const suspended = await call('POST', '/auth/recruiter-sign-up', recruiter('jo@kestrel.co'));
     expect(suspended.status).toBe(403);
     const unknown = await call('POST', '/auth/recruiter-sign-up', recruiter('jo@acme.example'));

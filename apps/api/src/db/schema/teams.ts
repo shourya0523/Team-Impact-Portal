@@ -200,6 +200,10 @@ export const joinRequests = pgTable(
     decisionNote: text('decision_note'),
   },
   (t) => [
+    // One waiting request per person per team, even when two arrive at once.
+    uniqueIndex('join_requests_pending_key')
+      .on(t.userId, t.teamId)
+      .where(sql`${t.status} = 'pending'`),
     index('join_requests_user_id_idx').on(t.userId),
     index('join_requests_team_status_idx').on(t.teamId, t.status),
     index('join_requests_decided_by_idx').on(t.decidedBy),

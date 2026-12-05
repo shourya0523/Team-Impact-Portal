@@ -10,10 +10,10 @@ import type { Area } from '../routes';
  * (`TEST_PORTED=all` runs every area.)
  */
 export const PORTED: Record<Area, boolean> = {
-  session: false,
-  signup: false,
-  join: false,
-  team: false,
+  session: true,
+  signup: true,
+  join: true,
+  team: true,
   profiles: true,
   cards: true,
   uploads: true,

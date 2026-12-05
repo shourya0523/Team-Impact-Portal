@@ -1,6 +1,6 @@
 {
   "id": "f1ad5e9a-84cd-4abe-af97-3902eac8a7a7",
-  "prevId": "97738b22-4054-42a0-9e1e-51bc15f3352b",
+  "prevId": "1aae31f7-954b-4f7a-9835-a61036e308ee",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -3052,7 +3052,7 @@
           "name": "dob",
           "type": "date",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
         "email_verified_at": {
           "name": "email_verified_at",
@@ -3282,7 +3282,12 @@
         }
       },
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "users_dob_check": {
+          "name": "users_dob_check",
+          "value": "\"users\".\"dob\" is not null or \"users\".\"user_type\" in ('coach', 'staff')"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.coach_invites": {
@@ -4023,6 +4028,28 @@
         }
       },
       "indexes": {
+        "join_requests_pending_key": {
+          "name": "join_requests_pending_key",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "team_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"join_requests\".\"status\" = 'pending'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "join_requests_user_id_idx": {
           "name": "join_requests_user_id_idx",
           "columns": [

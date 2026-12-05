@@ -9,6 +9,7 @@ import {
   TermsStatus,
   UpdateMeRequest,
 } from '@team-impact/contracts';
+import { termsAcceptProblem } from '../../policy';
 import { prefsOf } from '../activity';
 import { renameCard } from '../profiles';
 import type { ZodApp } from '../../zod';
@@ -73,9 +74,8 @@ export const registerSessionRoutes = (app: ZodApp, world: MockWorld, { viewer }:
       const u = viewer(request);
       // The mock keeps no birth dates, so the teen role decides (it is set from age at sign-up).
       const teen = u.role === 'teen';
-      if (teen && request.body.parentAgreed !== true) {
-        throw httpError(400, 'Confirm a parent or guardian agreed to the new terms.');
-      }
+      const refused = termsAcceptProblem(u.role, request.body.parentAgreed);
+      if (refused) throw httpError(refused.status, refused.message);
       const row = {
         userId: u.id,
         value: true,

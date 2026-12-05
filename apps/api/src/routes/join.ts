@@ -1,15 +1,260 @@
+import { randomUUID } from 'node:crypto';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { z } from 'zod';
+import {
+  College,
+  CreateJoinRequest,
+  FindTeamsQuery,
+  IdParams,
+  JoinRequest,
+  type ParentRelationship,
+  searchFilters,
+  TeamSummary,
+} from '@team-impact/contracts';
+import type { Db } from '../db/client';
+import { children, colleges, joinRequests, teams, users } from '../db/schema';
+import { track } from '../events-log';
+import { joinRequestProblem, pendingChildren, withdrawProblem } from '../policy';
 import type { ZodApp } from '../zod';
+import { httpError } from './context';
 import type { RealRouteDeps } from './deps';
+import { onTeam, summaryOf, teamRow, teamRows, teamSummaryOf } from './team-rows';
+
+type JoinRequestRow = typeof joinRequests.$inferSelect;
 
 /**
- * Real routes for this area (migration phase 2, docs/real-api-migration.md): colleges, teams, join requests, QR codes.
- * Twin of `src/mock/routes/join.ts`: same paths, contracts, status codes and messages.
- *
- * Not ported yet, so it registers nothing and these paths answer 404 on the real API. To port:
- * add the routes here (guards from `deps.guards`, paging from `./context`), then switch the
- * area on in `src/test/ported.ts` so its tests also run on the database (src/test/README.md).
+ * Join request rows as the contract shows them: the requester (their role is the account's own),
+ * their answers, and a parent's waiting children (first name, last initial, age). Two queries for
+ * any number of requests.
  */
-export const registerJoinRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
-  void app;
-  void deps;
+export const toJoinRequests = async (db: Db, rows: JoinRequestRow[]): Promise<JoinRequest[]> => {
+  if (!rows.length) return [];
+  const [requesters, kids] = await Promise.all([
+    db
+      .select({
+        id: users.id,
+        firstName: users.firstName,
+        lastName: users.lastName,
+        userType: users.userType,
+        image: users.image,
+      })
+      .from(users)
+      .where(inArray(users.id, [...new Set(rows.map((r) => r.userId))])),
+    db
+      .select({
+        joinRequestId: children.joinRequestId,
+        firstName: children.firstName,
+        lastInitial: children.lastInitial,
+        age: children.age,
+      })
+      .from(children)
+      .where(
+        inArray(
+          children.joinRequestId,
+          rows.map((r) => r.id),
+        ),
+      )
+      .orderBy(asc(children.createdAt), asc(children.id)),
+  ]);
+  const requester = new Map(requesters.map((u) => [u.id, u]));
+  return rows.flatMap((r): JoinRequest[] => {
+    const u = requester.get(r.userId);
+    if (!u) return [];
+    const base = {
+      id: r.id,
+      teamId: r.teamId,
+      requester: summaryOf(u),
+      status: r.status,
+      createdAt: r.requestedAt.toISOString(),
+      decidedAt: r.decidedAt?.toISOString() ?? null,
+      ...(r.decisionNote ? { decisionNote: r.decisionNote } : {}),
+    };
+    if (u.userType === 'parent') {
+      const theirs = kids.filter((k) => k.joinRequestId === r.id);
+      return [
+        {
+          ...base,
+          role: 'parent',
+          relationship: (r.relationship ?? 'parent') as ParentRelationship,
+          ...(theirs.length
+            ? {
+                children: theirs.map((k) => ({
+                  firstName: k.firstName,
+                  lastInitial: k.lastInitial ?? '',
+                  age: k.age,
+                })),
+              }
+            : {}),
+        },
+      ];
+    }
+    if (u.userType === 'athlete') return [{ ...base, role: 'athlete', classYear: r.classYear! }];
+    if (u.userType === 'teen') return [{ ...base, role: 'teen' }];
+    return [];
+  });
+};
+
+/**
+ * Real routes for joining a team (migration phase 2): colleges, the team search, join requests and
+ * withdrawing one. Twin of `src/mock/routes/join.ts`: same paths, contracts, status codes and
+ * messages. Coaches decide in `routes/team.ts`.
+ */
+export const registerJoinRoutes = (app: ZodApp, { db, guards }: RealRouteDeps): void => {
+  const { viewer, requireRole } = guards;
+
+  app.get('/colleges', { schema: { response: { 200: z.array(College) } } }, async (request) => {
+    await viewer(request);
+    return db
+      .select({ id: colleges.id, name: colleges.name })
+      .from(colleges)
+      .orderBy(asc(colleges.name));
+  });
+
+  /** The join search: a college's live teams, optionally one sport (any case). */
+  app.get(
+    '/teams',
+    { schema: { querystring: FindTeamsQuery, response: { 200: z.array(TeamSummary) } } },
+    async (request) => {
+      const u = await viewer(request);
+      const { collegeId, sport } = request.query;
+      const ids = await db
+        .select({ id: teams.id })
+        .from(teams)
+        .where(
+          and(
+            eq(teams.collegeId, collegeId),
+            eq(teams.status, 'live'),
+            sport ? sql`lower(${teams.sport}) = lower(${sport})` : undefined,
+          ),
+        )
+        .orderBy(asc(teams.createdAt), asc(teams.id));
+      const rows = new Map(
+        (
+          await teamRows(
+            db,
+            ids.map((t) => t.id),
+          )
+        ).map((t) => [t.id, t]),
+      );
+      const found = ids.flatMap(({ id }) => {
+        const t = rows.get(id);
+        return t ? [teamSummaryOf(t)] : [];
+      });
+      await track(db, u.id, {
+        name: 'search.run',
+        properties: {
+          searchId: randomUUID(),
+          surface: 'teams',
+          filters: searchFilters(request.query),
+          resultCount: found.length,
+        },
+      });
+      return found;
+    },
+  );
+
+  app.post(
+    '/join-requests',
+    { schema: { body: CreateJoinRequest, response: { 201: JoinRequest } } },
+    async (request, reply) => {
+      const u = await requireRole(request, 'athlete', 'parent', 'teen');
+      const body = request.body;
+      const team = await teamRow(db, body.teamId);
+      const kids = body.role === 'parent' ? pendingChildren(body.children) : [];
+      const [pending] = await db
+        .select({ id: joinRequests.id })
+        .from(joinRequests)
+        .where(
+          and(
+            eq(joinRequests.userId, u.id),
+            eq(joinRequests.teamId, body.teamId),
+            eq(joinRequests.status, 'pending'),
+          ),
+        )
+        .limit(1);
+      // The rules are shared with the mock (`src/policy/team-join.ts`).
+      const refused = joinRequestProblem({
+        accountRole: u.role,
+        requestRole: body.role,
+        teamLive: team?.status === 'live',
+        onTeam: await onTeam(db, body.teamId, u.id),
+        // A parent already on the team can still ask the coach to add their children.
+        addingChildren: kids.length > 0,
+        pendingForTeam: !!pending,
+        ...(body.role === 'athlete' ? { classYear: body.classYear } : {}),
+      });
+      if (refused) throw httpError(refused.status, refused.message);
+
+      const created = await db.transaction(async (tx) => {
+        const [row] = await tx
+          .insert(joinRequests)
+          .values({
+            userId: u.id,
+            teamId: body.teamId,
+            classYear: body.role === 'athlete' ? body.classYear : null,
+            relationship: body.role === 'parent' ? body.relationship : null,
+          })
+          .returning();
+        // Children wait with the request: first name, last initial and age, never a birth date
+        // or an account. Approving sets their team; declining or withdrawing deletes them.
+        if (kids.length) {
+          await tx.insert(children).values(
+            kids.map((k) => ({
+              parentUserId: u.id,
+              teamId: null,
+              joinRequestId: row!.id,
+              firstName: k.firstName,
+              lastInitial: k.lastInitial,
+              age: k.age,
+            })),
+          );
+        }
+        await track(tx, u.id, {
+          name: 'join_request.created',
+          properties: { joinRequestId: row!.id, teamId: body.teamId, role: body.role },
+        });
+        return row!;
+      });
+      const [shaped] = await toJoinRequests(db, [created]);
+      return reply.status(201).send(shaped!);
+    },
+  );
+
+  /**
+   * The requester withdraws their own request to team :id while it still waits on the coach, e.g.
+   * to ask a different team instead (smoke test B5). It is deleted, children and all, so the coach
+   * can't approve it later.
+   */
+  app.delete(
+    '/teams/:id/join-request',
+    { schema: { params: IdParams } },
+    async (request, reply) => {
+      const u = await requireRole(request, 'athlete', 'parent', 'teen');
+      const teamId = request.params.id;
+      const mine = await db
+        .select({ id: joinRequests.id, status: joinRequests.status })
+        .from(joinRequests)
+        .where(and(eq(joinRequests.userId, u.id), eq(joinRequests.teamId, teamId)));
+      const pending = mine.find((r) => r.status === 'pending');
+      const refused = withdrawProblem({
+        hasPending: !!pending,
+        approvedAndOnTeam:
+          mine.some((r) => r.status === 'approved') && (await onTeam(db, teamId, u.id)),
+      });
+      if (refused || !pending) throw httpError(refused!.status, refused!.message);
+      await db.transaction(async (tx) => {
+        // Deleted first: the request's foreign key would otherwise leave them teamless orphans.
+        await tx.delete(children).where(eq(children.joinRequestId, pending.id));
+        await tx
+          .delete(joinRequests)
+          .where(and(eq(joinRequests.id, pending.id), eq(joinRequests.status, 'pending')));
+        await track(tx, u.id, {
+          name: 'join_request.withdrawn',
+          properties: { joinRequestId: pending.id, teamId },
+        });
+      });
+      return reply.status(204).send();
+    },
+  );
+  // Coaches decide in routes/team.ts (`POST /join-requests/:id/decision`).
 };
