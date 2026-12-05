@@ -41,10 +41,10 @@ import {
 } from '../db/schema';
 import { sendCoachInvite } from '../emails/coach-invite';
 import { track } from '../events-log';
-import { ARCHIVED_DECLINE_NOTE } from '../mock/team';
 import { notify } from '../notify';
 import { hashInviteToken, inviteLink, newToken } from '../team-tokens';
 import {
+  ARCHIVED_DECLINE_NOTE,
   INVITE_DAYS,
   inviteResendRefusal,
   inviteSendRefusal,

@@ -245,9 +245,8 @@ export const renameTeamCommunity = (world: MockWorld, t: MockTeam) => {
 // The colour rule is shared with the real routes (`../policy/team-join.ts`).
 export { UNREADABLE_COLOR_MESSAGE, unreadableTeamColor } from '../policy';
 
-/** What a join request declined by archiving says, so the requester knows it wasn't the coach. */
-export const ARCHIVED_DECLINE_NOTE =
-  'Team Impact archived this team, so it isn’t taking new members.';
+// Shared with the real routes (`../policy/team-join.ts`).
+export { ARCHIVED_DECLINE_NOTE } from '../policy';
 
 /**
  * Archives a team (S7): it leaves the join search, its pending join requests are declined with a
@@ -261,7 +260,7 @@ export const archiveTeam = (world: MockWorld, t: MockTeam) => {
   for (const r of declined) {
     r.status = 'declined';
     r.decidedAt = now;
-    r.decisionNote = ARCHIVED_DECLINE_NOTE;
+    r.decisionNote = policy.ARCHIVED_DECLINE_NOTE;
   }
   // Expired codes are revoked too, but only the ones still working count as closed.
   const codes = world.qrCodes.filter((c) => c.teamId === t.id && !c.revokedAt);

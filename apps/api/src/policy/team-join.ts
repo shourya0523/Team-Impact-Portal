@@ -107,6 +107,11 @@ export const LAST_COACH_MESSAGE =
 
 // Team edits -------------------------------------------------------------------------------------
 
+/** What a join request declined by archiving says, so the requester knows it wasn't the coach. */
+export const ARCHIVED_DECLINE_NOTE =
+  'Team Impact archived this team, so it isn’t taking new members.';
+
+
 /** A colour neither white nor ink text reaches 4.5:1 on (PRD §3). No colour means navy, which passes. */
 export const unreadableTeamColor = (color: string | null | undefined) =>
   !!color && !isReadableTeamColor(color);
