@@ -37,6 +37,29 @@ import {
  * (`companyList`), so another company's list answers 404 whatever its id. Only athletes on the
  * employer portal for this recruiter ever go on a list (`recruiterVisibleIds`, in SQL).
  */
+const NAME_TAKEN = 'Your company has a list by that name';
+/** The unique index on a company's list names (migration 0011). */
+const NAME_INDEX = 'shortlists_org_name_key';
+
+/**
+ * A Postgres unique violation (23505) on `constraint`, anywhere in the error's cause chain (Drizzle
+ * wraps the driver's error). postgres-js names it `constraint_name`, PGlite `constraint`.
+ */
+export const isUniqueViolation = (error: unknown, constraint: string): boolean => {
+  let e: unknown = error;
+  for (let depth = 0; depth < 5 && e && typeof e === 'object'; depth++) {
+    const x = e as {
+      code?: unknown;
+      constraint?: unknown;
+      constraint_name?: unknown;
+      cause?: unknown;
+    };
+    if (x.code === '23505' && (x.constraint ?? x.constraint_name) === constraint) return true;
+    e = x.cause;
+  }
+  return false;
+};
+
 export const registerListRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
   const { db } = deps;
   const recruiter = (request: Parameters<RealRouteDeps['guards']['viewer']>[0]) =>
@@ -66,6 +89,20 @@ export const registerListRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
     return taken !== undefined;
   };
 
+  /**
+   * Runs a write that may set a list's name. Two requests can both pass `nameTaken` at once; the
+   * unique index (`shortlists_org_name_key`, migration 0011) then refuses the second, which gets
+   * the same 409 as the check.
+   */
+  const savingName = async <T>(write: () => Promise<T>): Promise<T> => {
+    try {
+      return await write();
+    } catch (error) {
+      if (isUniqueViolation(error, NAME_INDEX)) throw httpError(409, NAME_TAKEN);
+      throw error;
+    }
+  };
+
   const touch = (tx: Db, list: ListRow) =>
     tx.update(shortlists).set({ updatedAt: new Date() }).where(eq(shortlists.id, list.id));
 
@@ -79,18 +116,20 @@ export const registerListRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
       const u = await recruiter(request);
       if (!u.companyId) throw httpError(404, 'No such list');
       if (await nameTaken(u, request.body.name)) {
-        throw httpError(409, 'Your company has a list by that name');
+        throw httpError(409, NAME_TAKEN);
       }
-      const [created] = await db
-        .insert(shortlists)
-        .values({
-          orgId: u.companyId,
-          name: request.body.name,
-          color: request.body.color,
-          note: request.body.note || null,
-          createdBy: u.id,
-        })
-        .returning({ id: shortlists.id });
+      const [created] = await savingName(() =>
+        db
+          .insert(shortlists)
+          .values({
+            orgId: u.companyId!,
+            name: request.body.name,
+            color: request.body.color,
+            note: request.body.note || null,
+            createdBy: u.id,
+          })
+          .returning({ id: shortlists.id }),
+      );
       const [summary] = await listSummaries(db, u, [await companyList(db, u, created!.id)]);
       return reply.status(201).send(summary!);
     },
@@ -104,17 +143,19 @@ export const registerListRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
       const list = await ownList(u, request.params.id);
       const b = request.body;
       if (b.name !== undefined && (await nameTaken(u, b.name, list.id))) {
-        throw httpError(409, 'Your company has a list by that name');
+        throw httpError(409, NAME_TAKEN);
       }
-      await db
-        .update(shortlists)
-        .set({
-          ...(b.name !== undefined ? { name: b.name } : {}),
-          ...(b.color !== undefined ? { color: b.color } : {}),
-          ...(b.note !== undefined ? { note: b.note || null } : {}),
-          updatedAt: new Date(),
-        })
-        .where(and(eq(shortlists.id, list.id), eq(shortlists.orgId, list.orgId)));
+      await savingName(() =>
+        db
+          .update(shortlists)
+          .set({
+            ...(b.name !== undefined ? { name: b.name } : {}),
+            ...(b.color !== undefined ? { color: b.color } : {}),
+            ...(b.note !== undefined ? { note: b.note || null } : {}),
+            updatedAt: new Date(),
+          })
+          .where(and(eq(shortlists.id, list.id), eq(shortlists.orgId, list.orgId))),
+      );
       const [summary] = await listSummaries(db, u, [await companyList(db, u, list.id)]);
       return summary!;
     },

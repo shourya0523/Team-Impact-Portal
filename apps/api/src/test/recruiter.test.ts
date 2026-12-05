@@ -587,6 +587,33 @@ describeBackends(['recruiter', 'lists'], 'recruiter lists', (h) => {
     ).toBe('Call after finals');
   });
 
+  it('gives one of two simultaneous creates with the same name a 409', async () => {
+    const elena = await h.signInAs('recruiter');
+    const tom = await elena.app.signInAs(USERS.tom);
+    const results = await Promise.all([
+      elena.post('/lists', { name: 'Spring  2027', color: '#1E3F7B' }),
+      tom.post('/lists', { name: '  spring  2027 ', color: '#D0213C' }),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
+    const refused = results.find((r) => r.status === 409)!;
+    expect(refused.body.error.message).toBe('Your company has a list by that name');
+    const lists = (await elena.get('/lists')).body as { name: string }[];
+    expect(lists.filter((l) => l.name.trim().toLowerCase() === 'spring  2027')).toHaveLength(1);
+  });
+
+  it('refuses to rename a list into a name the company already uses', async () => {
+    const elena = await h.signInAs('recruiter');
+    const created = await elena.post('/lists', { name: 'Spring', color: '#1E3F7B' });
+    expect(created.status).toBe(201);
+    for (const name of ['Fall interns', ' TECH PIPELINE ']) {
+      const res = await elena.patch(`/lists/${created.body.id}`, { name });
+      expect(res.status, name).toBe(409);
+      expect(res.body.error.message).toBe('Your company has a list by that name');
+    }
+    // Its own name in another case is fine.
+    expect((await elena.patch(`/lists/${created.body.id}`, { name: 'SPRING' })).status).toBe(200);
+  });
+
   it('logs saving an athlete to a list', async () => {
     const elena = await h.signInAs('recruiter');
     expect((await elena.post(`/lists/${FALL_INTERNS}/athletes/${USERS.sam.id}`)).status).toBe(200);
