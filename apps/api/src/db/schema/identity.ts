@@ -91,7 +91,10 @@ export const users = pgTable(
   (t) => [
     index('users_college_id_idx').on(t.collegeId),
     index('users_org_id_idx').on(t.orgId),
-    check('users_dob_check', sql`${t.dob} is not null or ${t.userType} in ('coach', 'staff', 'recruiter')`),
+    check(
+      'users_dob_check',
+      sql`${t.dob} is not null or ${t.userType} in ('coach', 'staff', 'recruiter')`,
+    ),
     index('users_pending_erasure_idx')
       .on(t.deletedAt)
       .where(sql`${t.deletedAt} is not null`),

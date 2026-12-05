@@ -99,6 +99,13 @@
       "when": 1796513195599,
       "tag": "0013_two_factor",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796513570816,
+      "tag": "0014_recruiter_no_dob",
+      "breakpoints": true
     }
   ]
 }

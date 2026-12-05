@@ -132,4 +132,33 @@ describe('the migration chain', () => {
     },
     DB_TIMEOUT_MS * 2,
   );
+
+  it(
+    'rolls back the recruiter birth-date change over live recruiters without a birth date',
+    async () => {
+      const tag = entries.find((e) => e.tag.endsWith('_recruiter_no_dob'))!.tag;
+      const insert = (email: string, userType: string) =>
+        t.db.execute(
+          sql.raw(
+            `insert into users (email, first_name, last_name, user_type) values ('${email}', 'Sam', 'Lee', '${userType}')`,
+          ),
+        );
+      await insert('sam@northbeam.com', 'recruiter');
+
+      // Nothing is made up for the recruiter already there: the old rule comes back NOT VALID.
+      await run(downStatements(tag));
+      const [check] = await t.rows(
+        sql`select pg_get_constraintdef(oid) as def from pg_constraint where conname = 'users_dob_check'`,
+      );
+      expect(String(check!.def)).toMatch(/NOT VALID$/);
+      const [kept] = await t.rows(sql`select dob from users where email = 'sam@northbeam.com'`);
+      expect(kept!.dob).toBeNull();
+      // New rows still answer to it.
+      await expect(insert('jo@northbeam.com', 'recruiter')).rejects.toThrow();
+
+      await run(upStatements(tag));
+      await t.db.execute(sql`delete from users where email = 'sam@northbeam.com'`);
+    },
+    DB_TIMEOUT_MS,
+  );
 });

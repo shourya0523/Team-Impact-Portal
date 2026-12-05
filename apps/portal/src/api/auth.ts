@@ -54,7 +54,7 @@ export const authErrorMessage = (error: unknown): string => {
 /** A refusal from sign-up: the message, and the input it belongs to when the API names one. */
 export type SignUpRefusal = { message: string; field?: string };
 
-/** `SIGNUP_REFUSED` carries a `field` (`birthDate`, `accountType`, `email`, `acceptTerms`, ...). */
+/** `SIGNUP_REFUSED` carries a `field` (`email`, `accountType`, `acceptTerms`, ...). */
 export const signUpRefusal = (error: unknown): SignUpRefusal => {
   const { code, field, message } = (error ?? {}) as {
     code?: string;

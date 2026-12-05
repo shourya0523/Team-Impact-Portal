@@ -92,7 +92,6 @@ describe('portal sign-up with real auth', () => {
       'email',
     );
   });
-
 });
 
 describe('portal sign-up in dev mode', () => {
