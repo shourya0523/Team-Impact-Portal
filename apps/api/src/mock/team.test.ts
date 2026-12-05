@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, expect, it } from 'vitest';
 import type { Role } from '@team-impact/contracts';
 import { buildApp } from '../app';
 import { DEFAULT_PREFS } from './activity';
@@ -17,6 +17,7 @@ import {
   revokeQrCode,
   usableInvite,
 } from './team';
+import { describeBackends, type Harness } from '../test/backends';
 import { MockWorld } from './world';
 
 const TEAM = id(201); // Tufts women's soccer: one coach, four athletes, two parents, a teen
@@ -30,7 +31,7 @@ const MATEO = CHILDREN[0]!; // Lisa's son
 let close: (() => Promise<void>) | undefined;
 afterEach(() => close?.());
 
-/** A fresh mock API, signed in as `role`'s fixture user. */
+/** A fresh mock API, signed in as `role`'s fixture user: for the mock-only dev outbox tests. */
 const signIn = async (role: Role, { devOutbox = false } = {}) => {
   const app = await buildApp({
     sessionSecret: 'x'.repeat(32),
@@ -54,18 +55,31 @@ const signIn = async (role: Role, { devOutbox = false } = {}) => {
   return { call };
 };
 
+/**
+ * One app (on the block's backend), several people: each `as(role)` signs in on the same world
+ * and returns a `(method, url, body?)` caller.
+ */
+const people = async (h: Harness) => {
+  const app = await h.start();
+  return async (role: Role, newcomer = false) => {
+    const agent = await app.signInAs(role, { newcomer });
+    return (method: 'GET' | 'POST' | 'DELETE', url: string, payload?: object) =>
+      agent.call(method, url, payload);
+  };
+};
+
 const userIds = (members: { user: { id: string } }[]) => members.map((m) => m.user.id);
 
-describe('team: join approvals', () => {
+describeBackends(['team'], 'team: join approvals', (h) => {
   it('shows the coach their team’s pending requests', async () => {
-    const { call } = await signIn('coach');
+    const { call } = await h.signInAs('coach');
     const res = await call('GET', `/teams/${TEAM}/join-requests`);
     expect(res.status).toBe(200);
     expect(res.body.map((r: { id: string }) => r.id)).toEqual([KAI_REQUEST]);
   });
 
   it('approving adds the requester to the roster, once', async () => {
-    const { call } = await signIn('coach');
+    const { call } = await h.signInAs('coach');
     const res = await call('POST', `/join-requests/${KAI_REQUEST}/decision`, {
       decision: 'approve',
     });
@@ -81,7 +95,7 @@ describe('team: join approvals', () => {
   });
 
   it('declining leaves the requester off the team', async () => {
-    const { call } = await signIn('coach');
+    const { call } = await h.signInAs('coach');
     await call('POST', `/join-requests/${KAI_REQUEST}/decision`, { decision: 'decline' });
     const roster = await call('GET', `/teams/${TEAM}/members`);
     expect(userIds(roster.body.athletes)).not.toContain(USERS.kai.id);
@@ -95,9 +109,8 @@ describe('team: join approvals', () => {
         decision: 'approve',
       });
       expect(res.status, role).toBe(403);
-      await close?.();
     }
-    const { call } = await signIn('recruiter');
+    const { call } = await h.signInAs('recruiter');
     expect((await call('GET', `/teams/${TEAM}/join-requests`)).status).toBe(404);
     const res = await call('POST', `/join-requests/${KAI_REQUEST}/decision`, {
       decision: 'approve',
@@ -105,7 +118,7 @@ describe('team: join approvals', () => {
     expect(res.status).toBe(403);
   });
 
-  it('approval notifies the requester, unless they turned approvals off', () => {
+  h.itMockOnly('approval notifies the requester, unless they turned approvals off', () => {
     const world = new MockWorld({ identitySearch: true, medicalCommunities: true });
     const coach = world.user(USERS.coach.id)!;
     decideJoinRequest(world, coach, KAI_REQUEST, 'approve');
@@ -125,7 +138,7 @@ describe('team: join approvals', () => {
     expect(quiet.notifications.filter((n) => n.userId === USERS.kai.id)).toEqual([]);
   });
 
-  it('declining sends no notification', () => {
+  h.itMockOnly('declining sends no notification', () => {
     const world = new MockWorld({ identitySearch: true, medicalCommunities: true });
     decideJoinRequest(world, world.user(USERS.coach.id)!, KAI_REQUEST, 'decline');
     expect(world.notifications.filter((n) => n.userId === USERS.kai.id)).toEqual([]);
@@ -143,7 +156,7 @@ describe('team: join approvals', () => {
     return world;
   };
 
-  it('approval pushes to each of the requester’s phones, and no one else’s', () => {
+  h.itMockOnly('approval pushes to each of the requester’s phones, and no one else’s', () => {
     const world = withPhones();
     decideJoinRequest(world, world.user(USERS.coach.id)!, KAI_REQUEST, 'approve');
     const notification = world.notifications.find((n) => n.userId === USERS.kai.id)!;
@@ -158,28 +171,28 @@ describe('team: join approvals', () => {
     }
   });
 
-  it('approval pushes nothing when the requester turned approvals off', () => {
+  h.itMockOnly('approval pushes nothing when the requester turned approvals off', () => {
     const world = withPhones();
     world.notificationPrefs.set(USERS.kai.id, { ...DEFAULT_PREFS, approvals: false });
     decideJoinRequest(world, world.user(USERS.coach.id)!, KAI_REQUEST, 'approve');
     expect(world.pushOutbox).toEqual([]);
   });
 
-  it('declining pushes nothing', () => {
+  h.itMockOnly('declining pushes nothing', () => {
     const world = withPhones();
     decideJoinRequest(world, world.user(USERS.coach.id)!, KAI_REQUEST, 'decline');
     expect(world.pushOutbox).toEqual([]);
   });
 
   it('staff can decide', async () => {
-    const { call } = await signIn('staff');
+    const { call } = await h.signInAs('staff');
     const res = await call('POST', `/join-requests/${KAI_REQUEST}/decision`, {
       decision: 'approve',
     });
     expect(res.status).toBe(200);
   });
 
-  it('a coach can’t decide for a team they don’t coach', () => {
+  h.itMockOnly('a coach can’t decide for a team they don’t coach', () => {
     const world = new MockWorld({ identitySearch: true, medicalCommunities: true });
     world.joinRequests.push({
       ...world.joinRequests[0]!,
@@ -194,11 +207,11 @@ describe('team: join approvals', () => {
   });
 });
 
-describe('team: the team community follows the team', () => {
+describeBackends(['team'], 'team: the team community follows the team', (h) => {
   const teamCommunity = (world: MockWorld) =>
     world.communities.find((c) => c.kind === 'team' && c.teamId === TEAM)!;
 
-  it('coach approval brings the team community and its posts with it', () => {
+  h.itMockOnly('coach approval brings the team community and its posts with it', () => {
     const world = new MockWorld({ identitySearch: true, medicalCommunities: true });
     const kai = world.user(USERS.kai.id)!;
     expect(world.canSeeCommunity(teamCommunity(world), kai)).toBe(false);
@@ -207,7 +220,7 @@ describe('team: the team community follows the team', () => {
     expect(world.feed(kai).map((p) => p.id)).toContain(COACH_POST);
   });
 
-  it('a QR join does the same, with no approval', () => {
+  h.itMockOnly('a QR join does the same, with no approval', () => {
     const world = new MockWorld({ identitySearch: true, medicalCommunities: true });
     const leo = world.user(USERS.leo.id)!;
     expect(world.canSeeCommunity(teamCommunity(world), leo)).toBe(false);
@@ -218,9 +231,9 @@ describe('team: the team community follows the team', () => {
   });
 });
 
-describe('team: roster', () => {
+describeBackends(['team'], 'team: roster', (h) => {
   it('groups the team, with each parent’s children', async () => {
-    const { call } = await signIn('coach');
+    const { call } = await h.signInAs('coach');
     const res = await call('GET', `/teams/${TEAM}/members`);
     expect(res.status).toBe(200);
     expect(userIds(res.body.coaches)).toEqual([USERS.coach.id]);
@@ -237,7 +250,7 @@ describe('team: roster', () => {
   });
 
   it('gives the team’s coaches families’ contact details', async () => {
-    const { call } = await signIn('coach');
+    const { call } = await h.signInAs('coach');
     const res = await call('GET', `/teams/${TEAM}/members`);
     const lisa = res.body.parents.find(
       (p: { user: { id: string } }) => p.user.id === USERS.lisa.id,
@@ -247,7 +260,7 @@ describe('team: roster', () => {
   });
 
   it('never gives a teen any contact details', async () => {
-    const { call } = await signIn('teen');
+    const { call } = await h.signInAs('teen');
     const res = await call('GET', `/teams/${TEAM}/members`);
     expect(res.status).toBe(200);
     expect(res.body.canManage).toBe(false);
@@ -263,7 +276,6 @@ describe('team: roster', () => {
       const res = await call('GET', `/teams/${TEAM}/members`);
       expect(res.status, role).toBe(200);
       expect(res.text, role).not.toContain('@');
-      await close?.();
     }
   });
 
@@ -271,14 +283,13 @@ describe('team: roster', () => {
     for (const role of ['recruiter', 'alumni_athlete'] as const) {
       const { call } = await signIn(role);
       expect((await call('GET', `/teams/${TEAM}/members`)).status, role).toBe(404);
-      await close?.();
     }
   });
 });
 
-describe('team: removing members', () => {
+describeBackends(['team'], 'team: removing members', (h) => {
   it('removing a parent also takes their under-13 child off the team', async () => {
-    const { call } = await signIn('coach');
+    const { call } = await h.signInAs('coach');
     const res = await call('DELETE', `/teams/${TEAM}/members/${USERS.lisa.id}`);
     expect(res.status).toBe(200);
     expect(res.body.removedChildren).toEqual([{ id: MATEO.id, firstName: 'Mateo' }]);
@@ -291,81 +302,72 @@ describe('team: removing members', () => {
   });
 
   it('a team always keeps one coach', async () => {
-    const { call } = await signIn('coach');
+    const { call } = await h.signInAs('coach');
     const res = await call('DELETE', `/teams/${TEAM}/members/${USERS.coach.id}`);
     expect(res.status).toBe(409);
   });
 
   it('only coaches and staff remove members', async () => {
-    const { call } = await signIn('athlete');
+    const { call } = await h.signInAs('athlete');
     const res = await call('DELETE', `/teams/${TEAM}/members/${USERS.sam.id}`);
     expect(res.status).toBe(403);
   });
 });
 
-describe('team: withdrawing a join request (athlete smoke test B5 follow-up)', () => {
-  /** One mock API with a newcomer athlete (Leo) and the soccer coach signed in. */
-  const twoUsers = async () => {
-    const app = await buildApp({ sessionSecret: 'x'.repeat(32), corsOrigins: [], mock: true });
-    close = () => app.close();
-    const as = async (role: Role, newcomer = false) => {
-      const res = await app.inject({
-        method: 'POST',
-        url: '/auth/dev-sign-in',
-        payload: { role, newcomer },
-      });
-      const cookies = { [res.cookies[0]!.name]: res.cookies[0]!.value };
-      return async (method: 'GET' | 'POST' | 'DELETE', url: string, payload?: object) => {
-        const r = await app.inject({ method, url, payload, cookies });
-        return { status: r.statusCode, body: r.body ? r.json() : undefined };
-      };
+describeBackends(
+  ['team', 'join'],
+  'team: withdrawing a join request (athlete smoke test B5 follow-up)',
+  (h) => {
+    /** One app with a newcomer athlete (Leo) and the soccer coach signed in. */
+    const twoUsers = async () => {
+      const as = await people(h);
+      return { leo: await as('athlete', true), coach: await as('coach') };
     };
-    return { leo: await as('athlete', true), coach: await as('coach') };
-  };
-  const ask = { role: 'athlete', teamId: TEAM, classYear: 2029 };
-  const waiting = async (coach: Awaited<ReturnType<typeof twoUsers>>['coach']) =>
-    ((await coach('GET', `/teams/${TEAM}/join-requests`)).body as { requester: { id: string } }[])
-      .map((r) => r.requester.id)
-      .filter((u) => u === USERS.leo.id);
+    const ask = { role: 'athlete', teamId: TEAM, classYear: 2029 };
+    const waiting = async (coach: Awaited<ReturnType<typeof twoUsers>>['coach']) =>
+      ((await coach('GET', `/teams/${TEAM}/join-requests`)).body as { requester: { id: string } }[])
+        .map((r) => r.requester.id)
+        .filter((u) => u === USERS.leo.id);
 
-  it('deletes the request, so the coach can no longer let them in', async () => {
-    const { leo, coach } = await twoUsers();
-    const request = await leo('POST', '/join-requests', ask);
-    expect(request.status).toBe(201);
-    expect(await waiting(coach)).toEqual([USERS.leo.id]);
+    it('deletes the request, so the coach can no longer let them in', async () => {
+      const { leo, coach } = await twoUsers();
+      const request = await leo('POST', '/join-requests', ask);
+      expect(request.status).toBe(201);
+      expect(await waiting(coach)).toEqual([USERS.leo.id]);
 
-    expect((await leo('DELETE', `/teams/${TEAM}/join-request`)).status).toBe(204);
-    expect(await waiting(coach)).toEqual([]);
-    const decide = { decision: 'approve' };
-    expect((await coach('POST', `/join-requests/${request.body.id}/decision`, decide)).status).toBe(
-      404,
-    );
-    expect((await leo('GET', '/me')).body.teamIds).toEqual([]);
-    // Nothing left to withdraw, and they can ask again.
-    expect((await leo('DELETE', `/teams/${TEAM}/join-request`)).status).toBe(404);
-    expect((await leo('POST', '/join-requests', ask)).status).toBe(201);
-  });
+      expect((await leo('DELETE', `/teams/${TEAM}/join-request`)).status).toBe(204);
+      expect(await waiting(coach)).toEqual([]);
+      const decide = { decision: 'approve' };
+      expect(
+        (await coach('POST', `/join-requests/${request.body.id}/decision`, decide)).status,
+      ).toBe(404);
+      expect((await leo('GET', '/me')).body.teamIds).toEqual([]);
+      // Nothing left to withdraw, and they can ask again.
+      expect((await leo('DELETE', `/teams/${TEAM}/join-request`)).status).toBe(404);
+      expect((await leo('POST', '/join-requests', ask)).status).toBe(201);
+    });
 
-  it('says so once the coach has already let them in', async () => {
-    const { leo, coach } = await twoUsers();
-    const request = await leo('POST', '/join-requests', ask);
-    await coach('POST', `/join-requests/${request.body.id}/decision`, { decision: 'approve' });
-    expect((await leo('DELETE', `/teams/${TEAM}/join-request`)).status).toBe(409);
-    expect((await leo('GET', '/me')).body.teamIds).toContain(TEAM);
-  });
+    it('says so once the coach has already let them in', async () => {
+      const { leo, coach } = await twoUsers();
+      const request = await leo('POST', '/join-requests', ask);
+      await coach('POST', `/join-requests/${request.body.id}/decision`, { decision: 'approve' });
+      expect((await leo('DELETE', `/teams/${TEAM}/join-request`)).status).toBe(409);
+      expect((await leo('GET', '/me')).body.teamIds).toContain(TEAM);
+    });
 
-  it('only withdraws the requester’s own request', async () => {
-    const { leo, coach } = await twoUsers();
-    await leo('POST', '/join-requests', ask);
-    // The coach has no request of their own to this team; Leo's stays.
-    expect((await coach('DELETE', `/teams/${TEAM}/join-request`)).status).toBe(403);
-    expect(await waiting(coach)).toEqual([USERS.leo.id]);
-  });
-});
+    it('only withdraws the requester’s own request', async () => {
+      const { leo, coach } = await twoUsers();
+      await leo('POST', '/join-requests', ask);
+      // The coach has no request of their own to this team; Leo's stays.
+      expect((await coach('DELETE', `/teams/${TEAM}/join-request`)).status).toBe(403);
+      expect(await waiting(coach)).toEqual([USERS.leo.id]);
+    });
+  },
+);
 
-describe('team: a parent leaving', () => {
-  it('takes the parent and their child off the team', async () => {
-    const { call } = await signIn('parent');
+describeBackends(['team'], 'team: a parent leaving', (h) => {
+  h.itNeeds(['profiles'])('takes the parent and their child off the team', async () => {
+    const { call } = await h.signInAs('parent');
     expect((await call('POST', `/teams/${TEAM}/leave`)).status).toBe(204);
     expect((await call('GET', '/me')).body.teamIds).not.toContain(TEAM);
     expect((await call('GET', `/teams/${TEAM}/members`)).status).toBe(404);
@@ -382,19 +384,18 @@ describe('team: a parent leaving', () => {
       const { call } = await signIn(role);
       expect((await call('POST', `/teams/${TEAM}/leave`)).status, role).toBe(403);
       expect((await call('GET', `/teams/${TEAM}/members`)).status, role).toBe(200);
-      await close?.();
     }
   });
 
   it('is not found for anyone off the team', async () => {
-    const { call } = await signIn('recruiter');
+    const { call } = await h.signInAs('recruiter');
     expect((await call('POST', `/teams/${TEAM}/leave`)).status).toBe(404);
   });
 });
 
-describe('team: QR codes', () => {
+describeBackends(['team'], 'team: QR codes', (h) => {
   it('lists, creates with a label and short code, and revokes', async () => {
-    const { call } = await signIn('coach');
+    const { call } = await h.signInAs('coach');
     const list = await call('GET', `/teams/${TEAM}/qr-codes`);
     expect(list.status).toBe(200);
     expect(list.body.map((c: { id: string }) => c.id).sort()).toEqual([
@@ -418,7 +419,7 @@ describe('team: QR codes', () => {
   });
 
   it('lists who joined through a code', async () => {
-    const { call } = await signIn('coach');
+    const { call } = await h.signInAs('coach');
     const res = await call('GET', `/qr-codes/${LIVE_CODE}/joins`);
     expect(res.status).toBe(200);
     expect(res.body.map((j: { user: { id: string } }) => j.user.id)).toContain(USERS.jordan.id);
@@ -429,11 +430,10 @@ describe('team: QR codes', () => {
       const { call } = await signIn(role);
       expect((await call('GET', `/teams/${TEAM}/qr-codes`)).status, role).toBe(403);
       expect((await call('GET', `/qr-codes/${LIVE_CODE}/joins`)).status, role).toBe(403);
-      await close?.();
     }
   });
 
-  it('a revoked or expired code can’t be used to join', () => {
+  h.itMockOnly('a revoked or expired code can’t be used to join', () => {
     const world = new MockWorld({ identitySearch: true, medicalCommunities: true });
     const coach = world.user(USERS.coach.id)!;
     const leo = world.user(USERS.leo.id)!;
@@ -457,7 +457,7 @@ describe('team: QR codes', () => {
     expect(world.teamIdsOf(leo.id)).not.toContain(TEAM);
   });
 
-  it('a live code joins the team and lands on the code’s join list', () => {
+  h.itMockOnly('a live code joins the team and lands on the code’s join list', () => {
     const world = new MockWorld({ identitySearch: true, medicalCommunities: true });
     const leo = world.user(USERS.leo.id)!;
     const live = world.qrCodes.find((c) => c.id === LIVE_CODE)!;
@@ -468,7 +468,7 @@ describe('team: QR codes', () => {
     expect(live.joins.map((j) => j.userId)).toContain(leo.id);
   });
 
-  it('recruiters and alumni can’t join with a code', () => {
+  h.itMockOnly('recruiters and alumni can’t join with a code', () => {
     const world = new MockWorld({ identitySearch: true, medicalCommunities: true });
     const live = world.qrCodes.find((c) => c.id === LIVE_CODE)!;
     for (const u of [USERS.elena, USERS.priya]) {
@@ -478,114 +478,96 @@ describe('team: QR codes', () => {
   });
 });
 
-describe('team: codes and invites made by a coach work in the sign-up routes', () => {
-  /** One app, several people: each `as` signs in on the same world. */
-  const world = async () => {
-    const app = await buildApp({ sessionSecret: 'x'.repeat(32), corsOrigins: [], mock: true });
-    close = () => app.close();
-    const as = async (role: Role, newcomer = false) => {
-      const res = await app.inject({
-        method: 'POST',
-        url: '/auth/dev-sign-in',
-        payload: { role, newcomer },
-      });
-      const cookie = res.cookies[0]!;
-      return async (method: 'GET' | 'POST', url: string, payload?: object) => {
-        const r = await app.inject({
-          method,
-          url,
-          payload,
-          cookies: { [cookie.name]: cookie.value },
-        });
-        return { status: r.statusCode, body: r.json() };
-      };
-    };
-    return { as };
-  };
+describeBackends(
+  ['team', 'signup'],
+  'team: codes and invites made by a coach work in the sign-up routes',
+  (h) => {
+    const world = async () => ({ as: await people(h) });
 
-  it('a new code’s short code joins the team and lands on its join list', async () => {
-    const { as } = await world();
-    const coach = await as('coach');
-    const code = (await coach('POST', `/teams/${TEAM}/qr-codes`, { lifetime: 'day' })).body;
-    const leo = await as('athlete', true);
-    const typed = `${code.shortCode.slice(0, 4)}-${code.shortCode.slice(4)}`.toLowerCase();
-    expect((await leo('GET', `/qr/${typed}`)).status).toBe(200);
-    expect((await leo('POST', `/qr/${typed}/join`)).status).toBe(201);
-    const joins = await coach('GET', `/qr-codes/${code.id}/joins`);
-    expect(joins.body.map((j: { user: { id: string } }) => j.user.id)).toEqual([USERS.leo.id]);
+    it('a new code’s short code joins the team and lands on its join list', async () => {
+      const { as } = await world();
+      const coach = await as('coach');
+      const code = (await coach('POST', `/teams/${TEAM}/qr-codes`, { lifetime: 'day' })).body;
+      const leo = await as('athlete', true);
+      const typed = `${code.shortCode.slice(0, 4)}-${code.shortCode.slice(4)}`.toLowerCase();
+      expect((await leo('GET', `/qr/${typed}`)).status).toBe(200);
+      expect((await leo('POST', `/qr/${typed}/join`)).status).toBe(201);
+      const joins = await coach('GET', `/qr-codes/${code.id}/joins`);
+      expect(joins.body.map((j: { user: { id: string } }) => j.user.id)).toEqual([USERS.leo.id]);
 
-    await coach('POST', `/qr-codes/${code.id}/revoke`);
-    const eli = await as('teen', true);
-    expect((await eli('POST', `/qr/${code.token}/join`)).status).toBe(410);
-  });
+      await coach('POST', `/qr-codes/${code.id}/revoke`);
+      const eli = await as('teen', true);
+      expect((await eli('POST', `/qr/${code.token}/join`)).status).toBe(410);
+    });
 
-  it('an invite a coach sends is the one `/invites/:token` accepts', () => {
-    // The token is only ever emailed, so this goes through the shared helpers directly.
-    const w = new MockWorld({ identitySearch: true, medicalCommunities: true });
-    const coach = w.user(USERS.coach.id)!;
-    const made = createCoachInvite(w, coach, TEAM, 'assistant@tufts.edu');
-    if ('error' in made) throw new Error(made.error);
-    // The link carries the raw token; the lookup hashes it to find the stored invite.
-    const found = usableInvite(w, made.token);
-    expect(found).toBe(made.invite);
-    const assistant = { ...coach, id: id(5999), email: 'assistant@tufts.edu' };
-    w.users.push(assistant);
-    acceptCoachInvite(w, made.invite, assistant);
-    expect(w.teamIdsOf(assistant.id)).toContain(TEAM);
-    expect(usableInvite(w, made.token)).toMatchObject({ status: 410 });
-  });
+    h.itMockOnly('an invite a coach sends is the one `/invites/:token` accepts', () => {
+      // The token is only ever emailed, so this goes through the shared helpers directly.
+      const w = new MockWorld({ identitySearch: true, medicalCommunities: true });
+      const coach = w.user(USERS.coach.id)!;
+      const made = createCoachInvite(w, coach, TEAM, 'assistant@tufts.edu');
+      if ('error' in made) throw new Error(made.error);
+      // The link carries the raw token; the lookup hashes it to find the stored invite.
+      const found = usableInvite(w, made.token);
+      expect(found).toBe(made.invite);
+      const assistant = { ...coach, id: id(5999), email: 'assistant@tufts.edu' };
+      w.users.push(assistant);
+      acceptCoachInvite(w, made.invite, assistant);
+      expect(w.teamIdsOf(assistant.id)).toContain(TEAM);
+      expect(usableInvite(w, made.token)).toMatchObject({ status: 410 });
+    });
 
-  it('stores only a hash of each invite token', () => {
-    const w = new MockWorld({ identitySearch: true, medicalCommunities: true });
-    const made = createCoachInvite(w, w.user(USERS.coach.id)!, TEAM, 'assistant@tufts.edu');
-    if ('error' in made) throw new Error(made.error);
+    h.itMockOnly('stores only a hash of each invite token', () => {
+      const w = new MockWorld({ identitySearch: true, medicalCommunities: true });
+      const made = createCoachInvite(w, w.user(USERS.coach.id)!, TEAM, 'assistant@tufts.edu');
+      if ('error' in made) throw new Error(made.error);
 
-    // Every stored field at once, so a raw token under any name would show up here.
-    const stored = JSON.stringify(w.coachInvites);
-    expect(stored).not.toContain(made.token);
-    for (const token of Object.values(INVITE_TOKENS)) expect(stored).not.toContain(token);
-    expect(made.invite.tokenHash).toBe(hashInviteToken(made.token));
-    // The stored hash is not itself a key: looking it up as a token finds nothing.
-    expect(usableInvite(w, made.invite.tokenHash)).toMatchObject({ status: 404 });
-  });
+      // Every stored field at once, so a raw token under any name would show up here.
+      const stored = JSON.stringify(w.coachInvites);
+      expect(stored).not.toContain(made.token);
+      for (const token of Object.values(INVITE_TOKENS)) expect(stored).not.toContain(token);
+      expect(made.invite.tokenHash).toBe(hashInviteToken(made.token));
+      // The stored hash is not itself a key: looking it up as a token finds nothing.
+      expect(usableInvite(w, made.invite.tokenHash)).toMatchObject({ status: 404 });
+    });
 
-  it('records who added each coach, and nobody for QR and request joins', () => {
-    const w = new MockWorld({ identitySearch: true, medicalCommunities: true });
-    const coach = w.user(USERS.coach.id)!;
-    const made = createCoachInvite(w, coach, TEAM, 'assistant@tufts.edu');
-    if ('error' in made) throw new Error(made.error);
-    const assistant = { ...coach, id: id(5998), email: 'assistant@tufts.edu' };
-    w.users.push(assistant);
-    acceptCoachInvite(w, made.invite, assistant);
+    h.itMockOnly('records who added each coach, and nobody for QR and request joins', () => {
+      const w = new MockWorld({ identitySearch: true, medicalCommunities: true });
+      const coach = w.user(USERS.coach.id)!;
+      const made = createCoachInvite(w, coach, TEAM, 'assistant@tufts.edu');
+      if ('error' in made) throw new Error(made.error);
+      const assistant = { ...coach, id: id(5998), email: 'assistant@tufts.edu' };
+      w.users.push(assistant);
+      acceptCoachInvite(w, made.invite, assistant);
 
-    const added = w.teamMembers.find((m) => m.teamId === TEAM && m.userId === assistant.id)!;
-    expect(memberView(w, added)?.addedBy?.id).toBe(coach.id);
-    expect(added.joinedAt).toBe(made.invite.acceptedAt);
-    const jordan = w.teamMembers.find((m) => m.userId === USERS.jordan.id)!;
-    expect(memberView(w, jordan)?.addedBy).toBeNull();
-  });
+      const added = w.teamMembers.find((m) => m.teamId === TEAM && m.userId === assistant.id)!;
+      expect(memberView(w, added)?.addedBy?.id).toBe(coach.id);
+      expect(added.joinedAt).toBe(made.invite.acceptedAt);
+      const jordan = w.teamMembers.find((m) => m.userId === USERS.jordan.id)!;
+      expect(memberView(w, jordan)?.addedBy).toBeNull();
+    });
 
-  it('the roster shows who added each coach', async () => {
-    const { call } = await signIn('coach');
-    const roster = (await call('GET', `/teams/${TEAM}/members`)).body;
-    expect(roster.coaches[0].addedBy).toMatchObject({ id: USERS.staff.id });
-    expect(roster.athletes.every((a: { addedBy: unknown }) => a.addedBy === null)).toBe(true);
-  });
+    it('the roster shows who added each coach', async () => {
+      const { call } = await h.signInAs('coach');
+      const roster = (await call('GET', `/teams/${TEAM}/members`)).body;
+      expect(roster.coaches[0].addedBy).toMatchObject({ id: USERS.staff.id });
+      expect(roster.athletes.every((a: { addedBy: unknown }) => a.addedBy === null)).toBe(true);
+    });
 
-  it('accepting the first coach’s invite makes the team live', () => {
-    const w = new MockWorld({ identitySearch: true, medicalCommunities: true });
-    const invite = w.coachInvites.find((i) => i.teamId === OTHER_TEAM)!;
-    const pat = { ...w.user(USERS.coach.id)!, id: id(5998), email: invite.email };
-    w.users.push(pat);
-    acceptCoachInvite(w, invite, pat);
-    expect(w.teams.find((t) => t.id === OTHER_TEAM)?.status).toBe('live');
-  });
-});
+    h.itMockOnly('accepting the first coach’s invite makes the team live', () => {
+      const w = new MockWorld({ identitySearch: true, medicalCommunities: true });
+      const invite = w.coachInvites.find((i) => i.teamId === OTHER_TEAM)!;
+      const pat = { ...w.user(USERS.coach.id)!, id: id(5998), email: invite.email };
+      w.users.push(pat);
+      acceptCoachInvite(w, invite, pat);
+      expect(w.teams.find((t) => t.id === OTHER_TEAM)?.status).toBe('live');
+    });
+  },
+);
 
-describe('team: coach invites and edits', () => {
+describeBackends(['team'], 'team: coach invites and edits', (h) => {
   it('a coach can’t invite coaches to, or withdraw invites from, another team', async () => {
     // Dana coaches soccer, not lacrosse. A team she isn't on answers like one that doesn't exist.
-    const { call } = await signIn('coach');
+    const { call } = await h.signInAs('coach');
     const invite = await call('POST', `/teams/${OTHER_TEAM}/coach-invites`, {
       email: 'someone@tufts.edu',
     });
@@ -595,7 +577,7 @@ describe('team: coach invites and edits', () => {
   });
 
   it('a coach invites another coach and sees the invite waiting', async () => {
-    const { call } = await signIn('coach');
+    const { call } = await h.signInAs('coach');
     const res = await call('POST', `/teams/${TEAM}/coach-invites`, {
       email: 'Assistant.Coach@Tufts.edu',
     });
@@ -614,12 +596,12 @@ describe('team: coach invites and edits', () => {
   });
 
   it('only coaches and staff invite coaches', async () => {
-    const { call } = await signIn('athlete');
+    const { call } = await h.signInAs('athlete');
     const res = await call('POST', `/teams/${TEAM}/coach-invites`, { email: 'x@tufts.edu' });
     expect(res.status).toBe(403);
   });
 
-  it('an invite token is findable until it is revoked', () => {
+  h.itMockOnly('an invite token is findable until it is revoked', () => {
     const world = new MockWorld({ identitySearch: true, medicalCommunities: true });
     world.coachInvites.push({
       id: id(1301),
@@ -638,7 +620,7 @@ describe('team: coach invites and edits', () => {
   });
 
   it('a coach edits the team’s name, colour and about', async () => {
-    const { call } = await signIn('coach');
+    const { call } = await h.signInAs('coach');
     const res = await call('PATCH', `/teams/${TEAM}`, {
       name: 'Jumbos Soccer',
       color: '#5A2D82',
@@ -651,10 +633,11 @@ describe('team: coach invites and edits', () => {
   });
 
   it('only coaches and staff edit the team', async () => {
-    const { call } = await signIn('parent');
+    const { call } = await h.signInAs('parent');
     expect((await call('PATCH', `/teams/${TEAM}`, { name: 'Ours' })).status).toBe(403);
   });
-  it('emails the invite link, and that link is the one that opens it', async () => {
+  // The dev outbox is the mock's: the real API emails through the identity mailer.
+  h.itMockOnly('emails the invite link, and that link is the one that opens it', async () => {
     const { call } = await signIn('coach', { devOutbox: true });
     const made = await call('POST', `/teams/${TEAM}/coach-invites`, {
       email: 'new.assistant@tufts.edu',
@@ -668,7 +651,7 @@ describe('team: coach invites and edits', () => {
     expect((await call('GET', `/invites/${token}`)).status).toBe(200);
   });
 
-  it('has no dev outbox unless asked for, since it hands out invite links', async () => {
+  h.itMockOnly('has no dev outbox unless asked for, since it hands out invite links', async () => {
     const { call } = await signIn('coach');
     await call('POST', `/teams/${TEAM}/coach-invites`, { email: 'new.assistant@tufts.edu' });
     expect((await call('GET', '/dev/outbox')).status).toBe(404);
