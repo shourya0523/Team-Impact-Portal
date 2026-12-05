@@ -1,6 +1,5 @@
 import { and, desc, eq, inArray, notInArray, sql } from 'drizzle-orm';
 import {
-  can,
   MarkNotificationsReadRequest,
   MAX_DEVICES_PER_USER,
   Me,
@@ -9,11 +8,10 @@ import {
   RegisterDeviceRequest,
   UnregisterDeviceRequest,
   NotificationQuery,
-  type Actor,
 } from '@team-impact/contracts';
 import { alias } from 'drizzle-orm/pg-core';
-import { blocks, communities, deviceTokens, memberships, notifications, users } from '../db/schema';
-import { SILENCED_BY_BLOCKS } from '../notify';
+import { blocks, deviceTokens, notifications, users } from '../db/schema';
+import { SILENCED_BY_BLOCKS, visibleCommunities } from '../notify';
 import type { ZodApp } from '../zod';
 import { actorOf, httpError, paginate, type Viewer } from './context';
 import type { RealRouteDeps } from './deps';
@@ -22,51 +20,12 @@ import { meOf } from './session';
 /**
  * Real routes for this area (migration phase 6, docs/real-api-migration.md): notifications,
  * preferences, devices. Twin of `src/mock/routes/notifications.ts`: same paths, contracts, status
- * codes and messages. Rows are written by `notify` (src/notify.ts). Real push sending is not here:
- * devices are only registered and unregistered.
+ * codes and messages. Rows are written by `notify` (src/notify.ts) and pushed to the phones
+ * registered here by the push outbox (src/push/outbox.ts).
  */
 export const registerNotificationRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
   const { db, guards, flags } = deps;
   const { viewer } = guards;
-
-  /** The community ids, among `ids`, that `actor` may still see (the mock's `canReceive`). */
-  const visibleCommunities = async (actor: Actor, ids: string[]): Promise<string[]> => {
-    if (ids.length === 0) return [];
-    const rows = await db
-      .select({
-        id: communities.id,
-        kind: communities.kind,
-        status: communities.status,
-        private: communities.private,
-        official: communities.official,
-        createdBy: communities.createdBy,
-        teamId: communities.teamId,
-        member: sql<boolean>`exists (select 1 from ${memberships} m where m.community_id = ${communities.id} and m.user_id = ${actor.id})`,
-      })
-      .from(communities)
-      .where(inArray(communities.id, ids));
-    return rows
-      .filter((c) =>
-        can(actor, 'community.see', {
-          kind: c.kind,
-          // The table says pending / rejected where the contract says in_review / removed.
-          moderation:
-            c.status === 'pending' ? 'in_review' : c.status === 'rejected' ? 'removed' : c.status,
-          medicalEnabled: flags.medicalCommunities,
-          isMember:
-            c.kind === 'team'
-              ? !!c.teamId && actor.teamIds.includes(c.teamId)
-              : c.kind === 'team_impact'
-                ? actor.role !== 'recruiter'
-                : c.member,
-          ...(c.kind === 'interest' ? { official: c.official } : {}),
-          ...(c.kind === 'interest' || c.kind === 'medical'
-            ? { private: c.private, createdById: c.createdBy ?? undefined }
-            : {}),
-        }),
-      )
-      .map((c) => c.id);
-  };
 
   /** Rows the reader may be told about: community still visible, no block silencing it. */
   const listFor = async (u: Viewer, query: NotificationQuery = {}): Promise<NotificationList> => {
@@ -77,7 +36,7 @@ export const registerNotificationRoutes = (app: ZodApp, deps: RealRouteDeps): vo
         .from(notifications)
         .where(eq(notifications.userId, u.id))
     ).flatMap((r) => (r.id ? [r.id] : []));
-    const visible = await visibleCommunities(actor, communityIds);
+    const visible = await visibleCommunities(db, flags, actor, communityIds);
     const hidden = communityIds.filter((c) => !visible.includes(c));
 
     const silenced = sql`(${inArray(notifications.kind, [...SILENCED_BY_BLOCKS])} and exists (

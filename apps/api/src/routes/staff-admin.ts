@@ -1036,7 +1036,7 @@ export const registerStaffAdminRoutes = (app: ZodApp, deps: RealRouteDeps): void
         properties: { postId: post!.id, kind: 'announcement' },
       });
       // Announcements reach every role, recruiters included (TI-146). `notify` honours each
-      // reader's switch. Push (`sendPush`) goes through the push sender once there is one.
+      // reader's switch; unticking `sendPush` stores the in-app rows without a push.
       const readers = await db
         .select({ id: users.id })
         .from(users)
@@ -1051,6 +1051,7 @@ export const registerStaffAdminRoutes = (app: ZodApp, deps: RealRouteDeps): void
               text: `Team Impact: ${request.body.text.slice(0, 120)}`,
               target: { kind: 'post', id: post!.id },
               communityId: home.id,
+              push: request.body.sendPush,
             }),
           ),
         );

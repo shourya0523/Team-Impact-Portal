@@ -16,6 +16,7 @@ import {
   notificationKind,
   notificationTarget,
   postType,
+  pushState,
   reactionKind,
   rsvpState,
 } from './enums';
@@ -153,9 +154,19 @@ export const notifications = pgTable(
     communityId: uuid('community_id').references(() => communities.id, { onDelete: 'cascade' }),
     read: boolean('read').notNull().default(false),
     createdAt: createdAt(),
+    // The push outbox (src/push/outbox.ts): every stored row is pushed after its transaction
+    // commits, unless `notify` was told not to (`skipped`). `push_next_at` is when the worker may
+    // next try it: it claims a row by pushing this into the future, so a crashed worker's rows come
+    // back on their own and two instances never send the same row.
+    pushState: pushState('push_state').notNull().default('pending'),
+    pushAttempts: integer('push_attempts').notNull().default(0),
+    pushNextAt: at('push_next_at').notNull().defaultNow(),
   },
   (t) => [
     index('notifications_user_created_idx').on(t.userId, t.createdAt),
+    index('notifications_push_pending_idx')
+      .on(t.pushNextAt)
+      .where(sql`${t.pushState} = 'pending'`),
     index('notifications_unread_idx')
       .on(t.userId)
       .where(sql`not ${t.read}`),

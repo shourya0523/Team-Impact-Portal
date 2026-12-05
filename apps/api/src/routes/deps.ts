@@ -1,6 +1,7 @@
 import type { FeatureFlags } from '@team-impact/contracts';
 import type { Db } from '../db/client';
 import type { Mailer } from '../identity/mailer';
+import type { PushWorker } from '../push/outbox';
 import type { Authenticate } from '../identity/session';
 import type { Screen } from '../moderation';
 import type { ResumeReaderConfig } from '../resume';
@@ -32,6 +33,12 @@ export interface RealRouteDeps {
    * text, which can name the recipient, never reaches a client.
    */
   mailer: Mailer;
+  /**
+   * The push outbox worker (src/push/outbox.ts) and its sender: Expo in production, a logging
+   * no-op in development, a fake in tests. Routes never send a push themselves: `notify` stores
+   * the row and the worker pushes it after the transaction commits. `drain()` runs a pass now.
+   */
+  push: PushWorker;
   /**
    * Public base URLs (the identity config's `baseURL` and `links`): `apiUrl` is `API_URL`, with
    * the `/api` prefix the proxy strips on App Platform, so links to this API (media) work from

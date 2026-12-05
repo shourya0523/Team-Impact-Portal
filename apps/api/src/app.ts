@@ -23,6 +23,8 @@ import { realGuards } from './routes/context';
 import type { RealRouteDeps } from './routes/deps';
 import { registerRealRoutes } from './routes';
 import { mediaRoutes } from './routes/media';
+import { startPushWorker } from './push/outbox';
+import { createLogPushSender, type PushSender } from './push/sender';
 import type { Storage } from './storage';
 import { httpError, useZodContracts } from './zod';
 
@@ -69,6 +71,12 @@ export interface AppOptions {
   devOutbox?: boolean;
   /** Screens new content (`./moderation.ts`). Without one, everything waits for staff. */
   screen?: Screen;
+  /**
+   * Push sending on the real API (src/push): the sender (default: log only, nothing leaves the
+   * machine) and how often the outbox worker drains (default 0: never on its own, so tests drain
+   * by hand with `drainPushes`; server.ts sets it).
+   */
+  push?: { sender?: PushSender; intervalMs?: number };
 }
 
 declare module 'fastify' {
@@ -96,6 +104,7 @@ export const buildApp = async ({
   storage,
   world,
   screen,
+  push,
 }: AppOptions) => {
   const app = useZodContracts(
     Fastify({
@@ -191,6 +200,14 @@ export const buildApp = async ({
     // fill in their own module; nothing here changes as they are ported.
     if (authenticate && mailer && links) {
       const sender = mailer;
+      // Sends stored notifications to phones, after their transactions commit (src/push/outbox.ts).
+      const pushWorker = startPushWorker(db, {
+        sender: push?.sender ?? createLogPushSender(app.log),
+        flags,
+        log: app.log,
+        intervalMs: push?.intervalMs ?? 0,
+      });
+      app.addHook('onClose', () => pushWorker.stop());
       await registerRealRoutes(app, {
         // Like the auth emails: a failed send is logged (subject only) and never thrown.
         mailer: {
@@ -209,6 +226,7 @@ export const buildApp = async ({
         screen: screen ?? holdEverything,
         resume,
         storage,
+        push: pushWorker,
       });
     }
   }

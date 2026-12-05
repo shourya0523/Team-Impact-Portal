@@ -7,6 +7,7 @@ import { api } from '@/api';
 import { shortDate } from '@/components/format';
 import { Async, EmptyState, Gutter, PageFooter, RefreshError, ScreenList } from '@/components/ui';
 import { usePaged } from '@/hooks/usePaged';
+import { hrefOf } from '@/notifications/target';
 import { Button, Icon, Text, type IconName, makeStyles, useTheme } from '@/ui';
 
 const TILE = layout.avatar.md;
@@ -20,15 +21,8 @@ const ICON: Record<NotificationKind, IconName> = {
   warning: 'flag',
 };
 
-const open = (n: Notification) => {
-  if (n.target.kind === 'post') {
-    router.push({ pathname: '/home/posts/[id]', params: { id: n.target.id } });
-  } else if (n.target.kind === 'event') {
-    router.push({ pathname: '/events/[id]', params: { id: n.target.id } });
-  } else {
-    router.push({ pathname: '/me/communities/[id]', params: { id: n.target.id } });
-  }
-};
+/** The same screen a tapped push opens (`src/notifications/push.ts`). */
+const open = (n: Notification) => router.push(hrefOf(n.target));
 
 /** One notification (mock-up `notif`): a round icon, the line (bold while unread), when, a dot. */
 function NotificationRow({ n, onPress }: { n: Notification; onPress: () => void }) {
