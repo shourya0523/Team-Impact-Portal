@@ -13,6 +13,52 @@ Written 5 Dec 2026, on `main` at `74e3bf7`. Read with `docs/handoff-shell-mocked
 
 The contracts in `packages/contracts` already define every request and response, and the mock parses every response through them. **The paths and shapes don't change. Only what's behind them does.** Done well, the migration needs no client changes except sign-in.
 
+## Status after integration
+
+Branch `real-api/integration` (Dec 2026): `real-api/phase-0` plus client-auth, social-signin, notifications, profiles-cards, session-join, communities-feed, recruiter and staff-safety, merged in that order, then the hookups between them. The table under "Where we are" describes the start of the migration, not this.
+
+### What's ported
+
+- **Every area.** `src/test/ported.ts` is `true` for all 19 areas, so the database API serves every path the mock does apart from the list below. `src/test/routes.test.ts` boots the real app with every area registered (Fastify refuses a duplicate method and path) and checks it against the mock's routes.
+- **Tests on both backends.** With the default and with `TEST_PORTED=all` (the same now), every `describeBackends` test runs on PGlite except the `itMockOnly` ones, and `src/test/hard-rules.test.ts` runs fully on the database (39 of 39).
+- **Clients.** In real mode (`VITE_AUTH=real`, `EXPO_PUBLIC_AUTH=real`) both clients sign in with Better Auth and then read the account from `GET /me`, as in mock mode. Both ask `GET /me/terms` and show the terms update when it changed. Athlete sign-in sends athletes, parents and teens with no team to `/onboarding/find-team`.
+- **Coach invites.** One token module (`src/team-tokens.ts`) and one hash. Staff (`POST /staff/teams`, resend) and coaches (`POST /teams/:id/coach-invites`) both email the invite through `sendCoachInvite`. The link is `${ATHLETE_APP_URL}/invite/<token>`, and `GET/POST /invites/:token` use `findCoachInvite` (`src/coach-invites.ts`). The athlete app opens the link at `invite/[token]` on the web build, through a universal or app link when the build sets `ATHLETE_APP_LINK_HOST` (`apps/athlete/app.config.ts`), and as `teamimpact://invite/<token>`.
+- **Links.** `deps.links` holds `apiUrl`, `portalUrl` and `athleteAppUrl` (trailing slashes trimmed). Media links come from `apiUrl`, not the request's host.
+
+### Mock-only, and why
+
+- **Routes.** Dev sign-in (`POST /auth/dev-sign-in`), the mock's own sign-ups (`POST /auth/sign-up`, `POST /auth/recruiter-sign-up`: the real API signs up through Better Auth, `POST /api/auth/sign-up/email`), the dev outbox and push log (`GET /dev/outbox`, `GET /dev/push`) and the mock upload target (`PUT /mock-storage/:id`).
+- **Not ported on purpose.** `POST /staff/recruiter-sign-ups/:id/decline`: the real API has no recruiter approval queue (see the open questions).
+- **`itMockOnly` tests (46).** They build their own `MockWorld` with state the seeded fixtures don't have, call mock functions directly (`publishCard`), read the mock's in-memory notifications and push log, or use mock-only routes:
+  - `mock/activity.test.ts` (15): staff items in other staff members' communities, the medical switch on staff lists, announcement push, teen posts outside the team, feed paging and chips over a large built world, and people on two teams.
+  - `mock/team.test.ts` (18): join approvals' notifications and pushes read from the world, team community and QR joins checked in the world, invite storage and the dev outbox. Their HTTP behaviour runs on the database in `test/coach-invites.test.ts`, `test/hard-rules.test.ts` (join flow) and the both-backend tests in the same file.
+  - `mock/signup.test.ts` (9): the mock's sign-up routes. The real sign-up rules are tested in `src/identity/auth.test.ts`.
+  - `mock/cards.test.ts` (2), `mock/community-members.test.ts` (1) and `mock/staff-tools.test.ts` (1): `publishCard` called on a hand-made world, a non-member's view of a world-built team, and the recruiter decline route above.
+- The other 2 skipped tests are real-only (`test/coach-invites.test.ts`: the mail server down, and the resend wait), skipped on the mock.
+
+### Migrations 0006–0010
+
+The branches each numbered their own migrations; on this branch they are one chain, with `when` values that only go up, snapshots linked by `prevId`, and a down file each. `src/db/migrations.test.ts` checks the journal, snapshots and files, migrates a fresh database and rolls each of these back and forward again to the same schema.
+
+| Tag                          | From branch      | What                                                                                                       |
+| ---------------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------- |
+| `0006_schema_gaps`           | phase-0          | Moderation tickets, recruiter notes, join request and child fields, `users.notification_prefs`, and others |
+| `0007_coach_invite_accounts` | session-join     | Coach and staff accounts without a birth date (check kept for everyone else), one pending request per team |
+| `0008_card_versions`         | profiles-cards   | One draft and one published card per athlete, `cards.published_at`, `users.contact_email`                  |
+| `0009_feed_counters`         | communities-feed | Rally and going counters, RSVP time, names freed when a community is removed                               |
+| `0010_list_name_unique`      | recruiter        | One list name per company, ignoring case and outer spaces (was `0011` on its branch)                       |
+
+The seed (`db/seed/fixtures.ts`, `db/seed/bulk.ts`) carries 0008's card versions and contact emails and 0009's counters.
+
+### Open product questions
+
+1. **Recruiter staff approval.** The mock queues recruiter sign-ups for staff to approve or decline. The real API lets a recruiter on a registered company domain in once their email is verified, so there is no queue and no decline route. Keep it that way, or add a pending state through `src/identity`?
+2. **Consent history.** `GET /me/consent-history` on the real API lists every `consent_records` row, including the `terms` and `parent_agreed` rows sign-up writes. The mock keeps legal acceptances in a separate list (`world.signup.consents`), so its history shows only privacy choices. Should the screen show legal acceptances too, or should the query leave them out?
+3. **Team logos.** `teams.logo_storage_key` exists, but there is no URL scheme for it yet, so every `logoUrl` is `null` on the real API. Serve logos through `/media` like other uploads, or from a public bucket path?
+4. **Feed ranking past 500 posts.** The home and community feeds rank the newest 500 posts (`RANK_WINDOW` in `src/community/feed.ts`); older posts follow newest first. Is that window right for the pilot, and what should happen when a reader's communities pass it?
+5. **Push sending.** Device tokens are stored and notifications are written (`src/notify.ts`), but nothing sends a push on the real API. Decide on the provider (Expo push) and whether sending goes through a queue.
+6. **Staging invite links.** `.do/app.yaml` sets `ATHLETE_APP_URL` to the portal's URL because the athlete app's web build isn't hosted. Until it is (and serves `/.well-known/apple-app-site-association` and `assetlinks.json`), emailed invite links on staging open the portal, which has no `/invite` page.
+
 ## Approach: port one area at a time, mock stays as it is
 
 1. **Real routes live in `apps/api/src/routes/<area>.ts`**, registered when `!mock`, next to `media.ts`. Each one has the same path, contract and status codes as its mock twin. The mock routes stay untouched, so `pnpm dev:mock` keeps working for screen work throughout.
