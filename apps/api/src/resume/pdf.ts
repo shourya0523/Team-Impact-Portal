@@ -105,6 +105,11 @@ const workerFor = (limits: PdfLimits) => {
   // An idle reader never keeps the process (or a test run) alive. (Piping its stdout/stderr
   // would; pdf.js runs with verbosity 0, so it has nothing to say.)
   worker.unref();
+  // A worker can still fail after its resume was answered (stopped at the deadline, or pdf.js
+  // winding down a cancelled read). Each job listens for errors only while it runs, and an
+  // 'error' with no listener is rethrown on the main thread, which would take the API down.
+  // The job's own listener decides the answer; this one only keeps a late failure quiet.
+  worker.on('error', () => {});
   // Resolves once pdf.js has loaded (a second or so), or the worker died trying.
   const ready = new Promise<void>((resolve) => {
     const onReady = (message: { ready?: boolean }) => {
