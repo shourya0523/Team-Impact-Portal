@@ -72,7 +72,9 @@ export const registerEventRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
             goingCount: 1,
           })
           .returning({ id: events.id });
-        await tx.insert(rsvps).values({ eventId: created!.id, userId: ctx.viewer.id, state: 'going' });
+        await tx
+          .insert(rsvps)
+          .values({ eventId: created!.id, userId: ctx.viewer.id, state: 'going' });
         await settleScreen(
           tx,
           flags,

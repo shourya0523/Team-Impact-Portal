@@ -139,7 +139,8 @@ export const registerPostRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
     async (request, reply) => {
       const ctx = await ctxOf(request);
       const { p, s } = await approvedPost(ctx, request.params.id);
-      if (!canCommentIn(ctx.viewer.role, s.row.kind)) throw httpError(403, 'You can’t comment here');
+      if (!canCommentIn(ctx.viewer.role, s.row.kind))
+        throw httpError(403, 'You can’t comment here');
       const { text } = request.body;
       const verdict = await screenNew(screen, ctx.viewer.role, { text });
       const created = await db.transaction(async (tx) => {

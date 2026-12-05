@@ -209,7 +209,8 @@ export const factsOf = (ctx: Ctx, s: Seen): CommunityFacts => ({
     : {}),
 });
 
-export const seesCommunity = (ctx: Ctx, s: Seen) => can(ctx.actor, 'community.see', factsOf(ctx, s));
+export const seesCommunity = (ctx: Ctx, s: Seen) =>
+  can(ctx.actor, 'community.see', factsOf(ctx, s));
 export const readsCommunity = (ctx: Ctx, s: Seen) =>
   can(ctx.actor, 'community.read', factsOf(ctx, s));
 
@@ -353,9 +354,16 @@ export const shapeCommunities = async (ctx: Ctx, list: readonly Seen[]): Promise
           myJoinRequest: requestedAt ? { requestedAt: requestedAt.toISOString() } : null,
         };
         if (row.kind === 'medical') {
-          const named = creator && namesCreator({ kind: row.kind, createdById: row.createdBy }, ctx.viewer.id);
+          const named =
+            creator && namesCreator({ kind: row.kind, createdById: row.createdBy }, ctx.viewer.id);
           return [
-            { ...base, kind: 'medical', ...made, createdBy: named ? creator : null, myMembership: joined },
+            {
+              ...base,
+              kind: 'medical',
+              ...made,
+              createdBy: named ? creator : null,
+              myMembership: joined,
+            },
           ];
         }
         // An interest community always names its creator; one whose creator's account is gone
@@ -399,8 +407,7 @@ interface PostPayload {
 
 export const payloadOf = (p: Pick<PostRow, 'payload' | 'type'>) => {
   const payload = (p.payload ?? {}) as PostPayload;
-  const kind: Post['kind'] =
-    payload.kind ?? (p.type === 'announcement' ? 'announcement' : 'post');
+  const kind: Post['kind'] = payload.kind ?? (p.type === 'announcement' ? 'announcement' : 'post');
   return { ...payload, kind, text: payload.text ?? '', official: payload.official ?? false };
 };
 

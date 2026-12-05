@@ -9,12 +9,7 @@
 // one (`dismiss`), so both paths notify alike.
 // =============================================================================================
 import { and, eq, inArray, isNull, or } from 'drizzle-orm';
-import {
-  can,
-
-  type FeatureFlags,
-  type NotificationKind,
-} from '@team-impact/contracts';
+import { can, type FeatureFlags, type NotificationKind } from '@team-impact/contracts';
 import type { Db } from '../db/client';
 import {
   blocks,
@@ -121,7 +116,9 @@ const notifyMany = async (
           )
       : Promise.resolve([]),
   ]);
-  const blocked = new Set(blockRows.map((b) => (b.blockerId === actorId ? b.blockedId : b.blockerId)));
+  const blocked = new Set(
+    blockRows.map((b) => (b.blockerId === actorId ? b.blockedId : b.blockerId)),
+  );
   const rows = prefs
     .filter((r) => prefersNotification(kind, withDefaults(r.prefs)))
     .filter((r) => !silencedByBlock(kind, blocked.has(r.id)))
@@ -167,7 +164,9 @@ const membersOf = async (
         medicalEnabled: flags.medicalCommunities,
         isMember: true,
         ...(c.kind === 'interest' ? { official: c.official } : {}),
-        ...(isUserMade(c.kind) ? { private: c.private, createdById: c.createdBy ?? undefined } : {}),
+        ...(isUserMade(c.kind)
+          ? { private: c.private, createdById: c.createdBy ?? undefined }
+          : {}),
       }),
   );
 };

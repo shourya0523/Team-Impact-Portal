@@ -206,7 +206,13 @@ export const feedPage = async (
   if (more && last) {
     return {
       items: await shape(items, authors),
-      nextCursor: encodeFeedCursor({ v: 1, feed, asOf, after: last.key, ...(floor ? { floor } : {}) }),
+      nextCursor: encodeFeedCursor({
+        v: 1,
+        feed,
+        asOf,
+        after: last.key,
+        ...(floor ? { floor } : {}),
+      }),
     };
   }
   if (!floor) return { items: await shape(items, authors), nextCursor: null };

@@ -103,7 +103,10 @@ export const registerCommunityCreateRoutes = (app: ZodApp, deps: RealRouteDeps):
     async (request) => {
       const ctx = await ctxFor(db, await guards.viewer(request), flags);
       const s = await seenCommunity(ctx, request.params.id);
-      const problem = leaveProblem({ kind: s.row.kind, createdById: s.row.createdBy }, ctx.viewer.id);
+      const problem = leaveProblem(
+        { kind: s.row.kind, createdById: s.row.createdBy },
+        ctx.viewer.id,
+      );
       if (problem) throw httpError(400, problem);
       await db.transaction(async (tx) => {
         // Leaving ends any "findable through this community" opt-in, so record it going off.

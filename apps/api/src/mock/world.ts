@@ -314,9 +314,7 @@ export class MockWorld {
    * their own report hides.
    */
   private canSeePost = (p: MockPost, c: MockCommunity, u: MockUser) =>
-    seesModerated(p, u.id) &&
-    !this.teenOutsideTeam(p.authorId, c) &&
-    !hiddenFor(this, u, p);
+    seesModerated(p, u.id) && !this.teenOutsideTeam(p.authorId, c) && !hiddenFor(this, u, p);
 
   /**
    * Approved comment counts and `u`'s rallies for a set of posts, one pass over each list rather

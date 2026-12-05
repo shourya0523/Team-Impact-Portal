@@ -35,7 +35,8 @@ export const inTeamImpact = (role: Role) => role !== 'recruiter';
 export const seesModerated = (
   item: { moderation: ModerationStatus; authorId: string | null },
   viewerId: string,
-) => item.moderation === 'approved' || (item.moderation === 'in_review' && item.authorId === viewerId);
+) =>
+  item.moderation === 'approved' || (item.moderation === 'in_review' && item.authorId === viewerId);
 
 /** Team Impact staff content skips pre-publication screening and publishes at once (PRD §5, v2.4). */
 export const skipsScreening = (role: Role) => role === 'staff';
@@ -106,7 +107,8 @@ export const findableProblem = (
   facts: { isMember: boolean; cardPublished: boolean },
   findable: boolean,
 ): string | null => {
-  if (c.kind !== 'interest' || !c.official) return 'Only official communities can make you findable';
+  if (c.kind !== 'interest' || !c.official)
+    return 'Only official communities can make you findable';
   if (!facts.isMember) return 'Join the community first';
   if (findable && !facts.cardPublished) return 'Publish your Impact Card first';
   return null;

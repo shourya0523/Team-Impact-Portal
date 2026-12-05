@@ -285,4 +285,3 @@ export const registerCommunityRoutes = (app: ZodApp, deps: RealRouteDeps): void 
     return shapeEvents(ctx, await eventsIn(ctx, await homeCommunities(ctx)));
   });
 };
-

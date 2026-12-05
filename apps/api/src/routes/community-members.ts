@@ -74,7 +74,9 @@ export const registerCommunityMemberRoutes = (app: ZodApp, deps: RealRouteDeps):
               ),
             )
         : [];
-      const blocked = new Set(blockRows.map((b) => (b.blockerId === me ? b.blockedId : b.blockerId)));
+      const blocked = new Set(
+        blockRows.map((b) => (b.blockerId === me ? b.blockedId : b.blockerId)),
+      );
       return rows
         .filter(({ user }) =>
           can(ctx.actor, 'community.listMember', {

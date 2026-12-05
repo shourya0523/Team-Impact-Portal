@@ -401,10 +401,7 @@ export const commentsFor = (world: MockWorld, postId: string, u: MockUser): Comm
   if (!c) return [];
   return (
     world.comments
-      .filter(
-        (k) =>
-          k.postId === postId && seesModerated(k, u.id),
-      )
+      .filter((k) => k.postId === postId && seesModerated(k, u.id))
       .filter((k) => !world.teenOutsideTeam(k.authorId, c))
       // Blocks and the viewer's own reports hide comments too (./safety.ts).
       .filter((k) => !hiddenFor(world, u, { ...k, communityId: c.id }))
