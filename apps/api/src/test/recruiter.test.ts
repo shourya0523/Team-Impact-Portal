@@ -353,6 +353,22 @@ describeBackends(['recruiter', 'lists'], 'recruiter: who reaches the employer po
   });
 });
 
+describeBackends(['recruiter', 'profiles'], 'recruiter: the email shared on a card', (h) => {
+  it('is the one the athlete chose for their card, not their sign-in email', async () => {
+    const jordan = await h.signInAs('athlete');
+    const set = await jordan.put('/me/settings', {
+      contact: { email: 'jordan.recruiting@example.com' },
+      recruitersSee: { email: true },
+    });
+    expect(set.status).toBe(200);
+    const elena = await jordan.app.signInAs('recruiter');
+    const card = await elena.get(`/cards/${USERS.jordan.id}`);
+    expect(card.status).toBe(200);
+    expect(card.body.contact.email).toBe('jordan.recruiting@example.com');
+    expect(card.text).not.toContain(USERS.jordan.email);
+  });
+});
+
 describeBackends(['recruiter'], 'recruiter: search', (h) => {
   it('filters by each field', async () => {
     const elena = await h.signInAs('recruiter');

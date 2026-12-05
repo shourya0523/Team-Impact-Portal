@@ -182,24 +182,42 @@ export const cardFactsOf = (
 
 const NONE: ContactSharing = { email: false, phone: false, linkedin: false };
 
-/** What each audience may see of `userId`'s contact details: approved parents, and recruiters. */
-export const contactSharing = async (
+export interface AudienceSharing {
+  families: ContactSharing;
+  recruiters: ContactSharing;
+}
+
+/**
+ * What each audience may see of each user's contact details (approved parents, and recruiters),
+ * in one query. Every id in `userIds` gets an entry; a channel with no row is off.
+ */
+export const contactSharingOf = async (
   db: Db,
-  userId: string,
-): Promise<{ families: ContactSharing; recruiters: ContactSharing }> => {
+  userIds: readonly string[],
+): Promise<Map<string, AudienceSharing>> => {
+  const out = new Map(
+    [...new Set(userIds)].map((id) => [id, { families: { ...NONE }, recruiters: { ...NONE } }]),
+  );
+  if (out.size === 0) return out;
   const rows = await db
     .select({
+      userId: contactVisibility.userId,
       scope: contactVisibility.scope,
       channel: contactVisibility.channel,
       visible: contactVisibility.visible,
     })
     .from(contactVisibility)
-    .where(eq(contactVisibility.userId, userId));
-  const families = { ...NONE };
-  const recruiters = { ...NONE };
-  for (const r of rows) (r.scope === 'family' ? families : recruiters)[r.channel] = r.visible;
-  return { families, recruiters };
+    .where(inArray(contactVisibility.userId, [...out.keys()]));
+  for (const r of rows) {
+    const sharing = out.get(r.userId)!;
+    (r.scope === 'family' ? sharing.families : sharing.recruiters)[r.channel] = r.visible;
+  }
+  return out;
 };
+
+/** What each audience may see of `userId`'s contact details: approved parents, and recruiters. */
+export const contactSharing = async (db: Db, userId: string): Promise<AudienceSharing> =>
+  (await contactSharingOf(db, [userId])).get(userId)!;
 
 // Blocks -----------------------------------------------------------------------------------------
 

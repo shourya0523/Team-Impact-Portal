@@ -22,17 +22,12 @@ import {
   CardFace,
   type CardFacts,
   CardWithContact,
-  type ContactSharing,
-  type Division,
-  type ExperienceEntry,
   IdParams,
   page,
   RecruiterList,
   RecruiterListDetail,
   type RecruiterNote,
-  type Region,
   searchFilters,
-  type TeamSummary,
   type TrackedEvent,
   type UserSummary,
 } from '@team-impact/contracts';
@@ -41,21 +36,27 @@ import type { Db } from '../db/client';
 import {
   blocks,
   cards,
-  colleges,
   communities,
-  contactVisibility,
   memberships,
   recruiterNotes,
   shortlistEntries,
   shortlists,
-  teams,
   users,
 } from '../db/schema';
 import { track } from '../events-log';
-import { type ContactChoices, identityFilterRefusal, listAccess, visibleContact } from '../policy';
+import { identityFilterRefusal, listAccess, visibleContact } from '../policy';
 import type { ZodApp } from '../zod';
 import { actorOf, httpError, paginate, type Viewer } from './context';
 import type { RealRouteDeps } from './deps';
+import {
+  type CardOwner,
+  cardFactsOf,
+  type CardRow,
+  contactSharingOf,
+  faceOf,
+  payloadOf,
+  teamSummaries,
+} from './profile-data';
 
 /**
  * Real routes for the recruiter area (migration phase 7, docs/real-api-migration.md): athlete
@@ -70,11 +71,10 @@ import type { RealRouteDeps } from './deps';
  */
 
 // Cards --------------------------------------------------------------------------------------------
-// Merge note: the profiles area (`routes/profile-data.ts` on its branch) has the same card model
-// (live card = newest non-draft row; only `published` rows reach recruiters) and helpers that
-// overlap with this section: `isCurrentCard` ~ `liveCards`, `facesOf` ~ `faceOf`, `factsOf` ~
-// `cardFactsOf`, `contactChoicesOf` ~ `contactSharing`, `blockedWith` ~ `blockedBetween`. Switch
-// to those at merge; keep `onEmployerPortal` as the recruiter WHERE on top of them.
+// The card model and its shapes are the profiles area's (`routes/profile-data.ts`: `faceOf`,
+// `cardFactsOf`, `contactSharingOf`, `teamSummaries`): the live card is the newest non-draft row,
+// and only `published` rows reach recruiters. What is recruiter-only here is the WHERE:
+// `onEmployerPortal`, which keeps every other row out of the query in the first place.
 
 const newer = alias(cards, 'newer_card');
 
@@ -118,167 +118,56 @@ export const onEmployerPortal = (viewerId: string): SQL =>
     not(blockedWith(viewerId)),
   )!;
 
+/** A card row and what its owner's account adds to it: name, policy facts and contact values. */
 const cardColumns = {
-  id: cards.id,
-  athleteId: users.id,
-  season: cards.season,
-  status: cards.status,
-  position: cards.position,
-  gradYear: cards.gradYear,
-  major: cards.major,
-  region: cards.region,
-  city: cards.city,
-  payload: cards.payload,
-  firstName: users.firstName,
-  lastName: users.lastName,
-  hometown: users.hometown,
-  role: users.userType,
-  userStatus: users.status,
-  openToRecruiting: users.openToRecruiting,
+  card: cards,
+  owner: {
+    firstName: users.firstName,
+    lastName: users.lastName,
+    role: users.userType,
+    status: users.status,
+    openToRecruiting: users.openToRecruiting,
+    // The email an athlete shares on their card, not their login (0008).
+    email: users.contactEmail,
+    phone: users.phone,
+    linkedinUrl: users.linkedinUrl,
+  },
 };
 
-type CardRow = {
-  id: string;
-  athleteId: string;
-  season: string;
-  status: string;
-  position: string | null;
-  gradYear: number | null;
-  major: string | null;
-  region: string | null;
-  city: string | null;
-  payload: unknown;
-  firstName: string;
-  lastName: string;
-  hometown: string | null;
-  role: Viewer['role'];
-  userStatus: string;
-  openToRecruiting: boolean;
+type Row = {
+  card: CardRow;
+  owner: CardOwner & {
+    role: Viewer['role'];
+    status: string;
+    openToRecruiting: boolean;
+    email: string | null;
+    phone: string | null;
+    linkedinUrl: string | null;
+  };
 };
-
-/** What `cards.payload` holds (db/seed/fixtures.ts, the profiles area). */
-interface CardPayload {
-  teamId?: string | null;
-  jerseyNumber?: string | null;
-  hometown?: string | null;
-  experience?: ExperienceEntry[];
-  skills?: string[];
-  lookingFor?: string | null;
-  photoUrl?: string | null;
-}
-
-const payloadOf = (row: CardRow): CardPayload =>
-  row.payload && typeof row.payload === 'object' ? (row.payload as CardPayload) : {};
 
 /** The facts `can()` decides on. `blocked` comes from the query. */
-const factsOf = (row: CardRow, blocked: boolean): CardFacts => ({
-  athleteId: row.athleteId,
-  ownerRole: row.role,
-  teamId: payloadOf(row).teamId ?? null,
-  published: row.status === 'published',
-  openToRecruiting: row.openToRecruiting,
-  ownerSuspended: row.userStatus !== 'active',
-  blocked,
-});
-
-/** Team summaries for a set of team ids, in one query. */
-const teamSummaries = async (db: Db, teamIds: string[]): Promise<Map<string, TeamSummary>> => {
-  const ids = [...new Set(teamIds)];
-  if (ids.length === 0) return new Map();
-  const rows = await db
-    .select({
-      id: teams.id,
-      name: teams.displayName,
-      collegeId: colleges.id,
-      collegeName: colleges.name,
-      sport: teams.sport,
-      gender: teams.gender,
-      division: teams.division,
-      color: teams.color,
-    })
-    .from(teams)
-    .innerJoin(colleges, eq(colleges.id, teams.collegeId))
-    .where(inArray(teams.id, ids));
-  return new Map(
-    rows.map((t) => [
-      t.id,
-      {
-        id: t.id,
-        name: t.name,
-        college: { id: t.collegeId, name: t.collegeName },
-        sport: t.sport,
-        // The database also allows `coed`, which the contract doesn't have yet.
-        gender: t.gender as TeamSummary['gender'],
-        division: t.division as Division,
-        color: t.color,
-        // Team logos have no public URL yet (`logo_storage_key` is read through the teams area).
-        logoUrl: null,
-      },
-    ]),
+const factsOf = (r: Row, blocked: boolean): CardFacts =>
+  cardFactsOf(
+    r.card,
+    {
+      role: r.owner.role,
+      openToRecruiting: r.owner.openToRecruiting,
+      suspended: r.owner.status !== 'active',
+    },
+    blocked,
   );
-};
 
-/** Card faces for rows, with their teams loaded in one query. */
-const facesOf = async (db: Db, rows: CardRow[]): Promise<CardFace[]> => {
+/** Live card faces for rows (the account's current name), with their teams in one query. */
+const facesOf = async (db: Db, rows: Row[]): Promise<CardFace[]> => {
   const teamsById = await teamSummaries(
     db,
-    rows.flatMap((r) => (payloadOf(r).teamId ? [payloadOf(r).teamId!] : [])),
+    rows.flatMap((r) => payloadOf(r.card).teamId ?? []),
   );
-  return rows.map((row) => {
-    const p = payloadOf(row);
-    return {
-      id: row.id,
-      athleteId: row.athleteId,
-      season: Number.parseInt(row.season, 10),
-      team: p.teamId ? (teamsById.get(p.teamId) ?? null) : null,
-      photoUrl: p.photoUrl ?? null,
-      firstName: row.firstName,
-      lastName: row.lastName,
-      jerseyNumber: p.jerseyNumber ?? null,
-      position: row.position,
-      classYear: row.gradYear as number,
-      major: row.major as string,
-      hometown: p.hometown ?? row.hometown,
-      city: row.city,
-      region: row.region as Region | null,
-      experience: p.experience ?? [],
-      skills: p.skills ?? [],
-      lookingFor: p.lookingFor ?? null,
-    };
+  return rows.map((r) => {
+    const teamId = payloadOf(r.card).teamId;
+    return faceOf(r.card, r.owner, teamId ? (teamsById.get(teamId) ?? null) : null, true);
   });
-};
-
-const NOBODY: ContactSharing = { email: false, phone: false, linkedin: false };
-
-/** Each athlete's contact choices (`contact_visibility`), in one query. Missing means off. */
-const contactChoicesOf = async (
-  db: Db,
-  athleteIds: string[],
-): Promise<Map<string, ContactChoices>> => {
-  const choices = new Map<string, ContactChoices>();
-  if (athleteIds.length === 0) return choices;
-  const rows = await db
-    .select({
-      userId: contactVisibility.userId,
-      scope: contactVisibility.scope,
-      channel: contactVisibility.channel,
-      visible: contactVisibility.visible,
-    })
-    .from(contactVisibility)
-    .where(inArray(contactVisibility.userId, [...new Set(athleteIds)]));
-  for (const r of rows) {
-    const c = choices.get(r.userId) ?? { recruiters: { ...NOBODY }, families: { ...NOBODY } };
-    c[r.scope === 'recruiter' ? 'recruiters' : 'families'][r.channel] = r.visible;
-    choices.set(r.userId, c);
-  }
-  return choices;
-};
-
-// At merge: the card's shared email is `users.contact_email` (profiles area, 0008), not the login.
-const contactColumns = {
-  email: users.email,
-  phone: users.phone,
-  linkedinUrl: users.linkedinUrl,
 };
 
 /** A recruiter as the `Actor` `can()` takes. Recruiters are on no team. */
@@ -302,7 +191,7 @@ export const recruiterCards = async (
   const ids = [...new Set(athleteIds)];
   if (ids.length === 0 || v.role !== 'recruiter') return new Map();
   const rows = await db
-    .select({ ...cardColumns, ...contactColumns })
+    .select(cardColumns)
     .from(cards)
     .innerJoin(users, eq(users.id, cards.athleteId))
     .where(and(inArray(users.id, ids), onEmployerPortal(v.id)));
@@ -310,22 +199,17 @@ export const recruiterCards = async (
   const visible = rows.filter((r) => can(actor, 'card.read', factsOf(r, false)));
   const [faces, choices] = await Promise.all([
     facesOf(db, visible),
-    contactChoicesOf(
+    contactSharingOf(
       db,
-      visible.map((r) => r.athleteId),
+      visible.map((r) => r.card.athleteId!),
     ),
   ]);
   return new Map(
     visible.map((r, i) => [
-      r.athleteId,
+      r.card.athleteId!,
       {
         ...faces[i]!,
-        contact: visibleContact(
-          actor,
-          factsOf(r, false),
-          r,
-          choices.get(r.athleteId) ?? { recruiters: NOBODY, families: NOBODY },
-        ),
+        contact: visibleContact(actor, factsOf(r, false), r.owner, choices.get(r.card.athleteId!)!),
       },
     ]),
   );
@@ -671,11 +555,7 @@ export const registerRecruiterRoutes = (app: ZodApp, deps: RealRouteDeps): void 
       if (u.role === 'recruiter') where.push(onEmployerPortal(u.id));
       const select = () =>
         db
-          .select({
-            ...cardColumns,
-            ...contactColumns,
-            blocked: blockedWith(u.id).mapWith(Boolean),
-          })
+          .select({ ...cardColumns, blocked: blockedWith(u.id).mapWith(Boolean) })
           .from(cards)
           .innerJoin(users, eq(users.id, cards.athleteId));
       let [row] = await select().where(and(...where, ne(cards.status, 'draft'), isCurrentCard));
@@ -693,14 +573,9 @@ export const registerRecruiterRoutes = (app: ZodApp, deps: RealRouteDeps): void 
       if (!can(actor, 'card.read', facts)) throw httpError(404, 'No such card');
       const [[face], choices] = await Promise.all([
         facesOf(db, [row]),
-        contactChoicesOf(db, [row.athleteId]),
+        contactSharingOf(db, [athleteId]),
       ]);
-      const contact = visibleContact(
-        actor,
-        facts,
-        row,
-        choices.get(row.athleteId) ?? { recruiters: NOBODY, families: NOBODY },
-      );
+      const contact = visibleContact(actor, facts, row.owner, choices.get(athleteId)!);
       return { ...face!, contact };
     },
   );
