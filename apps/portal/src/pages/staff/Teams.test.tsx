@@ -165,7 +165,7 @@ const startNewTeam = async () => {
   const sheet = dialog('New team');
   fireEvent.change(await sheet.findByLabelText('College'), { target: { value: tufts.id } });
   fireEvent.change(sheet.getByLabelText('Sport'), { target: { value: 'Ice Hockey' } });
-  fireEvent.change(sheet.getByLabelText('Men’s or women’s'), { target: { value: 'men' } });
+  fireEvent.change(sheet.getByLabelText('Men’s, women’s or coed'), { target: { value: 'men' } });
   fireEvent.change(sheet.getByLabelText('Display name'), {
     target: { value: "Men's Ice Hockey" },
   });
@@ -244,7 +244,9 @@ describe('staff teams page: creating a team', () => {
     const writes = fakeApi();
     const sheet = await startNewTeam();
     fireEvent.change(sheet.getByLabelText('Sport'), { target: { value: 'Soccer' } });
-    fireEvent.change(sheet.getByLabelText('Men’s or women’s'), { target: { value: 'women' } });
+    fireEvent.change(sheet.getByLabelText('Men’s, women’s or coed'), {
+      target: { value: 'women' },
+    });
 
     expect(sheet.getByText(/already has this team/)).toBeTruthy();
     const create = button(sheet, 'Create team and invite coach');
@@ -300,7 +302,7 @@ describe('staff teams page: editing a team', () => {
     const sheet = await openEdit();
     expect(value(sheet, 'College')).toBe(tufts.id);
     expect(value(sheet, 'Sport')).toBe('Soccer');
-    expect(value(sheet, 'Men’s or women’s')).toBe('women');
+    expect(value(sheet, 'Men’s, women’s or coed')).toBe('women');
     expect(value(sheet, 'Display name')).toBe("Women's Soccer");
     expect(value(sheet, 'Division')).toBe('III');
     expect(value(sheet, 'Team colour (optional)')).toBe('#1E3F7B');
@@ -328,7 +330,7 @@ describe('staff teams page: editing a team', () => {
     const sheet = await openEdit();
     fireEvent.change(sheet.getByLabelText('College'), { target: { value: northeastern.id } });
     fireEvent.change(sheet.getByLabelText('Sport'), { target: { value: 'Rowing' } });
-    fireEvent.change(sheet.getByLabelText('Men’s or women’s'), { target: { value: 'men' } });
+    fireEvent.change(sheet.getByLabelText('Men’s, women’s or coed'), { target: { value: 'men' } });
     fireEvent.change(sheet.getByLabelText('Team colour (optional)'), { target: { value: '' } });
     fireEvent.click(button(sheet, 'Save'));
     await waitFor(() => expect(writes).toHaveLength(1));

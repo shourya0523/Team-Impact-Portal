@@ -40,7 +40,7 @@ export const cards = pgTable(
     major: text('major'),
     region: text('region'),
     city: text('city'),
-    division: text('division'),
+    division: text('division').$type<'I' | 'II' | 'III'>(),
     payload: jsonb('payload').notNull().default({}),
     createdAt: createdAt(),
     // When this version was published (history). Null for a draft, and for a card that was

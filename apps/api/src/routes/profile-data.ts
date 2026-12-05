@@ -102,9 +102,8 @@ export const teamSummaries = async (
         name: r.name,
         college: { id: r.collegeId, name: r.collegeName },
         sport: r.sport,
-        // The enum also has `coed`, which the contract doesn't know yet.
-        gender: r.gender as TeamSummary['gender'],
-        division: (r.division ?? 'III') as TeamSummary['division'],
+        gender: r.gender,
+        division: r.division,
         color: r.color,
         logoUrl: null,
       },

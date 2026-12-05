@@ -2,6 +2,8 @@ import { useId, useState } from 'react';
 import {
   DIVISIONS,
   SPORTS,
+  sportLine,
+  TEAM_GENDER_LABELS,
   TEAM_GENDERS,
   type CoachInvite,
   type College,
@@ -59,7 +61,8 @@ type Fields = {
   sport: string;
   gender: TeamGender;
   name: string;
-  division: Division;
+  /** Null for a team with no NCAA division (club teams). */
+  division: Division | null;
   /** As typed; blank means navy. */
   color: string;
 };
@@ -122,13 +125,13 @@ const TeamFields = ({
         ))}
       </Select>
       <Select
-        label="Men’s or women’s"
+        label="Men’s, women’s or coed"
         value={form.gender}
         onChange={(e) => set({ gender: e.target.value as TeamGender })}
       >
         {TEAM_GENDERS.map((g) => (
           <option key={g} value={g}>
-            {g === 'men' ? 'Men’s' : 'Women’s'}
+            {TEAM_GENDER_LABELS[g]}
           </option>
         ))}
       </Select>
@@ -154,9 +157,10 @@ const TeamFields = ({
       />
       <Select
         label="Division"
-        value={form.division}
-        onChange={(e) => set({ division: e.target.value as Division })}
+        value={form.division ?? ''}
+        onChange={(e) => set({ division: (e.target.value || null) as Division | null })}
       >
+        <option value="">No division</option>
         {DIVISIONS.map((d) => (
           <option key={d} value={d}>
             Division {d}
@@ -510,7 +514,7 @@ export const TeamsPage = () => {
                 cell: (t) => (
                   <span className="ti-cell-main">
                     <Tile
-                      text={`${t.gender === 'women' ? 'W' : 'M'}${t.sport[0] ?? ''}`}
+                      text={`${TEAM_GENDER_LABELS[t.gender][0]}${t.sport[0] ?? ''}`}
                       teamColor={t.color}
                     />
                     <span className="ti-weight--semibold ti-ellipsis">{t.name}</span>
@@ -518,7 +522,7 @@ export const TeamsPage = () => {
                 ),
               },
               { header: 'College', width: 136, cell: (t) => t.college.name },
-              { header: 'Sport', width: 168, cell: (t) => `${t.sport} · Division ${t.division}` },
+              { header: 'Sport', width: 168, cell: (t) => sportLine(t) },
               { header: 'Members', width: 92, cell: (t) => t.memberCount, align: 'right' },
               {
                 header: 'Status',

@@ -4,6 +4,7 @@ import {
   AcceptCoachInviteRequest,
   ageBand,
   ageOn,
+  sportLine,
   CardFace,
   canCreateCommunity,
   canJoinCommunity,
@@ -298,12 +299,21 @@ describe('teams', () => {
     firstCoachEmail: 'Rivera@Tufts.edu',
   };
 
-  it('creates a men’s or women’s team with a readable colour and the first coach’s email', () => {
+  it('creates a men’s, women’s or coed team with a readable colour and the first coach’s email', () => {
     expect(CreateTeamRequest.parse(team).firstCoachEmail).toBe('rivera@tufts.edu');
-    expect(accepts(CreateTeamRequest, { ...team, gender: 'coed' })).toBe(false);
+    expect(accepts(CreateTeamRequest, { ...team, gender: 'coed' })).toBe(true);
+    expect(accepts(CreateTeamRequest, { ...team, gender: 'mixed' })).toBe(false);
     expect(accepts(CreateTeamRequest, { ...team, color: '#1E3F7B' })).toBe(true);
     expect(accepts(CreateTeamRequest, { ...team, color: 'red' })).toBe(false);
     expect(accepts(CreateTeamRequest, { ...team, color: '#FFF' })).toBe(false);
+  });
+
+  it('allows a team with no division, and shows just the sport for it', () => {
+    expect(accepts(CreateTeamRequest, { ...team, division: null })).toBe(true);
+    expect(accepts(CreateTeamRequest, { ...team, division: 'D3' })).toBe(false);
+    expect(StaffUpdateTeamRequest.parse({ division: null })).toEqual({ division: null });
+    expect(sportLine({ sport: 'Sailing', division: null })).toBe('Sailing');
+    expect(sportLine({ sport: 'Soccer', division: 'III' })).toBe('Soccer · Division III');
   });
 
   it('drops staff-only fields from a coach’s team edit', () => {

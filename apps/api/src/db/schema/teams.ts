@@ -40,7 +40,8 @@ export const teams = pgTable(
       .references(() => colleges.id),
     sport: text('sport').notNull(),
     gender: teamGender('gender').notNull(),
-    division: text('division'),
+    // NCAA division; null for club teams or when not entered. The values are the contract's `DIVISIONS`.
+    division: text('division').$type<'I' | 'II' | 'III'>(),
     displayName: text('display_name').notNull(),
     about: text('about'),
     // Optional; clients fall back to brand navy (ui-tokens resolveTeamColor).

@@ -4,14 +4,7 @@
 // never look people or teams up one at a time.
 // =============================================================================================
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
-import type {
-  Division,
-  Team,
-  TeamGender,
-  TeamMember,
-  TeamSummary,
-  UserSummary,
-} from '@team-impact/contracts';
+import type { Team, TeamMember, TeamSummary, UserSummary } from '@team-impact/contracts';
 import type { Db } from '../db/client';
 import { colleges, communities, memberships, teams, users } from '../db/schema';
 import { teamCommunityName } from '../policy';
@@ -92,9 +85,8 @@ export const teamSummaryOf = (t: TeamRow): TeamSummary => ({
   name: t.name,
   college: { id: t.collegeId, name: t.collegeName },
   sport: t.sport,
-  // Staff create teams from the contract's genders and divisions only.
-  gender: t.gender as TeamGender,
-  division: t.division as Division,
+  gender: t.gender,
+  division: t.division,
   color: t.color,
   logoUrl: null,
 });
