@@ -14,6 +14,7 @@ import type {
 } from '@team-impact/contracts';
 import type { Db } from '../db/client';
 import { colleges, communities, memberships, teams, users } from '../db/schema';
+import { teamCommunityName } from '../policy';
 
 type MembershipSource = (typeof memberships.$inferInsert)['source'];
 
@@ -110,6 +111,30 @@ export const teamCommunityId = async (db: Db, teamId: string): Promise<string | 
   return row?.id;
 };
 
+/**
+ * The team's community, made now if the team has none yet. Every team should get one when staff
+ * create it; teams made before that (the seed's invited and newer teams) get theirs from their
+ * first member, so nobody is ever turned away for want of one. Undefined for an unknown team.
+ */
+export const ensureTeamCommunity = async (db: Db, teamId: string) => {
+  const existing = await teamCommunityId(db, teamId);
+  if (existing) return existing;
+  const t = await teamRow(db, teamId);
+  if (!t) return undefined;
+  await db
+    .insert(communities)
+    .values({
+      kind: 'team',
+      teamId,
+      name: teamCommunityName(t.collegeName, t.name),
+      about: 'The team, its families and coaches.',
+      // Named by staff, not by its members: nothing to screen.
+      status: 'approved',
+    })
+    .onConflictDoNothing({ target: communities.teamId });
+  return teamCommunityId(db, teamId);
+};
+
 /** A team with its member count (people on it, any season), or undefined. */
 export const teamOf = async (db: Db, teamId: string): Promise<Team | undefined> => {
   const t = await teamRow(db, teamId);
@@ -191,7 +216,7 @@ export const addTeamMember = async (
     joinCodeId?: string | null;
   },
 ) => {
-  const communityId = await teamCommunityId(db, m.teamId);
+  const communityId = await ensureTeamCommunity(db, m.teamId);
   if (!communityId || (await onTeam(db, m.teamId, m.userId))) return false;
   await db.insert(memberships).values({
     userId: m.userId,
