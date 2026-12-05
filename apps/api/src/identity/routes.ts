@@ -18,6 +18,7 @@
 // =============================================================================================
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Auth } from './auth';
+import { AUTHORIZE_ORIGINS } from './social';
 import type { Authenticate } from './session';
 
 /** Request fields Better Auth redirects to once it's done (verify email, password reset, …). */
@@ -52,6 +53,20 @@ const foreignTarget = (request: FastifyRequest, apiUrl: string, origins: Readonl
   return null;
 };
 
+/**
+ * The Expo app's browser sign-in goes through Better Auth's `expo-authorization-proxy`, which
+ * forwards to any https address it is given. Ours may forward only to a provider's sign-in page.
+ */
+const isAllowedProxyTarget = (request: FastifyRequest) => {
+  if (!request.url.split('?')[0]!.endsWith('/expo-authorization-proxy')) return true;
+  const target = (request.query as Record<string, unknown>)?.authorizationURL;
+  try {
+    return typeof target === 'string' && AUTHORIZE_ORIGINS.includes(new URL(target).origin);
+  } catch {
+    return false;
+  }
+};
+
 /** Headers a caller could use to claim a different IP. Fastify's `request.ip` replaces them. */
 const CLIENT_IP_HEADERS = ['x-forwarded-for', 'x-real-ip', 'x-client-ip', 'forwarded'];
 
@@ -64,6 +79,8 @@ const toFetchRequest = (request: FastifyRequest) => {
   }
   headers.set('x-forwarded-for', request.ip);
   const hasBody = request.method !== 'GET' && request.method !== 'HEAD' && request.body != null;
+  // Bodies reach us already parsed (JSON, or Apple's form post) and are re-sent as JSON.
+  if (hasBody) headers.set('content-type', 'application/json');
   return new Request(url, {
     method: request.method,
     headers,
@@ -117,20 +134,39 @@ export const registerAuthRoutes = (
   { apiUrl, ownOrigins, authenticate }: AuthRouteOptions,
 ) => {
   const origins = new Set(ownOrigins.map((o) => new URL(o).origin));
-  app.route({
-    method: ['GET', 'POST'],
-    url: '/api/auth/*',
-    handler: async (request, reply) => {
-      if (foreignTarget(request, apiUrl, origins) !== null) {
-        return reply.status(400).send({
-          code: 'INVALID_REDIRECT',
-          message: 'That link points somewhere outside Team Impact.',
-        });
-      }
-      // A session cookie from an account that has since been suspended or deleted is ended here,
-      // so get-session and the rest answer "signed out" too, not only our own routes.
-      if (request.headers.cookie) await authenticate(request);
-      return sendFetchResponse(await auth.handler(toFetchRequest(request)), reply);
-    },
+  // Own scope, so the form parser below applies to auth only. Apple's web sign-in returns to the
+  // callback as a cross-site `application/x-www-form-urlencoded` POST, which Fastify refuses by
+  // default. Better Auth turns that POST into a GET redirect to itself (the state cookie, being
+  // SameSite=Lax, isn't sent on the POST but is on the redirect).
+  app.register(async (scope) => {
+    scope.addContentTypeParser(
+      'application/x-www-form-urlencoded',
+      { parseAs: 'string' },
+      (_request, body, done) => {
+        done(null, Object.fromEntries(new URLSearchParams(body as string)));
+      },
+    );
+    scope.route({
+      method: ['GET', 'POST'],
+      url: '/api/auth/*',
+      handler: async (request, reply) => {
+        if (foreignTarget(request, apiUrl, origins) !== null) {
+          return reply.status(400).send({
+            code: 'INVALID_REDIRECT',
+            message: 'That link points somewhere outside Team Impact.',
+          });
+        }
+        if (!isAllowedProxyTarget(request)) {
+          return reply.status(400).send({
+            code: 'INVALID_REDIRECT',
+            message: 'That link points somewhere outside Team Impact.',
+          });
+        }
+        // A session cookie from an account that has since been suspended or deleted is ended here,
+        // so get-session and the rest answer "signed out" too, not only our own routes.
+        if (request.headers.cookie) await authenticate(request);
+        return sendFetchResponse(await auth.handler(toFetchRequest(request)), reply);
+      },
+    });
   });
 };

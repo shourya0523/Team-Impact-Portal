@@ -47,6 +47,22 @@ const app = await buildApp({
         // Without SMTP_URL (development only; env.ts requires it in production) emails are logged.
         mailer: env.SMTP_URL ? createSmtpMailer(env.SMTP_URL, env.MAIL_FROM) : undefined,
         production: env.NODE_ENV === 'production',
+        social: {
+          google:
+            env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
+              ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET }
+              : undefined,
+          apple:
+            env.APPLE_CLIENT_ID && env.APPLE_TEAM_ID && env.APPLE_KEY_ID && env.APPLE_PRIVATE_KEY
+              ? {
+                  clientId: env.APPLE_CLIENT_ID,
+                  teamId: env.APPLE_TEAM_ID,
+                  keyId: env.APPLE_KEY_ID,
+                  privateKey: env.APPLE_PRIVATE_KEY,
+                  appBundleId: env.APPLE_APP_BUNDLE_ID,
+                }
+              : undefined,
+        },
       }
     : undefined,
   storage,

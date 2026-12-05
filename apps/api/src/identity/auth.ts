@@ -19,13 +19,19 @@ import { CURRENT_TERMS_VERSION } from '@team-impact/contracts';
 import argon2 from 'argon2';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { APIError } from 'better-auth/api';
+import {
+  addOAuthServerContext,
+  APIError,
+  createAuthMiddleware,
+  getOAuthState,
+} from 'better-auth/api';
 import { and, eq, inArray } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { accountExistsEmail, passwordResetEmail, verificationEmail } from './emails';
 import type { Mailer, MailMessage } from './mailer';
 import { type AccountType, checkSelfSignup, domainCandidates } from './signup-rules';
+import { buildSocialProviders, pickAnswers, type SocialConfig, SignupContext } from './social';
 
 const MINUTE = 60;
 const HOUR = 60 * MINUTE;
@@ -56,7 +62,26 @@ export interface AuthConfig {
   production: boolean;
   /** Rate limiting is on in production; tests turn it on to check it. */
   rateLimit?: boolean;
+  /** Google and Sign in with Apple. A provider that isn't given isn't served at all. */
+  social?: SocialConfig;
 }
+
+/** Whether a request path is a social sign-in: the app's request, or the provider's callback. */
+const socialPath = (path: unknown) =>
+  path === '/sign-in/social'
+    ? 'request'
+    : typeof path === 'string' && path.startsWith('/callback/')
+      ? 'callback'
+      : null;
+
+/** First and last name from a provider that gives one full name (Apple, first sign-in only). */
+const namesFrom = (user: { name?: string | null; email: string; lastName?: unknown }) => {
+  const [first = '', ...rest] = (user.name ?? '').trim().split(/\s+/);
+  return {
+    name: first || user.email.split('@')[0] || 'Member',
+    lastName: typeof user.lastName === 'string' ? user.lastName : rest.join(' '),
+  };
+};
 
 /**
  * Recruiters and staff work in the portal; everyone else in the athlete app. Better Auth's email
@@ -72,6 +97,8 @@ const refuse = (field: string, message: string) =>
 
 export const createAuth = (config: AuthConfig) => {
   const { db, mailer, links } = config;
+  const social = config.social ?? {};
+  const socialOn = Boolean(social.google || social.apple);
 
   /**
    * Better Auth advises not to await email sends inside a request, so response time doesn't reveal
@@ -110,6 +137,8 @@ export const createAuth = (config: AuthConfig) => {
       'teamimpact://',
       // Expo Go during development only: it serves the app from exp:// on a local IP.
       ...(config.production ? [] : ['exp://']),
+      // Apple's web flow comes back as a cross-site form POST from here.
+      ...(social.apple ? ['https://appleid.apple.com'] : []),
     ],
     telemetry: { enabled: false },
     // Per-IP limits on every auth endpoint, stricter on sign-in and sign-up (Better Auth's
@@ -121,6 +150,7 @@ export const createAuth = (config: AuthConfig) => {
         // burst while keeping password guessing near Better Auth's default daily rate (3 per 10s).
         '/sign-in/email': { window: MINUTE, max: 20 },
         '/sign-up/email': { window: MINUTE, max: 20 },
+        '/sign-in/social': { window: MINUTE, max: 20 },
         // Both send an email to whatever address is typed: keep them from flooding an inbox.
         '/send-verification-email': { window: 5 * MINUTE, max: 3 },
         '/request-password-reset': { window: 5 * MINUTE, max: 3 },
@@ -128,22 +158,23 @@ export const createAuth = (config: AuthConfig) => {
     },
     // Only the endpoints we use are served. The rest would let a signed-in user edit or delete
     // their account outside our rules (profile edits and account deletion are our own routes),
-    // or reach social sign-in, which isn't set up.
+    // or link other accounts. Social sign-in is served only when a provider is configured.
     disabledPaths: [
       '/update-user',
       '/change-email',
       '/delete-user',
       '/delete-user/callback',
       '/update-session',
-      '/sign-in/social',
+      ...(socialOn ? [] : ['/sign-in/social', '/callback/:id']),
       '/link-social',
       '/unlink-account',
-      '/callback/:id',
       '/get-access-token',
       '/refresh-token',
       '/account-info',
       '/list-accounts',
-      '/expo-authorization-proxy',
+      // The Expo app's browser sign-in needs it (it plants the state cookie in the in-app
+      // browser); routes.ts only lets it forward to Google's and Apple's sign-in pages.
+      ...(socialOn ? [] : ['/expo-authorization-proxy']),
       // Revokes one session by its token, which responses no longer carry (routes.ts). Sign-out,
       // "sign out everywhere" and "sign out other devices" still work.
       '/revoke-session',
@@ -158,6 +189,15 @@ export const createAuth = (config: AuthConfig) => {
         verification: schema.authVerifications,
       },
     }),
+    socialProviders: buildSocialProviders(social, config.baseURL),
+    account: {
+      // A provider's sign-in joins an existing account only when the provider vouches for the
+      // email AND the account's email is verified. `trustedProviders` is left empty on purpose:
+      // it would link even when the provider doesn't vouch.
+      accountLinking: { enabled: true },
+      // Provider tokens at rest are encrypted with the session secret.
+      encryptOAuthTokens: true,
+    },
     advanced: {
       // Postgres makes the ids (uuid, gen_random_uuid()), like every other table.
       database: { generateId: false },
@@ -237,6 +277,26 @@ export const createAuth = (config: AuthConfig) => {
       cookieCache: { enabled: false },
     },
 
+    hooks: {
+      /**
+       * Social sign-up, part one. A request that asks to create an account (`requestSignUp`)
+       * carries the onboarding answers; they are checked now, before the person is sent to the
+       * provider, so under-13s and the like never get that far and nothing is stored. The email
+       * isn't known yet, so its rules run when the account is created (below). The answers are
+       * then attached as server context, which rides the OAuth state and can't be forged by the
+       * client (unlike `additionalData`, which is deliberately never read).
+       */
+      before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== '/sign-in/social') return;
+        const body = (ctx.body ?? {}) as Record<string, unknown>;
+        if (body.requestSignUp !== true) return;
+        const answers = pickAnswers(body);
+        const refusal = checkSelfSignup(answers);
+        if (refusal) throw refuse(refusal.field, refusal.message);
+        await addOAuthServerContext({ signup: answers });
+      }),
+    },
+
     databaseHooks: {
       user: {
         create: {
@@ -247,20 +307,39 @@ export const createAuth = (config: AuthConfig) => {
            */
           before: async (user, ctx) => {
             if (!ctx?.request) return;
-            const body = (ctx.body ?? {}) as Record<string, unknown>;
-            const refusal = checkSelfSignup({
-              accountType: body.accountType,
-              birthDate: body.birthDate,
-              email: user.email,
-              acceptTerms: body.acceptTerms,
-              parentAgreed: body.parentAgreed,
-            });
+            const viaSocial = socialPath(ctx.path);
+            let answers: Record<string, unknown> = pickAnswers(ctx.body);
+            if (viaSocial) {
+              // Only a provider that vouches for the address may create an account.
+              if (user.emailVerified !== true) {
+                throw refuse('email', 'The email on that account isn’t verified by the provider.');
+              }
+              if (viaSocial === 'callback') {
+                // The provider's redirect carries no body: the answers come from the server
+                // context the request hook attached. None (or malformed) means this wasn't made
+                // from the sign-up flow, so no account is created.
+                const stored = SignupContext.safeParse(
+                  ((await getOAuthState())?.serverContext as { signup?: unknown } | undefined)
+                    ?.signup,
+                );
+                if (!stored.success) {
+                  throw refuse('accountType', 'Create your account from the sign-up screen first.');
+                }
+                answers = stored.data;
+              }
+              // 'request' (a native ID token) creates the account in the same request, so the
+              // answers are in its body, and are checked in full just below.
+            }
+            const refusal = checkSelfSignup({ ...answers, email: user.email } as Parameters<
+              typeof checkSelfSignup
+            >[0]);
             if (refusal) throw refuse(refusal.field, refusal.message);
             // Checked above: a self-sign-up type and a real ISO date.
-            const userType = body.accountType as AccountType;
-            const dob = body.birthDate as string;
+            const userType = answers.accountType as AccountType;
+            const dob = answers.birthDate as string;
+            const profile = viaSocial ? namesFrom(user) : {};
 
-            if (userType !== 'recruiter') return { data: { ...user, userType, dob } };
+            if (userType !== 'recruiter') return { data: { ...user, ...profile, userType, dob } };
 
             const orgId = await companyFor(user.email);
             if (!orgId) {
@@ -269,11 +348,18 @@ export const createAuth = (config: AuthConfig) => {
                 'Your company isn’t a registered Team Impact partner yet. Ask your Team Impact contact to add it.',
               );
             }
-            return { data: { ...user, userType, dob, orgId } };
+            return { data: { ...user, ...profile, userType, dob, orgId } };
           },
           /** What a self-sign-up agreed to, kept as consent history (PRD §6). */
           after: async (user, ctx) => {
             if (!ctx?.request) return;
+            // A provider-verified email counts as verified from the start (TI-14's timestamp).
+            if (socialPath(ctx.path) && user.emailVerified) {
+              await db
+                .update(schema.users)
+                .set({ emailVerifiedAt: new Date() })
+                .where(eq(schema.users.id, user.id));
+            }
             const flags = user.userType === 'teen' ? ['terms', 'parent_agreed'] : ['terms'];
             await db.insert(schema.consentRecords).values(
               flags.map((flag) => ({
