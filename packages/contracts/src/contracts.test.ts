@@ -28,6 +28,10 @@ import {
   hasImpactCard,
   LinkedInUrl,
   MergeCommunityRequest,
+  NotificationList,
+  NotificationQuery,
+  withDefaults,
+  DEFAULT_PREFS,
   MergeCollegeRequest,
   type MyCard,
   PageQuery,
@@ -791,5 +795,27 @@ describe('tracked events', () => {
       const kept = parsed.success && Object.keys(forged).some((key) => key in parsed.data);
       expect(kept, Object.keys(forged)[0]).toBe(false);
     }
+  });
+});
+
+describe('notifications paging', () => {
+  it('takes the shared page query, and a page carries nextCursor and unreadCount', () => {
+    expect(NotificationQuery.parse({}).limit).toBe(20);
+    expect(NotificationQuery.parse({ limit: '100', cursor: 'abc' })).toEqual({
+      limit: 100,
+      cursor: 'abc',
+    });
+    expect(accepts(NotificationQuery, { limit: '101' })).toBe(false);
+    expect(accepts(NotificationList, { items: [], unreadCount: 0 })).toBe(false);
+    expect(accepts(NotificationList, { items: [], nextCursor: null, unreadCount: 3 })).toBe(true);
+  });
+
+  it('lays stored switches over the defaults and ignores anything that is not a boolean', () => {
+    expect(withDefaults({})).toEqual(DEFAULT_PREFS);
+    expect(withDefaults(null)).toEqual(DEFAULT_PREFS);
+    expect(withDefaults({ replies: false, events: 'no', other: true })).toEqual({
+      ...DEFAULT_PREFS,
+      replies: false,
+    });
   });
 });

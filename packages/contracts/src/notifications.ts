@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Id, Timestamp } from './common';
+import { Id, PageQuery, Timestamp } from './common';
 import { type NotificationPrefs, UserSummary } from './users';
 
 /**
@@ -36,6 +36,27 @@ export const NOTIFICATION_PREF: Record<
   announcement: 'announcements',
 };
 
+/** What each switch means until the person touches it (a missing key). */
+export const DEFAULT_PREFS: NotificationPrefs = {
+  approvals: true,
+  replies: true,
+  events: true,
+  announcements: true,
+  emailDigest: false,
+};
+
+/** Stored switches (possibly `{}`) laid over `DEFAULT_PREFS`. Non-boolean values are ignored. */
+export const withDefaults = (
+  stored: Readonly<Record<string, unknown>> | null | undefined,
+): NotificationPrefs => {
+  const out = { ...DEFAULT_PREFS };
+  for (const key of Object.keys(DEFAULT_PREFS) as (keyof NotificationPrefs)[]) {
+    const v = stored?.[key];
+    if (typeof v === 'boolean') out[key] = v;
+  }
+  return out;
+};
+
 export const Notification = z.object({
   id: Id,
   kind: NotificationKind,
@@ -50,8 +71,16 @@ export const Notification = z.object({
 });
 export type Notification = z.infer<typeof Notification>;
 
+/** `GET /notifications`: newest first, a page at a time (`cursor` from the last `nextCursor`). */
+export const NotificationQuery = PageQuery;
+export type NotificationQuery = z.input<typeof NotificationQuery>;
+
+/** One page of notifications, plus how many are unread across all pages (the bell's badge). */
 export const NotificationList = z.object({
   items: z.array(Notification),
+  /** Pass back as `cursor` for the next page; null on the last. */
+  nextCursor: z.string().nullable(),
+  /** Every unread notification the reader may see, not just those on this page. */
   unreadCount: z.number().int().nonnegative(),
 });
 export type NotificationList = z.infer<typeof NotificationList>;
