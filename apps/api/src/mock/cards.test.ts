@@ -316,4 +316,55 @@ describe('cards: class year (smoke test B7)', () => {
     const alum = await w.as('alumni_athlete');
     expect((await alum.put('/cards/me', { classYear: 1999 })).status).toBe(200);
   });
+
+  it('holds a resume’s class year to the same range, from reading to publishing', async () => {
+    const w = await world();
+    const thisYear = new Date().getFullYear();
+    const jordan = await w.as('athlete');
+    const read = (classYear: number) =>
+      jordan.post('/cards/me/resume', {
+        fileName: 'resume.pdf',
+        mimeType: 'application/pdf',
+        sizeBytes: 20_000,
+        text: `Major: Economics\nClass year: ${classYear}`,
+      });
+
+    // An old graduation year is left out of the reading, not offered and then refused.
+    const old = await read(2015);
+    expect(old.status).toBe(200);
+    expect(old.body.fields).not.toHaveProperty('classYear');
+    expect(old.body.needsReview).not.toContain('classYear');
+    expect(old.body.fields.major).toBe('Economics');
+
+    // A year in range is offered as usual.
+    const fine = await read(thisYear + 1);
+    expect(fine.body.fields.classYear).toBe(thisYear + 1);
+
+    // And a year typed over on the review screen is checked on confirm.
+    const confirm = await jordan.post('/cards/me/resume/confirm', {
+      draftId: fine.body.id,
+      fields: { classYear: 2015 },
+    });
+    expect(confirm.status).toBe(400);
+    expect(confirm.text).toContain('Class year should be between');
+
+    // An alum's resume keeps its year.
+    const alum = await w.as('alumni_athlete');
+    const theirs = await alum.post('/cards/me/resume', {
+      fileName: 'resume.pdf',
+      mimeType: 'application/pdf',
+      sizeBytes: 20_000,
+      text: 'Class year: 2015',
+    });
+    expect(theirs.body.fields.classYear).toBe(2015);
+  });
+
+  it('won’t publish a class year out of range that reached the draft some other way', () => {
+    const w = new MockWorld({ identitySearch: true, medicalCommunities: true });
+    const jordan = w.user(USERS.jordan.id)!;
+    w.profiles.drafts.set(jordan.id, { classYear: 2015 });
+    expect(publishCard(w, jordan, new Date().toISOString())).toMatch(/Class year should be/);
+    w.profiles.drafts.set(jordan.id, { classYear: new Date().getFullYear() + 1 });
+    expect(publishCard(w, jordan, new Date().toISOString())).toBeNull();
+  });
 });

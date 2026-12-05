@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { ClassYear, Id, PersonName, Timestamp } from './common';
 import { ContactDetails, ContactSharing, SharedContact } from './contacts';
 import { CARD_HEALTH_TEXT_MESSAGE, mentionsCondition } from './health-text';
+import type { Role } from './roles';
 import { TeamSummary } from './teams';
 
 export const REGIONS = ['northeast', 'midwest', 'south', 'west'] as const;
@@ -10,6 +11,20 @@ export type Region = z.infer<typeof Region>;
 
 /** The card has room for this many experience rows (PRD §4, TI-150). */
 export const MAX_EXPERIENCE_ENTRIES = 3;
+
+/** Current athletes graduate this year or within the next six; alumni keep the full range. */
+export const CURRENT_CLASS_YEARS_AHEAD = 6;
+
+/**
+ * Why `year` can't be `role`'s class year, or null. Checked wherever a class year reaches the card
+ * (saving, a resume reading, confirming it, publishing) and in the app before it's sent.
+ */
+export const classYearProblem = (role: Role, year: number, now = new Date()): string | null => {
+  if (role !== 'athlete') return null;
+  const first = now.getFullYear();
+  const last = first + CURRENT_CLASS_YEARS_AHEAD;
+  return year < first || year > last ? `Class year should be between ${first} and ${last}.` : null;
+};
 
 /**
  * One experience row on the card: "Analytics Intern · Lumen Logistics · Summer 2026". Plain text

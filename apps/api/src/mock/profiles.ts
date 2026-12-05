@@ -4,6 +4,7 @@ import {
   CARD_HEALTH_TEXT_MESSAGE,
   CardFields,
   CardFieldsInput,
+  classYearProblem,
   type CardVersion,
   type ChildProfile,
   consentFlags,
@@ -323,6 +324,9 @@ export const publishCard = (world: MockWorld, u: MockUser, now: string): string 
       ? missing.message
       : `Check ${String(missing?.path[0] ?? 'your card')} before publishing.`;
   }
+  // A class year from before this rule (or any other way in) can't publish either.
+  const yearProblem = classYearProblem(u.role, parsed.data.classYear);
+  if (yearProblem) return yearProblem;
   const card: MockCard = existing ?? {
     face: {
       id: world.newId(),

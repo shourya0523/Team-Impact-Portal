@@ -5,6 +5,7 @@ import { useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import {
   CARD_HEALTH_TEXT_MESSAGE,
+  classYearProblem,
   MAX_EXPERIENCE_ENTRIES,
   REGIONS,
   UpdateCardRequest,
@@ -185,6 +186,7 @@ function Editor({
   const [experience, setExperience] = useState<ExperienceEntry[]>(() => [
     ...(initial.experience ?? []),
   ]);
+  const { role } = useRole();
   const [issues, setIssues] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -237,6 +239,14 @@ function Editor({
     if (health.length > 0) {
       setIssues(Object.fromEntries(health.map((i) => [String(i.path[0]), i.message])));
       setError(CARD_HEALTH_TEXT_MESSAGE);
+      return;
+    }
+    // The class year a current athlete can have (this year to six ahead), shown on its field.
+    const yearProblem =
+      role && request.classYear !== undefined ? classYearProblem(role, request.classYear) : null;
+    if (yearProblem) {
+      setIssues({ classYear: yearProblem });
+      setError(yearProblem);
       return;
     }
     setBusy(true);

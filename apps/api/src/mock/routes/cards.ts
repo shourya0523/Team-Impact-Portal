@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   CardExport,
   CardVersion,
+  classYearProblem,
   ConfirmResumeRequest,
   MyCardState,
   RESUME_UPLOAD_LIMITS,
@@ -21,14 +22,36 @@ import {
   publishCard,
   unpublishCard,
 } from '../profiles';
+import type { MockUser } from '../fixtures';
 import type { MockWorld } from '../world';
 import { httpError, type Guards } from './context';
 
 /** Real resume reads (with a file) per athlete per hour. */
 export const RESUME_READS_PER_HOUR = 10;
 
-/** Current athletes graduate this year or within the next six; alumni keep the wide range. */
-export const CURRENT_CLASS_YEARS_AHEAD = 6;
+/** Refuses a class year the athlete can't have (smoke test B7), wherever it's sent. */
+const checkClassYear = (u: MockUser, year: number | undefined) => {
+  const problem = year === undefined ? null : classYearProblem(u.role, year);
+  if (problem) throw httpError(400, problem);
+};
+
+/**
+ * A resume's class year that the athlete couldn't save (an old graduation year on a current
+ * athlete's resume, say) is left out of the reading rather than offered and then refused.
+ */
+const withoutBadClassYear = (x: ResumeExtraction, u: MockUser): ResumeExtraction => {
+  const year = x.fields.classYear;
+  if (year === undefined || !classYearProblem(u.role, year)) return x;
+  const fields = { ...x.fields };
+  delete fields.classYear;
+  const keep = (k: string) => k !== 'classYear';
+  return {
+    ...x,
+    fields,
+    needsReview: x.needsReview.filter(keep),
+    check: x.check.filter(keep),
+  };
+};
 
 /**
  * The athlete's own Impact Card: draft, resume upload and review, publish, history, export.
@@ -68,18 +91,7 @@ export const registerCardRoutes = (
     { schema: { body: UpdateCardRequest, response: { 200: MyCardState } } },
     async (request) => {
       const u = athlete(request);
-      const year = request.body.classYear;
-      const thisYear = new Date().getFullYear();
-      if (
-        u.role === 'athlete' &&
-        year !== undefined &&
-        (year < thisYear || year > thisYear + CURRENT_CLASS_YEARS_AHEAD)
-      ) {
-        throw httpError(
-          400,
-          `Class year should be between ${thisYear} and ${thisYear + CURRENT_CLASS_YEARS_AHEAD}.`,
-        );
-      }
+      checkClassYear(u, request.body.classYear);
       const draft = { ...world.profiles.drafts.get(u.id), ...request.body };
       world.profiles.drafts.set(u.id, draft);
       return myCardState(world, u);
@@ -153,6 +165,7 @@ export const registerCardRoutes = (
       } else {
         extraction = extractResume(world, fileName, text, now());
       }
+      extraction = withoutBadClassYear(extraction, u);
       world.profiles.resumes.set(u.id, extraction);
       return extraction;
     },
@@ -168,6 +181,7 @@ export const registerCardRoutes = (
       if (!pending || pending.id !== request.body.draftId) {
         throw httpError(404, 'No resume waiting for review');
       }
+      checkClassYear(u, request.body.fields.classYear);
       world.profiles.resumes.delete(u.id);
       world.profiles.drafts.set(u.id, {
         ...world.profiles.drafts.get(u.id),
