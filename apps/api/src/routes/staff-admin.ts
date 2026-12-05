@@ -52,6 +52,7 @@ import {
   mergeRefusal,
   removalRefusal,
   resendCooldownRefusal,
+  teamCommunityName,
 } from '../policy';
 import type { ZodApp } from '../zod';
 import { actorOf, httpError } from './context';
@@ -575,11 +576,12 @@ export const registerStaffAdminRoutes = (app: ZodApp, deps: RealRouteDeps): void
             status: 'invited',
           })
           .returning();
-        // The team's private community comes with it (PRD §5).
+        // The team's private community comes with it (PRD §5). `ensureTeamCommunity`
+        // (team-rows.ts) still makes one on first member for a team that somehow has none.
         await tx.insert(communities).values({
           kind: 'team',
           teamId: team!.id,
-          name: `${college.name} ${b.name}`,
+          name: teamCommunityName(college.name, b.name),
           about: 'The team, its families and coaches.',
           status: 'approved',
         });
