@@ -142,6 +142,11 @@ export const registerSessionRoutes = (app: ZodApp, { db, guards }: RealRouteDeps
           })
           .where(eq(users.id, u.id));
       }
+      if (firstName !== undefined || lastName !== undefined) {
+        // TODO(real-api): call renameCardDraft after rename (profiles-cards branch). Once
+        // `routes/cards.ts` exports it: `await renameCardDraft(db, u.id, { firstName, lastName })`,
+        // so a name waiting in an unpublished card draft follows the account's new name.
+      }
       return me(u.id);
     },
   );
