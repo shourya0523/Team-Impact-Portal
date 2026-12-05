@@ -11,17 +11,19 @@ runs on the database.
 
 Better Auth serves everything under `/api/auth`. The ones the apps use:
 
-| Call                                    | What it does                                                                                                                                                                                       |
-| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /api/auth/sign-up/email`          | Create an account. Body: `email`, `password` (12+ characters), `name` (first name), `lastName`, `accountType`, `birthDate` (`YYYY-MM-DD`), `acceptTerms: true`, and for teens `parentAgreed: true` |
-| `GET /api/auth/verify-email?token=…`    | The emailed link. Verifies, then redirects to the app or portal's `/verified` page                                                                                                                 |
-| `POST /api/auth/sign-in/email`          | `email`, `password`. Sets the session cookie                                                                                                                                                       |
-| `POST /api/auth/sign-out`               | Ends this session                                                                                                                                                                                  |
-| `GET /api/auth/get-session`             | Who is signed in (null if nobody)                                                                                                                                                                  |
-| `POST /api/auth/request-password-reset` | `email`, `redirectTo`. Always answers 200                                                                                                                                                          |
-| `POST /api/auth/reset-password`         | `token`, `newPassword`. Signs out every device                                                                                                                                                     |
-| `POST /api/auth/change-password`        | Signed in: `currentPassword`, `newPassword`                                                                                                                                                        |
-| `POST /api/auth/revoke-sessions`        | Signed in: sign out on every device (`revoke-other-sessions` keeps this one)                                                                                                                       |
+| Call                                      | What it does                                                                                                                                                                                                                                                                                                      |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/auth/sign-up/email`            | Create an account. Body: `email`, `password` (12+ characters), `name` (first name), `lastName`, `accountType`, `birthDate` (`YYYY-MM-DD`), `acceptTerms: true`, and for teens `parentAgreed: true`                                                                                                                |
+| `GET /api/auth/verify-email?token=…`      | The emailed link. Verifies, then redirects to the app or portal's `/verified` page                                                                                                                                                                                                                                |
+| `POST /api/auth/sign-in/email`            | `email`, `password`. Sets the session cookie                                                                                                                                                                                                                                                                      |
+| `POST /api/auth/sign-in/social`           | Google or Apple, when configured (see "Google and Sign in with Apple"). Body: `provider` (`google` or `apple`), `callbackURL`, `errorCallbackURL`; to create an account also `requestSignUp: true` and the sign-up answers; the native Apple flow sends `idToken: { token, nonce }` instead of getting a URL back |
+| `GET /api/auth/callback/google`, `/apple` | Where the provider sends the person back (Apple posts a form; it is turned into this GET). Not called by the apps                                                                                                                                                                                                 |
+| `POST /api/auth/sign-out`                 | Ends this session                                                                                                                                                                                                                                                                                                 |
+| `GET /api/auth/get-session`               | Who is signed in (null if nobody)                                                                                                                                                                                                                                                                                 |
+| `POST /api/auth/request-password-reset`   | `email`, `redirectTo`. Always answers 200                                                                                                                                                                                                                                                                         |
+| `POST /api/auth/reset-password`           | `token`, `newPassword`. Signs out every device                                                                                                                                                                                                                                                                    |
+| `POST /api/auth/change-password`          | Signed in: `currentPassword`, `newPassword`                                                                                                                                                                                                                                                                       |
+| `POST /api/auth/revoke-sessions`          | Signed in: sign out on every device (`revoke-other-sessions` keeps this one)                                                                                                                                                                                                                                      |
 
 Errors come back as `{ code, message }`. The codes the apps should handle:
 
@@ -30,6 +32,7 @@ Errors come back as `{ code, message }`. The codes the apps should handle:
 - `ACCOUNT_SUSPENDED` (403).
 - `INVALID_EMAIL_OR_PASSWORD` (401): the same for a wrong password and an unknown email.
 - `INVALID_REDIRECT` (400): a `callbackURL` or `redirectTo` outside our API, portal and app.
+- `SIGNUP_REFUSED` can also come back on a social sign-in's callback, as `?error=SIGNUP_REFUSED&error_description=…` on the `errorCallbackURL` (no `field` there: a recruiter's company or an unverified provider email are only known at that point). `account_not_linked`, `signup_disabled` and `ACCOUNT_SUSPENDED` arrive the same way.
 - `INVALID_TOKEN` (400): a reset link that is unknown, expired or already used.
 
 ## Rules we add (PRD §2, §3, §9)
@@ -44,6 +47,7 @@ themselves are in `signup-rules.ts`:
 - Recruiters: an adult on a work email whose domain (or a parent domain) staff registered for an
   active company. The account is linked to that company (`users.org_id`).
 - Consent: `terms` (and `parent_agreed` for teens) go into `consent_records` with the terms version.
+- Google and Apple sign-up follow the same rules (below): the answers are checked twice, and nothing is stored when either check refuses.
 - Account type, birth date, `status` and `org_id` are server-owned: no request can set them
   directly or change them later. Sign-up sends `accountType` and `birthDate`, which the hook checks
   and copies in.
@@ -51,13 +55,69 @@ themselves are in `signup-rules.ts`:
 Sign-in and every request also check the account: a suspended or deleted account, or a recruiter
 whose company is suspended, is refused at once. A deleted account reads as "no such account".
 
+## Google and Sign in with Apple
+
+Both are optional: a provider is served only when its settings are present (Settings, below).
+Without them `/sign-in/social` answers 404 and a callback only redirects to Better Auth's error page.
+
+**Signing in** with an existing account works from any screen: `POST /sign-in/social` with `provider`
+and `callbackURL`. If the provider's email is verified and matches an account whose own email is
+verified, the provider is linked to it (no second account). A provider that doesn't vouch for the
+email, or an account whose email was never verified, is refused (`account_not_linked`). Suspended or
+deleted accounts, and recruiters of a suspended company, are refused exactly as with a password.
+
+**Creating an account** only happens through onboarding. The app asks birth date first (under-13s are
+sent away before anything is stored), then role or a teen's parent agreement, and "Continue with
+Google/Apple" is an option on the last step. That request carries `requestSignUp: true` and the same
+answers as email sign-up (`accountType`, `birthDate`, `acceptTerms`, `parentAgreed`):
+
+1. **When the request arrives** (a Better Auth `hooks.before` in `auth.ts`): `checkSelfSignup` runs on the
+   answers, with the email-based rules skipped (the email isn't known yet). A refusal is the usual
+   `SIGNUP_REFUSED` with its `field`, before the person is sent to the provider. If they pass, they are
+   attached with `addOAuthServerContext`, so they ride the signed OAuth state across the redirect.
+   `additionalData` is never read: a client can put anything there.
+2. **When the account is created** (`databaseHooks.user.create.before`): the answers are read from the
+   server context (redirect flow) or from the request body (native Apple ID token, where the account is
+   made in the same request), and the FULL `checkSelfSignup` runs with the provider's real email,
+   including the recruiter company-domain check. No answers, or answers that don't parse, means no
+   account and nothing stored. The provider must also say the email is verified (exactly `true`; Apple's
+   string `"true"` counts). Consent records are written as for email sign-up.
+
+Notes:
+
+- Apple's private-relay addresses (`@privaterelay.appleid.com`) work for athletes, parents and so on, and
+  never pass the recruiter company check, which is intended.
+- Apple sends the name only on a person's first sign-in. It is used to create the account (first word
+  is the first name, the rest the last name); later sign-ins never need it. With no name at all, the
+  first name falls back to the start of the email address and the app should ask for the real one.
+- Google gives `given_name` and `family_name`.
+- Provider tokens are stored encrypted in `auth_accounts`. Linking uses Better Auth's defaults
+  (`trustedProviders` is deliberately empty: a "trusted" provider would link even without a verified email).
+- Web: Google returns by GET. Apple returns a cross-site `form_post` POST (its cookies aren't sent, so
+  the Lax state cookie is missing); Better Auth re-issues it as a GET to itself, which does carry them.
+  The API accepts the form body for that (`routes.ts`) and trusts `https://appleid.apple.com` as an origin.
+- Native: Apple on iOS posts the ID token from `expo-apple-authentication` (`idToken: { token, nonce }`,
+  audience `APPLE_APP_BUNDLE_ID`). Android and web Google use the redirect flow through Better Auth's
+  `expo-authorization-proxy`, which `routes.ts` limits to Google's and Apple's sign-in pages.
+- **App Review (guideline 4.8):** an iOS app that offers Google must offer Sign in with Apple too. Don't
+  ship Google in the iOS app without Apple (configured and working) next to it.
+
+Provider setup: Google, an OAuth client with authorized redirect URI `<API_URL>/api/auth/callback/google`.
+Apple, a Services ID with return URL `<API_URL>/api/auth/callback/apple` and a Sign in with Apple key
+(`.p8`); the app's bundle id for the native flow.
+
+**Apple's client secret** is a JWT signed with the `.p8` key, and Apple lets it live at most 6 months.
+Nothing needs rotating by hand: the API signs a 30-day secret itself and mints a new one weekly while it
+runs. What does need care is the key: keep `APPLE_PRIVATE_KEY` in the platform secret store, and if the
+key is revoked or replaced in the Apple developer account, update `APPLE_KEY_ID` and `APPLE_PRIVATE_KEY`.
+
 ## What else protects it
 
 - **Passwords**: argon2id (64 MiB, 3 passes, 4 lanes), salted and one-way, stored in
   `auth_accounts.password`. 12 to 128 characters.
 - **Only the endpoints we use are on.** Better Auth's update-user, change-email, delete-user,
-  revoke-session, update-session and the social sign-in endpoints are switched off
-  (`disabledPaths`). Profile edits and account deletion are our own routes, with our rules
+  revoke-session and update-session are switched off, as are link-social and the other social account
+  endpoints (`disabledPaths`). Social sign-in and its callback are on only when Google or Apple is configured. Profile edits and account deletion are our own routes, with our rules
   (account deletion: `docs/account-deletion.md`).
 - **No session token ever appears in a response body**, only in the HttpOnly cookie, so a script
   injected into a page can't read it. The Expo client stores the session from the Set-Cookie header.
@@ -94,12 +154,15 @@ stand-in on the real API.
 ## Settings
 
 See `.env.example`: `API_URL`, `PORTAL_URL`, `ATHLETE_APP_URL`, `SMTP_URL`, `MAIL_FROM`,
-`TRUST_PROXY` (1 on DigitalOcean App Platform, 0 when the API is reached directly), plus the
+`GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, `APPLE_CLIENT_ID` (the Services ID),
+`APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` (the `.p8` text; `\n` is accepted for newlines) and
+optionally `APPLE_APP_BUNDLE_ID`, `TRUST_PROXY` (1 on DigitalOcean App Platform, 0 when the API is reached directly), plus the
 existing `SESSION_SECRET`, which signs cookies and tokens. Without `SMTP_URL`, emails (links
 included) print in the API log, so the log mailer is for development only. Production refuses to
 start without `SMTP_URL`, `API_URL`, `PORTAL_URL` or `ATHLETE_APP_URL`, so emailed links can't
 point at localhost, and without `TRUST_PROXY` set to 1 or more, so the rate limits don't treat every
 caller as the proxy's one IP.
+Setting only part of a provider (say a Google client ID without its secret) stops the API at startup.
 
 ## Trade-offs to know
 
@@ -115,4 +178,6 @@ caller as the proxy's one IP.
 - The apps' sign-in, verify and reset screens, wired to Better Auth's clients
 - Coach invite acceptance (TI-149) and a staff-creation script
 - Choosing an email provider (`SMTP_URL`), and SPF/DKIM for the sending domain
+- Sign-in screens for Google and Apple in the athlete app and portal, and Apple credentials from the
+  Apple developer account (Services ID, key)
 - Phone sign-in and the school-plus-personal email idea, if they're in for the pilot

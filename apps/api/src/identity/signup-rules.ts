@@ -38,7 +38,12 @@ export interface SignupInput {
   accountType: unknown;
   /** `YYYY-MM-DD`. */
   birthDate: unknown;
-  email: string;
+  /**
+   * The address being signed up. Omitted when it isn't known yet (a social sign-in is checked
+   * when the request arrives, before the provider says whose address it is): the email-based
+   * rules are then skipped here and run again once the provider's email is known.
+   */
+  email?: string;
   acceptTerms: unknown;
   /** Teens only: the terms confirm a parent or guardian agreed (PRD §3, T1). */
   parentAgreed: unknown;
@@ -99,7 +104,11 @@ export const checkSelfSignup = (
     return refuse('accountType', 'The teammate account is for 13 to 17 year olds.');
   }
 
-  if (input.accountType === 'recruiter' && isPersonalEmailDomain(emailDomain(input.email))) {
+  if (
+    input.accountType === 'recruiter' &&
+    input.email !== undefined &&
+    isPersonalEmailDomain(emailDomain(input.email))
+  ) {
     return refuse('email', 'Personal email addresses can’t be used. Use your work email.');
   }
   return null;

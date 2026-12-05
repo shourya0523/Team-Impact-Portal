@@ -113,4 +113,20 @@ describe('env', () => {
       loadEnv({ MOCK_API: '1', MODERATION_HOLD_AT: '0.9', MODERATION_BLOCK_AT: '0.5' }),
     ).toThrow(/MODERATION_HOLD_AT/);
   });
+
+  it('serves Google and Apple only when each is fully set', () => {
+    const env = loadEnv({ MOCK_API: '1' });
+    expect(env.GOOGLE_CLIENT_ID).toBeUndefined();
+    expect(env.APPLE_CLIENT_ID).toBeUndefined();
+    expect(() => loadEnv({ MOCK_API: '1', GOOGLE_CLIENT_ID: 'id' })).toThrow(
+      /GOOGLE_CLIENT_SECRET/,
+    );
+    expect(() => loadEnv({ MOCK_API: '1', APPLE_CLIENT_ID: 'id', APPLE_TEAM_ID: 't' })).toThrow(
+      /APPLE_KEY_ID/,
+    );
+    expect(
+      loadEnv({ MOCK_API: '1', GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'secret' })
+        .GOOGLE_CLIENT_SECRET,
+    ).toBe('secret');
+  });
 });

@@ -43,6 +43,17 @@ const EnvSchema = z
     // IP, so it must come from our proxy, not from a header anyone can send. 0 when reached directly.
     // Required in production (see below).
     TRUST_PROXY: z.coerce.number().int().min(0).optional(),
+    // Google sign-in (OAuth client from Google Cloud). Served only when both are set.
+    GOOGLE_CLIENT_ID: z.string().min(1).optional(),
+    GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
+    // Sign in with Apple. Served only when the four are set. The Services ID is the web client; the
+    // bundle id (optional) is the audience of the iOS app's own ID tokens. The client secret Apple
+    // wants is a JWT the API signs with the .p8 key itself, so there is nothing to rotate.
+    APPLE_CLIENT_ID: z.string().min(1).optional(),
+    APPLE_TEAM_ID: z.string().min(1).optional(),
+    APPLE_KEY_ID: z.string().min(1).optional(),
+    APPLE_PRIVATE_KEY: z.string().min(1).optional(),
+    APPLE_APP_BUNDLE_ID: z.string().min(1).optional(),
     FLAG_IDENTITY_SEARCH: z.stringbool().default(true),
     FLAG_MEDICAL_COMMUNITIES: z.stringbool().default(true),
     // Private bucket for uploads (TI-111): DigitalOcean Spaces in staging and production.
@@ -96,6 +107,23 @@ const EnvSchema = z
     }
     if (!env.SESSION_SECRET && (!env.MOCK_API || env.NODE_ENV === 'production')) {
       ctx.addIssue({ code: 'custom', path: ['SESSION_SECRET'], message: 'Required' });
+    }
+    // Half a provider's settings is a mistake worth failing on, not a provider quietly left off.
+    for (const group of [
+      ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'],
+      ['APPLE_CLIENT_ID', 'APPLE_TEAM_ID', 'APPLE_KEY_ID', 'APPLE_PRIVATE_KEY'],
+    ] as const) {
+      if (group.some((key) => env[key]) && !group.every((key) => env[key])) {
+        for (const key of group) {
+          if (!env[key]) {
+            ctx.addIssue({
+              code: 'custom',
+              path: [key],
+              message: `Required when any of ${group.join(', ')} is set`,
+            });
+          }
+        }
+      }
     }
     if (env.MODERATION_HOLD_AT > env.MODERATION_BLOCK_AT) {
       ctx.addIssue({

@@ -9,6 +9,7 @@ import { buildApp } from './app';
 import type { Db } from './db/client';
 import * as schema from './db/schema';
 import { createMemoryMailer } from './identity/mailer';
+import { DB_TIMEOUT_MS } from './test/db';
 import { freshTestDatabase } from './test/database';
 
 const PORTAL = 'http://localhost:5173';
@@ -39,7 +40,7 @@ beforeAll(async () => {
     const user = await app.authenticate(request);
     return user ?? reply.status(401).send({ error: 'unauthenticated' });
   });
-});
+}, DB_TIMEOUT_MS);
 afterAll(async () => {
   await app.close();
   await closeDb();

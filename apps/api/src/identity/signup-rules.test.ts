@@ -110,6 +110,19 @@ describe('sign-up rules: account types and terms', () => {
     // Other account types may use any address.
     expect(check({ email: 'maya@gmail.com' })).toBeNull();
   });
+
+  it('skips the email rules when the address isn’t known yet, and keeps every other rule', () => {
+    // A social sign-up is checked before the provider says whose address it is.
+    expect(check({ accountType: 'recruiter', email: undefined })).toBeNull();
+    expect(check({ accountType: 'recruiter', email: undefined, acceptTerms: false })).toMatchObject(
+      {
+        field: 'acceptTerms',
+      },
+    );
+    expect(check({ email: undefined, birthDate: bornYearsAgo(10) })).toMatchObject({
+      field: 'birthDate',
+    });
+  });
 });
 
 describe('sign-up rules: company domains', () => {
