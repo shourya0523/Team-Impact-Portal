@@ -24,7 +24,19 @@ import {
 } from '@team-impact/contracts';
 import { eventRow } from '../events-log';
 import { holdEverything, type Screen } from '../moderation';
-import { teenOutsideTeam } from '../policy';
+import {
+  decidesJoins,
+  DECIDE_REFUSED,
+  findableProblem,
+  homeFeedName,
+  inFeedScope,
+  inTeamImpact,
+  joinOutcome,
+  namesCreator,
+  NO_SUCH_REQUEST,
+  seesModerated,
+  teenOutsideTeam,
+} from '../policy';
 import { COMMENTS, DEFAULT_PREFS } from './activity';
 import type { MockComment, MockDevice, MockNotification, MockPush, MockRsvp } from './activity';
 import * as fx from './fixtures';
@@ -194,7 +206,7 @@ export class MockWorld {
       return m ? { joinedAt: m.joinedAt } : null;
     }
     // Everyone but recruiters belongs to Team Impact's community; recruiters only read it.
-    if (c.kind === 'team_impact') return u.role === 'recruiter' ? null : { joinedAt: u.createdAt };
+    if (c.kind === 'team_impact') return inTeamImpact(u.role) ? { joinedAt: u.createdAt } : null;
     const m = c.members.find((cm) => cm.userId === u.id);
     return m
       ? { joinedAt: m.joinedAt, recruiterSearchOptIn: m.recruiterSearchOptIn ?? false }
@@ -203,7 +215,7 @@ export class MockWorld {
 
   private memberCount = (c: MockCommunity) => {
     if (c.kind === 'team') return this.teamMembers.filter((m) => m.teamId === c.teamId).length;
-    if (c.kind === 'team_impact') return this.users.filter((u) => u.role !== 'recruiter').length;
+    if (c.kind === 'team_impact') return this.users.filter((u) => inTeamImpact(u.role)).length;
     return c.members.length;
   };
 
@@ -234,7 +246,7 @@ export class MockWorld {
       case 'medical': {
         // Only the creator is told it's theirs: the creator is always a member (PRD §5).
         const made = this.userMade(c, u);
-        const createdBy = c.createdById === u.id ? made.createdBy : null;
+        const createdBy = namesCreator(c, u.id) ? made.createdBy : null;
         return { ...base, kind: 'medical', ...made, createdBy, myMembership: joined };
       }
       case 'interest':
@@ -302,7 +314,7 @@ export class MockWorld {
    * their own report hides.
    */
   private canSeePost = (p: MockPost, c: MockCommunity, u: MockUser) =>
-    (p.moderation === 'approved' || (p.moderation === 'in_review' && p.authorId === u.id)) &&
+    seesModerated(p, u.id) &&
     !this.teenOutsideTeam(p.authorId, c) &&
     !hiddenFor(this, u, p);
 
@@ -422,11 +434,8 @@ export class MockWorld {
    */
   feedPage = (u: MockUser, { scope = 'all', ...request }: PageRequest & { scope?: FeedScope }) => {
     const home = this.homeCommunities(u);
-    const inScope =
-      scope === 'all'
-        ? home
-        : new Map([...home].filter(([, c]) => (c.kind === 'team') === (scope === 'team')));
-    return this.pageIn(inScope, u, scope === 'all' ? 'home' : `home:${scope}`, request);
+    const inScope = new Map([...home].filter(([, c]) => inFeedScope(scope, c.kind)));
+    return this.pageIn(inScope, u, homeFeedName(scope), request);
   };
 
   /** One page of a community's own feed: empty for anyone who doesn't read it. */
@@ -448,30 +457,31 @@ export class MockWorld {
    * already in Team Impact's. Returns an error message, or null on success.
    */
   join = (c: MockCommunity, u: MockUser): string | null => {
-    if (c.kind !== 'interest' && c.kind !== 'medical')
-      return 'This community can’t be joined directly';
-    if (!can(actorOf(this, u), 'community.join', { kind: c.kind }) || c.moderation !== 'approved') {
-      return 'You can’t join this community';
+    const isMember =
+      (c.kind === 'interest' || c.kind === 'medical') && c.members.some((m) => m.userId === u.id);
+    const outcome = joinOutcome(
+      { kind: c.kind, moderation: c.moderation, private: 'private' in c && c.private },
+      u.role,
+      isMember,
+    );
+    if ('error' in outcome) return outcome.error;
+    if (c.kind !== 'interest' && c.kind !== 'medical') return null;
+    if (outcome.action === 'request' && !c.requests.some((r) => r.userId === u.id)) {
+      c.requests.push({ userId: u.id, requestedAt: new Date().toISOString() });
+    } else if (outcome.action === 'join') {
+      c.members.push({
+        userId: u.id,
+        joinedAt: new Date().toISOString(),
+        recruiterSearchOptIn: false,
+      });
     }
-    if (c.members.some((m) => m.userId === u.id)) return null;
-    if (c.private) {
-      // A request the creator approves, like a team's join request.
-      if (!c.requests.some((r) => r.userId === u.id)) {
-        c.requests.push({ userId: u.id, requestedAt: new Date().toISOString() });
-      }
-      return null;
-    }
-    c.members.push({
-      userId: u.id,
-      joinedAt: new Date().toISOString(),
-      recruiterSearchOptIn: false,
-    });
     return null;
   };
 
   /** Requests waiting on a private community's creator; null if `u` isn't the creator. */
   communityJoinRequests = (c: MockCommunity, u: MockUser) => {
-    if ((c.kind !== 'interest' && c.kind !== 'medical') || c.createdById !== u.id) return null;
+    if (c.kind !== 'interest' && c.kind !== 'medical') return null;
+    if (!decidesJoins(c, u.id)) return null;
     return c.requests.map((r) => ({
       user: fx.summaryOf(this.user(r.userId)!),
       requestedAt: r.requestedAt,
@@ -485,11 +495,10 @@ export class MockWorld {
     userId: string,
     decision: 'approve' | 'decline',
   ): string | null => {
-    if ((c.kind !== 'interest' && c.kind !== 'medical') || c.createdById !== u.id) {
-      return 'Only the creator decides who joins';
-    }
+    if (c.kind !== 'interest' && c.kind !== 'medical') return DECIDE_REFUSED;
+    if (!decidesJoins(c, u.id)) return DECIDE_REFUSED;
     const request = c.requests.find((r) => r.userId === userId);
-    if (!request) return 'No such request';
+    if (!request) return NO_SUCH_REQUEST;
     c.requests = c.requests.filter((r) => r !== request);
     if (decision === 'approve') {
       c.members.push({ userId, joinedAt: new Date().toISOString(), recruiterSearchOptIn: false });
@@ -502,14 +511,15 @@ export class MockWorld {
    * official interest communities only, for athletes with a published card. Changes nothing, so a
    * batch can be checked in full before any of it is applied.
    */
-  findableProblem = (c: MockCommunity, u: MockUser, findable: boolean): string | null => {
-    if (c.kind !== 'interest' || !c.official)
-      return 'Only official communities can make you findable';
-    if (!c.members.some((m) => m.userId === u.id)) return 'Join the community first';
-    const card = this.cards.find((k) => k.face.athleteId === u.id);
-    if (findable && !card?.visibility.published) return 'Publish your Impact Card first';
-    return null;
-  };
+  findableProblem = (c: MockCommunity, u: MockUser, findable: boolean): string | null =>
+    findableProblem(
+      { kind: c.kind, official: c.kind === 'interest' && c.official },
+      {
+        isMember: c.members.some((m) => m.userId === u.id),
+        cardPublished: !!this.cards.find((k) => k.face.athleteId === u.id)?.visibility.published,
+      },
+      findable,
+    );
 
   /** Sets the opt-in and records the change. Returns `findableProblem`'s error, or null. */
   setFindable = (c: MockCommunity, u: MockUser, findable: boolean): string | null => {
@@ -531,9 +541,7 @@ export class MockWorld {
     const readable = this.homeCommunities(u);
     return this.events
       .filter((e) => readable.has(e.communityId))
-      .filter(
-        (e) => e.moderation === 'approved' || (e.moderation === 'in_review' && e.hostId === u.id),
-      )
+      .filter((e) => seesModerated({ moderation: e.moderation, authorId: e.hostId }, u.id))
       .filter(
         (e) => !hiddenFor(this, u, { id: e.id, authorId: e.hostId, communityId: e.communityId }),
       )

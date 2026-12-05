@@ -7,8 +7,14 @@ import type {
   RegisterDeviceRequest,
   RsvpStatus,
 } from '@team-impact/contracts';
-import { NOTIFICATION_PREF } from '@team-impact/contracts';
 import { ALLOWED, type ScreenInput, type Verdict } from '../moderation';
+import {
+  joinApprovedNotice,
+  prefersNotification,
+  seesModerated,
+  silencedByBlock as silencedByBlockRule,
+  skipsScreening,
+} from '../policy';
 import { id, summaryOf, USERS } from './fixtures';
 import type { MockCommunity, MockPost, MockUser } from './fixtures';
 import { blockedBetween, hiddenFor } from './safety';
@@ -114,7 +120,7 @@ type Target = CreateReportRequest['target'];
  * is never sent out and always publishes at once.
  */
 export const screenNew = (world: MockWorld, author: MockUser, input: ScreenInput) =>
-  author.role === 'staff' ? Promise.resolve(ALLOWED) : world.screen(input);
+  skipsScreening(author.role) ? Promise.resolve(ALLOWED) : world.screen(input);
 
 const STATUS_OF = { allow: 'approved', hold: 'in_review', block: 'removed' } as const;
 
@@ -173,17 +179,13 @@ export const canReceive = (world: MockWorld, userId: string, communityId: string
 };
 
 /**
- * Kinds that are about another person's own activity, so a block between the reader and that
- * person silences them (PRD §9). Join approvals, warnings and announcements still arrive: those
- * are about the reader's account, not the other person's content (and staff can't be blocked).
+ * Whether a block between the reader and the actor silences this notification (rule:
+ * `silencedByBlock` in src/policy). Join approvals, warnings and announcements still arrive.
  */
-const SILENCED_BY_BLOCKS: ReadonlySet<NotificationKind> = new Set(['reply', 'event']);
-
-/** Whether a block between the reader and the actor silences this notification. */
 export const silencedByBlock = (
   world: MockWorld,
   n: Pick<MockNotification, 'userId' | 'kind' | 'actorId'>,
-) => SILENCED_BY_BLOCKS.has(n.kind) && !!n.actorId && blockedBetween(world, n.userId, n.actorId);
+) => silencedByBlockRule(n.kind, !!n.actorId && blockedBetween(world, n.userId, n.actorId));
 
 /** True when push text must not say anything about the community. Unknown counts as discreet. */
 const isDiscreet = (world: MockWorld, communityId: string) => {
@@ -206,7 +208,7 @@ export const notify = (
   { push = true }: NotifyOptions = {},
 ) => {
   // Staff warnings always arrive; every other kind follows the reader's switch.
-  if (n.kind !== 'warning' && !prefsOf(world, n.userId)[NOTIFICATION_PREF[n.kind]]) return;
+  if (!prefersNotification(n.kind, prefsOf(world, n.userId))) return;
   // Nothing about someone the reader blocked (or who blocked them).
   if (silencedByBlock(world, n)) return;
   const stored: MockNotification = {
@@ -242,9 +244,7 @@ export const notifyJoinApproved = (
     userId,
     kind: 'join_approved',
     // A medical community's creator stays unnamed, even to the member they let in (PRD §5).
-    ...(c.kind === 'medical'
-      ? { actorId: null, text: `Your request to join ${c.name} was approved` }
-      : { actorId: approver.id, text: `${name(approver)} let you into ${c.name}` }),
+    ...joinApprovedNotice(c, approver),
     target: { kind: 'community', id: c.id },
     communityId: c.id,
   });
@@ -403,8 +403,7 @@ export const commentsFor = (world: MockWorld, postId: string, u: MockUser): Comm
     world.comments
       .filter(
         (k) =>
-          k.postId === postId &&
-          (k.moderation === 'approved' || (k.moderation === 'in_review' && k.authorId === u.id)),
+          k.postId === postId && seesModerated(k, u.id),
       )
       .filter((k) => !world.teenOutsideTeam(k.authorId, c))
       // Blocks and the viewer's own reports hide comments too (./safety.ts).

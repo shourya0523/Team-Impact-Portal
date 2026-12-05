@@ -8,6 +8,7 @@ import {
   NewEventRequest,
   RsvpRequest,
 } from '@team-impact/contracts';
+import { listsAttendee, seesModerated } from '../../policy';
 import type { ZodApp } from '../../zod';
 import { BLOCKED_MESSAGE, screenNew, settleScreen, statusOf } from '../activity';
 import { summaryOf } from '../fixtures';
@@ -25,8 +26,7 @@ export const registerEventRoutes = (app: ZodApp, world: MockWorld, { viewer }: G
     const e = world.events.find((x) => x.id === eventId);
     const c = e && world.communities.find((x) => x.id === e.communityId);
     if (!e || !c || !world.readsCommunity(c, u)) throw httpError(404, 'No such event');
-    const visible =
-      e.moderation === 'approved' || (e.moderation === 'in_review' && e.hostId === u.id);
+    const visible = seesModerated({ moderation: e.moderation, authorId: e.hostId }, u.id);
     if (
       !visible ||
       hiddenFor(world, u, { id: e.id, authorId: e.hostId, communityId: e.communityId })
@@ -121,7 +121,7 @@ export const registerEventRoutes = (app: ZodApp, world: MockWorld, { viewer }: G
           .map((r) => ({ r, who: world.user(r.userId)! }))
           // A teen's name never appears outside their team (CLAUDE.md): outside a team
           // community their RSVP counts, but the organizer doesn't see who it is.
-          .filter(({ who }) => who.role !== 'teen' || c.kind === 'team')
+          .filter(({ who }) => listsAttendee(who.role, c.kind))
           .sort((a, b) => a.r.respondedAt.localeCompare(b.r.respondedAt))
           .map(({ r, who }) => ({
             user: summaryOf(who),
