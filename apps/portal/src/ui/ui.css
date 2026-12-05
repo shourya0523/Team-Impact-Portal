@@ -1195,6 +1195,44 @@ select.ti-input {
   transform: scale(var(--ti-press-scale));
 }
 
+/* ---------------------------------------------------------------- two-factor set-up */
+/* The QR code keeps dark modules on a light square in both themes, like the Impact Card keeps its
+   face: scanners expect it, and the card pair is the one fixed dark/light pair in the tokens. */
+.ti-qr {
+  align-self: center;
+  box-sizing: border-box;
+  width: min(100%, calc(var(--ti-size-form-width) / 2));
+  padding: var(--ti-space-sm);
+  border-radius: var(--ti-radius-box);
+  background: var(--ti-color-card-text);
+}
+.ti-qr svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.ti-qr path {
+  fill: var(--ti-color-card-face);
+}
+/* A secret or backup codes to copy by hand: even digits, selectable in one go. */
+.ti-code {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.ti-code-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ti-space-xs) var(--ti-space-md);
+  margin: 0;
+  padding: var(--ti-space-snug) var(--ti-space-md);
+  border: 1px solid var(--ti-hairline);
+  border-radius: var(--ti-radius-control);
+  background: var(--ti-field-bg);
+  list-style: none;
+}
+
 /* ---------------------------------------------------------------- layout helpers */
 .ti-stack {
   display: flex;

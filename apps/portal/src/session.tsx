@@ -3,10 +3,17 @@ import {
   CURRENT_TERMS_VERSION,
   type FeatureFlags,
   type Me,
+  mustSetUpTwoFactor,
   type Role,
 } from '@team-impact/contracts';
 import { api } from './api';
-import { authClient, authErrorMessage, REAL_AUTH } from './api/auth';
+import {
+  authClient,
+  authErrorMessage,
+  REAL_AUTH,
+  verifyAuthenticatorCode,
+  verifyBackupCode,
+} from './api/auth';
 
 interface Session {
   /** `undefined` while the first `/me` is in flight; `null` when signed out. */
@@ -20,8 +27,15 @@ interface Session {
   acceptTerms: () => Promise<void>;
   /** Dev sign-in against the mock API. */
   signIn: (role: Role) => Promise<Me>;
-  /** Real sign-in (`VITE_AUTH=real`). Throws an Error whose message is ready for the form. */
-  signInWithPassword: (email: string, password: string) => Promise<Me>;
+  /**
+   * Real sign-in (`VITE_AUTH=real`). Throws an Error whose message is ready for the form. Resolves
+   * to `'code'` when the account has two-factor sign-in on: finish with `signInWithCode`.
+   */
+  signInWithPassword: (email: string, password: string) => Promise<Me | 'code'>;
+  /** The second step: a code from the authenticator app, or a backup code. */
+  signInWithCode: (code: string, kind: 'app' | 'backup') => Promise<Me>;
+  /** Reads `/me` again (after turning on two-factor sign-in). */
+  refreshMe: () => Promise<void>;
   signOut: () => Promise<void>;
 }
 
@@ -44,7 +58,9 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
 
   // Asked again for each account that signs in. If the API can't say, the portal carries on: it
   // still refuses a stale version wherever one is sent.
-  const meId = me?.id;
+  // Not while a recruiter still has to set up two-factor sign-in: the API refuses everything but
+  // `/me` until then, and the set-up comes first.
+  const meId = me && !mustSetUpTwoFactor(me) ? me.id : undefined;
   useEffect(() => {
     setMustAcceptTerms(undefined);
     if (!meId) return;
@@ -72,9 +88,8 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     return signedIn;
   }, []);
 
-  const signInWithPassword = useCallback(async (email: string, password: string) => {
-    const { error } = await authClient.signIn.email({ email, password });
-    if (error) throw new Error(authErrorMessage(error));
+  /** Reads the new session's account; only recruiters and staff stay signed in. */
+  const startSession = useCallback(async () => {
     const signedIn = await api.me().catch(() => {
       throw new Error('Could not start your session. Try again.');
     });
@@ -87,6 +102,29 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     return signedIn;
   }, []);
 
+  const signInWithPassword = useCallback(
+    async (email: string, password: string): Promise<Me | 'code'> => {
+      const { data, error } = await authClient.signIn.email({ email, password });
+      if (error) throw new Error(authErrorMessage(error));
+      // Two-factor sign-in is on: no session yet, until the code checks out.
+      if (data && 'twoFactorRedirect' in data && data.twoFactorRedirect) return 'code';
+      return startSession();
+    },
+    [startSession],
+  );
+
+  const signInWithCode = useCallback(
+    async (code: string, kind: 'app' | 'backup') => {
+      await (kind === 'app' ? verifyAuthenticatorCode(code) : verifyBackupCode(code));
+      return startSession();
+    },
+    [startSession],
+  );
+
+  const refreshMe = useCallback(async () => {
+    setMe(await api.me());
+  }, []);
+
   const signOut = useCallback(async () => {
     if (REAL_AUTH) await authClient.signOut();
     else await api.signOut();
@@ -95,7 +133,17 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
 
   return (
     <SessionContext.Provider
-      value={{ me, flags, mustAcceptTerms, acceptTerms, signIn, signInWithPassword, signOut }}
+      value={{
+        me,
+        flags,
+        mustAcceptTerms,
+        acceptTerms,
+        signIn,
+        signInWithPassword,
+        signInWithCode,
+        refreshMe,
+        signOut,
+      }}
     >
       {children}
     </SessionContext.Provider>

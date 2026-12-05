@@ -7,6 +7,7 @@ import {
   LEGAL_DOCUMENT_IDS,
   LEGAL_DOCUMENT_NAMES,
   LEGAL_DOCUMENTS,
+  type Me,
 } from '@team-impact/contracts';
 import { authClient, authErrorMessage, signUpRecruiter, type SignUpRefusal } from '../api/auth';
 import { Checkbox } from '../forms';
@@ -29,7 +30,7 @@ const Shell = ({ label, children }: { label: string; children: ReactNode }) => (
 );
 
 /** Runs `action`, keeping `busy` and `error` in step. */
-const useAction = () => {
+export const useAction = () => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const run = async (action: () => Promise<void>) => {
@@ -46,7 +47,7 @@ const useAction = () => {
   return { busy, error, run };
 };
 
-const ErrorLine = ({ error }: { error: string | null }) =>
+export const ErrorLine = ({ error }: { error: string | null }) =>
   error ? (
     <Text role="alert" color="attention">
       {error}
@@ -59,17 +60,27 @@ export const PasswordSignIn = () => {
   const from = (useLocation().state as { from?: string } | null)?.from;
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [askCode, setAskCode] = useState(false);
   const { busy, error, run } = useAction();
 
   if (me && isPortalRole(me.role)) return <Navigate to={homeFor(me.role)} replace />;
 
+  const signedIn = (who: Me) => navigate(from ?? homeFor(who.role), { replace: true });
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
     void run(async () => {
-      const signedIn = await signInWithPassword(email.trim(), password);
-      navigate(from ?? homeFor(signedIn.role), { replace: true });
+      const result = await signInWithPassword(email.trim(), password);
+      if (result === 'code') {
+        setPassword('');
+        setAskCode(true);
+      } else signedIn(result);
     });
   };
+
+  if (askCode) {
+    return <SignInCode onSignedIn={signedIn} onStartOver={() => setAskCode(false)} />;
+  }
 
   return (
     <Shell label="Sign in">
@@ -111,6 +122,79 @@ export const PasswordSignIn = () => {
         <Link to="/sign-up" className="ti-button ti-button--secondary ti-button--sm">
           Create an account
         </Link>
+      </div>
+    </Shell>
+  );
+};
+
+/**
+ * Sign-in's second step, for an account with two-factor sign-in on: the 6-digit code from the
+ * authenticator app, or one of the backup codes. The password step left a short-lived challenge
+ * (10 minutes); no session exists until a code checks out.
+ */
+export const SignInCode = ({
+  onSignedIn,
+  onStartOver,
+}: {
+  onSignedIn: (me: Me) => void;
+  onStartOver: () => void;
+}) => {
+  const { signInWithCode } = useSession();
+  const [kind, setKind] = useState<'app' | 'backup'>('app');
+  const [code, setCode] = useState('');
+  const { busy, error, run } = useAction();
+  const app = kind === 'app';
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    void run(async () => onSignedIn(await signInWithCode(code, kind)));
+  };
+
+  const switchKind = () => {
+    setKind(app ? 'backup' : 'app');
+    setCode('');
+  };
+
+  return (
+    <Shell label="Enter your code">
+      <form onSubmit={submit} className="ti-form-body">
+        <Text as="h2" variant="display" size="md">
+          {app ? 'Enter your code' : 'Use a backup code'}
+        </Text>
+        <Text color="secondary">
+          {app
+            ? 'Open your authenticator app and type the 6-digit code for Team Impact.'
+            : 'Type one of the backup codes you saved when you set up two-factor sign-in. Each works once.'}
+        </Text>
+        <Input
+          key={kind}
+          label={app ? '6-digit code' : 'Backup code'}
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+          inputMode={app ? 'numeric' : 'text'}
+          autoComplete="one-time-code"
+          autoFocus
+          required
+        />
+        <Button
+          type="submit"
+          variant="primary"
+          size="lg"
+          block
+          label={busy ? 'Checking…' : 'Sign in'}
+          disabled={busy || !code.trim()}
+        />
+        <ErrorLine error={error} />
+      </form>
+      <div className="ti-form-foot">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          label={app ? 'Use a backup code instead' : 'Use the authenticator app'}
+          onClick={switchKind}
+        />
+        <Button type="button" size="sm" label="Start over" onClick={onStartOver} />
       </div>
     </Shell>
   );
