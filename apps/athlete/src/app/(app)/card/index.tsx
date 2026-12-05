@@ -1,7 +1,8 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { View, useWindowDimensions } from 'react-native';
-import { AthleteCard } from '@team-impact/ui-primitives/native';
+import Animated from 'react-native-reanimated';
+import { AthleteCard, cardHeightFor } from '@team-impact/ui-primitives/native';
 import { alpha, spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { toCardData } from '@/components/cardData';
@@ -15,9 +16,11 @@ import {
   Card,
   GlassPanel,
   gradient,
+  haptics,
   Icon,
   LitEdge,
   Text,
+  useCardReveal,
   useReducedMotion,
   makeStyles,
   useStage,
@@ -29,6 +32,8 @@ import {
 const CARD_WIDTH = 330;
 /** The stage light behind the card (mock-up `card_stage`): this wide and tall, nudged up. */
 const GLOW = { width: 460, height: 560, lift: 30 };
+/** The aura reaches this far past the card on every side, so its light spills over the edges. */
+const AURA_SPILL = 1.3;
 
 /**
  * "/card": the athlete's Impact Card. Start screen (upload or build by hand) before the first
@@ -45,13 +50,18 @@ export default function CardHome() {
   useLightTeam(state.status === 'ready' ? state.data.card?.team?.color : undefined);
   const cardWidth = Math.min(width - spacing.md * 2, CARD_WIDTH);
   const stage = useStage();
+  const reveal = useCardReveal(state.status === 'ready' && !!state.data.card);
 
   const done = {
     ok: () => {
+      haptics.success();
       setError(null);
       reload();
     },
-    fail: (e: Error) => setError(e.message),
+    fail: (e: Error) => {
+      haptics.error();
+      setError(e.message);
+    },
   };
   const publish = () => api.publishCard().then(done.ok, done.fail);
   const unpublish = () => api.unpublishCard().then(done.ok, done.fail);
@@ -97,23 +107,48 @@ export default function CardHome() {
                     </Text>
                   </View>
                   <View style={styles.stage}>
-                    <View
+                    <Animated.View
                       pointerEvents="none"
                       style={[
                         styles.glow,
                         gradient(
                           `radial-gradient(closest-side, ${stage.glow} 0%, ${alpha(stage.glow, 0)} 100%)`,
                         ),
+                        reveal.glow,
                       ]}
                     />
                     <View style={styles.stageEdge}>
                       <LitEdge />
                     </View>
-                    <AthleteCard
-                      athlete={toCardData(card, card.contact)}
-                      width={cardWidth}
-                      reduceMotion={reduceMotion}
-                    />
+                    <Animated.View style={reveal.card}>
+                      {/*
+                        The aura: light spilling past the card's edges. A radial gradient with no
+                        edges of its own, so nothing hard-edged shows when the card turns side-on.
+                      */}
+                      <Animated.View
+                        pointerEvents="none"
+                        style={[
+                          styles.aura,
+                          {
+                            width: cardWidth * AURA_SPILL,
+                            height: cardHeightFor(cardWidth) * AURA_SPILL,
+                            left: (cardWidth * (1 - AURA_SPILL)) / 2,
+                            top: (cardHeightFor(cardWidth) * (1 - AURA_SPILL)) / 2,
+                          },
+                          gradient(
+                            `radial-gradient(closest-side, ${stage.glow} 55%, ${alpha(stage.glow, 0)} 100%)`,
+                          ),
+                          reveal.aura,
+                        ]}
+                      />
+                      {/* The reveal replaces the card's own deal-in, so the two never fight. */}
+                      <AthleteCard
+                        athlete={toCardData(card, card.contact)}
+                        width={cardWidth}
+                        reduceMotion={reduceMotion}
+                        dealIn={false}
+                      />
+                    </Animated.View>
                   </View>
                   <HintPill>Tap or swipe the card to see the back.</HintPill>
                   <View style={styles.tiles}>
@@ -271,6 +306,7 @@ const useStyles = makeStyles((t) => ({
     height: GLOW.height,
     opacity: 0.9,
   },
+  aura: { position: 'absolute', opacity: 0 },
   stageEdge: { position: 'absolute', left: -spacing.md, right: -spacing.md, bottom: spacing.sm },
   tiles: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm },
   panel: { padding: spacing.md, gap: spacing.snug },

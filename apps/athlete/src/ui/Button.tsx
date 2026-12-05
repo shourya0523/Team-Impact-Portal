@@ -19,6 +19,7 @@ import {
   spacing,
   typography,
 } from '@team-impact/ui-tokens';
+import { haptics } from './haptics';
 import { Icon, type IconName } from './Icon';
 import { makeStyles, panel, useTheme } from './theme';
 import { Text, typeStyle } from './Text';
@@ -87,6 +88,7 @@ export function Button({
   icon,
   stretch,
   disabled,
+  onPressIn,
   ...rest
 }: ButtonProps) {
   const theme = useTheme();
@@ -105,6 +107,11 @@ export function Button({
       accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
       {...rest}
+      // The press is felt as well as seen: a light tap the moment a finger lands.
+      onPressIn={(e) => {
+        haptics.tap();
+        onPressIn?.(e);
+      }}
       style={({ pressed }) => [
         styles.base,
         styles[variant],

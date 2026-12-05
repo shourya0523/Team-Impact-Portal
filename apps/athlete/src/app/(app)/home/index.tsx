@@ -99,7 +99,8 @@ function NextUp({ events }: { events: CalendarEvent[] }) {
       <Ticket
         eyebrow={eyebrow}
         {...matchUp(next)}
-        accessibilityLabel={`${eyebrow}. ${next.title}`}
+        torn={next.myRsvp === 'going'}
+        accessibilityLabel={`${eyebrow}. ${next.title}${next.myRsvp === 'going' ? '. You’re going' : ''}`}
         onPress={() => router.push({ pathname: '/events/[id]', params: { id: next.id } })}
       />
     </View>

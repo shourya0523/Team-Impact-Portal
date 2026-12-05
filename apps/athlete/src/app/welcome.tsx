@@ -1,6 +1,5 @@
 import { router } from 'expo-router';
-import { Image, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Image, View, useWindowDimensions } from 'react-native';
 import { spacing } from '@team-impact/ui-tokens';
 import { BrandRow, Col, FlowTitle } from '@/components/start/kit';
 import { Button, LitEdge, Text, makeStyles } from '@/ui';
@@ -10,8 +9,13 @@ import { Button, LitEdge, Text, makeStyles } from '@/ui';
 const HERO_PHOTO = require('../../assets/welcome-sideline.jpg') as number;
 import { Screen } from '@/components/ui';
 
-/** The hero band under the brand row (the mock-up's team photo). */
+/**
+ * The hero band under the brand row (the mock-up's team photo). It takes whatever height is left
+ * between the brand row, the copy and the pinned buttons, so the page fits without scrolling: up to
+ * the mock-up's height on tall phones, down to the minimum on short ones.
+ */
 const HERO = 330;
+const HERO_MIN = 140;
 
 /**
  * "/welcome": the landing page every user starts from (mock-up HfWelcome): the brand on the navy
@@ -19,10 +23,13 @@ const HERO = 330;
  */
 export default function Welcome() {
   const styles = useStyles();
-  const insets = useSafeAreaInsets();
+  // Exactly one screen tall, so the photo shrinks into the space left instead of the page
+  // scrolling (inside a ScrollView, flex alone has no height to shrink against).
+  const { height } = useWindowDimensions();
   return (
     <Screen
       flush
+      contentStyle={{ height }}
       title="Welcome"
       ground="navy"
       footer={
@@ -37,7 +44,8 @@ export default function Welcome() {
         </>
       }
     >
-      <View style={[styles.brand, { paddingTop: insets.top + spacing.lg }]}>
+      {/* A flush Screen already clears the status bar; this is only the brand's own space. */}
+      <View style={styles.brand}>
         <BrandRow big />
       </View>
       <View style={styles.hero}>
@@ -66,26 +74,27 @@ export default function Welcome() {
         </Col>
       </View>
       {__DEV__ && (
-        <Col gap="sm" style={styles.dev}>
-          <Button
-            label="Mock sign-in"
-            variant="secondary"
-            size="sm"
-            onPress={() => router.push('/dev-sign-in')}
-          />
+        // Dev builds only, on one row so they don't push the page past the screen. The two text
+        // buttons take their own width; Mock sign-in gets the rest, so its label stays on one line.
+        <Col style={styles.dev}>
           <View style={styles.row}>
+            <Button
+              label="Mock sign-in"
+              variant="secondary"
+              size="sm"
+              stretch
+              onPress={() => router.push('/dev-sign-in')}
+            />
             <Button
               label="Card demo"
               variant="ghost"
               size="sm"
-              stretch
               onPress={() => router.push('/dev/card-demo')}
             />
             <Button
               label="Tokens"
               variant="ghost"
               size="sm"
-              stretch
               onPress={() => router.push('/dev/tokens')}
             />
           </View>
@@ -96,9 +105,15 @@ export default function Welcome() {
 }
 
 const useStyles = makeStyles((t) => ({
-  brand: { paddingHorizontal: spacing.md, paddingBottom: spacing.md + spacing['2xs'] },
+  brand: {
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.md + spacing['2xs'],
+  },
   hero: {
-    height: HERO,
+    flex: 1,
+    minHeight: HERO_MIN,
+    maxHeight: HERO,
     overflow: 'hidden',
     backgroundColor: t.stage.panel,
     borderTopWidth: 1,

@@ -181,7 +181,8 @@ export default function EventDetail() {
                 <Ticket
                   eyebrow={eyebrow}
                   {...matchUp(e)}
-                  accessibilityLabel={`${e.title}. ${when(e)}`}
+                  torn={e.myRsvp === 'going'}
+                  accessibilityLabel={`${e.title}. ${when(e)}${e.myRsvp === 'going' ? '. You’re going' : ''}`}
                 />
               </Gutter>
               <View>

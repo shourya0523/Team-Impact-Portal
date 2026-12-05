@@ -10,6 +10,7 @@ import { alpha, layout, radius, spacing } from '@team-impact/ui-tokens';
 import {
   chrome,
   gradient,
+  haptics,
   Icon,
   LitEdge,
   makeStyles,
@@ -103,7 +104,9 @@ function FloatingTabBar({ state, descriptors, navigation, insets }: BottomTabBar
                   target: route.key,
                   canPreventDefault: true,
                 });
-                if (!on && !e.defaultPrevented) navigation.navigate(route.name, route.params);
+                if (on || e.defaultPrevented) return;
+                haptics.select();
+                navigation.navigate(route.name, route.params);
               }}
             >
               <Icon name={ICON[route.name] ?? 'home'} size={24} color={color} />

@@ -1,7 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { colors } from '@team-impact/ui-tokens';
+import { haptics } from './haptics';
 import { timing } from './motion';
 import { makeStyles } from './theme';
 import { useReducedMotion } from './useReducedMotion';
@@ -21,7 +22,11 @@ export function Switch({ on }: { on: boolean }) {
   const styles = useStyles();
   const reduced = useReducedMotion();
   const x = useSharedValue(on ? TRAVEL : 0);
+  const was = useRef(on);
   useEffect(() => {
+    // A tick when the switch actually flips, never when it first appears.
+    if (was.current !== on) haptics.select();
+    was.current = on;
     x.value = reduced ? (on ? TRAVEL : 0) : withTiming(on ? TRAVEL : 0, timing.small);
   }, [on, reduced, x]);
   const knob = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
