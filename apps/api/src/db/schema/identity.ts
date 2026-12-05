@@ -77,6 +77,9 @@ export const users = pgTable(
     orgId: uuid('org_id').references(() => orgs.id, { onDelete: 'set null' }),
     currentEmployer: text('current_employer'),
     phone: text('phone'),
+    // The email an athlete shares on their Impact Card (their login email unless they change it).
+    // Null shares none. Never used to sign in.
+    contactEmail: text('contact_email'),
     linkedinUrl: text('linkedin_url'),
   },
   (t) => [

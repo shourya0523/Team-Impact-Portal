@@ -19,6 +19,9 @@ export const DEV_PASSWORD_HASH =
 
 const date = (iso: string) => new Date(iso);
 
+/** When the mock's published cards were published (`createProfileState`). */
+const CARDS_SEEDED = '2026-10-05T12:00:00.000Z';
+
 type DbEnum<E extends { enumValues: readonly string[] }> = E['enumValues'][number];
 
 // Mock moderation is the contract's; the database also has `rejected`, which the mock never uses.
@@ -64,6 +67,7 @@ export const fixtureRows = (now = Date.now()) => {
       // Recruiter `title` has no column yet.
       jobTitle: 'title' in u ? u.title : null,
       phone: card?.contact.phone ?? PARENT_PHONES[u.id] ?? null,
+      contactEmail: card ? card.contact.email : null,
       linkedinUrl: card?.contact.linkedinUrl ?? null,
       hometown: card?.face.hometown ?? null,
       major: card?.face.major ?? null,
@@ -229,11 +233,17 @@ export const fixtureRows = (now = Date.now()) => {
     bio: c.bio,
   }));
 
-  const cards: Row<typeof schema.cards>[] = fx.CARDS.map(({ face, visibility }) => ({
+  const cardRow = (
+    { face, visibility }: fx.MockCard,
+    overrides: Partial<Row<typeof schema.cards>> = {},
+  ): Row<typeof schema.cards> => ({
     id: face.id,
     athleteId: face.athleteId,
     season: String(face.season),
-    status: visibility.published ? 'published' : 'draft',
+    // The one live row is `published`; a card that isn't published is `archived` (a `draft` row
+    // is only the athlete's unsaved edits).
+    status: visibility.published ? 'published' : 'archived',
+    publishedAt: visibility.published ? date(CARDS_SEEDED) : null,
     sport: face.teamId ? fx.TEAMS.find((t) => t.id === face.teamId)?.sport : null,
     position: face.position,
     gradYear: face.classYear,
@@ -243,13 +253,36 @@ export const fixtureRows = (now = Date.now()) => {
     division: face.teamId ? fx.TEAMS.find((t) => t.id === face.teamId)?.division : null,
     payload: {
       teamId: face.teamId,
+      photoUrl: face.photoUrl,
       jerseyNumber: face.jerseyNumber,
       hometown: face.hometown,
       experience: face.experience,
       skills: face.skills,
       lookingFor: face.lookingFor,
     },
-  }));
+    ...overrides,
+  });
+
+  const cards: Row<typeof schema.cards>[] = fx.CARDS.map((c) => cardRow(c));
+  // Jordan also has last season's card, to look back at (the mock's `createProfileState`).
+  const jordanCard = fx.CARDS.find((c) => c.face.athleteId === fx.USERS.jordan.id);
+  if (jordanCard) {
+    const face = {
+      ...jordanCard.face,
+      id: fx.id(611),
+      season: jordanCard.face.season - 1,
+      experience: [
+        { role: 'Member', organization: 'Tufts Investment Club', period: '2024 – 2025' },
+      ],
+      lookingFor: null,
+    };
+    cards.push(
+      cardRow(
+        { ...jordanCard, face, visibility: { ...jordanCard.visibility, published: false } },
+        { status: 'archived', publishedAt: date('2025-10-01T12:00:00.000Z') },
+      ),
+    );
+  }
 
   const contactVisibility: Row<typeof schema.contactVisibility>[] = fx.CARDS.flatMap(
     ({ face, visibility }) =>

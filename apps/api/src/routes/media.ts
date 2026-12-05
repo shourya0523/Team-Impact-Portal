@@ -8,6 +8,7 @@ import type { Authenticate, SessionUser } from '../identity/session';
 import type { Storage } from '../storage';
 import { matchesSignature, SIGNATURE_BYTES } from '../storage/sniff';
 import { httpError, type ZodTypeProvider } from '../zod';
+import { blockedBetween } from './profile-data';
 
 const UPLOAD_URL_TTL_SECONDS = 5 * 60;
 const READ_URL_TTL_SECONDS = 60;
@@ -59,6 +60,8 @@ export const mediaRoutes = async (
     if (!child) return false;
     if (child.parentUserId === user.id) return true;
     if (!child.teamId) return false;
+    // Not across a block with the parent, as for the child's profile (`child.read`).
+    if (await blockedBetween(db, user.id, child.parentUserId)) return false;
     // On the team: a member of the child's team community, any season.
     const [member] = await db
       .select({ id: memberships.id })
@@ -88,7 +91,7 @@ export const mediaRoutes = async (
           .select({ id: children.id })
           .from(children)
           .where(and(eq(children.id, childId), eq(children.parentUserId, user.id)));
-        if (!child) throw httpError(403, "Only the child's parent can upload their photo");
+        if (!child) throw httpError(403, 'Only the child’s parent can upload their photo');
       }
 
       const id = randomUUID();
