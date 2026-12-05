@@ -320,6 +320,7 @@ export const fixtureRows = (now = Date.now()) => {
   }));
   const shortlistEntries: Row<typeof schema.shortlistEntries>[] = fx.LISTS.flatMap((l) =>
     l.entries.map((e) => ({
+      id: e.id,
       shortlistId: l.id,
       athleteId: e.athleteId,
       addedBy: e.addedById,
