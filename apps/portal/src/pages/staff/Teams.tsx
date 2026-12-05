@@ -1,10 +1,11 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import {
   DIVISIONS,
   SPORTS,
   sportLine,
   TEAM_GENDER_LABELS,
   TEAM_GENDERS,
+  UPLOAD_LIMITS,
   type CoachInvite,
   type College,
   type Division,
@@ -180,9 +181,121 @@ const TeamFields = ({
         <Tile text="Aa" teamColor={colorError ? null : typedColor || null} size="md" />
       </div>
       <InfoPill label="Good to know">
-        The team’s avatar and Impact Card stripe. Leave it blank for Team Impact navy. The logo
-        comes with uploads.
+        The team’s avatar and Impact Card stripe. Leave it blank for Team Impact navy. Add the logo
+        once the team exists.
       </InfoPill>
+    </>
+  );
+};
+
+const LOGO_TYPES = UPLOAD_LIMITS.team_logo.mimeTypes as readonly string[];
+
+/** Why a chosen file can't be the logo, or undefined. The API checks the same limits. */
+const logoProblem = (file: File) =>
+  !LOGO_TYPES.includes(file.type)
+    ? 'Use a PNG, JPEG or WebP image.'
+    : file.size > UPLOAD_LIMITS.team_logo.maxBytes
+      ? `Logos can be up to ${UPLOAD_LIMITS.team_logo.maxBytes / (1024 * 1024)} MB.`
+      : undefined;
+
+/**
+ * The team's logo: a preview, upload or replace, and remove (which confirms). Saves at once, on its
+ * own, rather than with the form's Save; the avatar falls back to the colour and initials.
+ */
+const TeamLogo = ({ team, onChanged }: { team: Team; onChanged: () => void }) => {
+  const input = useRef<HTMLInputElement>(null);
+  const hintId = useId();
+  const { busy, error, setError, run } = useAction();
+  const [logoUrl, setLogoUrl] = useState(team.logoUrl);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const initials = `${TEAM_GENDER_LABELS[team.gender][0]}${team.sport[0] ?? ''}`;
+
+  /** The saved team's logo link: a new upload has a new link, so the old image never lingers. */
+  const reread = async () => {
+    const fresh = (await api.staff.teams()).find((t) => t.id === team.id);
+    setLogoUrl(fresh?.logoUrl ?? null);
+    onChanged();
+  };
+
+  const choose = (file: File | undefined) => {
+    if (!file) return;
+    const problem = logoProblem(file);
+    if (problem) return setError(problem);
+    if (typeof URL.createObjectURL === 'function') setPreview(URL.createObjectURL(file));
+    void run(
+      async () => {
+        await api.staff.uploadTeamLogo(team.id, file);
+        await reread();
+      },
+      () => setPreview(null),
+    ).finally(() => setPreview(null));
+  };
+
+  return (
+    <>
+      <div className="ti-row ti-row--nowrap ti-row--bottom">
+        <Tile text={initials} teamColor={team.color} logoUrl={preview ?? logoUrl} size="md" />
+        <div className="ti-grow">
+          <Text weight="semibold">Logo</Text>
+          <Text color="muted" id={hintId}>
+            PNG, JPEG or WebP, up to 2 MB.
+          </Text>
+        </div>
+        <Button
+          label={logoUrl ? 'Replace logo' : 'Upload logo'}
+          variant="secondary"
+          size="sm"
+          disabled={busy}
+          aria-describedby={hintId}
+          onClick={() => input.current?.click()}
+        />
+        {logoUrl && (
+          <Button
+            label="Remove logo"
+            variant="ghost"
+            size="sm"
+            disabled={busy}
+            onClick={() => setConfirming(true)}
+          />
+        )}
+        <input
+          ref={input}
+          type="file"
+          hidden
+          aria-label="Logo file"
+          accept={LOGO_TYPES.join(',')}
+          onChange={(e) => {
+            choose(e.target.files?.[0]);
+            e.target.value = '';
+          }}
+        />
+      </div>
+      <FormError>{error}</FormError>
+      <Confirm
+        open={confirming}
+        title={`Remove the ${team.name} logo?`}
+        confirmLabel="Remove logo"
+        busy={busy}
+        error={error}
+        effects={[
+          { tone: 'lose', text: 'The logo is deleted for good.' },
+          {
+            tone: 'keep',
+            text: 'The team’s avatar goes back to its colour and initials.',
+          },
+        ]}
+        onCancel={() => setConfirming(false)}
+        onConfirm={() =>
+          void run(
+            async () => {
+              await api.staff.removeTeamLogo(team.id);
+              await reread();
+            },
+            () => setConfirming(false),
+          )
+        }
+      />
     </>
   );
 };
@@ -339,6 +452,7 @@ const EditTeam = ({
           />
         )}
       </Async>
+      <TeamLogo team={team} onChanged={onStale} />
       <FormError>{error}</FormError>
       <Button type="submit" label="Save" disabled={busy || blocked} />
     </Form>
@@ -516,6 +630,7 @@ export const TeamsPage = () => {
                     <Tile
                       text={`${TEAM_GENDER_LABELS[t.gender][0]}${t.sport[0] ?? ''}`}
                       teamColor={t.color}
+                      logoUrl={t.logoUrl}
                     />
                     <span className="ti-weight--semibold ti-ellipsis">{t.name}</span>
                   </span>
