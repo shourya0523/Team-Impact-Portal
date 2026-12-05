@@ -7,7 +7,8 @@ export default defineConfig({
     // Lets the portal call the API as /api/* in development without CORS setup.
     proxy: {
       '/api': {
-        target: 'http://localhost:3000',
+        // Follows the API's PORT so `PORT=3001 pnpm dev:mock` works.
+        target: `http://localhost:${process.env.PORT ?? 3000}`,
         rewrite: (path) => path.replace(/^\/api/, ''),
       },
     },

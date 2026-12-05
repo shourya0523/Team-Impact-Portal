@@ -304,3 +304,16 @@ describe('cards: per season', () => {
     expect(history.filter((v) => v.season < CURRENT_SEASON).length).toBeGreaterThan(0);
   });
 });
+
+describe('cards: class year (smoke test B7)', () => {
+  it('limits current athletes to this year through six ahead, but not alumni', async () => {
+    const w = await world();
+    const thisYear = new Date().getFullYear();
+    const jordan = await w.as('athlete');
+    expect((await jordan.put('/cards/me', { classYear: 1999 })).status).toBe(400);
+    expect((await jordan.put('/cards/me', { classYear: thisYear + 7 })).status).toBe(400);
+    expect((await jordan.put('/cards/me', { classYear: thisYear + 6 })).status).toBe(200);
+    const alum = await w.as('alumni_athlete');
+    expect((await alum.put('/cards/me', { classYear: 1999 })).status).toBe(200);
+  });
+});

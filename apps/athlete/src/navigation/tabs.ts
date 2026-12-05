@@ -13,8 +13,10 @@ export const TABS_BY_ROLE: Partial<Record<Role, TabName[]>> = {
   // hasImpactCard includes them, and "claim your pre-built card" lands in card review).
   alumni_athlete: ['home', 'events', 'card', 'me'],
   alumni_mentor: ['home', 'events', 'me'],
-  // The wireframe's recruiter bar is Review · Lists; Me is added so recruiters can sign out.
-  recruiter: ['review', 'lists', 'me'],
+  // The wireframe's recruiter bar is Review · Lists. Home is added because the PRD lets recruiters
+  // read the feed (read-only: no posting, Rally or comments); it sits after Lists so they still
+  // land on Review. Me is added so recruiters can sign out.
+  recruiter: ['review', 'lists', 'home', 'me'],
 };
 
 /** Where a role lands when it enters the app: its first tab. */

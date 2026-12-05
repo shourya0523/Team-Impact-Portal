@@ -71,7 +71,7 @@ function Step({
 export default function Pending() {
   const styles = useStyles();
   const { teamName, teamId } = useLocalSearchParams<{ teamName?: string; teamId?: string }>();
-  const { me, setMe } = useRole();
+  const { me, setMe, setRole } = useRole();
   const insets = useSafeAreaInsets();
   const [checking, setChecking] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -111,6 +111,13 @@ export default function Pending() {
     [teamId, teamName, setMe],
   );
 
+  const signOut = () => {
+    void api.signOut().catch(() => undefined);
+    setMe(null);
+    setRole(null);
+    router.replace('/welcome');
+  };
+
   useEffect(() => {
     const timer = setInterval(() => void check(false), POLL_MS);
     void check(false);
@@ -135,6 +142,12 @@ export default function Pending() {
             icon="qr"
             onPress={() => router.push('/scan')}
           />
+          <Button
+            label="Pick a different team"
+            variant="ghost"
+            onPress={() => router.replace('/onboarding/find-team')}
+          />
+          <Button label="Sign out" variant="ghost" onPress={signOut} />
         </>
       }
     >
