@@ -1,11 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   changedTeamFields,
-  coachInviteProblem,
   decisionProblem,
   inviteAcceptance,
-  inviteProblem,
-  isLastCoach,
   joinRequestProblem,
   pendingChildren,
   qrCodeProblem,
@@ -81,26 +78,8 @@ describe('withdrawing and deciding', () => {
   });
 });
 
-describe('coaches', () => {
-  const facts = { teamLive: true, role: 'coach' as const, onTeam: true, activeCoachIds: ['a'] };
-  it('a live team always keeps one coach who can act', () => {
-    expect(isLastCoach('a', facts)).toBe(true);
-    expect(isLastCoach('a', { ...facts, activeCoachIds: ['a', 'b'] })).toBe(false);
-    // A suspended co-coach doesn't count, so isn't in `activeCoachIds`.
-    expect(isLastCoach('a', { ...facts, activeCoachIds: [] })).toBe(true);
-    expect(isLastCoach('a', { ...facts, teamLive: false })).toBe(false);
-    expect(isLastCoach('a', { ...facts, role: 'athlete' })).toBe(false);
-  });
-
-  it('sends one invite per email to a team that isn’t archived', () => {
-    const ok = { teamStatus: 'live' as const, alreadyCoach: false, pendingForEmail: false };
-    expect(coachInviteProblem(ok)).toBeNull();
-    expect(coachInviteProblem({ ...ok, teamStatus: undefined })?.status).toBe(404);
-    expect(coachInviteProblem({ ...ok, teamStatus: 'archived' })?.status).toBe(400);
-    expect(coachInviteProblem({ ...ok, alreadyCoach: true })?.status).toBe(409);
-    expect(coachInviteProblem({ ...ok, pendingForEmail: true })?.status).toBe(409);
-  });
-
+describe('teams', () => {
+  // The last-coach rule and sending invites: last-coach.ts and coach-invites.ts (tests there).
   it('names only the fields an edit changes', () => {
     const t = {
       name: 'Soccer',
@@ -127,13 +106,6 @@ describe('codes and invites', () => {
     expect(qrCodeProblem({ ...code, teamStatus: 'archived' }, T)?.status).toBe(410);
     expect(scanRoleProblem('teen')).toBeNull();
     expect(scanRoleProblem('recruiter')?.status).toBe(403);
-  });
-
-  it('an invite opens once, before it expires', () => {
-    const invite = { ...code, acceptedAt: null };
-    expect(inviteProblem(invite, T)).toBeNull();
-    expect(inviteProblem({ ...invite, acceptedAt: NOW }, T)?.status).toBe(410);
-    expect(inviteProblem({ ...invite, teamStatus: 'archived' }, T)?.message).toMatch(/archived/);
   });
 
   it('is accepted by the coach it names, or with a new account for its email', () => {

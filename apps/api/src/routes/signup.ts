@@ -1,5 +1,5 @@
 import argon2 from 'argon2';
-import { and, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import {
@@ -27,15 +27,9 @@ import {
   teams,
   users,
 } from '../db/schema';
+import { findCoachInvite } from '../coach-invites';
 import { track } from '../events-log';
-import {
-  inviteAcceptance,
-  inviteProblem,
-  qrCodeProblem,
-  scanAnswersRequest,
-  scanRoleProblem,
-} from '../policy';
-import { hashInviteToken } from '../team-tokens';
+import { inviteAcceptance, qrCodeProblem, scanAnswersRequest, scanRoleProblem } from '../policy';
 import type { ZodApp } from '../zod';
 import { httpError, type Viewer } from './context';
 import type { RealRouteDeps } from './deps';
@@ -160,20 +154,18 @@ export const registerSignupRoutes = (app: ZodApp, { db, guards }: RealRouteDeps)
   // Coach invites ----------------------------------------------------------------------------------
 
   /**
-   * An invite that can still be opened and accepted, or the mock's refusal for it. Usable invites
-   * come from `findCoachInvite` (shared with staff); its null hides why, so the refusal (404 vs
-   * the 410s for used, withdrawn, expired) is worked out from the row by `inviteRefusal`.
+   * An invite that can still be opened and accepted, or the mock's refusal for it: 404 for an
+   * unknown token, 410 for one used, withdrawn or expired, or whose team is archived
+   * (`findCoachInvite`, shared with the staff routes).
    */
   const openInvite = async (token: string) => {
-    const invite = await findCoachInvite(db, token);
-    const [team] = invite
-      ? await db.select({ status: teams.status }).from(teams).where(eq(teams.id, invite.teamId))
-      : [];
-    const refused = invite
-      ? inviteProblem(team && { ...invite, teamStatus: team.status })
-      : await inviteRefusal(db, token);
-    if (refused || !invite) throw httpError(refused!.status, refused!.message);
-    return invite;
+    const found = await findCoachInvite(db, token);
+    if (!found) throw httpError(404, 'No such invite');
+    if (found.state !== 'valid' || found.problem) {
+      const refused = found.problem ?? { status: 410, message: 'This invite can’t be used' };
+      throw httpError(refused.status, refused.message);
+    }
+    return found.invite;
   };
 
   const accountFor = async (email: string) => {
@@ -326,42 +318,6 @@ export const registerSignupRoutes = (app: ZodApp, { db, guards }: RealRouteDeps)
       await requireRole(request, 'staff');
       throw httpError(404, 'No such sign-up');
     },
-  );
-};
-
-/**
- * TODO(real-api): replace with the staff branch's `findCoachInvite(db, rawToken)` (same
- * signature: hashes the token, returns the invite with its email only if it's not accepted, not
- * revoked and not expired, else null) and delete this stand-in. It is here only so this branch
- * builds on its own.
- */
-const findCoachInvite = async (db: Db, rawToken: string) => {
-  const [invite] = await db
-    .select()
-    .from(coachInvites)
-    .where(
-      and(
-        eq(coachInvites.tokenHash, hashInviteToken(rawToken)),
-        isNull(coachInvites.acceptedAt),
-        isNull(coachInvites.revokedAt),
-        gt(coachInvites.expiresAt, new Date()),
-      ),
-    );
-  return invite ?? null;
-};
-
-/**
- * Why `rawToken` opens no invite, with the mock's status and message (`inviteProblem`): 404 for
- * an unknown token, 410 for one used, withdrawn or expired.
- */
-const inviteRefusal = async (db: Db, rawToken: string) => {
-  const [row] = await db
-    .select({ invite: coachInvites, teamStatus: teams.status })
-    .from(coachInvites)
-    .innerJoin(teams, eq(teams.id, coachInvites.teamId))
-    .where(eq(coachInvites.tokenHash, hashInviteToken(rawToken)));
-  return (
-    inviteProblem(row && { ...row.invite, teamStatus: row.teamStatus }) ?? inviteProblem(undefined)
   );
 };
 

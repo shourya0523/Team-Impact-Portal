@@ -1,5 +1,6 @@
 import type { FeatureFlags } from '@team-impact/contracts';
 import type { Db } from '../db/client';
+import type { Mailer } from '../identity/mailer';
 import type { Authenticate } from '../identity/session';
 import type { Screen } from '../moderation';
 import type { ResumeReaderConfig } from '../resume';
@@ -25,6 +26,12 @@ export interface RealRouteDeps {
   resume: ResumeReaderConfig;
   /** The private uploads bucket, when configured. */
   storage?: Storage;
+  /**
+   * Sends email (the one the identity layer uses: SMTP in production, the log in development). A
+   * failed send is logged and never thrown, so a route answers the same either way and the error
+   * text, which can name the recipient, never reaches a client.
+   */
+  mailer: Mailer;
 }
 
 /** One area's routes. Register on `app` directly (no plugin), like the mock does. */

@@ -15,6 +15,13 @@ import {
   can,
 } from '@team-impact/contracts';
 import * as policy from '../policy';
+import {
+  inviteResendRefusal,
+  inviteSendRefusal,
+  inviteUsableRefusal,
+  isLastActiveCoach,
+  isPendingInvite,
+} from '../policy';
 import { hashInviteToken, inviteLink, newShortCode, newToken } from '../team-tokens';
 import { notify } from './activity';
 import { id, summaryOf, USERS, type MockUser } from './fixtures';
@@ -293,11 +300,13 @@ export const activeCoachIds = (world: MockWorld, teamId: string) =>
  * at least one coach). Suspended coaches don't count. One rule for all three paths.
  */
 export const isLastCoach = (world: MockWorld, teamId: string, userId: string) =>
-  policy.isLastCoach(userId, {
+  isLastActiveCoach({
     teamLive: isTeamLive(world, teamId),
-    role: world.user(userId)?.role,
-    onTeam: world.teamMembers.some((m) => m.teamId === teamId && m.userId === userId),
     activeCoachIds: activeCoachIds(world, teamId),
+    userId,
+    isCoachHere:
+      world.user(userId)?.role === 'coach' &&
+      world.teamMembers.some((m) => m.teamId === teamId && m.userId === userId),
   });
 
 // Roster ------------------------------------------------------------------------------------------
@@ -647,8 +656,7 @@ export const coachInviteView = (world: MockWorld, invite: MockCoachInvite): Coac
   createdAt: invite.createdAt,
 });
 
-const isPending = (invite: MockCoachInvite, now = Date.now()) =>
-  policy.isPendingInvite(invite, now);
+const isPending = (invite: MockCoachInvite, now = Date.now()) => isPendingInvite(invite, now);
 
 export const pendingCoachInvites = (world: MockWorld, teamId: string) =>
   world.coachInvites.filter((i) => i.teamId === teamId && isPending(i));
@@ -661,15 +669,16 @@ export const createCoachInvite = (
   now = Date.now(),
 ): { error: string; status: number } | { invite: MockCoachInvite; token: string } => {
   const t = world.teams.find((x) => x.id === teamId);
-  const refused = policy.coachInviteProblem({
-    teamStatus: t?.status,
+  if (!t) return { error: 'No such team', status: 404 };
+  const refusal = inviteSendRefusal({
+    teamStatus: t.status,
     alreadyCoach: world.teamMembers.some((m) => {
       const member = world.user(m.userId);
       return m.teamId === teamId && member?.role === 'coach' && member.email === email;
     }),
-    pendingForEmail: pendingCoachInvites(world, teamId).some((i) => i.email === email),
+    pendingToSameEmail: pendingCoachInvites(world, teamId).some((i) => i.email === email),
   });
-  if (refused || !t) return { error: refused!.message, status: refused!.status };
+  if (refusal) return { error: refusal.message, status: refusal.status };
   const token = newToken();
   const invite: MockCoachInvite = {
     id: world.newId(),
@@ -700,12 +709,14 @@ export const usableInvite = (
 ): MockCoachInvite | Problem => {
   const hash = hashInviteToken(token);
   const invite = world.coachInvites.find((i) => i.tokenHash === hash);
-  const team = invite && world.teams.find((t) => t.id === invite.teamId);
-  const refused = policy.inviteProblem(
-    invite && team && { ...invite, teamStatus: team.status },
+  if (!invite) return { status: 404, message: 'No such invite' };
+  const problem = inviteUsableRefusal(
+    invite,
+    world.teams.find((t) => t.id === invite.teamId)?.status === 'archived',
     now,
   );
-  return refused ?? invite!;
+  if (problem) return { status: 410, message: problem.message };
+  return invite;
 };
 
 /** Withdraws an invite that hasn't been accepted. `changed` is false if it was already revoked. */
@@ -729,15 +740,14 @@ export const resendCoachInvite = (
   u: MockUser,
   old: MockCoachInvite,
 ): { error: string; status: number } | { invite: MockCoachInvite; token: string } => {
-  if (old.acceptedAt) return { error: 'Already accepted', status: 400 };
-  if (old.revokedAt) {
-    return { error: 'This invite was withdrawn. Send a new one instead', status: 409 };
-  }
-  // An older invite stays history once replaced, even if it expired rather than being revoked.
-  const newer = world.coachInvites
-    .slice(world.coachInvites.indexOf(old) + 1)
-    .some((i) => i.teamId === old.teamId && i.email === old.email);
-  if (newer) return { error: 'A newer invite already went to this email', status: 409 };
+  const refusal = inviteResendRefusal({
+    acceptedAt: old.acceptedAt,
+    revokedAt: old.revokedAt,
+    newerToSameEmail: world.coachInvites
+      .slice(world.coachInvites.indexOf(old) + 1)
+      .some((i) => i.teamId === old.teamId && i.email === old.email),
+  });
+  if (refusal) return { error: refusal.message, status: refusal.status };
   const pending = isPending(old);
   if (pending) old.revokedAt = new Date().toISOString();
   const result = createCoachInvite(world, u, old.teamId, old.email);

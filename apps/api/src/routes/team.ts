@@ -42,10 +42,10 @@ import { track } from '../events-log';
 import { notify } from '../notify';
 import {
   changedTeamFields,
-  coachInviteProblem,
   decisionProblem,
   INVITE_DAYS,
-  isLastCoach,
+  inviteSendRefusal,
+  isLastActiveCoach,
   LAST_COACH_MESSAGE,
   QR_LIFETIME_HOURS,
   revokeInviteProblem,
@@ -117,7 +117,7 @@ const activeCoachIds = async (db: Db, teamId: string) => {
 /**
  * Takes someone off the team. A parent's under-13 children leave with them: a child's profile is
  * visible only to its team and family, so it can't stay on a team its parent has left. A team
- * always keeps at least one coach (`isLastCoach`, shared with the mock).
+ * always keeps at least one coach (`isLastActiveCoach`, shared with the mock).
  */
 const removeMember = async (
   db: Db,
@@ -135,11 +135,11 @@ const removeMember = async (
     : [];
   if (!communityId || !member) return { error: 'Not on this team', status: 404 };
   const team = await teamRow(db, teamId);
-  const last = isLastCoach(userId, {
+  const last = isLastActiveCoach({
     teamLive: team?.status === 'live',
-    role: member.role,
-    onTeam: true,
     activeCoachIds: await activeCoachIds(db, teamId),
+    userId,
+    isCoachHere: member.role === 'coach',
   });
   if (last) return { error: LAST_COACH_MESSAGE, status: 409 };
   await db
@@ -759,10 +759,10 @@ export const registerTeamRoutes = (app: ZodApp, { db, guards }: RealRouteDeps): 
           ),
         )
         .limit(1);
-      const refused = coachInviteProblem({
+      const refused = inviteSendRefusal({
         teamStatus: team.status,
         alreadyCoach: !!alreadyCoach,
-        pendingForEmail: (await pendingInvites(team.id)).some((i) => i.email === email),
+        pendingToSameEmail: (await pendingInvites(team.id)).some((i) => i.email === email),
       });
       if (refused) throw httpError(refused.status, refused.message);
       const now = Date.now();

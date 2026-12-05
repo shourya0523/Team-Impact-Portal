@@ -105,23 +105,6 @@ export const pendingChildren = (
 export const LAST_COACH_MESSAGE =
   'A team always keeps at least one coach. Add another coach first.';
 
-export interface LastCoachFacts {
-  teamLive: boolean;
-  /** The role of the account being removed, suspended or deleted. */
-  role: Role | undefined;
-  /** They are on the team. */
-  onTeam: boolean;
-  /** The team's coaches who can act for it: suspended (and deleted) coaches don't count. */
-  activeCoachIds: readonly string[];
-}
-
-/**
- * True when `userId` is the only coach who can act for a live team, so removing, suspending or
- * deleting them would leave it with nobody to approve members (PRD §3).
- */
-export const isLastCoach = (userId: string, f: LastCoachFacts) =>
-  f.teamLive && f.role === 'coach' && f.onTeam && f.activeCoachIds.every((id) => id === userId);
-
 // Team edits -------------------------------------------------------------------------------------
 
 /** A colour neither white nor ink text reaches 4.5:1 on (PRD §3). No colour means navy, which passes. */
@@ -185,48 +168,7 @@ export const scanRoleProblem = (role: Role): Problem | null =>
 
 // Coach invites ----------------------------------------------------------------------------------
 
-export const INVITE_DAYS = 7;
-
-export interface InviteFacts {
-  revokedAt: When | null;
-  acceptedAt: When | null;
-  expiresAt: When;
-  teamStatus: TeamStatus;
-}
-
-/** For `/invites/:token`: why an invite can't be opened or accepted, or null. */
-export const inviteProblem = (
-  invite: InviteFacts | undefined,
-  now = Date.now(),
-): Problem | null => {
-  if (!invite) return problem(404, 'No such invite');
-  if (invite.revokedAt) return problem(410, 'This invite was withdrawn');
-  if (invite.acceptedAt) return problem(410, 'This invite has already been used');
-  if (ms(invite.expiresAt) <= now) {
-    return problem(410, 'This invite has expired. Ask Team Impact to resend it');
-  }
-  if (invite.teamStatus === 'archived') {
-    return problem(410, 'This team is archived. Ask Team Impact to restore it');
-  }
-  return null;
-};
-
-/** Still waiting to be accepted: not used, not withdrawn, not expired. */
-export const isPendingInvite = (invite: Omit<InviteFacts, 'teamStatus'>, now = Date.now()) =>
-  invite.acceptedAt === null && invite.revokedAt === null && ms(invite.expiresAt) > now;
-
-/** Why a coach invite can't be sent, or null. */
-export const coachInviteProblem = (f: {
-  teamStatus: TeamStatus | undefined;
-  alreadyCoach: boolean;
-  pendingForEmail: boolean;
-}): Problem | null => {
-  if (!f.teamStatus) return problem(404, 'No such team');
-  if (f.teamStatus === 'archived') return problem(400, 'Restore the team first');
-  if (f.alreadyCoach) return problem(409, 'Already a coach on this team');
-  if (f.pendingForEmail) return problem(409, 'An invite to this email is already waiting');
-  return null;
-};
+// Sending, resending and using an invite: `coach-invites.ts` (shared with the staff routes).
 
 /** Only an invite nobody has accepted can be withdrawn. */
 export const revokeInviteProblem = (f: { acceptedAt: When | null }): Problem | null =>
