@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { Redirect, router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { Role } from '@team-impact/contracts';
@@ -28,13 +28,17 @@ const NEWCOMERS: { role: Role; first: string; last: string }[] = [
 ];
 
 /**
- * "/dev-sign-in": development only, while the API runs on mocks (MOCK_API=1). Sign in as any
- * role's fixture user to check its tabs, or as a newcomer to walk the join flow.
+ * "/dev-sign-in": only while the API runs on mocks (MOCK_API=1, which `/config/flags` reports as
+ * `devSignIn`). Sign in as any role's fixture user to check its tabs, or as a newcomer to walk the
+ * join flow. Against the real API it sends you to the real sign-in.
  */
 export default function DevSignIn() {
   const theme = useTheme();
-  const { setRole, setMe } = useRole();
+  const { setRole, setMe, devSignIn, ready } = useRole();
   const [error, setError] = useState<string | null>(null);
+
+  if (!ready) return null;
+  if (!devSignIn) return <Redirect href="/sign-in" />;
 
   const signIn = (role: Role, newcomer: boolean) =>
     api.devSignIn(role, newcomer).then(

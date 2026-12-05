@@ -6,7 +6,10 @@ import { AthletePage } from './pages/recruiter/Athlete';
 import { ListPage } from './pages/recruiter/List';
 import { ListsPage } from './pages/recruiter/Lists';
 import { SearchPage } from './pages/recruiter/Search';
+import { ForgotPasswordPage } from './pages/ForgotPassword';
+import { ResetPasswordPage } from './pages/ResetPassword';
 import { SignInPage } from './pages/SignIn';
+import { VerifiedPage } from './pages/Verified';
 import { AnnouncementsPage } from './pages/staff/Announcements';
 import { CollegesPage } from './pages/staff/Colleges';
 import { SignUpPage } from './pages/SignUp';
@@ -50,6 +53,10 @@ export const AppRoutes = () => (
     <Route path="/" element={<Home />} />
     <Route path="/sign-in" element={<SignInPage />} />
     <Route path="/sign-up" element={<SignUpPage />} />
+    {/* Where the API's emailed links land (docs/auth.md). */}
+    <Route path="/verified" element={<VerifiedPage />} />
+    <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+    <Route path="/reset-password" element={<ResetPasswordPage />} />
     <Route
       element={
         <Guard allow={['recruiter', 'staff']}>
