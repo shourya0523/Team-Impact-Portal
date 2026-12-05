@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   CalendarEvent,
@@ -8,7 +8,9 @@ import {
   consentFlags,
   CreateAnnouncementRequest,
   CreateCompanyRequest,
+  CreateTeamRequest,
   IdParams,
+  InviteCoachRequest,
   MergeCollegeRequest,
   MergeCommunityRequest,
   Post,
@@ -37,10 +39,20 @@ import {
   teams,
   users,
 } from '../db/schema';
+import { coachInviteEmail } from '../emails/coach-invite';
 import { track } from '../events-log';
+import { hashInviteToken, inviteUrl, newInviteToken } from '../coach-invites';
 import { ARCHIVED_DECLINE_NOTE } from '../mock/team';
 import { notify } from '../notify';
-import { mergeRefusal, removalRefusal } from '../policy';
+import {
+  INVITE_DAYS,
+  inviteResendRefusal,
+  inviteSendRefusal,
+  isPendingInvite,
+  mergeRefusal,
+  removalRefusal,
+  resendCooldownRefusal,
+} from '../policy';
 import type { ZodApp } from '../zod';
 import { actorOf, httpError } from './context';
 import type { RealRouteDeps } from './deps';
@@ -67,9 +79,8 @@ const unreadableTeamColor = (color: string | null | undefined) =>
  * merging and removing communities, and Team Impact announcements. Twin of
  * `src/mock/routes/staff-admin.ts`; every route is staff only.
  *
- * Not ported (still 404 on the real API), because they email a coach an invite whose token exists
- * only in that email, and `RealRouteDeps` carries no mailer yet:
- *   POST /staff/teams, POST /staff/teams/:id/coach-invites, POST /staff/coach-invites/:id/resend.
+ * Coach invites email a link whose token is stored only as a hash (`src/coach-invites.ts`). Accepting
+ * an invite belongs to the sign-up area, which reads it with `findCoachInvite`.
  */
 export const registerStaffAdminRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
   const { db, flags } = deps;
@@ -447,6 +458,234 @@ export const registerStaffAdminRoutes = (app: ZodApp, deps: RealRouteDeps): void
       const [view] = await inviteViews([row]);
       if (!view) throw httpError(404, 'No such invite');
       return view;
+    },
+  );
+
+  // Sending invites (TI-149) ----------------------------------------------------------------------
+  //
+  // Only the SHA-256 hash of an invite's token is stored (`coach-invites.ts`). The raw token exists
+  // for the length of one request: it goes into the email and is never returned, logged or kept.
+
+  /**
+   * Makes a pending invite to `email` for `team`, inside the caller's transaction, after the rules
+   * (`inviteSendRefusal`). The team row is locked first, so two sends to one address can't both pass
+   * the "already waiting" check. Returns the row and the raw token, which the caller must email once
+   * the transaction has committed.
+   */
+  const issueInvite = async (
+    tx: typeof db,
+    team: { id: string; status: 'invited' | 'live' | 'archived' },
+    email: string,
+    by: string,
+  ) => {
+    await tx.select({ id: teams.id }).from(teams).where(eq(teams.id, team.id)).for('update');
+    const [coach] = await tx
+      .select({ id: users.id })
+      .from(memberships)
+      .innerJoin(communities, eq(communities.id, memberships.communityId))
+      .innerJoin(users, eq(users.id, memberships.userId))
+      .where(
+        and(
+          eq(communities.teamId, team.id),
+          eq(users.userType, 'coach'),
+          isNull(users.deletedAt),
+          sql`lower(${users.email}) = ${email}`,
+        ),
+      )
+      .limit(1);
+    const [pending] = await tx
+      .select({ id: coachInvites.id })
+      .from(coachInvites)
+      .where(
+        and(
+          eq(coachInvites.teamId, team.id),
+          sql`lower(${coachInvites.email}) = ${email}`,
+          isNull(coachInvites.acceptedAt),
+          isNull(coachInvites.revokedAt),
+          gt(coachInvites.expiresAt, new Date()),
+        ),
+      )
+      .limit(1);
+    const refusal = inviteSendRefusal({
+      teamStatus: team.status,
+      alreadyCoach: !!coach,
+      pendingToSameEmail: !!pending,
+    });
+    if (refusal) throw httpError(refusal.status, refusal.message);
+    const token = newInviteToken();
+    const [invite] = await tx
+      .insert(coachInvites)
+      .values({
+        teamId: team.id,
+        email,
+        tokenHash: hashInviteToken(token),
+        invitedBy: by,
+        expiresAt: new Date(Date.now() + INVITE_DAYS * 24 * 3_600_000),
+      })
+      .returning();
+    return { invite: invite!, token };
+  };
+
+  /** Emails the link. `deps.mailer` never throws; a failed send is logged and staff can resend. */
+  const emailInvite = (
+    sent: { invite: typeof coachInvites.$inferSelect; token: string },
+    teamName: string,
+    by: { firstName: string; lastName: string },
+  ) =>
+    deps.mailer.send(
+      coachInviteEmail({
+        to: sent.invite.email,
+        teamName,
+        invitedBy: `${by.firstName} ${by.lastName}`,
+        url: inviteUrl(deps.links.athleteAppUrl, sent.token),
+      }),
+    );
+
+  const inviteView = async (row: typeof coachInvites.$inferSelect) => {
+    const [view] = await inviteViews([row]);
+    if (!view) throw httpError(404, 'No such invite');
+    return view;
+  };
+
+  app.post(
+    '/staff/teams',
+    { schema: { body: CreateTeamRequest, response: { 201: Team } } },
+    async (request, reply) => {
+      const u = await staffOnly(request);
+      const b = request.body;
+      const college = await findCollege(b.collegeId);
+      const sameCollege = await db
+        .select({ sport: teams.sport })
+        .from(teams)
+        .where(and(eq(teams.collegeId, college.id), eq(teams.gender, b.gender)));
+      if (sameCollege.some((t) => same(t.sport, b.sport))) {
+        throw httpError(409, `${college.name} already has a ${b.gender}'s ${b.sport} team`);
+      }
+      if (unreadableTeamColor(b.color)) throw httpError(400, UNREADABLE_COLOR_MESSAGE);
+      const made = await db.transaction(async (tx) => {
+        const [team] = await tx
+          .insert(teams)
+          .values({
+            collegeId: college.id,
+            sport: b.sport,
+            gender: b.gender,
+            division: b.division,
+            displayName: b.name,
+            // Stored upper case, so the same colour never looks like an edit.
+            color: b.color?.toUpperCase() ?? null,
+            // Waiting on its first coach.
+            status: 'invited',
+          })
+          .returning();
+        // The team's private community comes with it (PRD §5).
+        await tx.insert(communities).values({
+          kind: 'team',
+          teamId: team!.id,
+          name: `${college.name} ${b.name}`,
+          about: 'The team, its families and coaches.',
+          status: 'approved',
+        });
+        const sent = await issueInvite(
+          tx as unknown as typeof db,
+          team!,
+          b.firstCoachEmail.toLowerCase(),
+          u.id,
+        );
+        return { team: team!, sent };
+      });
+      await emailInvite(made.sent, made.team.displayName, u);
+      await track(db, u.id, [
+        { name: 'team.created', properties: { teamId: made.team.id } },
+        {
+          name: 'coach.invited',
+          properties: { teamId: made.team.id, inviteId: made.sent.invite.id },
+        },
+      ]);
+      return reply.status(201).send(await teamOut(made.team.id));
+    },
+  );
+
+  app.post(
+    '/staff/teams/:id/coach-invites',
+    { schema: { params: IdParams, body: InviteCoachRequest, response: { 201: CoachInvite } } },
+    async (request, reply) => {
+      const u = await staffOnly(request);
+      const team = await findTeam(request.params.id);
+      const sent = await db.transaction((tx) =>
+        issueInvite(tx as unknown as typeof db, team, request.body.email.toLowerCase(), u.id),
+      );
+      await emailInvite(sent, team.displayName, u);
+      await track(db, u.id, {
+        name: 'coach.invited',
+        properties: { teamId: team.id, inviteId: sent.invite.id },
+      });
+      return reply.status(201).send(await inviteView(sent.invite));
+    },
+  );
+
+  /**
+   * A fresh invite to the same email with a new link and 7 more days. A pending invite is revoked
+   * in the same transaction, so only the new link works; an expired one is left as it was. Sending
+   * it again within a minute answers 429 (the mock has no mail to flood).
+   */
+  app.post(
+    '/staff/coach-invites/:id/resend',
+    { schema: { params: IdParams, response: { 201: CoachInvite } } },
+    async (request, reply) => {
+      const u = await staffOnly(request);
+      const [old] = await db
+        .select()
+        .from(coachInvites)
+        .where(eq(coachInvites.id, request.params.id));
+      if (!old) throw httpError(404, 'No such invite');
+      const [team] = await db.select().from(teams).where(eq(teams.id, old.teamId));
+      if (!team) throw httpError(404, 'No such invite');
+      const sent = await db.transaction(async (tx) => {
+        // Lock the team, then read the invite again: a concurrent resend or revoke is seen here.
+        await tx.select({ id: teams.id }).from(teams).where(eq(teams.id, team.id)).for('update');
+        const [current] = await tx.select().from(coachInvites).where(eq(coachInvites.id, old.id));
+        if (!current) throw httpError(404, 'No such invite');
+        const [newer] = await tx
+          .select({ id: coachInvites.id })
+          .from(coachInvites)
+          .where(
+            and(
+              eq(coachInvites.teamId, current.teamId),
+              sql`lower(${coachInvites.email}) = lower(${current.email})`,
+              gt(coachInvites.createdAt, current.createdAt),
+            ),
+          )
+          .limit(1);
+        const refusal =
+          inviteResendRefusal({
+            acceptedAt: current.acceptedAt?.toISOString() ?? null,
+            revokedAt: current.revokedAt?.toISOString() ?? null,
+            newerToSameEmail: !!newer,
+          }) ?? resendCooldownRefusal(current.createdAt.toISOString(), Date.now());
+        if (refusal) throw httpError(refusal.status, refusal.message);
+        const pending = isPendingInvite(
+          {
+            acceptedAt: null,
+            revokedAt: null,
+            expiresAt: current.expiresAt.toISOString(),
+          },
+          Date.now(),
+        );
+        if (pending) {
+          await tx
+            .update(coachInvites)
+            .set({ revokedAt: new Date() })
+            .where(eq(coachInvites.id, current.id));
+        }
+        // Throws (and rolls the revoke back) if the team was archived, say.
+        return issueInvite(tx as unknown as typeof db, team, current.email.toLowerCase(), u.id);
+      });
+      await emailInvite(sent, team.displayName, u);
+      await track(db, u.id, {
+        name: 'coach.invited',
+        properties: { teamId: team.id, inviteId: sent.invite.id, replacesInviteId: old.id },
+      });
+      return reply.status(201).send(await inviteView(sent.invite));
     },
   );
 

@@ -9,12 +9,7 @@ import {
   StaffCommunity,
   Team,
 } from '@team-impact/contracts';
-import {
-  ALREADY_DECIDED,
-  authorActionToTake,
-  officialRefusal,
-  ticketDecision,
-} from '../../policy';
+import { ALREADY_DECIDED, authorActionToTake, officialRefusal, ticketDecision } from '../../policy';
 import type { ZodApp } from '../../zod';
 import { applyResolution } from '../activity';
 import { authorOf, cannotSuspend, logAction, suspend, warn } from '../staff-tools';
