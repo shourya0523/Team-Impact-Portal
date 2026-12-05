@@ -208,14 +208,6 @@ export default function SignUp() {
           onPress={() => setTeenHint((v) => !v)}
         />
       </View>
-      {REAL_AUTH && (
-        <Button
-          label="Already have an account? Sign in"
-          variant="ghost"
-          size="sm"
-          onPress={() => router.push('/sign-in')}
-        />
-      )}
     </>
   ) : step === 'role' ? (
     <Button label="Continue" disabled={!role} onPress={() => setStep('account')} />

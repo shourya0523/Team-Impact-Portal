@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { Image, View, useWindowDimensions } from 'react-native';
 import { spacing } from '@team-impact/ui-tokens';
+import { REAL_AUTH } from '@/api/config';
 import { BrandRow, Col, FlowTitle } from '@/components/start/kit';
 import { Button, LitEdge, Text, makeStyles } from '@/ui';
 
@@ -35,12 +36,22 @@ export default function Welcome() {
       footer={
         <>
           <Button label="Create an account" onPress={() => router.push('/sign-up')} />
-          <Button
-            label="Scan a team QR code"
-            variant="secondary"
-            icon="qr"
-            onPress={() => router.push('/scan')}
-          />
+          <View style={styles.row}>
+            <Button
+              label="Sign in"
+              variant="secondary"
+              stretch
+              // Real auth: email and password. Mock build: the role picker.
+              onPress={() => router.push(REAL_AUTH ? '/sign-in' : '/dev-sign-in')}
+            />
+            <Button
+              label="Scan QR code"
+              variant="secondary"
+              icon="qr"
+              stretch
+              onPress={() => router.push('/scan')}
+            />
+          </View>
         </>
       }
     >
