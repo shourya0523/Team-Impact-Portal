@@ -8,17 +8,16 @@ import {
   NotificationPrefs,
   RegisterDeviceRequest,
   UnregisterDeviceRequest,
+  NotificationQuery,
+  withDefaults,
   type Actor,
 } from '@team-impact/contracts';
 import { alias } from 'drizzle-orm/pg-core';
 import { blocks, communities, deviceTokens, memberships, notifications, users } from '../db/schema';
-import { SILENCED_BY_BLOCKS, withDefaults } from '../notify';
+import { SILENCED_BY_BLOCKS } from '../notify';
 import type { ZodApp } from '../zod';
 import { actorOf, httpError, paginate, teamIdsOf, type Viewer } from './context';
 import type { RealRouteDeps } from './deps';
-
-/** The mock returns every notification; the contract has no cursor, so the list is capped. */
-const LIST_LIMIT = 100;
 
 /**
  * Real routes for this area (migration phase 6, docs/real-api-migration.md): notifications,
@@ -70,7 +69,7 @@ export const registerNotificationRoutes = (app: ZodApp, deps: RealRouteDeps): vo
   };
 
   /** Rows the reader may be told about: community still visible, no block silencing it. */
-  const listFor = async (u: Viewer): Promise<NotificationList> => {
+  const listFor = async (u: Viewer, query: NotificationQuery = {}): Promise<NotificationList> => {
     const actor = await actorOf(db, u);
     const communityIds = (
       await db
@@ -95,7 +94,7 @@ export const registerNotificationRoutes = (app: ZodApp, deps: RealRouteDeps): vo
     const page = await paginate({
       createdAt: notifications.createdAt,
       id: notifications.id,
-      limit: LIST_LIMIT,
+      ...query,
       fetch: ({ where, orderBy, limit, cursorKey }) =>
         db
           .select({
@@ -136,7 +135,7 @@ export const registerNotificationRoutes = (app: ZodApp, deps: RealRouteDeps): vo
       .select({ unread: sql<number>`count(*)::int` })
       .from(notifications)
       .where(and(mine, eq(notifications.read, false)));
-    return { items: page.items, unreadCount: unread };
+    return { ...page, unreadCount: unread };
   };
 
   const meOf = async (u: Viewer): Promise<Me> => {
@@ -157,8 +156,10 @@ export const registerNotificationRoutes = (app: ZodApp, deps: RealRouteDeps): vo
     };
   };
 
-  app.get('/notifications', { schema: { response: { 200: NotificationList } } }, async (request) =>
-    listFor(await viewer(request)),
+  app.get(
+    '/notifications',
+    { schema: { querystring: NotificationQuery, response: { 200: NotificationList } } },
+    async (request) => listFor(await viewer(request), request.query),
   );
 
   app.post(

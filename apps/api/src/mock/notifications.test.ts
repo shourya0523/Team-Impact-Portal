@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { blocks } from '../db/schema';
 import { notify as notifyReal } from '../notify';
 import { notify as notifyMock } from './activity';
@@ -46,7 +46,7 @@ describeBackends(['notifications'], 'notifications', (h) => {
     expect((await jordan.app.anonymous().get('/notifications')).status).toBe(401);
     const res = await jordan.get('/notifications');
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ items: [], unreadCount: 0 });
+    expect(res.body).toEqual({ items: [], nextCursor: null, unreadCount: 0 });
   });
 
   it('lists newest first with the actor, counts unread and marks read', async () => {
@@ -136,5 +136,105 @@ describeBackends(['notifications'], 'notifications', (h) => {
     expect(list.status).toBe(200);
     expect(list.body.items.map((n: { kind: string }) => n.kind)).toEqual(['announcement']);
     expect(list.body.unreadCount).toBe(1);
+  });
+
+  describe('paging', () => {
+    type Item = { id: string; text: string };
+    const texts = (body: { items: Item[] }) => body.items.map((n) => n.text);
+
+    it('pages newest first, with unreadCount over every page', async () => {
+      const jordan = await h.signInAs(USERS.jordan);
+      for (let n = 1; n <= 5; n++) {
+        await send(jordan.app, USERS.jordan.id, 'announcement', { text: `n${n}` });
+      }
+      const one = await jordan.get('/notifications?limit=2');
+      expect(one.status).toBe(200);
+      expect(texts(one.body)).toEqual(['n5', 'n4']);
+      expect(one.body.nextCursor).toEqual(expect.any(String));
+      const two = await jordan.get(`/notifications?limit=2&cursor=${one.body.nextCursor}`);
+      expect(texts(two.body)).toEqual(['n3', 'n2']);
+      const three = await jordan.get(`/notifications?limit=2&cursor=${two.body.nextCursor}`);
+      expect(texts(three.body)).toEqual(['n1']);
+      expect(three.body.nextCursor).toBeNull();
+      for (const page of [one, two, three]) expect(page.body.unreadCount).toBe(5);
+    });
+
+    it('has no next page when the list ends exactly on a boundary', async () => {
+      const jordan = await h.signInAs(USERS.jordan);
+      await send(jordan.app, USERS.jordan.id, 'announcement', { text: 'a' });
+      await send(jordan.app, USERS.jordan.id, 'announcement', { text: 'b' });
+      const res = await jordan.get('/notifications?limit=2');
+      expect(res.body.items).toHaveLength(2);
+      expect(res.body.nextCursor).toBeNull();
+    });
+
+    it('defaults to 20 a page, and refuses a limit outside 1 to 100', async () => {
+      const jordan = await h.signInAs(USERS.jordan);
+      for (let n = 0; n < 21; n++) await send(jordan.app, USERS.jordan.id, 'announcement');
+      const res = await jordan.get('/notifications');
+      expect(res.body.items).toHaveLength(20);
+      expect(res.body.nextCursor).not.toBeNull();
+      expect(res.body.unreadCount).toBe(21);
+      expect((await jordan.get('/notifications?limit=0')).status).toBe(400);
+      expect((await jordan.get('/notifications?limit=101')).status).toBe(400);
+    });
+
+    it('keeps its place when new notifications arrive between pages', async () => {
+      const jordan = await h.signInAs(USERS.jordan);
+      for (let n = 1; n <= 4; n++) {
+        await send(jordan.app, USERS.jordan.id, 'announcement', { text: `n${n}` });
+      }
+      const one = await jordan.get('/notifications?limit=2');
+      expect(texts(one.body)).toEqual(['n4', 'n3']);
+      await send(jordan.app, USERS.jordan.id, 'announcement', { text: 'n5' });
+      await send(jordan.app, USERS.jordan.id, 'announcement', { text: 'n6' });
+      const two = await jordan.get(`/notifications?limit=2&cursor=${one.body.nextCursor}`);
+      expect(texts(two.body)).toEqual(['n2', 'n1']);
+      expect(two.body.nextCursor).toBeNull();
+      // The new ones are on a fresh first page, and the badge counts them.
+      const fresh = await jordan.get('/notifications?limit=2');
+      expect(texts(fresh.body)).toEqual(['n6', 'n5']);
+      expect(fresh.body.unreadCount).toBe(6);
+    });
+
+    it('refuses a cursor it did not issue', async () => {
+      const jordan = await h.signInAs(USERS.jordan);
+      await send(jordan.app, USERS.jordan.id, 'announcement');
+      for (const cursor of ['garbage', '5', 'a|b|c', 'x|y']) {
+        const res = await jordan.get(`/notifications?cursor=${encodeURIComponent(cursor)}`);
+        expect(res.status, cursor).toBe(400);
+      }
+    });
+
+    it('filters before paging, so a page is never short', async () => {
+      const jordan = await h.signInAs(USERS.jordan);
+      // Oldest to newest: a1, r1, a2, r2, a3, r3. The replies are from someone about to be blocked.
+      for (const n of [1, 2, 3]) {
+        await send(jordan.app, USERS.jordan.id, 'announcement', { text: `a${n}` });
+        await send(jordan.app, USERS.jordan.id, 'reply', {
+          actorId: USERS.lisa.id,
+          text: `r${n}`,
+        });
+      }
+      await block(jordan.app, USERS.lisa.id, USERS.jordan.id);
+      const one = await jordan.get('/notifications?limit=2');
+      expect(texts(one.body)).toEqual(['a3', 'a2']);
+      expect(one.body.unreadCount).toBe(3);
+      const two = await jordan.get(`/notifications?limit=2&cursor=${one.body.nextCursor}`);
+      expect(texts(two.body)).toEqual(['a1']);
+      expect(two.body.nextCursor).toBeNull();
+    });
+
+    it('marking read returns the first page, with the count over all pages', async () => {
+      const jordan = await h.signInAs(USERS.jordan);
+      for (let n = 0; n < 22; n++) await send(jordan.app, USERS.jordan.id, 'announcement');
+      const res = await jordan.post('/notifications/read', {});
+      expect(res.status).toBe(200);
+      expect(res.body.items).toHaveLength(20);
+      expect(res.body.nextCursor).not.toBeNull();
+      expect(res.body.unreadCount).toBe(0);
+      const some = await (await h.signInAs(USERS.lisa)).post('/notifications/read', {});
+      expect(some.body).toEqual({ items: [], nextCursor: null, unreadCount: 0 });
+    });
   });
 });
