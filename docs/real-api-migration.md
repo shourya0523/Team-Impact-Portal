@@ -28,7 +28,7 @@ Branch `real-api/integration` (Dec 2026): `real-api/phase-0` plus client-auth, s
 ### Mock-only, and why
 
 - **Routes.** Dev sign-in (`POST /auth/dev-sign-in`), the mock's own sign-ups (`POST /auth/sign-up`, `POST /auth/recruiter-sign-up`: the real API signs up through Better Auth, `POST /api/auth/sign-up/email`), the dev outbox and push log (`GET /dev/outbox`, `GET /dev/push`) and the mock upload target (`PUT /mock-storage/:id`).
-- **Not ported on purpose.** `POST /staff/recruiter-sign-ups/:id/decline`: the real API has no recruiter approval queue (see the open questions).
+- **Not ported on purpose.** `POST /staff/recruiter-sign-ups/:id/decline`: the real API has no recruiter approval queue (decided: see "Recruiter admission" below).
 - **`itMockOnly` tests (46).** They build their own `MockWorld` with state the seeded fixtures don't have, call mock functions directly (`publishCard`), read the mock's in-memory notifications and push log, or use mock-only routes:
   - `mock/activity.test.ts` (15): staff items in other staff members' communities, the medical switch on staff lists, announcement push, teen posts outside the team, feed paging and chips over a large built world, and people on two teams.
   - `mock/team.test.ts` (18): join approvals' notifications and pushes read from the world, team community and QR joins checked in the world, invite storage and the dev outbox. Their HTTP behaviour runs on the database in `test/coach-invites.test.ts`, `test/hard-rules.test.ts` (join flow) and the both-backend tests in the same file.
@@ -47,12 +47,19 @@ The branches each numbered their own migrations; on this branch they are one cha
 | `0008_card_versions`         | profiles-cards   | One draft and one published card per athlete, `cards.published_at`, `users.contact_email`                  |
 | `0009_feed_counters`         | communities-feed | Rally and going counters, RSVP time, names freed when a community is removed                               |
 | `0010_list_name_unique`      | recruiter        | One list name per company, ignoring case and outer spaces (was `0011` on its branch)                       |
+| `0011_two_factor`            | recruiter-2fa    | Two-factor sign-in: `auth_two_factors` and `users.two_factor_enabled` (Better Auth's twoFactor plugin)     |
 
 The seed (`db/seed/fixtures.ts`, `db/seed/bulk.ts`) carries 0008's card versions and contact emails and 0009's counters.
 
+### Recruiter admission (decided)
+
+A recruiter on a company domain staff registered is admitted as soon as their email is verified: no staff approval, no queue, no decline route on the real API. That is acceptable only because recruiter accounts are locked behind **required two-factor sign-in** (authenticator app plus backup codes; docs/auth.md, "Two-factor sign-in"). Until a recruiter sets it up, every route but `GET /me` answers 403 `two_factor_required` and the portal shows only the set-up; once it is on, every password sign-in asks for a code, and Google or Apple sign-in is refused for them. The mock keeps its approval queue for screen work and counts its recruiters as set up.
+
+Staff don't need two-factor yet, because they also use the athlete app, which has no two-factor screens. Recommended next: two-factor screens in the app, then `staff` in `TWO_FACTOR_ROLES` (contracts); and a staff action to clear a recruiter's two-factor when they have lost both their phone and their backup codes (today that is a database change, docs/auth.md).
+
 ### Open product questions
 
-1. **Recruiter staff approval.** The mock queues recruiter sign-ups for staff to approve or decline. The real API lets a recruiter on a registered company domain in once their email is verified, so there is no queue and no decline route. Keep it that way, or add a pending state through `src/identity`?
+1. **Recruiter staff approval.** Decided: admitted on a verified email, gated by required two-factor sign-in (see "Recruiter admission" above).
 2. **Consent history.** `GET /me/consent-history` on the real API lists every `consent_records` row, including the `terms` and `parent_agreed` rows sign-up writes. The mock keeps legal acceptances in a separate list (`world.signup.consents`), so its history shows only privacy choices. Should the screen show legal acceptances too, or should the query leave them out?
 3. **Team logos.** `teams.logo_storage_key` exists, but there is no URL scheme for it yet, so every `logoUrl` is `null` on the real API. Serve logos through `/media` like other uploads, or from a public bucket path?
 4. **Feed ranking past 500 posts.** The home and community feeds rank the newest 500 posts (`RANK_WINDOW` in `src/community/feed.ts`); older posts follow newest first. Is that window right for the pilot, and what should happen when a reader's communities pass it?
@@ -172,7 +179,7 @@ Every `MockWorld` collection (`apps/api/src/mock/world.ts`) and where its data l
 | `outbox` (email)                           | none                                                                                                                        | The mailer (`identity/mailer.ts`) sends; dev uses the log mailer                                                                                                                                                                                                                                                                                                                      |
 | `ranking` (feed tuning)                    | none                                                                                                                        | A code constant (`PILOT_RANKING`, `mock/feed.ts`), tuned offline by `pnpm feed:tune`. No route changes it, so no table                                                                                                                                                                                                                                                                |
 | `flags`                                    | none                                                                                                                        | App config (`/config/flags`)                                                                                                                                                                                                                                                                                                                                                          |
-| `signup.pendingRecruiters`                 | none yet                                                                                                                    | **Decide (phase 1):** the mock queues recruiter sign-ups for staff approval (`/auth/recruiter-sign-up`, `/staff/recruiter-sign-ups`), but Better Auth admits a recruiter on a registered company domain once their email is verified (docs/auth.md). Either drop the staff step on the real API or add a pending state (`users.status` value or a small table) through `src/identity` |
+| `signup.pendingRecruiters`                 | none yet                                                                                                                    | **Decided:** no staff step on the real API. Better Auth admits a recruiter on a registered company domain once their email is verified, and required two-factor sign-in (`auth_two_factors`, `users.two_factor_enabled`) gates the rest (see "Recruiter admission"). The mock keeps its staff approval queue for screen work (`/auth/recruiter-sign-up`, `/staff/recruiter-sign-ups`) |
 
 ## Phases by area
 

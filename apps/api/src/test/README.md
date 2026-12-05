@@ -38,7 +38,9 @@ describeBackends(['join'], 'join flow', (h) => {
 - `h.signInAs(who, { flags?, newcomer? })` starts a **fresh app on a fresh world** and signs in.
   `who` is a role (its `SIGN_IN_AS` fixture user, or `NEWCOMERS` with `newcomer: true`) or any
   fixture user (`USERS.sam`). Mock: the dev sign-in cookie. Real: `POST /api/auth/sign-in/email`
-  with the seed password, so the agent holds a real `ti.session_token` cookie.
+  with the seed password, so the agent holds a real `ti.session_token` cookie. Recruiters need
+  two-factor sign-in there: `signInAs` sets it up on their first sign-in in that app and answers
+  the code after (`twoFactor: false` leaves them without it, held at 403 `two_factor_required`).
 - Two people in the same world: `const a = await h.signInAs('recruiter'); const b = await
 a.app.signInAs('staff')`. `h.start({ flags })` gives the app without signing in (`.anonymous()`,
   `.world` on the mock, `.db` on the real side).
