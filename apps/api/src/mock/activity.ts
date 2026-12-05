@@ -8,7 +8,7 @@ import type {
   RsvpStatus,
 } from '@team-impact/contracts';
 import { NOTIFICATION_PREF } from '@team-impact/contracts';
-import { DEFAULT_PREFS } from '../policy';
+import { DEFAULT_PREFS } from '../notify';
 import { ALLOWED, type ScreenInput, type Verdict } from '../moderation';
 import { id, summaryOf, USERS } from './fixtures';
 import type { MockCommunity, MockPost, MockUser } from './fixtures';

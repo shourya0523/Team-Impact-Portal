@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PREFS, prefsFrom } from './notification-prefs';
 import {
   changedTeamFields,
   coachInviteProblem,
@@ -158,19 +157,11 @@ describe('codes and invites', () => {
   });
 });
 
-describe('terms and prefs', () => {
+describe('terms', () => {
   it('a teen confirms a parent or guardian agreed, every time', () => {
     expect(termsAcceptProblem('teen', undefined)?.status).toBe(400);
     expect(termsAcceptProblem('teen', true)).toBeNull();
     expect(termsAcceptProblem('athlete', undefined)).toBeNull();
     expect(termsFlags('teen')).toEqual(['terms', 'parent_agreed']);
-  });
-
-  it('reads stored prefs over the defaults, ignoring anything else', () => {
-    expect(prefsFrom({})).toEqual(DEFAULT_PREFS);
-    expect(prefsFrom({ approvals: false, bogus: true, replies: 'no' })).toEqual({
-      ...DEFAULT_PREFS,
-      approvals: false,
-    });
   });
 });
