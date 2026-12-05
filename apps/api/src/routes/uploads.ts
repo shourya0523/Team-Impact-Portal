@@ -2,12 +2,15 @@ import type { ZodApp } from '../zod';
 import type { RealRouteDeps } from './deps';
 
 /**
- * Real routes for this area (migration phase 3, docs/real-api-migration.md): reconcile with routes/media.ts, which already serves /uploads and /media.
- * Twin of `src/mock/routes/uploads.ts`: same paths, contracts, status codes and messages.
+ * Real routes for this area (migration phase 3, docs/real-api-migration.md): uploads and media.
+ * Twin of `src/mock/routes/uploads.ts`.
  *
- * Not ported yet, so it registers nothing and these paths answer 404 on the real API. To port:
- * add the routes here (guards from `deps.guards`, paging from `./context`), then switch the
- * area on in `src/test/ported.ts` so its tests also run on the database (src/test/README.md).
+ * Deliberately registers nothing: `POST /uploads`, `POST /uploads/:id/complete`, `GET /media/:id`
+ * and `POST /staff/media/:id/takedown` already live in `routes/media.ts` (registered by `app.ts`
+ * when a bucket is configured), and a path has one implementation. That module covers what the
+ * mock's `uploads.ts` does with the same paths, bodies, status codes and messages. What a client
+ * can notice is listed in docs/real-api-migration.md ("Uploads: mock and real"). What both
+ * backends share is tested in `src/test/uploads.test.ts`.
  */
 export const registerUploadRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
   void app;

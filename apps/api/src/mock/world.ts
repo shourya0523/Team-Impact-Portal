@@ -17,7 +17,6 @@ import {
   type RecruiterList,
   type RecruiterListDetail,
   type RecruiterNote,
-  type SharedContact,
   type StaffCommunity,
   type TeamSummary,
   type TrackedEvent,

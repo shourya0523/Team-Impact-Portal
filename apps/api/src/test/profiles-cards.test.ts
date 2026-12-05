@@ -1,8 +1,10 @@
 // Profiles, Impact Cards and privacy settings over HTTP, on both backends, using only what these
 // areas serve themselves (a teammate's `/profiles/:id` stands in for the recruiter's `/cards/:id`).
 import { expect, it } from 'vitest';
+import { eq } from 'drizzle-orm';
+import { children, media } from '../db/schema';
 import { id, USERS } from '../mock/fixtures';
-import { describeBackends } from './backends';
+import { type Agent, describeBackends } from './backends';
 
 const MEDICAL = id(303); // Jordan and Lisa are members
 const FIRST_GEN = id(304); // official interest community; Jordan opted in
@@ -128,10 +130,7 @@ describeBackends(['profiles', 'cards'], 'cards: draft, publish, unpublish, histo
 
 describeBackends(['profiles', 'cards'], 'cards: resume reading waits for the athlete', (h) => {
   const RESUME = ['Major: Underwater Basketry', 'Skills: Weaving'].join('\n');
-  const upload = (
-    agent: { post: (u: string, p: object) => Promise<{ status: number; body: any; text: string }> },
-    text = RESUME,
-  ) =>
+  const upload = (agent: Agent, text = RESUME) =>
     agent.post('/cards/me/resume', {
       fileName: 'resume.pdf',
       mimeType: 'application/pdf',
@@ -451,5 +450,38 @@ describeBackends('profiles', 'profiles: what each viewer sees', (h) => {
     expect((await lisa.patch(`/children/${id(150)}`, { firstName: 'Matteo' })).body.firstName).toBe(
       'Matteo',
     );
+  });
+});
+
+describeBackends('profiles', 'profiles: a child’s photo', (h) => {
+  it('is the confirmed upload, served from /media, and shown to the team only', async () => {
+    const app = await h.start();
+    const MATEO = id(150);
+    if (app.world) {
+      app.world.children.find((c) => c.id === MATEO)!.photoUrl = 'http://localhost/media/photo-1';
+    } else {
+      const db = app.db!.db;
+      const [file] = await db
+        .insert(media)
+        .values({
+          ownerUserId: USERS.lisa.id,
+          purpose: 'child_photo',
+          status: 'ready',
+          childId: MATEO,
+          storageKey: 'child_photo/test',
+          finalKey: 'files/child_photo/test',
+          mimeType: 'image/jpeg',
+          sizeBytes: 64,
+        })
+        .returning();
+      await db.update(children).set({ photoMediaId: file!.id }).where(eq(children.id, MATEO));
+    }
+    const lisa = await app.signInAs('parent');
+    const mine = await lisa.get('/children');
+    expect(mine.body[0].photoUrl).toMatch(/\/media\/[\w-]+$/);
+    const coach = await app.signInAs('coach');
+    expect((await coach.get(`/profiles/${MATEO}`)).body.photoUrl).toBe(mine.body[0].photoUrl);
+    const recruiter = await app.signInAs('recruiter');
+    expect((await recruiter.get(`/profiles/${MATEO}`)).status).toBe(404);
   });
 });
