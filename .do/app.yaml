@@ -60,6 +60,10 @@ services:
       - { key: S3_SECRET_ACCESS_KEY, value: REPLACE_ME, type: SECRET, scope: RUN_TIME }
       # Optional. Without it every new post waits for staff review (docs/moderation.md).
       - { key: OPENAI_API_KEY, value: REPLACE_ME, type: SECRET, scope: RUN_TIME }
+      # Pushes go through Expo (PUSH_SENDER defaults to expo in production). The access token is
+      # only needed once the Expo project turns on enhanced push security: then uncomment this and
+      # set the value in the platform store (a placeholder sent as a token would be refused).
+      # - { key: EXPO_ACCESS_TOKEN, value: REPLACE_ME, type: SECRET, scope: RUN_TIME }
       - { key: FLAG_IDENTITY_SEARCH, value: 'true', scope: RUN_TIME }
       - { key: FLAG_MEDICAL_COMMUNITIES, value: 'true', scope: RUN_TIME }
 

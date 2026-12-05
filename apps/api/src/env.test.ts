@@ -99,6 +99,15 @@ describe('env', () => {
     ]);
   });
 
+  it('sends pushes through Expo in production and only logs them elsewhere, unless told', () => {
+    const prod = { MOCK_API: '1', NODE_ENV: 'production', SESSION_SECRET: 'x'.repeat(32) };
+    expect(loadEnv({ MOCK_API: '1' }).PUSH_SENDER).toBe('log');
+    expect(loadEnv(prod).PUSH_SENDER).toBe('expo');
+    expect(loadEnv({ ...prod, PUSH_SENDER: 'log' }).PUSH_SENDER).toBe('log');
+    expect(loadEnv({ MOCK_API: '1', PUSH_SENDER: 'expo' }).PUSH_SENDER).toBe('expo');
+    expect(loadEnv({ MOCK_API: '1' }).EXPO_ACCESS_TOKEN).toBeUndefined();
+  });
+
   it('turns the flags off from the environment', () => {
     const env = loadEnv({ MOCK_API: '1', FLAG_MEDICAL_COMMUNITIES: 'false' });
     expect(env.FLAG_MEDICAL_COMMUNITIES).toBe(false);
