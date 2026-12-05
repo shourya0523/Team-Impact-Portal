@@ -196,7 +196,7 @@ export const registerStaffAdminRoutes = (app: ZodApp, deps: RealRouteDeps): void
     if (!t) throw httpError(404, 'No such team');
     return t;
   };
-  const teamOut = async (id: string) => (await loadTeams(db, [id]))[0]!;
+  const teamOut = async (id: string) => (await loadTeams(db, deps.links.apiUrl, [id]))[0]!;
 
   /** Coaches who can act for the team: coach accounts on it that are active and not deleted. */
   const activeCoachCount = async (teamId: string) => {

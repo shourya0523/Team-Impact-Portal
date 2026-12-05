@@ -46,6 +46,7 @@ export const mediaPurpose = pgEnum('media_purpose', [
   'child_photo',
   'post_image',
   'resume',
+  'team_logo',
 ]);
 // `pending` until the client confirms the upload landed; `taken_down` by staff, file deleted.
 export const mediaStatus = pgEnum('media_status', ['pending', 'ready', 'taken_down']);

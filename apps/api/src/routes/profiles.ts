@@ -90,6 +90,7 @@ export const registerProfileRoutes = (app: ZodApp, deps: RealRouteDeps): void =>
     const teamMap = await teamSummaries(
       db,
       rows.flatMap((c) => c.teamId ?? []),
+      deps.links.apiUrl,
     );
     const parents = await db
       .select({
@@ -249,7 +250,7 @@ export const registerProfileRoutes = (app: ZodApp, deps: RealRouteDeps): void =>
 
       const summary = userSummary(t);
       if (t.userType === 'teen') {
-        const teamMap = await teamSummaries(db, targetTeamIds);
+        const teamMap = await teamSummaries(db, targetTeamIds, deps.links.apiUrl);
         return {
           kind: 'teen' as const,
           user: summary,
@@ -286,10 +287,11 @@ export const registerProfileRoutes = (app: ZodApp, deps: RealRouteDeps): void =>
           ),
         );
       }
-      const teamMap = await teamSummaries(db, [
-        ...shownTeamIds,
-        ...(cardTeamId ? [cardTeamId] : []),
-      ]);
+      const teamMap = await teamSummaries(
+        db,
+        [...shownTeamIds, ...(cardTeamId ? [cardTeamId] : [])],
+        deps.links.apiUrl,
+      );
       if (live && facts && hasImpactCard(t.userType) && can(actor, 'card.read', facts)) {
         card = faceOf(live, t, cardTeamId ? (teamMap.get(cardTeamId) ?? null) : null, true);
       }

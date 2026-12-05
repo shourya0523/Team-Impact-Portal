@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  type AnyPgColumn,
   boolean,
   check,
   index,
@@ -21,6 +22,7 @@ import {
   teamGender,
   teamStatus,
 } from './enums';
+import { media } from './cards';
 import { users } from './identity';
 
 /** Managed list (PRD v2.1, TI-148): staff rename and merge colleges; teams never use free text. */
@@ -46,11 +48,17 @@ export const teams = pgTable(
     about: text('about'),
     // Optional; clients fall back to brand navy (ui-tokens resolveTeamColor).
     color: text('color'),
-    logoStorageKey: text('logo_storage_key'),
+    // The current logo. Uploaded through media like every other file, never a raw storage key.
+    logoMediaId: uuid('logo_media_id').references((): AnyPgColumn => media.id, {
+      onDelete: 'set null',
+    }),
     status: teamStatus('status').notNull().default('live'),
     createdAt: createdAt(),
   },
-  (t) => [unique('teams_college_sport_gender_key').on(t.collegeId, t.sport, t.gender)],
+  (t) => [
+    unique('teams_college_sport_gender_key').on(t.collegeId, t.sport, t.gender),
+    index('teams_logo_media_id_idx').on(t.logoMediaId),
+  ],
 );
 
 /** Staff invite a coach onto a team (TI-149). Only the token's hash is stored. */

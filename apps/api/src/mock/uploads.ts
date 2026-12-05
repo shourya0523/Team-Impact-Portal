@@ -1,5 +1,6 @@
 import type { MediaPurpose, UploadRequest } from '@team-impact/contracts';
 import { canSeeChild } from './profiles';
+import { canManageTeam } from './team';
 import type { MockUser, MockWorld } from './world';
 
 /**
@@ -15,6 +16,10 @@ import type { MockUser, MockWorld } from './world';
  * PUT route on this API that expires like a real one.
  */
 
+const removeWhere = <T>(items: T[], drop: (item: T) => boolean) => {
+  for (let i = items.length - 1; i >= 0; i--) if (drop(items[i]!)) items.splice(i, 1);
+};
+
 /** How long a signed upload URL works, as on the real API. */
 export const UPLOAD_URL_TTL_MS = 5 * 60 * 1000;
 
@@ -23,6 +28,7 @@ export interface MockUpload {
   ownerId: string;
   purpose: MediaPurpose;
   childId: string | null;
+  teamId: string | null;
   mimeType: string;
   sizeBytes: number;
   rightsAffirmedAt: string | null;
@@ -43,11 +49,19 @@ export const startUpload = (
   if (childId && !world.children.some((c) => c.id === childId && c.parentId === u.id)) {
     return { status: 403, error: 'Only the child’s parent can upload their photo' };
   }
+  const teamId = body.purpose === 'team_logo' ? body.teamId : null;
+  if (teamId) {
+    if (!world.teams.some((t) => t.id === teamId)) return { status: 404, error: 'No such team' };
+    if (!canManageTeam(world, u, teamId)) {
+      return { status: 403, error: 'Only this team’s coaches can change its logo' };
+    }
+  }
   const upload: MockUpload = {
     id: world.newId(),
     ownerId: u.id,
     purpose: body.purpose,
     childId,
+    teamId,
     mimeType: body.mimeType,
     sizeBytes: body.sizeBytes,
     rightsAffirmedAt: 'rightsAffirmed' in body ? new Date(now).toISOString() : null,
@@ -82,6 +96,13 @@ export const receiveFile = (
   return null;
 };
 
+/** Takes the file at `team`'s logo (if any) out of the store. */
+export const clearTeamLogo = (world: MockWorld, team: { id: string; logoUrl: string | null }) => {
+  const old = team.logoUrl?.split('/').pop();
+  if (old) removeWhere(world.uploads, (x) => x.id === old);
+  team.logoUrl = null;
+};
+
 /** Confirms an upload. A child photo becomes the child's photo, served from `mediaUrl`. */
 export const completeUpload = (
   world: MockWorld,
@@ -98,6 +119,18 @@ export const completeUpload = (
     const child = world.children.find((c) => c.id === upload.childId);
     if (child) child.photoUrl = mediaUrl;
   }
+  if (upload.teamId) {
+    if (!canManageTeam(world, u, upload.teamId)) {
+      return { status: 403, error: 'Only this team’s coaches can change its logo' };
+    }
+    const team = world.teams.find((t) => t.id === upload.teamId);
+    if (team) {
+      // The logo it replaces is no longer served.
+      const old = team.logoUrl?.split('/').pop();
+      if (old) removeWhere(world.uploads, (x) => x.id === old && x.id !== upload.id);
+      team.logoUrl = mediaUrl;
+    }
+  }
   return null;
 };
 
@@ -108,6 +141,8 @@ export const completeUpload = (
  */
 export const canViewUpload = (world: MockWorld, u: MockUser, upload: MockUpload) => {
   if (upload.status !== 'ready') return false;
+  // Team logos are branding: any signed-in user.
+  if (upload.purpose === 'team_logo') return true;
   if (upload.purpose !== 'child_photo') return upload.ownerId === u.id;
   const child = world.children.find((c) => c.id === upload.childId);
   return !!child && canSeeChild(world, child, u);

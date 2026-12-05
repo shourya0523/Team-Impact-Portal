@@ -107,7 +107,8 @@ export const registerListRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
     tx.update(shortlists).set({ updatedAt: new Date() }).where(eq(shortlists.id, list.id));
 
   /** The list again after a write, as `u` sees it. */
-  const reread = async (u: Viewer, id: string) => listDetail(db, u, await companyList(db, u, id));
+  const reread = async (u: Viewer, id: string) =>
+    listDetail(db, u, await companyList(db, u, id), deps.links.apiUrl);
 
   app.post(
     '/lists',

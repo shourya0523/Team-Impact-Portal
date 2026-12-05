@@ -43,6 +43,7 @@ import { notify } from '../notify';
 import { isLastActiveCoach, suspensionRefusal, teenOutsideTeam } from '../policy';
 import { httpError } from '../zod';
 import { teamIdsOf, type Viewer } from './context';
+import { mediaUrl } from './media-url';
 
 /** The database's moderation states as the contract names them (`pending` is `in_review`). */
 export const MODERATION_OF = {
@@ -649,7 +650,11 @@ export const staffCommunityOr404 = async (
 // Teams -------------------------------------------------------------------------------------------
 
 /** Teams in the contract's shape, with their member counts, in one pass. */
-export const loadTeams = async (db: Db, teamIds?: readonly string[]): Promise<Team[]> => {
+export const loadTeams = async (
+  db: Db,
+  apiUrl: string,
+  teamIds?: readonly string[],
+): Promise<Team[]> => {
   if (teamIds && teamIds.length === 0) return [];
   const rows = await db
     .select({ team: teams, college: colleges, communityId: communities.id })
@@ -678,7 +683,7 @@ export const loadTeams = async (db: Db, teamIds?: readonly string[]): Promise<Te
     gender: t.gender,
     division: t.division,
     color: t.color,
-    logoUrl: null,
+    logoUrl: mediaUrl(apiUrl, t.logoMediaId),
     about: t.about,
     status: t.status,
     memberCount: communityId ? (count.get(communityId) ?? 0) : 0,

@@ -21,6 +21,7 @@ import {
   type UserSummary,
 } from '@team-impact/contracts';
 import type { Db } from '../db/client';
+import { mediaUrl } from './media-url';
 import {
   blocks,
   cards,
@@ -63,20 +64,15 @@ export const userSummary = (u: {
   avatarUrl: u.image,
 });
 
-/**
- * The URL a stored file is read from (`GET /media/:id`, routes/media.ts). `apiUrl` is the public
- * API base (`deps.links.apiUrl`, `API_URL`), so the link keeps the `/api` prefix the proxy strips;
- * the request's own host would drop it.
- */
-export const mediaUrl = (apiUrl: string, mediaId: string | null): string | null =>
-  mediaId ? `${apiUrl}/media/${mediaId}` : null;
+export { mediaUrl };
 
 // Teams ------------------------------------------------------------------------------------------
 
-/** Team summaries for `ids`, one query. A team's logo has no public URL yet, so it is null. */
+/** Team summaries for `ids`, one query. `apiUrl` is `deps.links.apiUrl`, for the logo link. */
 export const teamSummaries = async (
   db: Db,
   ids: readonly string[],
+  apiUrl: string,
 ): Promise<Map<string, TeamSummary>> => {
   const unique = [...new Set(ids)];
   if (unique.length === 0) return new Map();
@@ -88,6 +84,7 @@ export const teamSummaries = async (
       gender: teams.gender,
       division: teams.division,
       color: teams.color,
+      logoMediaId: teams.logoMediaId,
       collegeId: colleges.id,
       collegeName: colleges.name,
     })
@@ -105,7 +102,7 @@ export const teamSummaries = async (
         gender: r.gender,
         division: r.division,
         color: r.color,
-        logoUrl: null,
+        logoUrl: mediaUrl(apiUrl, r.logoMediaId),
       },
     ]),
   );

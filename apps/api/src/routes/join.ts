@@ -99,7 +99,7 @@ export const toJoinRequests = async (db: Db, rows: JoinRequestRow[]): Promise<Jo
  * withdrawing one. Twin of `src/mock/routes/join.ts`: same paths, contracts, status codes and
  * messages. Coaches decide in `routes/team.ts`.
  */
-export const registerJoinRoutes = (app: ZodApp, { db, guards }: RealRouteDeps): void => {
+export const registerJoinRoutes = (app: ZodApp, { db, guards, links }: RealRouteDeps): void => {
   const { viewer, requireRole } = guards;
 
   app.get('/colleges', { schema: { response: { 200: z.array(College) } } }, async (request) => {
@@ -138,7 +138,7 @@ export const registerJoinRoutes = (app: ZodApp, { db, guards }: RealRouteDeps): 
       );
       const found = ids.flatMap(({ id }) => {
         const t = rows.get(id);
-        return t ? [teamSummaryOf(t)] : [];
+        return t ? [teamSummaryOf(t, links.apiUrl)] : [];
       });
       await track(db, u.id, {
         name: 'search.run',
