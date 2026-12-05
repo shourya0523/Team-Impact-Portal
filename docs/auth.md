@@ -158,5 +158,4 @@ DATABASE_URL='postgres://…' pnpm --filter @team-impact/api staff:create -- \
 - Coach invite acceptance (TI-149) on the real API: the invite screen still needs the mock
 - Notification settings (`/me` returns the defaults) and the device-token routes, so signing out on
   the real API doesn't yet unregister the phone's push token
-- SPF/DKIM for the sending domain beyond staging
 - Phone sign-in and the school-plus-personal email idea, if they're in for the pilot

@@ -23,9 +23,9 @@ until they are ported. Keep using `pnpm dev:mock` for screen work.
 Never turn `MOCK_API` on in a deployed environment: it serves fixture data and lets anyone sign in
 as any role without a password.
 
-Other gaps: the athlete app's web build isn't hosted (its emailed links land on the portal for now),
-and without a verified sending domain Resend only delivers to the Resend account owner's own
-address.
+Other gaps: the athlete app's web build isn't hosted (its emailed links land on the portal for now).
+Email goes through Resend from `no-reply@updates.teamimpact.app`, a domain verified there, so
+verification and reset links reach any address.
 
 ## Before the browser agent starts (a person does these)
 
@@ -117,5 +117,6 @@ URL>/`: the portal's sign-in screen (email and password) must load.
   Trusted sources).
 - Rate limits are in memory per instance (docs/auth.md): keep the API at one instance until they
   move to Valkey.
-- Before real users: a custom domain, a verified sending domain (SPF/DKIM) with `MAIL_FROM` on it,
-  and the move to Team Impact's own account (Stack decisions §2).
+- Before real users: a custom domain and the move to Team Impact's own account (Stack decisions §2).
+  `MAIL_FROM` must stay on a domain Resend has verified (`updates.teamimpact.app` today), or Resend
+  refuses the mail.
