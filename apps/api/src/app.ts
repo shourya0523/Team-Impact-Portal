@@ -11,7 +11,7 @@ import { deleteAccount } from './account-deletion';
 import type { Db } from './db/client';
 import { isActiveUser, track } from './events-log';
 import { type AuthConfig, createAuth } from './identity/auth';
-import { createLogMailer } from './identity/mailer';
+import { createLogMailer, type Mailer } from './identity/mailer';
 import { registerAuthRoutes } from './identity/routes';
 import { type Authenticate, sessionAuth } from './identity/session';
 import { type LogStream, loggerOptions } from './logging';
@@ -120,11 +120,13 @@ export const buildApp = async ({
   app.get('/config/flags', { schema: { response: { 200: FeatureFlags } } }, async () => flags);
 
   let authenticate: Authenticate | undefined;
+  let mailer: Mailer | undefined;
   if (identity) {
+    mailer = identity.mailer ?? createLogMailer(app.log);
     const auth = createAuth({
       ...identity,
       trustedOrigins: corsOrigins,
-      mailer: identity.mailer ?? createLogMailer(app.log),
+      mailer,
       onMailError: (error, message) =>
         app.log.error({ err: error, subject: message.subject }, 'Auth email failed'),
     });
@@ -179,8 +181,19 @@ export const buildApp = async ({
 
     // Every area's database routes (routes/index.ts), signed in through the real session. Areas
     // fill in their own module; nothing here changes as they are ported.
-    if (authenticate) {
+    if (authenticate && identity && mailer) {
+      const sender = mailer;
       await registerRealRoutes(app, {
+        // Like the auth emails: a failed send is logged (subject only) and never thrown.
+        mailer: {
+          send: (message) =>
+            sender
+              .send(message)
+              .catch((error: unknown) =>
+                app.log.error({ err: error, subject: message.subject }, 'Email failed'),
+              ),
+        },
+        links: identity.links,
         db,
         authenticate,
         guards: realGuards({ db, authenticate }),

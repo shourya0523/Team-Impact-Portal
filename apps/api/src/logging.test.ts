@@ -8,6 +8,19 @@ describe('redactUrl', () => {
     );
   });
 
+  it('hides a coach invite’s token, wherever the link is opened', () => {
+    expect(redactUrl('/invites/Zk3x9Qm1TnV2bP7sLw8aYc4d')).toBe('/invites/[redacted]');
+    expect(redactUrl('/invites/Zk3x9Qm1TnV2bP7sLw8aYc4d/accept')).toBe(
+      '/invites/[redacted]/accept',
+    );
+    expect(redactUrl('/invite/Zk3x9Qm1TnV2bP7sLw8aYc4d?ref=email')).toBe(
+      '/invite/[redacted]?ref=email',
+    );
+    // Invite ids are not secrets.
+    expect(redactUrl('/staff/coach-invites/0b1c/resend')).toBe('/staff/coach-invites/0b1c/resend');
+    expect(redactUrl('/coach-invites/0b1c/revoke')).toBe('/coach-invites/0b1c/revoke');
+  });
+
   it('hides every query value under /api/auth', () => {
     expect(redactUrl('/api/auth/verify-email?token=eyJhbGci.x.y&callbackURL=%2Fok')).toBe(
       '/api/auth/verify-email?token=[redacted]&callbackURL=[redacted]',

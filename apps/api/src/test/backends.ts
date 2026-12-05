@@ -59,7 +59,30 @@ export interface BackendApp {
   world?: MockWorld;
   /** The database (real backend only). */
   db?: TestDb;
+  /** Every email the real API sent, newest last (real backend only). Use `sentMail` for both. */
+  mailer?: ReturnType<typeof createMemoryMailer>;
 }
+
+/** An email either backend "sent": the mock's outbox entry or the real mailer's message. */
+export interface SentMail {
+  to: string;
+  subject: string;
+  /** The first link in the email, or null. */
+  link: string | null;
+}
+
+/** Everything the app has emailed so far, oldest first, on either backend. */
+export const sentMail = (app: BackendApp): SentMail[] =>
+  app.world
+    ? app.world.outbox.map((m) => ({ to: m.to, subject: m.subject, link: m.link }))
+    : (app.mailer?.sent ?? []).map((m) => ({
+        to: m.to,
+        subject: m.subject,
+        link: /https?:\/\/\S+|[a-z][a-z0-9+.-]*:\/\/\S+/i.exec(m.text)?.[0] ?? null,
+      }));
+
+/** The token in an invite link: its last path segment. */
+export const tokenOf = (link: string | null) => link?.split('/').pop() ?? '';
 
 /** `it`, or `it.skip`: a test's name and body. */
 export type It = (name: string, fn: () => Promise<void> | void, timeout?: number) => void;
@@ -146,6 +169,7 @@ const realHarness = (closeLater: (close: () => Promise<void>) => void) => {
     start: async ({ flags = ALL_ON }: { flags?: FeatureFlags } = {}): Promise<BackendApp> => {
       const db = await database();
       await reseed(db);
+      const mailer = createMemoryMailer();
       const app = await buildApp({
         sessionSecret: SECRET,
         corsOrigins: [PORTAL],
@@ -156,7 +180,7 @@ const realHarness = (closeLater: (close: () => Promise<void>) => void) => {
           secret: SECRET,
           baseURL: 'http://localhost:3000',
           links: { portalUrl: 'http://portal.test', athleteAppUrl: 'http://app.test' },
-          mailer: createMemoryMailer(),
+          mailer,
           production: false,
         },
         storage: createMemoryStorage().storage,
@@ -166,6 +190,7 @@ const realHarness = (closeLater: (close: () => Promise<void>) => void) => {
         backend: 'real',
         app,
         db,
+        mailer,
         anonymous: () => agentFor(app, { origin: PORTAL }),
         // A real Better Auth session: the seeded user signs in with the seed's password.
         signInAs: async (who, { newcomer = false } = {}) => {

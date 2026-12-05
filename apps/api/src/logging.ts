@@ -1,7 +1,8 @@
 // =============================================================================================
 // Request logging without secrets. Fastify logs every request's URL, and some URLs carry a
 // one-time secret: an emailed password-reset link is /api/auth/reset-password/<token>, and a
-// verification link is /api/auth/verify-email?token=<token>. Anyone who could read the logs could
+// verification link is /api/auth/verify-email?token=<token>, and a coach invite is opened at
+// /invites/<token>. Anyone who could read the logs could
 // use a reset link that was clicked but not yet used. So every URL is redacted before it is
 // logged or echoed: the request line, error lines, and the 404 reply (zod.ts).
 // =============================================================================================
@@ -13,8 +14,11 @@ export interface LogStream {
 }
 
 const REDACTED = '[redacted]';
-/** Paths whose last segment is a secret (Better Auth's reset link). */
-const SECRET_SEGMENT = /(\/reset-password\/)[^/?#]+/;
+/**
+ * Paths with a secret segment: Better Auth's reset link, and a coach invite's token
+ * (`/invites/<token>`, `/invites/<token>/accept`; `/invite/<token>` is the app screen's twin).
+ */
+const SECRET_SEGMENT = /(\/(?:reset-password|invites?)\/)[^/?#]+/;
 /** Query parameters that are secrets on any route. */
 const SECRET_PARAMS = new Set(['token', 'code', 'password']);
 
