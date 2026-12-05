@@ -5,7 +5,7 @@ import { DEFAULT_THRESHOLDS } from './moderation';
 const DEV_SESSION_SECRET = 'mock-api-session-secret-not-for-real-use';
 
 /** Where emailed links point in development. In production each must be set (see below). */
-const DEV_URLS = {
+export const DEV_URLS = {
   API_URL: 'http://localhost:3000',
   PORTAL_URL: 'http://localhost:5173',
   ATHLETE_APP_URL: 'http://localhost:8081',

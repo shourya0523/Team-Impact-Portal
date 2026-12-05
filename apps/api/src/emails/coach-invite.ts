@@ -24,7 +24,7 @@ export const coachInviteEmail = (input: {
 });
 
 /**
- * Emails a coach their invite link (`inviteLink(token)` from `team-tokens.ts`). Used by staff
+ * Emails a coach their invite link (`inviteLink(deps.links.athleteAppUrl, token)`, `team-tokens.ts`). Used by staff
  * (`routes/staff-admin.ts`) and by a team's coaches (`POST /teams/:id/coach-invites`). `mailer`
  * is `RealRouteDeps.mailer`, which logs a failed send instead of throwing.
  */

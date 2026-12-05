@@ -13,8 +13,15 @@ export const newToken = () => randomBytes(24).toString('base64url');
 /** Invites store only this hash; the raw token exists only in the emailed link (data model: token_hash). */
 export const hashInviteToken = (token: string) => createHash('sha256').update(token).digest('hex');
 
-/** What the invite email links to: the athlete app's `/invite/[token]` screen. */
-export const inviteLink = (token: string) => `teamimpact://invite/${token}`;
+/**
+ * What the invite email links to: the athlete app's `/invite/[token]` screen at `athleteAppUrl`
+ * (`ATHLETE_APP_URL`). An https link opens from any mail client, like the auth emails: on the web
+ * it is the app's Expo Router path, and on a phone with the app installed the universal / app link
+ * opens it there (`apps/athlete/app.config.ts`). `teamimpact://invite/<token>` opens the same
+ * screen too.
+ */
+export const inviteLink = (athleteAppUrl: string, token: string) =>
+  `${athleteAppUrl.replace(/\/+$/, '')}/invite/${token}`;
 
 /** An 8-character code a coach reads out, from the alphabet with no look-alikes. */
 export const randomShortCode = () =>

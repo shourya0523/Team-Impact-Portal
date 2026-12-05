@@ -20,6 +20,7 @@ import { holdEverything, type Screen } from './moderation';
 import type { ResumeReaderConfig } from './resume';
 import { MockWorld } from './mock/world';
 import { realGuards } from './routes/context';
+import type { RealRouteDeps } from './routes/deps';
 import { registerRealRoutes } from './routes';
 import { mediaRoutes } from './routes/media';
 import type { Storage } from './storage';
@@ -121,7 +122,14 @@ export const buildApp = async ({
 
   let authenticate: Authenticate | undefined;
   let mailer: Mailer | undefined;
+  let links: RealRouteDeps['links'] | undefined;
   if (identity) {
+    const base = (url: string) => url.replace(/\/+$/, '');
+    links = {
+      apiUrl: base(identity.baseURL),
+      portalUrl: base(identity.links.portalUrl),
+      athleteAppUrl: base(identity.links.athleteAppUrl),
+    };
     mailer = identity.mailer ?? createLogMailer(app.log);
     const auth = createAuth({
       ...identity,
@@ -181,7 +189,7 @@ export const buildApp = async ({
 
     // Every area's database routes (routes/index.ts), signed in through the real session. Areas
     // fill in their own module; nothing here changes as they are ported.
-    if (authenticate && mailer) {
+    if (authenticate && mailer && links) {
       const sender = mailer;
       await registerRealRoutes(app, {
         // Like the auth emails: a failed send is logged (subject only) and never thrown.
@@ -193,6 +201,7 @@ export const buildApp = async ({
                 app.log.error({ err: error, subject: message.subject }, 'Email failed'),
               ),
         },
+        links,
         db,
         authenticate,
         guards: realGuards({ db, authenticate }),

@@ -536,7 +536,7 @@ export const registerStaffAdminRoutes = (app: ZodApp, deps: RealRouteDeps): void
       to: sent.invite.email,
       team: teamName,
       invitedBy: `${by.firstName} ${by.lastName}`,
-      link: inviteLink(sent.token),
+      link: inviteLink(deps.links.athleteAppUrl, sent.token),
     });
 
   const inviteView = async (row: typeof coachInvites.$inferSelect) => {

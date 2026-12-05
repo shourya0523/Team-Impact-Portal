@@ -38,6 +38,7 @@ import {
   teams,
   users,
 } from '../db/schema';
+import { sendCoachInvite } from '../emails/coach-invite';
 import { track } from '../events-log';
 import { notify } from '../notify';
 import {
@@ -53,7 +54,7 @@ import {
   UNREADABLE_COLOR_MESSAGE,
   unreadableTeamColor,
 } from '../policy';
-import { hashInviteToken, newToken, randomShortCode } from '../team-tokens';
+import { hashInviteToken, inviteLink, newToken, randomShortCode } from '../team-tokens';
 import type { ZodApp } from '../zod';
 import { actorOf, httpError, type Viewer } from './context';
 import type { RealRouteDeps } from './deps';
@@ -159,7 +160,10 @@ const removeMember = async (
  * contracts, status codes and messages. Every write is for the team's coaches (and staff); the
  * roster is for the team itself.
  */
-export const registerTeamRoutes = (app: ZodApp, { db, guards }: RealRouteDeps): void => {
+export const registerTeamRoutes = (
+  app: ZodApp,
+  { db, guards, mailer, links }: RealRouteDeps,
+): void => {
   const { viewer } = guards;
 
   /** The team must exist and the viewer may see it; 404 otherwise so outsiders learn nothing. */
@@ -736,8 +740,7 @@ export const registerTeamRoutes = (app: ZodApp, { db, guards }: RealRouteDeps): 
 
   /**
    * Invites a coach by email: single use, 7 days, only for that email. Only the token's hash is
-   * stored. The real API has no mailer in its route deps yet, so the link isn't emailed here (see
-   * docs/real-api-migration.md); the invite itself is recorded and listed.
+   * stored; the raw token goes out once, in the emailed link (`sendCoachInvite`, as staff send it).
    */
   app.post(
     '/teams/:id/coach-invites',
@@ -766,13 +769,14 @@ export const registerTeamRoutes = (app: ZodApp, { db, guards }: RealRouteDeps): 
       });
       if (refused) throw httpError(refused.status, refused.message);
       const now = Date.now();
+      const token = newToken();
       const invite = await db.transaction(async (tx) => {
         const [row] = await tx
           .insert(coachInvites)
           .values({
             teamId: team.id,
             email,
-            tokenHash: hashInviteToken(newToken()),
+            tokenHash: hashInviteToken(token),
             invitedBy: u.id,
             expiresAt: new Date(now + INVITE_DAYS * DAY),
             createdAt: new Date(now),
@@ -783,6 +787,13 @@ export const registerTeamRoutes = (app: ZodApp, { db, guards }: RealRouteDeps): 
           properties: { teamId: team.id, inviteId: row!.id },
         });
         return row!;
+      });
+      // `mailer` logs a failed send and never throws; the coach can withdraw and send again.
+      await sendCoachInvite(mailer, {
+        to: invite.email,
+        team: team.name,
+        invitedBy: `${u.firstName} ${u.lastName}`,
+        link: inviteLink(links.athleteAppUrl, token),
       });
       return reply.status(201).send((await inviteViews([invite]))[0]!);
     },

@@ -23,6 +23,7 @@ import {
   isPendingInvite,
 } from '../policy';
 import { hashInviteToken, inviteLink, newShortCode, newToken } from '../team-tokens';
+import { DEV_URLS } from '../env';
 import { notify } from './activity';
 import { id, summaryOf, USERS, type MockUser } from './fixtures';
 import { sendEmail } from './outbox';
@@ -696,7 +697,7 @@ export const createCoachInvite = (
     to: email,
     subject: `You're invited to coach ${t.name} on Team IMPACT`,
     body: `${u.firstName} ${u.lastName} invited you. The link works once, for 7 days, and only for ${email}.`,
-    link: inviteLink(token),
+    link: inviteLink(process.env.ATHLETE_APP_URL ?? DEV_URLS.ATHLETE_APP_URL, token),
   });
   return { invite, token };
 };

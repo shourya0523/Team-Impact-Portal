@@ -17,7 +17,7 @@ import {
   revokeQrCode,
   usableInvite,
 } from './team';
-import { describeBackends, type Harness } from '../test/backends';
+import { describeBackends, type Harness, sentMail, tokenOf } from '../test/backends';
 import { MockWorld } from './world';
 
 const TEAM = id(201); // Tufts women's soccer: one coach, four athletes, two parents, a teen
@@ -593,6 +593,24 @@ describeBackends(['team'], 'team: coach invites and edits', (h) => {
     const revoked = await call('POST', `/coach-invites/${res.body.id}/revoke`);
     expect(revoked.body.revokedAt).not.toBeNull();
     expect((await call('GET', `/teams/${TEAM}/coach-invites`)).body).toEqual([]);
+  });
+
+  it('emails the coach’s invite as an https app link that opens the invite', async () => {
+    const coach = await h.signInAs('coach');
+    const before = sentMail(coach.app).length;
+    const made = await coach.post(`/teams/${TEAM}/coach-invites`, {
+      email: 'new.assistant@tufts.edu',
+    });
+    expect(made.status).toBe(201);
+    expect(made.text).not.toContain('invite/'); // the response never carries the token
+    const mail = sentMail(coach.app).slice(before);
+    expect(mail).toHaveLength(1);
+    expect(mail[0]!.to).toBe('new.assistant@tufts.edu');
+    // `${ATHLETE_APP_URL}/invite/<token>`, never the app scheme: it has to open from any mail app.
+    expect(mail[0]!.link).toMatch(/^https?:\/\/[^/]+\/invite\/[A-Za-z0-9_-]{32}$/);
+    const opened = await coach.app.anonymous().get(`/invites/${tokenOf(mail[0]!.link)}`);
+    expect(opened.status).toBe(200);
+    expect(opened.body.email).toBe('new.assistant@tufts.edu');
   });
 
   it('only coaches and staff invite coaches', async () => {

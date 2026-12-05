@@ -32,6 +32,12 @@ export interface RealRouteDeps {
    * text, which can name the recipient, never reaches a client.
    */
   mailer: Mailer;
+  /**
+   * Public base URLs (the identity config's `baseURL` and `links`): `apiUrl` is `API_URL`, with
+   * the `/api` prefix the proxy strips on App Platform, so links to this API (media) work from
+   * outside; `athleteAppUrl` is where emailed app links (coach invites) open.
+   */
+  links: { apiUrl: string; portalUrl: string; athleteAppUrl: string };
 }
 
 /** One area's routes. Register on `app` directly (no plugin), like the mock does. */
