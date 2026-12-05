@@ -7,6 +7,7 @@ import {
   type QrJoinResult,
   type SignupRequest,
 } from '@team-impact/contracts';
+import { authClient, authProblem } from './auth';
 import { post, request } from './client';
 
 const enc = encodeURIComponent;
@@ -21,8 +22,38 @@ export type CoachInviteAcceptance = {
   newAccount?: Omit<NewCoachAccount, 'termsVersion'>;
 };
 
+/** What the real sign-up needs from the account step (docs/auth.md). */
+export type RealSignup = Pick<SignupRequest, 'email' | 'password' | 'firstName' | 'lastName'> & {
+  birthDate: string;
+  role: SignupRequest['role'];
+  parentAgreed?: true;
+};
+
+/**
+ * Real auth: `POST /api/auth/sign-up/email`. It never signs anyone in (the email has to be
+ * verified first), so there is no `Me` to return. A refusal throws an `AuthProblem` whose `field`
+ * says which input to mark (`birthDate`, `accountType`, `parentAgreed`, `email`, `acceptTerms`).
+ */
+const realSignUp = async (body: RealSignup): Promise<void> => {
+  const { error } = await authClient.$fetch('/sign-up/email', {
+    method: 'POST',
+    body: {
+      email: body.email,
+      password: body.password,
+      name: body.firstName,
+      lastName: body.lastName,
+      accountType: body.role,
+      birthDate: body.birthDate,
+      acceptTerms: true,
+      ...(body.parentAgreed ? { parentAgreed: true } : {}),
+    },
+  });
+  if (error) throw authProblem(error);
+};
+
 export const signup = {
-  /** Open sign-up; signs the new account in. Under-13s are refused (a parent signs up instead). */
+  realSignUp,
+  /** Mock API only: open sign-up; signs the new account in. Under-13s are refused (a parent signs up instead). */
   signUp: (body: SignupRequest) => post<Me>('/auth/sign-up', body),
   /** What a team QR code is for, before joining. Works signed out. */
   qrPreview: (code: string) => request<QrCodePreview>(`/qr/${enc(code)}`),

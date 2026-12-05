@@ -13,6 +13,8 @@ import {
 } from '@team-impact/contracts';
 import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
+import { AuthProblem } from '@/api/auth';
+import { REAL_AUTH } from '@/api/config';
 import {
   CheckRow,
   errorMessage,
@@ -38,6 +40,15 @@ const ADULT_ROLES: { id: Exclude<SelfSignupRole, 'teen'>; label: string; note: s
 
 type Step = 'birth' | 'role' | 'teen' | 'account';
 
+/** Which step shows each input the API can refuse (`SIGNUP_REFUSED`'s `field`, docs/auth.md). */
+const STEP_OF_FIELD: Record<string, Step> = {
+  birthDate: 'birth',
+  accountType: 'role',
+  parentAgreed: 'teen',
+  email: 'account',
+  acceptTerms: 'account',
+};
+
 /**
  * "/sign-up": birth date first, because it decides everything else. Under 13 never gets an
  * account (a parent signs up and adds them); 13–17 signs up as a teammate and confirms a parent or
@@ -62,6 +73,10 @@ export default function SignUp() {
   const [acceptTerms, setAcceptTerms] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  /** Real sign-up: the API's refusal and the input it is about, shown next to that input. */
+  const [refusal, setRefusal] = useState<{ field: string; message: string } | null>(null);
+  /** Real sign-up: the account exists but must verify its email before signing in. */
+  const [created, setCreated] = useState(false);
   /** "13 to 17?" under the birthday: a line on how teens join (the age still comes from the date). */
   const [teenHint, setTeenHint] = useState(false);
 
@@ -106,6 +121,34 @@ export default function SignUp() {
     };
     setSending(true);
     setError(null);
+    setRefusal(null);
+    if (REAL_AUTH) {
+      api
+        .realSignUp({
+          email: email.trim(),
+          password,
+          firstName: firstName.trim(),
+          lastName: lastName.trim(),
+          birthDate,
+          role,
+          ...(isTeen ? { parentAgreed: true as const } : {}),
+        })
+        .then(
+          () => setCreated(true),
+          (e: unknown) => {
+            if (e instanceof AuthProblem && e.code === 'SIGNUP_REFUSED' && e.field) {
+              setRefusal({ field: e.field, message: e.message });
+              // Show the step the refused input is on.
+              const step = STEP_OF_FIELD[e.field];
+              if (step && (step !== 'role' || !isTeen)) setStep(step);
+            } else {
+              setError(e instanceof Error ? e.message : errorMessage(e));
+            }
+          },
+        )
+        .finally(() => setSending(false));
+      return;
+    }
     api.signUp(body).then(
       (me) => {
         setMe(me);
@@ -126,6 +169,7 @@ export default function SignUp() {
 
   const back = () => {
     setError(null);
+    setRefusal(null);
     const i = steps.indexOf(step);
     if (i > 0) setStep(steps[i - 1]!);
     else router.back();
@@ -141,38 +185,64 @@ export default function SignUp() {
     account: { text: 'Your account', accent: 'account' },
   }[step];
 
-  const footer =
-    step === 'birth' ? (
-      <>
-        <Button label="Continue" disabled={!isCompleteDate(birthDate)} onPress={afterBirth} />
-        <View style={styles.pair}>
-          <Button
-            label="Under 13?"
-            variant="ghost"
-            size="sm"
-            stretch
-            onPress={() => router.replace('/onboarding/under-13')}
-          />
-          <Button
-            label="13 to 17?"
-            variant="ghost"
-            size="sm"
-            stretch
-            onPress={() => setTeenHint((v) => !v)}
-          />
+  const refusedAt = (field: string) => (refusal?.field === field ? refusal.message : null);
+
+  const footer = created ? (
+    <Button label="Go to sign in" onPress={() => router.replace('/sign-in')} />
+  ) : step === 'birth' ? (
+    <>
+      <Button label="Continue" disabled={!isCompleteDate(birthDate)} onPress={afterBirth} />
+      <View style={styles.pair}>
+        <Button
+          label="Under 13?"
+          variant="ghost"
+          size="sm"
+          stretch
+          onPress={() => router.replace('/onboarding/under-13')}
+        />
+        <Button
+          label="13 to 17?"
+          variant="ghost"
+          size="sm"
+          stretch
+          onPress={() => setTeenHint((v) => !v)}
+        />
+      </View>
+      {REAL_AUTH && (
+        <Button
+          label="Already have an account? Sign in"
+          variant="ghost"
+          size="sm"
+          onPress={() => router.push('/sign-in')}
+        />
+      )}
+    </>
+  ) : step === 'role' ? (
+    <Button label="Continue" disabled={!role} onPress={() => setStep('account')} />
+  ) : step === 'teen' ? (
+    <Button label="Continue" disabled={!parentAgreed} onPress={() => setStep('account')} />
+  ) : (
+    <Button
+      label={sending ? 'Creating…' : 'Create account'}
+      disabled={!accountReady || !acceptTerms || sending || (isTeen && !parentAgreed)}
+      onPress={submit}
+    />
+  );
+
+  if (created) {
+    return (
+      <Screen flush title="Check your email" bar={<TopBar logo />} footer={footer}>
+        <View style={styles.page}>
+          <FlowTitle text="Check your email" accent="email" />
+          <Col>
+            <StatusNote icon="info" tone="ink">
+              We sent a link to {email.trim()}. Open it to verify your address, then sign in.
+            </StatusNote>
+          </Col>
         </View>
-      </>
-    ) : step === 'role' ? (
-      <Button label="Continue" disabled={!role} onPress={() => setStep('account')} />
-    ) : step === 'teen' ? (
-      <Button label="Continue" disabled={!parentAgreed} onPress={() => setStep('account')} />
-    ) : (
-      <Button
-        label={sending ? 'Creating…' : 'Create account'}
-        disabled={!accountReady || !acceptTerms || sending || (isTeen && !parentAgreed)}
-        onPress={submit}
-      />
+      </Screen>
     );
+  }
 
   return (
     <Screen
@@ -201,9 +271,11 @@ export default function SignUp() {
                 keyboardType="number-pad"
                 autoComplete="birthdate-full"
                 maxLength={10}
+                state={refusedAt('birthDate') ? 'error' : undefined}
                 right="calendar"
                 onSubmitEditing={() => isCompleteDate(birthDate) && afterBirth()}
               />
+              {refusedAt('birthDate') && <ErrorText>{refusedAt('birthDate')}</ErrorText>}
               {teenHint && (
                 <StatusNote icon="info" tone="ink">
                   13 to 17? Put in your birthday and you’ll join as a teammate, with a parent or
@@ -231,6 +303,11 @@ export default function SignUp() {
                 />
               ))}
             </View>
+            {refusedAt('accountType') && (
+              <View style={styles.below}>
+                <ErrorText>{refusedAt('accountType')}</ErrorText>
+              </View>
+            )}
             <View style={styles.below}>
               <Info label="Good to know">
                 Coaches join from the invite Team IMPACT emails them. Recruiters sign up on the Team
@@ -263,6 +340,7 @@ export default function SignUp() {
                 checked={parentAgreed}
                 onToggle={() => setParentAgreed((v) => !v)}
               />
+              {refusedAt('parentAgreed') && <ErrorText>{refusedAt('parentAgreed')}</ErrorText>}
               <Info label="What they agree to">
                 A parent or guardian needs to know you’re joining and agree to the Team IMPACT{' '}
                 {LEGAL_DOCUMENT_NAMES} with you.
@@ -297,7 +375,9 @@ export default function SignUp() {
                 autoComplete="email"
                 keyboardType="email-address"
                 autoCapitalize="none"
+                state={refusedAt('email') ? 'error' : undefined}
               />
+              {refusedAt('email') && <ErrorText>{refusedAt('email')}</ErrorText>}
               <Field
                 label="Password (12 characters or more)"
                 value={password}
@@ -320,7 +400,10 @@ export default function SignUp() {
                 checked={acceptTerms}
                 onToggle={() => setAcceptTerms((v) => !v)}
               />
+              {refusedAt('acceptTerms') && <ErrorText>{refusedAt('acceptTerms')}</ErrorText>}
             </Panel>
+            {/* TODO(google): "Continue with Google" goes here, next to email and password. It is
+                separate work (docs/real-api-migration.md, phase 1b): do not add it in this change. */}
           </>
         )}
 
