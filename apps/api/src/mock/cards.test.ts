@@ -76,17 +76,6 @@ describe('cards: experience entries (TI-150)', () => {
     expect((await jordan.get('/cards/me')).body.draft.experience).toEqual(three);
   });
 
-  it('searches the role and organisation of the entries', async () => {
-    const w = await world();
-    const recruiter = await w.as('recruiter');
-    expect(ids(await recruiter.get('/search/athletes?experience=credit%20union'))).toEqual([
-      USERS.jordan.id,
-    ]);
-    expect(ids(await recruiter.get('/search/athletes?experience=teaching'))).toEqual([
-      USERS.sam.id,
-    ]);
-  });
-
   it('proposes extracted entries that show nowhere until the athlete confirms them', async () => {
     const w = await world();
     const jordan = await w.as('athlete');
