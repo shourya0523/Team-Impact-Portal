@@ -70,6 +70,11 @@ import type { RealRouteDeps } from './deps';
  */
 
 // Cards --------------------------------------------------------------------------------------------
+// Merge note: the profiles area (`routes/profile-data.ts` on its branch) has the same card model
+// (live card = newest non-draft row; only `published` rows reach recruiters) and helpers that
+// overlap with this section: `isCurrentCard` ~ `liveCards`, `facesOf` ~ `faceOf`, `factsOf` ~
+// `cardFactsOf`, `contactChoicesOf` ~ `contactSharing`, `blockedWith` ~ `blockedBetween`. Switch
+// to those at merge; keep `onEmployerPortal` as the recruiter WHERE on top of them.
 
 const newer = alias(cards, 'newer_card');
 
@@ -269,6 +274,7 @@ const contactChoicesOf = async (
   return choices;
 };
 
+// At merge: the card's shared email is `users.contact_email` (profiles area, 0008), not the login.
 const contactColumns = {
   email: users.email,
   phone: users.phone,
