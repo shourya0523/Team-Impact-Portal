@@ -58,37 +58,60 @@ whose company is suspended, is refused at once. A deleted account reads as "no s
 ## Two-factor sign-in (recruiters)
 
 A recruiter on a registered company domain is admitted once their email is verified, with no
-staff review. That is acceptable only because recruiter accounts also need a second factor:
-Better Auth's `twoFactor` plugin, with an authenticator app (TOTP, issuer "Team Impact") and ten
-single-use backup codes. Code: `apps/api/src/identity/two-factor.ts`; who needs it is
-`TWO_FACTOR_ROLES` in contracts.
+staff review. That is acceptable only because every recruiter sign-in also needs a second step,
+from the moment the account exists: Better Auth's `twoFactor` plugin. Code:
+`apps/api/src/identity/two-factor.ts`; who needs it is `TWO_FACTOR_ROLES` in contracts.
 
-| Call                                           | What it does                                                                                                                                       |
-| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /api/auth/two-factor/enable`             | Signed in: `password`. Returns `totpURI` (the QR code) and `backupCodes`. Not on yet                                                               |
-| `POST /api/auth/two-factor/verify-totp`        | `code`. Signed in, confirms the set-up and turns it on. After a sign-in that answered `twoFactorRedirect`, finishes it and sets the session cookie |
-| `POST /api/auth/two-factor/verify-backup-code` | `code`, in place of the app at sign-in. Each code works once                                                                                       |
-| `POST /api/auth/two-factor/disable`            | Signed in: `password`. Turns it off (a recruiter is then held at the set-up again)                                                                 |
+- **By default, an emailed code.** After the password, a 6-digit code goes to the account's own
+  address. Why email: a recruiter's work inbox is already guarded by their employer (their SSO,
+  their device rules), and there is nothing to set up, so no recruiter is ever held at a set-up
+  screen. Codes are stored hashed, last 10 minutes and allow 5 tries each.
+- **Optionally, an authenticator app** (TOTP, issuer "Team Impact"), which also gives ten
+  single-use backup codes. It is set up and removed in the portal's Account page. Removing it
+  falls back to emailed codes; backup codes only exist while an app is set up.
+- **The trade-off:** whoever can read a recruiter's inbox can both reset their password and
+  receive the code, so the email code protects against a leaked or guessed password, not against a
+  taken-over inbox. The authenticator app is the answer for anyone who wants a second step that
+  doesn't depend on the inbox.
 
-- Until a recruiter turns it on, every route but `GET /me` answers **403 `two_factor_required`**.
-  `GET /me` carries `twoFactorRequired` and `twoFactorEnabled`, and the portal shows the set-up in
-  place of every page while the first is true and the second false.
-- Once on, `POST /api/auth/sign-in/email` answers `{ twoFactorRedirect: true, twoFactorMethods }`
-  with no session; the session comes from `verify-totp` or `verify-backup-code` within 10 minutes.
-  No device is ever trusted: every sign-in asks. Ten wrong codes in a row lock the code step for
-  15 minutes. A suspended account is refused at the password step, as before.
-- With it on, a recruiter can't sign in with Google or Apple (`PASSWORD_SIGN_IN_REQUIRED`): the
-  plugin only asks for a code after a password sign-in. A recruiter who signed up with Google sets a
-  password with "Forgot your password?".
-- Secrets and backup codes are stored encrypted with `SESSION_SECRET` (`auth_two_factors`).
-  Rotating that secret invalidates every recruiter's authenticator.
-- A lost phone: a backup code signs in, then they can turn it off and set it up again. With no
-  backup code left, staff clear it by deleting the `auth_two_factors` row and setting
-  `users.two_factor_enabled` to false (no staff screen for it yet); the recruiter then sets it up
-  again after a password sign-in.
+| Call                                           | What it does                                                                                                                                                               |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/auth/sign-in/email`                 | For a recruiter: `{ twoFactorRedirect: true, twoFactorMethods }` and no session. `['otp']`, or `['totp', 'otp']` with an authenticator app                                 |
+| `POST /api/auth/two-factor/send-otp`           | Emails a code for the sign-in in progress (its 10-minute challenge cookie). 429 `CODE_RESEND_TOO_SOON` (with `retryAfterSeconds`) or `TOO_MANY_CODES` when asked too often |
+| `POST /api/auth/two-factor/verify-otp`         | `code`: the emailed code. Finishes the sign-in and sets the session cookie                                                                                                 |
+| `POST /api/auth/two-factor/verify-totp`        | `code`. Signed in, confirms an authenticator set-up. After a sign-in, finishes it with the app's code                                                                      |
+| `POST /api/auth/two-factor/verify-backup-code` | `code`, in place of the app at sign-in. Each code works once                                                                                                               |
+| `POST /api/auth/two-factor/enable`             | Signed in, recruiters only (`TWO_FACTOR_NOT_AVAILABLE` for anyone else): `password`. Returns `totpURI` (the QR code) and `backupCodes`; not used until confirmed           |
+| `POST /api/auth/two-factor/disable`            | Signed in: `password`. For a recruiter, removes the authenticator app and its backup codes; two-factor itself stays on                                                     |
+
+- **Always on.** A recruiter account is created with `users.two_factor_enabled` true (the create hook
+  in `auth.ts`), migration 0015 turned it on for recruiters made before, and the database refuses a
+  recruiter without it (`users_recruiter_two_factor_check`). `/two-factor/disable` can't turn it off
+  for them (an update hook keeps it on). If a recruiter were ever found with it off, every route but
+  `GET /me` answers **403 `two_factor_required`** and the portal shows only a page saying so: a
+  safety net that a normal recruiter never meets.
+- **Limits.** A code is sent only during a sign-in (never to a signed-in session), always to the
+  account's own address, at most one per 30 seconds per sign-in and 10 per hour per account. With 5
+  tries a code, that is at most 50 guesses an hour, each sign-in needing the password first. Ten wrong
+  authenticator or backup codes in a row lock the code step for 15 minutes. No device is ever trusted:
+  every sign-in asks. A suspended account is refused at the password step, as before.
+- `GET /me` carries `twoFactorRequired`, `twoFactorEnabled` and `authenticatorEnabled`.
+- **No Google or Apple for recruiters.** The plugin's challenge only follows `/sign-in/email` (and
+  username and phone sign-in, which we don't use); there is no hook to make it challenge a social
+  sign-in, so a Google or Apple sign-in would skip the second step. Recruiters therefore can't sign
+  up with a provider (`SIGNUP_REFUSED`, field `accountType`) and a recruiter's provider sign-in is
+  refused (`PASSWORD_SIGN_IN_REQUIRED`). A recruiter made with Google before this sets a password with
+  "Forgot your password?".
+- Authenticator secrets and backup codes are stored encrypted with `SESSION_SECRET`
+  (`auth_two_factors`). Rotating that secret invalidates every recruiter's authenticator (they fall
+  back to emailed codes once staff clear the rows).
+- A lost phone: sign in with an emailed code (or a backup code), then remove the app in Account and
+  set it up again. Nothing for staff to do.
 - Staff don't need it yet: they also use the athlete app, which has no two-factor screens.
   Recommended for staff once it does (add `staff` to `TWO_FACTOR_ROLES`).
-- The mock API has no second factor; its recruiters count as set up.
+- The mock API's recruiters have two-factor on, but its dev sign-in has no second step and it serves
+  no `/api/auth`: the code screen and the authenticator settings run against the real API
+  (`VITE_AUTH=real`).
 
 ## Google and Sign in with Apple
 
@@ -120,8 +143,9 @@ answers as email sign-up (`accountType`, `birthDate`, `acceptTerms`, `parentAgre
 
 Notes:
 
-- Apple's private-relay addresses (`@privaterelay.appleid.com`) work for athletes, parents and so on, and
-  never pass the recruiter company check, which is intended.
+- Recruiters never sign up or sign in with Google or Apple (see "Two-factor sign-in"): the request
+  is refused before the person is sent to the provider, and the create hook refuses again.
+- Apple's private-relay addresses (`@privaterelay.appleid.com`) work for athletes, parents and so on.
 - Apple sends the name only on a person's first sign-in. It is used to create the account (first word
   is the first name, the rest the last name); later sign-ins never need it. With no name at all, the
   first name falls back to the start of the email address and the app should ask for the real one.
