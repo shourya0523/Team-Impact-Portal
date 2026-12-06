@@ -173,13 +173,56 @@ describe('portal shell', () => {
 
   it('keeps staff out of recruiter pages', async () => {
     fakeApi('staff');
-    at('/search');
+    at('/recruiter/search');
     render(<App />);
     expect(await screen.findByRole('heading', { name: 'Teams' })).toBeTruthy();
     expect(window.location.pathname).toBe('/staff/teams');
     const nav = within(screen.getByRole('navigation', { name: 'Main' }));
     expect(nav.getByRole('link', { name: 'Moderation' })).toBeTruthy();
     expect(nav.queryByRole('link', { name: 'Search' })).toBeNull();
+  });
+});
+
+describe('role sections (/recruiter, /staff)', () => {
+  it('opens a recruiter on /recruiter/search from bare /recruiter', async () => {
+    fakeApi('recruiter');
+    at('/recruiter');
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: 'Search athletes' })).toBeTruthy();
+    expect(window.location.pathname).toBe('/recruiter/search');
+  });
+
+  it('opens staff on /staff/teams from bare /staff', async () => {
+    fakeApi('staff');
+    at('/staff');
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: 'Teams' })).toBeTruthy();
+    expect(window.location.pathname).toBe('/staff/teams');
+  });
+
+  it('sends a recruiter home from /staff', async () => {
+    fakeApi('recruiter');
+    at('/staff/moderation');
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: 'Search athletes' })).toBeTruthy();
+    expect(window.location.pathname).toBe('/recruiter/search');
+  });
+
+  it('moves old recruiter links under /recruiter, filters included', async () => {
+    fakeApi('recruiter');
+    at('/search?major=Economics');
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: 'Search athletes' })).toBeTruthy();
+    expect(window.location.pathname).toBe('/recruiter/search');
+    expect(window.location.search).toBe('?major=Economics');
+  });
+
+  it('moves an old athlete link to /recruiter/athletes/:id', async () => {
+    fakeApi('recruiter');
+    at(`/athletes/${ID}`);
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: 'Contact' })).toBeTruthy();
+    expect(window.location.pathname).toBe(`/recruiter/athletes/${ID}`);
   });
 });
 
@@ -314,7 +357,7 @@ describe('real sign-in (Better Auth)', () => {
 describe('terms changed since the account agreed (TI-107)', () => {
   it('shows only the new terms until they are accepted, then the page', async () => {
     fakeApi('recruiter', { termsChanged: true });
-    at('/search');
+    at('/recruiter/search');
     render(<App />);
     expect(await screen.findByRole('heading', { name: 'Our terms have changed' })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Search athletes' })).toBeNull();
@@ -337,7 +380,7 @@ describe('terms changed since the account agreed (TI-107)', () => {
 describe('athlete card view', () => {
   it('shows the recruiter contacts and flips between resume and personal info', async () => {
     fakeApi('recruiter');
-    at(`/athletes/${ID}`);
+    at(`/recruiter/athletes/${ID}`);
     render(<App />);
     const contact = (await screen.findByRole('heading', { name: 'Contact' })).parentElement!;
     expect(within(contact).getByText('jordan.lee@tufts.edu')).toBeTruthy();

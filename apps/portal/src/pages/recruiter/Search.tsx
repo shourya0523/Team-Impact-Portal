@@ -115,7 +115,10 @@ export const SearchPage = () => {
                         />
                         <span className="ti-cell-stack">
                           <span className="ti-row ti-row--nowrap">
-                            <Link to={`/athletes/${a.athleteId}`} className="ti-link ti-ellipsis">
+                            <Link
+                              to={`/recruiter/athletes/${a.athleteId}`}
+                              className="ti-link ti-ellipsis"
+                            >
                               {a.firstName} {a.lastName}
                             </Link>
                             {a.alumni && <AlumPill />}

@@ -119,7 +119,7 @@ export const AthletePage = () => {
 
   return (
     <>
-      <Link to="/search" className="ti-link ti-back">
+      <Link to="/recruiter/search" className="ti-link ti-back">
         <Icon name="back" size={14} />
         Back to search
       </Link>
