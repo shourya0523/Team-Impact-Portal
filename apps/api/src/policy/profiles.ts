@@ -10,7 +10,6 @@ export interface ListedCommunity {
   id: string;
   name: string;
   kind: CommunityKind;
-  private: boolean;
   approved: boolean;
   /** The viewer may see the community exists (`can(..., 'community.see')`). */
   viewerCanSee: boolean;
@@ -19,10 +18,10 @@ export interface ListedCommunity {
 }
 
 /**
- * Communities a profile lists: the owner's team communities and open, approved interest
- * communities the viewer can see. Never medical (PRD §5), never private, never Team Impact's, and
- * none at all for recruiters, so a membership the athlete didn't make searchable can't reach the
- * employer side.
+ * Communities a profile lists: the owner's team communities the viewer can see and approved
+ * interest communities of either category (care & resources ones show like any other). Never Team
+ * Impact's (everyone is in it), and none at all for recruiters, so a membership the athlete didn't
+ * make searchable can't reach the employer side.
  */
 export const profileCommunities = (
   viewerRole: Role,
@@ -32,7 +31,7 @@ export const profileCommunities = (
   return all.flatMap((c): ProfileCommunity[] => {
     if (!c.viewerCanSee || !c.approved || !c.ownerIsMember) return [];
     if (c.kind === 'team') return [{ id: c.id, name: c.name, kind: 'team' }];
-    if (c.kind !== 'interest' || c.private) return [];
+    if (c.kind !== 'interest') return [];
     return [{ id: c.id, name: c.name, kind: 'interest' }];
   });
 };

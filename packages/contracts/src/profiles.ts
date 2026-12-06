@@ -24,16 +24,17 @@ import { UserSummary } from './users';
  * Profiles, privacy settings and the athlete's own Impact Card workflow (PRD §2, §4, §6).
  *
  * A profile's shape depends on who it belongs to, and the API picks what the viewer may see:
- * - `person`: athletes, coaches, parents, alumni, staff, recruiters (plain profile, plus the card
- *   for athletes). Contact details are only the channels shared with the viewer's audience.
+ * - `person`: athletes (current and alumni), coaches, parents, members, staff, recruiters (plain
+ *   profile, plus the published card the viewer may read). Contact details are only the channels
+ *   shared with the viewer's audience.
  * - `teen`: a teen child's account. No contact details, no card, no communities: visible only to
  *   their own team.
  * - `child`: an under-13 profile the parent runs. No account. Visible only to the team and family.
  */
 
 /**
- * A community as a profile lists it. Medical communities can't be expressed here at all: joining
- * one is never shown on a profile (PRD §5). Private communities aren't listed either.
+ * A community as a profile lists it: team communities the viewer may know about and interest
+ * communities of either category (care & resources ones show like any other).
  */
 export const PROFILE_COMMUNITY_KINDS = ['team', 'team_impact', 'interest'] as const;
 export const ProfileCommunity = z.object({
@@ -49,8 +50,14 @@ export const PersonProfile = z.object({
   /** Teams the viewer may know about: a parent's teams show only to people on them. */
   teams: z.array(TeamSummary),
   communities: z.array(ProfileCommunity),
-  /** Athletes' published card, if the viewer may see it. Contacts are never on the face. */
+  /** The owner's published card, if the viewer may see it. Contacts are never on the face. */
   card: CardFace.nullable(),
+  /** Athletes whose class year is over (`isAlumni`). False for every other role. */
+  alumni: z.boolean(),
+  openToMentoring: z.boolean(),
+  openToHiring: z.boolean(),
+  /** A former Team IMPACT kid: shown as a badge. */
+  teamImpactAlum: z.boolean(),
   /** Only the channels shared with the viewer. Always empty for teen viewers. */
   contact: SharedContact,
   /** Recruiters only: the company they recruit for. A recruiter's profile sits under it (PRD §2). */
@@ -104,8 +111,12 @@ export type UpdateChildRequest = z.infer<typeof UpdateChildRequest>;
 
 // Privacy and contact settings -------------------------------------------------------------------
 
-/** Only athletes (current or alumni) can be open to recruiting; never teens or children. */
-export const canBeOpenToRecruiting = (role: Role): boolean => hasImpactCard(role);
+/**
+ * Only athletes (current or alumni) can be open to recruiting; never teens, children or any
+ * other role, though every non-staff account has a card.
+ */
+export const canBeOpenToRecruiting = (role: Role): boolean =>
+  role === 'athlete' && hasImpactCard(role);
 
 export const RecruitingSetting = z.object({
   on: z.boolean(),
@@ -222,7 +233,10 @@ export const CardVersion = z.object({
 });
 export type CardVersion = z.infer<typeof CardVersion>;
 
-/** What a PNG export may draw: the published face, never contact details. Athletes only. */
+/** Who may export their card as a PNG: every card holder but teens (their card stays with the team). */
+export const canExportCard = (role: Role): boolean => hasImpactCard(role) && role !== 'teen';
+
+/** What a PNG export may draw: the published face, never contact details. Never a teen's card. */
 export const CardExport = z.object({
   face: CardFace,
   fileName: z.string(),

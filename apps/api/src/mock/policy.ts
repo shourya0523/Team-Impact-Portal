@@ -28,6 +28,7 @@ export const cardFacts = (
   athleteId: card.face.athleteId,
   ownerRole: world.user(card.face.athleteId)?.role ?? 'athlete',
   teamId: card.face.teamId,
+  ownerTeamIds: world.teamIdsOf(card.face.athleteId),
   published: card.visibility.published,
   openToRecruiting: card.visibility.openToRecruiting,
   ownerSuspended: isSuspended(world, card.face.athleteId),
@@ -41,17 +42,13 @@ export const communityFacts = (
 ): CommunityFacts => ({
   kind: c.kind,
   moderation: c.moderation,
-  medicalEnabled: world.flags.medicalCommunities,
   isMember:
     c.kind === 'team'
       ? world.teamIdsOf(u.id).includes(c.teamId)
       : c.kind === 'team_impact'
         ? u.role !== 'recruiter'
         : c.members.some((m) => m.userId === u.id),
-  ...(c.kind === 'interest' ? { official: c.official } : {}),
-  ...(c.kind === 'interest' || c.kind === 'medical'
-    ? { private: c.private, createdById: c.createdById }
-    : {}),
+  ...(c.kind === 'interest' ? { official: c.official, createdById: c.createdById } : {}),
 });
 
 export const contentFacts = (

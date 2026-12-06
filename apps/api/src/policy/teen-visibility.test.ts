@@ -8,7 +8,7 @@ describe('teenOutsideTeam', () => {
   it('lets a teen appear only in the community of a team they are on', () => {
     expect(teenOutsideTeam(teen, { kind: 'team', teamId: TEAM })).toBe(false);
     expect(teenOutsideTeam(teen, { kind: 'team', teamId: 'other-team' })).toBe(true);
-    for (const kind of ['team_impact', 'interest', 'medical'] as const) {
+    for (const kind of ['team_impact', 'interest'] as const) {
       expect(teenOutsideTeam(teen, { kind, teamId: null }), kind).toBe(true);
     }
   });
@@ -19,7 +19,7 @@ describe('teenOutsideTeam', () => {
   });
 
   it('never applies to anyone who is not a teen', () => {
-    for (const role of ['athlete', 'parent', 'coach', 'staff', 'alumni_mentor'] as const) {
+    for (const role of ['athlete', 'parent', 'coach', 'staff', 'member'] as const) {
       const author = { role, teamIds: [] };
       expect(teenOutsideTeam(author, { kind: 'interest', teamId: null }), role).toBe(false);
     }

@@ -105,6 +105,8 @@ export const registerSignupRoutes = (
         lastName: body.lastName,
         role: body.role,
         email: body.email,
+        // Self-declared; any role can be one (never needs a team: joining is a separate step).
+        teamImpactAlum: body.teamImpactAlum,
       });
       recordAcceptance(u, body.termsVersion, { parentAgreed: band === 'teen' });
       world.track(u.id, { name: 'user.signed_up', properties: { role: u.role } });

@@ -1,6 +1,10 @@
 import type { FastifyRequest } from 'fastify';
 import {
   CreateListRequest,
+  DeckDecision,
+  DeckDecisionParams,
+  DeckPage,
+  DeckQuery,
   IdParams,
   ListAthleteParams,
   ListEntryParams,
@@ -10,16 +14,18 @@ import {
   SetListNoteRequest,
   UpdateListRequest,
 } from '@team-impact/contracts';
-import { listAccess, listNameKey } from '../../policy';
+import { deckDecisionProblem, listAccess, listNameKey } from '../../policy';
 import type { ZodApp } from '../../zod';
-import { summaryOf } from '../fixtures';
+import { deckPage, inDeck, listFiltersProblem } from '../deck';
+import { type MockList, summaryOf } from '../fixtures';
 import type { MockUser, MockWorld } from '../world';
 import { httpError, type Guards } from './context';
 
 /**
- * Recruiter list writes (R6): create, rename, delete, add and remove athletes, and the company's
- * note on each athlete. Lists and notes are shared with everyone at the company. Only athletes
- * recruiters can see (published, open to recruiting, adult athletes) ever go on a list.
+ * Recruiter list writes (R6): create, rename, refilter, delete, add and remove athletes, and the
+ * company's note on each athlete; and each list's quick-review deck (open community §6). Lists
+ * and notes are shared with everyone at the company. Only athletes recruiters can see (published,
+ * open to recruiting, adult athletes) ever go on a list.
  */
 export const registerListRoutes = (app: ZodApp, world: MockWorld, { requireRole }: Guards) => {
   const recruiter = (request: FastifyRequest) => requireRole(request, 'recruiter');
@@ -63,15 +69,19 @@ export const registerListRoutes = (app: ZodApp, world: MockWorld, { requireRole 
       const u = recruiter(request);
       if (nameTaken(u, request.body.name))
         throw httpError(409, 'Your company has a list by that name');
+      const filterProblem = listFiltersProblem(world, request.body.filters);
+      if (filterProblem) throw httpError(400, filterProblem);
       const now = new Date().toISOString();
-      const list = {
+      const list: MockList = {
         id: world.newId(),
         companyId: u.companyId!,
         name: request.body.name,
         color: request.body.color,
         note: request.body.note || null,
         ownerId: u.id,
+        filters: request.body.filters,
         entries: [],
+        passes: [],
         createdAt: now,
         updatedAt: now,
       };
@@ -90,7 +100,11 @@ export const registerListRoutes = (app: ZodApp, world: MockWorld, { requireRole 
       if (b.name !== undefined && nameTaken(u, b.name, list.id)) {
         throw httpError(409, 'Your company has a list by that name');
       }
+      const filterProblem = b.filters ? listFiltersProblem(world, b.filters) : null;
+      if (filterProblem) throw httpError(400, filterProblem);
       if (b.name !== undefined) list.name = b.name;
+      // Replaced as a whole; `{}` clears them. Passes stay: they were decisions about this list.
+      if (b.filters !== undefined) list.filters = b.filters;
       if (b.color !== undefined) list.color = b.color;
       if (b.note !== undefined) list.note = b.note || null;
       touch(list);
@@ -178,6 +192,51 @@ export const registerListRoutes = (app: ZodApp, world: MockWorld, { requireRole 
       world.notes.push({ ...note, companyId: list.companyId });
       touch(list);
       return note;
+    },
+  );
+
+  // Quick review: the list's deck (open community §6) -------------------------------------------
+
+  /** The next cards to review: recruiter-visible, matching the list's filters, not yet decided. */
+  app.get(
+    '/lists/:id/deck',
+    { schema: { params: IdParams, querystring: DeckQuery, response: { 200: DeckPage } } },
+    async (request) => {
+      const u = recruiter(request);
+      return deckPage(world, listOf(u, request.params.id), u, request.query);
+    },
+  );
+
+  /**
+   * Swipe right saves the athlete to the list; swipe left passes them for this list only. Either
+   * way they leave this deck. Refused (409) for a card no longer in it, so a stale deck can't add
+   * someone who no longer matches.
+   */
+  app.post(
+    '/lists/:id/deck/:athleteId',
+    { schema: { params: DeckDecisionParams, body: DeckDecision } },
+    async (request, reply) => {
+      const u = recruiter(request);
+      const { id, athleteId } = request.params;
+      const list = world.lists.find((l) => l.id === id);
+      const access = list
+        ? listAccess(u, { companyId: list.companyId, ownerId: list.ownerId })
+        : 'none';
+      const problem = deckDecisionProblem(access, !!list && inDeck(world, list, athleteId, u));
+      if (problem) throw httpError(problem.status, problem.message);
+      const now = new Date().toISOString();
+      if (request.body.decision === 'save') {
+        list!.entries.push({ id: world.newId(), athleteId, addedById: u.id, addedAt: now });
+        touch(list!);
+      } else {
+        list!.passes.push({ athleteId, recruiterId: u.id, createdAt: now });
+      }
+      world.track(u.id, {
+        name: request.body.decision === 'save' ? 'list.athlete_saved' : 'list.athlete_passed',
+        subjectId: athleteId,
+        properties: { listId: id },
+      });
+      return reply.status(204).send();
     },
   );
 };

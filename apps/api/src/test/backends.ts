@@ -40,7 +40,7 @@ export type BackendName = 'mock' | 'real';
 export const DEV_PASSWORD = 'team-impact-dev';
 const PORTAL = 'http://localhost:5173';
 const SECRET = 'x'.repeat(32);
-const ALL_ON: FeatureFlags = { identitySearch: true, medicalCommunities: true };
+const ALL_ON: FeatureFlags = { identitySearch: true };
 
 /** Who to sign in as: a role's fixture user (`SIGN_IN_AS`), or any fixture user. */
 export type Who = Role | MockUser;

@@ -5,7 +5,8 @@
 //
 //   - under 13: refused. Children exist only as a profile their parent runs.
 //   - 13 to 17: a teen account only, and the terms must confirm a parent or guardian agreed.
-//   - 18 and over: athlete, parent or alumni (never teen).
+//   - 18 and over: athlete, parent or member (never teen). Alumni is a status of an athlete, not
+//     an account type. Nobody needs a team to sign up (open community §2).
 //   - recruiters: no birth date (adults by role); a work email, and the company check against
 //     org_domains in auth.ts.
 //   - coaches and staff: never self-sign-up and no birth date. Coaches come in by invite, staff
@@ -27,8 +28,7 @@ export const SELF_SIGNUP_TYPES = [
   'athlete',
   'parent',
   'teen',
-  'alumni_athlete',
-  'alumni_mentor',
+  'member',
   'recruiter',
 ] as const satisfies readonly AccountType[];
 
@@ -77,7 +77,7 @@ export const checkSelfSignup = (
     return refuse('acceptTerms', 'Agree to the Terms and Privacy Policy to continue.');
   }
   if (!SELF_SIGNUP_TYPES.includes(input.accountType as (typeof SELF_SIGNUP_TYPES)[number])) {
-    return refuse('accountType', 'Choose who you are: athlete, parent, teen, alumni or recruiter.');
+    return refuse('accountType', 'Choose who you are: athlete, parent, teen, member or recruiter.');
   }
   // Recruiters are adults by role, like coaches and staff: no birth date is asked for or kept,
   // so the age bands below never apply to them. Their gate is the work email (and, in auth.ts,

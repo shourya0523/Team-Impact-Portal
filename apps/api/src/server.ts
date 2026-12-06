@@ -68,10 +68,7 @@ const app = await buildApp({
     : undefined,
   storage,
   screen,
-  flags: {
-    identitySearch: env.FLAG_IDENTITY_SEARCH,
-    medicalCommunities: env.FLAG_MEDICAL_COMMUNITIES,
-  },
+  flags: { identitySearch: env.FLAG_IDENTITY_SEARCH },
   resume: resumeConfigFromEnv(env),
   // Without PUSH_SENDER=expo (the production default) the app's log sender stands in.
   push: {

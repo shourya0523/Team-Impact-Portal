@@ -1,6 +1,13 @@
 import { router, type Href } from 'expo-router';
+import { useState } from 'react';
 import { View } from 'react-native';
-import { hasImpactCard, type MyCard } from '@team-impact/contracts';
+import {
+  canBeTeamImpactAlum,
+  canOfferMentoringOrHiring,
+  hasImpactCard,
+  type MyCard,
+  type UpdateMeRequest,
+} from '@team-impact/contracts';
 import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { ROLE_LABEL } from '@/components/format';
@@ -8,7 +15,9 @@ import { MiniCard } from '@/components/card-stage';
 import { MeHeader } from '@/components/me/MeHeader';
 import { teamLabel } from '@/components/me/teamLabel';
 import { NavRow } from '@/components/stage';
-import { Gutter, Screen, Segmented, SectionLabel } from '@/components/ui';
+import { SwitchRow } from '@/components/SwitchRow';
+import { canAskToJoinTeam } from '@/components/team';
+import { ErrorText, Gutter, Screen, Segmented, SectionLabel } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
 import { makeStyles, useLightTeam, useThemePreference, type IconName } from '@/ui';
@@ -30,6 +39,74 @@ const cardStatus = (card: MyCard | null) =>
       : card.visibility.openToRecruiting
         ? 'Published · open to recruiting'
         : 'Published';
+
+type Flag = 'openToMentoring' | 'openToHiring' | 'teamImpactAlum';
+
+/**
+ * Open to mentoring / hiring (adults but staff) and "I was a Team IMPACT kid" (everyone but
+ * staff): saved on each tap. They decide the people directory's filters and the badges.
+ */
+function CommunitySwitches() {
+  const styles = useStyles();
+  const { me, setMe } = useRole();
+  const [busy, setBusy] = useState<Flag | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  if (!me) return null;
+  const offer = canOfferMentoringOrHiring(me.role);
+  const alum = canBeTeamImpactAlum(me.role);
+  if (!offer && !alum) return null;
+  const set = (key: Flag, on: boolean) => {
+    setBusy(key);
+    setError(null);
+    const body: UpdateMeRequest = { [key]: on };
+    api
+      .updateMe(body)
+      .then(setMe, (e: Error) => setError(e.message))
+      .finally(() => setBusy(null));
+  };
+  return (
+    <View style={styles.appearance}>
+      <SectionLabel>In the community</SectionLabel>
+      <View>
+        {offer && (
+          <SwitchRow
+            bleed
+            label="Open to mentoring"
+            detail="Shows you under Mentoring in the people directory."
+            value={me.openToMentoring}
+            disabled={busy !== null}
+            onChange={(on) => set('openToMentoring', on)}
+          />
+        )}
+        {offer && (
+          <SwitchRow
+            bleed
+            label="Open to hiring"
+            detail="Shows you under Hiring in the people directory."
+            value={me.openToHiring}
+            disabled={busy !== null}
+            onChange={(on) => set('openToHiring', on)}
+          />
+        )}
+        {alum && (
+          <SwitchRow
+            bleed
+            label="I was a Team IMPACT kid"
+            detail="A Team IMPACT alum badge on your profile and card."
+            value={me.teamImpactAlum}
+            disabled={busy !== null}
+            onChange={(on) => set('teamImpactAlum', on)}
+          />
+        )}
+      </View>
+      {error && (
+        <Gutter>
+          <ErrorText>{error}</ErrorText>
+        </Gutter>
+      )}
+    </View>
+  );
+}
 
 /**
  * "/me": every role has this tab (mock-up HfMe). The photo header says who you are; then your
@@ -59,14 +136,21 @@ export default function Me() {
     rows.push({ icon: 'eye', title: 'Privacy and search', href: '/me/privacy' });
     rows.push({ icon: 'people', title: 'My communities', href: '/me/communities' });
   }
-  if (role === 'athlete' || role === 'alumni_athlete' || role === 'alumni_mentor')
-    rows.push({ icon: 'star', title: 'Browse alumni', href: '/me/alumni' });
-  if (role === 'alumni_athlete')
+  // The people directory replaces "Browse alumni"; recruiters use search and lists instead.
+  if (role !== 'recruiter')
     rows.push({
-      icon: 'card',
-      title: 'Claim a pre-built card',
-      sub: 'Alumni athletes',
-      href: '/card/claim',
+      icon: 'search',
+      title: 'People',
+      sub: 'Alumni, mentors, people hiring',
+      href: '/me/people',
+    });
+  // Joining a team is optional and never forced at sign-up (open community §2).
+  if (canAskToJoinTeam(role) && me?.teamIds.length === 0)
+    rows.push({
+      icon: 'team',
+      title: 'Join a team',
+      sub: 'Ask to join, or scan the coach’s QR code',
+      href: '/onboarding/find-team',
     });
   rows.push({ icon: 'flag', title: 'Notifications, blocked, delete account', href: '/me/safety' });
 
@@ -74,7 +158,8 @@ export default function Me() {
   const go = (href: Href) => router.push(href, { withAnchor: true });
   const line = [
     team ? teamLabel(team) : person?.company?.name,
-    card ? `Class of ${card.classYear}` : undefined,
+    card?.classYear ? `Class of ${card.classYear}` : undefined,
+    me?.teamImpactAlum ? 'Team IMPACT alum' : undefined,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -119,6 +204,7 @@ export default function Me() {
             />
           ))}
         </View>
+        <CommunitySwitches />
         <View style={styles.appearance}>
           <SectionLabel>Appearance</SectionLabel>
           <Gutter>

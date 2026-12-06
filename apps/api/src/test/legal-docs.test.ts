@@ -49,7 +49,8 @@ describe('legal documents', () => {
     expect(privacy).toMatch(/two separate choices/);
     expect(privacy).toMatch(/Every identity search is logged/);
     expect(privacy).toMatch(/30 days/);
-    expect(privacy).toMatch(/don't collect health or diagnosis information/);
+    expect(privacy).toMatch(/never ask for health or diagnosis information/);
+    expect(terms).toMatch(/Health information is shared by choice/);
     // Harassment, contact misuse, impersonation; report and block.
     expect(aup).toMatch(/no harassment/i);
     expect(aup).toMatch(/contact details only for what they were shared for/i);

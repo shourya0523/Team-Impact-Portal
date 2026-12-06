@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { Id, PersonName, Timestamp } from './common';
-import { SharedContact } from './contacts';
 import { Role } from './roles';
 
 /** Enough to show who someone is next to a post, comment, request or note. */
@@ -38,6 +37,12 @@ export const Me = UserSummary.extend({
    * not enabled, every route but `GET /me` answers 403 `two_factor_required`.
    */
   twoFactorRequired: z.boolean(),
+  /** Adults only (never teens or staff): shown in the people directory's mentoring filter. */
+  openToMentoring: z.boolean(),
+  /** Adults only (never teens or staff): shown in the people directory's hiring filter. */
+  openToHiring: z.boolean(),
+  /** A former Team IMPACT kid, self-declared at sign-up or in Me; shown as a badge. */
+  teamImpactAlum: z.boolean(),
 });
 export type Me = z.infer<typeof Me>;
 
@@ -53,46 +58,30 @@ export const requiresTwoFactor = (role: Role) => TWO_FACTOR_ROLES.includes(role)
 export const mustSetUpTwoFactor = (me: Pick<Me, 'twoFactorEnabled' | 'twoFactorRequired'>) =>
   me.twoFactorRequired && !me.twoFactorEnabled;
 
+/**
+ * Who may turn on open-to-mentoring and open-to-hiring: any adult account but staff. Teens never
+ * (they are visible only to their team), and staff aren't part of the directory.
+ */
+export const canOfferMentoringOrHiring = (role: Role): boolean =>
+  role !== 'staff' && role !== 'teen';
+
+/** Who may say they're a former Team IMPACT kid: every account but staff. */
+export const canBeTeamImpactAlum = (role: Role): boolean => role !== 'staff';
+
+/**
+ * The API refuses `openToMentoring` / `openToHiring` for roles `canOfferMentoringOrHiring`
+ * rejects, and `teamImpactAlum` for staff.
+ */
 export const UpdateMeRequest = z.object({
   firstName: PersonName.optional(),
   lastName: PersonName.optional(),
   notificationPrefs: NotificationPrefs.partial().optional(),
+  openToMentoring: z.boolean().optional(),
+  openToHiring: z.boolean().optional(),
+  teamImpactAlum: z.boolean().optional(),
 });
 export type UpdateMeRequest = z.infer<typeof UpdateMeRequest>;
 
 export const PARENT_RELATIONSHIPS = ['parent', 'guardian'] as const;
 export const ParentRelationship = z.enum(PARENT_RELATIONSHIPS);
 export type ParentRelationship = z.infer<typeof ParentRelationship>;
-
-/**
- * Former athletes, and former Team Impact kids back as mentors. Athletes find alumni; alumni never
- * browse athletes. Turning on mentoring or hiring makes the profile and contact details visible to
- * athletes. Alumni athletes also have an Impact Card.
- */
-export const AlumniProfile = z.object({
-  user: UserSummary,
-  /** Free text: alumni went to colleges well beyond the managed list. */
-  college: z.string(),
-  employer: z.string().nullable(),
-  mentoring: z.boolean(),
-  /** "Recruiting" in the PRD; named apart from athletes' open-to-recruiting. */
-  hiring: z.boolean(),
-  contact: SharedContact,
-});
-export type AlumniProfile = z.infer<typeof AlumniProfile>;
-
-export const UpdateAlumniProfileRequest = z.object({
-  college: z.string().trim().min(1).max(120).optional(),
-  employer: z.string().trim().max(120).nullable().optional(),
-  mentoring: z.boolean().optional(),
-  hiring: z.boolean().optional(),
-});
-export type UpdateAlumniProfileRequest = z.infer<typeof UpdateAlumniProfileRequest>;
-
-/** Athletes browse alumni who are mentoring or hiring, by college, employer and flag. */
-export const FindAlumniQuery = z.object({
-  college: z.string().trim().min(1).optional(),
-  employer: z.string().trim().min(1).optional(),
-  flag: z.enum(['mentoring', 'hiring']).optional(),
-});
-export type FindAlumniQuery = z.infer<typeof FindAlumniQuery>;

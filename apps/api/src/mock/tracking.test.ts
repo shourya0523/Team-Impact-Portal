@@ -38,7 +38,7 @@ type Card = { athleteId: string };
 
 /** The mock API on a world the test can read, with one signed-in user at a time. */
 const setup = async () => {
-  const world = new MockWorld({ identitySearch: true, medicalCommunities: true });
+  const world = new MockWorld({ identitySearch: true });
   const app = useZodContracts(Fastify());
   await app.register(cookie, { secret: 'x'.repeat(32) });
   registerMockRoutes(app, world);

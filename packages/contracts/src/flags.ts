@@ -7,7 +7,5 @@ import { z } from 'zod';
 export const FeatureFlags = z.object({
   /** Recruiters filtering by official community (PRD §7). Off hides the filter; search still works. */
   identitySearch: z.boolean(),
-  /** The medical community kind, everywhere: lists, feed, search, creation (PRD §5). */
-  medicalCommunities: z.boolean(),
 });
 export type FeatureFlags = z.infer<typeof FeatureFlags>;

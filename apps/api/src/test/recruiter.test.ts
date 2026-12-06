@@ -18,6 +18,7 @@ const FIRST_GEN = id(304); // official interest community: Jordan and Priya opte
 const NORTHBEAM = id(801);
 const FALL_INTERNS = id(901); // Elena's: Jordan, and Riley (recruiting off)
 const TECH_PIPELINE = id(902); // Tom's: Sam
+const CLASS_OF_2027 = id(903); // Elena's: filters classYear 2027, northeast
 const MATEO = CHILDREN[0]!.id; // Lisa's son, under 13: a child profile, never an account
 
 type Card = { athleteId: string };
@@ -382,9 +383,12 @@ describeBackends(['recruiter'], 'recruiter: search', (h) => {
     expect(await found('major=computer')).toEqual([USERS.sam.id]);
     expect(await found('classYear=2028')).toEqual([USERS.sam.id]);
     expect(await found('city=boston')).toEqual([USERS.priya.id]);
-    expect(await found('sport=SOCCER')).toEqual([USERS.jordan.id, USERS.sam.id].sort());
+    // Priya graduated (an alum) and is still on the soccer team.
+    expect(await found('sport=SOCCER')).toEqual(
+      [USERS.jordan.id, USERS.sam.id, USERS.priya.id].sort(),
+    );
     expect(await found('division=III&region=northeast')).toEqual(
-      [USERS.jordan.id, USERS.sam.id].sort(),
+      [USERS.jordan.id, USERS.sam.id, USERS.priya.id].sort(),
     );
     expect(await found('major=econ&city=medford')).toEqual([USERS.jordan.id]);
     // LIKE wildcards are taken literally.
@@ -515,7 +519,7 @@ describeBackends(['recruiter'], 'recruiter: search', (h) => {
     expect(await p.events('search.identity_filter')).toEqual([]);
 
     const off = await h.signInAs('recruiter', {
-      flags: { identitySearch: false, medicalCommunities: true },
+      flags: { identitySearch: false },
     });
     const res = await off.get(`/search/athletes?communityId=${FIRST_GEN}`);
     expect(res.status).toBe(400);
@@ -649,7 +653,11 @@ describeBackends(['recruiter', 'lists'], 'recruiter lists', (h) => {
 
   it('shares every list and note with everyone at the company; only the owner manages one', async () => {
     const elena = await h.signInAs('recruiter');
-    expect(ids((await elena.get('/lists')).body)).toEqual([FALL_INTERNS, TECH_PIPELINE]);
+    expect(ids((await elena.get('/lists')).body)).toEqual([
+      FALL_INTERNS,
+      TECH_PIPELINE,
+      CLASS_OF_2027,
+    ]);
     expect((await elena.post(`/lists/${TECH_PIPELINE}/athletes/${USERS.jordan.id}`)).status).toBe(
       200,
     );
@@ -699,7 +707,11 @@ describeBackends(['recruiter', 'lists'], 'recruiter lists', (h) => {
     const fall = await elena.get(`/lists/${FALL_INTERNS}`);
     expect(fall.body).toMatchObject({ name: 'Fall interns', athleteCount: 1 });
     expect(fall.body.entries).toHaveLength(2);
-    expect(ids((await elena.get('/lists')).body)).toEqual([FALL_INTERNS, TECH_PIPELINE]);
+    expect(ids((await elena.get('/lists')).body)).toEqual([
+      FALL_INTERNS,
+      TECH_PIPELINE,
+      CLASS_OF_2027,
+    ]);
     // Elena's company note on Jordan isn't Iris's.
     const ownList = (await iris.get('/lists')).body[0].id;
     await iris.post(`/lists/${ownList}/athletes/${USERS.jordan.id}`);

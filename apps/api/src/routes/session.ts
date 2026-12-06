@@ -1,6 +1,8 @@
 import { and, desc, eq, sql } from 'drizzle-orm';
 import {
   AcceptTermsRequest,
+  canBeTeamImpactAlum,
+  canOfferMentoringOrHiring,
   CONSENT_FLAGS,
   CURRENT_TERMS_VERSION,
   Me,
@@ -40,6 +42,9 @@ export const meOf = async (db: Db, userId: string): Promise<Me | undefined> => {
       notificationPrefs: users.notificationPrefs,
       createdAt: users.createdAt,
       twoFactorEnabled: users.twoFactorEnabled,
+      openToMentoring: users.openToMentoring,
+      openToHiring: users.openToHiring,
+      teamImpactAlum: users.teamImpactAlum,
     })
     .from(users)
     .where(eq(users.id, userId));
@@ -52,6 +57,9 @@ export const meOf = async (db: Db, userId: string): Promise<Me | undefined> => {
     createdAt: u.createdAt.toISOString(),
     twoFactorEnabled: u.twoFactorEnabled,
     twoFactorRequired: requiresTwoFactor(u.userType),
+    openToMentoring: u.openToMentoring,
+    openToHiring: u.openToHiring,
+    teamImpactAlum: u.teamImpactAlum,
   };
 };
 
@@ -121,9 +129,10 @@ export const registerSessionRoutes = (app: ZodApp, { db, guards }: RealRouteDeps
   );
 
   /**
-   * The owner edits their plain profile (name, notification switches). Role, team and company
-   * aren't editable: the contract doesn't accept them. Card names come from `users`, so a rename
-   * reaches the card with no second write.
+   * The owner edits their plain profile (name, notification switches) and their community flags:
+   * open to mentoring and hiring (adults but staff), Team IMPACT alum (everyone but staff). Role,
+   * team and company aren't editable: the contract doesn't accept them. Card names come from
+   * `users`, so a rename reaches the card with no second write.
    */
   app.patch(
     '/me',
@@ -131,11 +140,27 @@ export const registerSessionRoutes = (app: ZodApp, { db, guards }: RealRouteDeps
     async (request) => {
       const u = await viewer(request);
       const { firstName, lastName, notificationPrefs } = request.body;
+      const { openToMentoring, openToHiring, teamImpactAlum } = request.body;
+      // Checked before anything changes, so a refused request changes nothing (the mock's words;
+      // users_open_to_check and users_team_impact_alum_check back this up).
+      const offers = openToMentoring !== undefined || openToHiring !== undefined;
+      if (offers && !canOfferMentoringOrHiring(u.role)) {
+        throw httpError(403, 'Only adults can offer mentoring or hiring');
+      }
+      if (teamImpactAlum !== undefined && !canBeTeamImpactAlum(u.role)) {
+        throw httpError(403, 'Staff accounts can’t be marked as Team IMPACT alumni');
+      }
       const prefs = notificationPrefs && Object.keys(notificationPrefs).length;
-      if (firstName !== undefined || lastName !== undefined || prefs) {
+      const flags = {
+        ...(openToMentoring !== undefined ? { openToMentoring } : {}),
+        ...(openToHiring !== undefined ? { openToHiring } : {}),
+        ...(teamImpactAlum !== undefined ? { teamImpactAlum } : {}),
+      };
+      if (firstName !== undefined || lastName !== undefined || prefs || Object.keys(flags).length) {
         await db
           .update(users)
           .set({
+            ...flags,
             ...(firstName !== undefined ? { firstName } : {}),
             ...(lastName !== undefined ? { lastName } : {}),
             // Merged in the database, so two edits to different switches can't undo each other.

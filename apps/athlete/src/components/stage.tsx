@@ -327,7 +327,7 @@ export type Tile = {
   onPress: () => void;
 };
 
-/** Community shortcuts (mock-up `tiles`): square glass tiles inside a matching square ring, a lock when private. */
+/** Community shortcuts (mock-up `tiles`): square glass tiles inside a matching square ring, a lock on your team (members only). */
 export function CommunityTiles({ tiles, label }: { tiles: Tile[]; label: string }) {
   const styles = useStyles();
   const stage = useStage();
@@ -343,7 +343,7 @@ export function CommunityTiles({ tiles, label }: { tiles: Tile[]; label: string 
           key={x.id}
           onPress={x.onPress}
           accessibilityRole="button"
-          accessibilityLabel={x.locked ? `${x.label}, private` : x.label}
+          accessibilityLabel={x.locked ? `${x.label}, members only` : x.label}
           style={({ pressed }) => [styles.tile, pressed && styles.pressed]}
         >
           <View

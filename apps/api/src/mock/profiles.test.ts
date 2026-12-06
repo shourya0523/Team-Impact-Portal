@@ -1,34 +1,36 @@
 import { expect, it } from 'vitest';
 import type { Role } from '@team-impact/contracts';
 import { describeBackends, type Harness } from '../test/backends';
-import { id, USERS } from './fixtures';
+import { id, type MockUser, USERS } from './fixtures';
 import { CURRENT_SEASON } from '../policy';
 
 /** One app on one backend; `as(role)` signs a fixture user in, so several viewers share one world. */
 const worldOf = async (h: Harness) => {
   const app = await h.start();
-  return { as: (role: Role, newcomer = false) => app.signInAs(role, { newcomer }) };
+  return {
+    as: (who: Role | MockUser, newcomer = false) => app.signInAs(who, { newcomer }),
+  };
 };
 
 const MATEO = id(150); // Lisa's child, on the soccer team
 const ELLA = id(151); // Mark's child, same team
-const MEDICAL = id(303); // Lisa and Jordan are members
+const CARE = id(303); // care & resources; Lisa and Jordan are members
 const FIRST_GEN = id(304); // official interest community; Jordan opted in
 
 describeBackends(['profiles'], 'profiles: child profiles (under 13)', (h) => {
   it('are visible to the team and family only', async () => {
     const w = await worldOf(h);
-    for (const role of ['parent', 'coach', 'athlete', 'teen'] as const) {
+    // Priya graduated but stays on the team, so she's still team.
+    for (const role of ['parent', 'coach', 'athlete', 'teen', USERS.priya] as const) {
       const res = await (await w.as(role)).get(`/profiles/${MATEO}`);
-      expect(res.status, role).toBe(200);
+      expect(res.status, String(role)).toBe(200);
       expect(res.body.kind).toBe('child');
       expect(res.body.firstName).toBe('Mateo');
     }
     for (const [role, newcomer] of [
       ['recruiter', false],
       ['staff', false],
-      ['alumni_athlete', false],
-      ['alumni_mentor', false],
+      ['member', false],
       ['athlete', true],
       ['parent', true],
     ] as const) {
@@ -73,10 +75,12 @@ describeBackends(['profiles'], 'profiles: child profiles (under 13)', (h) => {
 
     const lisa = await w.as('parent');
     expect((await lisa.get(`/cards/${MATEO}`)).status).toBe(404);
-    // Parents have no card of their own, so they can't make or export one for their child.
-    expect((await lisa.put('/cards/me', { major: 'Kindergarten' })).status).toBe(403);
-    expect((await lisa.post('/cards/me/publish')).status).toBe(403);
-    expect((await lisa.post('/cards/me/export')).status).toBe(403);
+    // A parent's card is her own: its export is her face, never her child's, and she is never
+    // open to recruiting.
+    const exported = await lisa.post('/cards/me/export');
+    expect(exported.status).toBe(200);
+    expect(exported.body.face).toMatchObject({ athleteId: USERS.lisa.id, ownerRole: 'parent' });
+    expect(exported.text).not.toContain('Mateo');
     expect((await lisa.put('/me/settings', { openToRecruiting: true })).status).toBe(403);
   });
 });
@@ -95,9 +99,7 @@ describeBackends(['profiles'], 'profiles: teens', (h) => {
     expect((await (await w.as('athlete', true)).get(`/profiles/${USERS.noah.id}`)).status).toBe(
       404,
     );
-    expect((await (await w.as('alumni_mentor')).get(`/profiles/${USERS.noah.id}`)).status).toBe(
-      404,
-    );
+    expect((await (await w.as('member')).get(`/profiles/${USERS.noah.id}`)).status).toBe(404);
   });
 
   it('never see an athlete’s contact details on a profile', async () => {
@@ -124,22 +126,24 @@ describeBackends(['profiles'], 'profiles: teens', (h) => {
     const settings = await noah.get('/me/settings');
     expect(settings.body.openToRecruiting).toMatchObject({ on: false, allowed: false });
     expect((await noah.put('/me/settings', { openToRecruiting: true })).status).toBe(403);
-    expect((await noah.get('/cards/me')).status).toBe(403);
+    // Teens have a card (it stays with their team), but it never reaches recruiters.
+    expect((await noah.get('/cards/me')).status).toBe(200);
   });
 });
 
-describeBackends(['profiles'], 'profiles: medical communities', (h) => {
-  it('never appear on any profile, for any viewer', async () => {
+describeBackends(['profiles'], 'profiles: communities', (h) => {
+  it('lists care & resources communities like any other, but never to recruiters', async () => {
     const w = await worldOf(h);
-    for (const role of ['athlete', 'parent', 'coach', 'staff', 'teen', 'recruiter'] as const) {
+    for (const role of ['athlete', 'parent', 'coach', 'staff', 'member'] as const) {
       const viewer = await w.as(role);
       for (const target of [USERS.jordan, USERS.lisa]) {
         const res = await viewer.get(`/profiles/${target.id}`);
-        expect(res.text, `${role} → ${target.firstName}`).not.toContain(MEDICAL);
-        expect(res.text).not.toContain('Heart warriors');
-        expect(res.text).not.toContain('medical');
+        const listed = res.body.communities.map((c: { id: string }) => c.id);
+        expect(listed, `${role} → ${target.firstName}`).toContain(CARE);
       }
     }
+    const recruiter = await w.as('recruiter');
+    expect((await recruiter.get(`/profiles/${USERS.jordan.id}`)).text).not.toContain(CARE);
   });
 
   it('lists open communities but nothing to recruiters', async () => {
@@ -218,9 +222,9 @@ describeBackends(['profiles'], 'settings: open to recruiting and searchable', (h
       expect(await searchIds(recruiter, `?communityId=${FIRST_GEN}`)).not.toContain(
         USERS.jordan.id,
       );
-      // Medical communities can never be made searchable.
+      // An unofficial community can never be made searchable, care & resources ones included.
       expect(
-        (await jordan.put('/me/settings', { searchable: [{ communityId: MEDICAL, on: true }] }))
+        (await jordan.put('/me/settings', { searchable: [{ communityId: CARE, on: true }] }))
           .status,
       ).toBe(400);
     },

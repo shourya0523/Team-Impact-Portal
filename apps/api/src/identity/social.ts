@@ -40,6 +40,8 @@ export const SignupContext = z.object({
   birthDate: z.string().optional(),
   acceptTerms: z.boolean(),
   parentAgreed: z.boolean().optional(),
+  /** A former Team IMPACT kid (open community §4), self-declared. */
+  teamImpactAlum: z.boolean().optional(),
 });
 
 /** The answer fields of a request body, whatever they hold (checkSelfSignup judges them). */
@@ -50,6 +52,7 @@ export const pickAnswers = (body: unknown) => {
     birthDate: source.birthDate,
     acceptTerms: source.acceptTerms,
     parentAgreed: source.parentAgreed,
+    teamImpactAlum: source.teamImpactAlum,
   };
 };
 

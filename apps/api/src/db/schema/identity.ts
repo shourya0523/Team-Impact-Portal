@@ -27,9 +27,11 @@ import { orgs } from './employer';
 import { colleges, joinRequests, teams } from './teams';
 
 /**
- * Everyone who logs in. Minor status is derived from `dob`, never stored. Type-specific columns are
- * nullable: athletes use college/major/grad_year, alumni add current_employer and the hiring /
- * mentoring flags, recruiters use org_id.
+ * Everyone who logs in. Minor status is derived from `dob`, never stored, and alumni status from an
+ * athlete's class year (contracts `isAlumni`). Type-specific columns are nullable: athletes use
+ * college/major/grad_year, recruiters use org_id. The open-to-mentoring / open-to-hiring switches
+ * are for adults only (never teens or staff), and team_impact_alum marks a former Team IMPACT kid
+ * (open community §4).
  */
 export const users = pgTable(
   'users',
@@ -43,7 +45,7 @@ export const users = pgTable(
     emailVerified: boolean('email_verified').notNull().default(false),
     firstName: text('first_name').notNull(),
     lastName: text('last_name').notNull(),
-    // Every athlete, parent, alumni and teen sign-up gives one (the age gate). Recruiters, coaches
+    // Every athlete, parent, member and teen sign-up gives one (the age gate). Recruiters, coaches
     // (by invite) and staff (by script) are adults by role and have none: see users_dob_check.
     dob: date('dob', { mode: 'string' }),
     // When the email was verified; set alongside `emailVerified` by the auth hooks.
@@ -77,9 +79,12 @@ export const users = pgTable(
     gradYear: integer('grad_year'),
     industry: text('industry'),
     jobTitle: text('job_title'),
-    hiring: boolean('hiring'),
-    mentoring: boolean('mentoring'),
-    // A verified recruiting org. Where an alumnus works now is current_employer, not this.
+    // The people directory's filters (contracts `Me`): adults only, see users_open_to_check.
+    openToMentoring: boolean('open_to_mentoring').notNull().default(false),
+    openToHiring: boolean('open_to_hiring').notNull().default(false),
+    // A former Team IMPACT kid: self-declared, shown as a badge. Never staff.
+    teamImpactAlum: boolean('team_impact_alum').notNull().default(false),
+    // A verified recruiting org. Where someone works now is current_employer, not this.
     orgId: uuid('org_id').references(() => orgs.id, { onDelete: 'set null' }),
     currentEmployer: text('current_employer'),
     phone: text('phone'),
@@ -95,6 +100,11 @@ export const users = pgTable(
       'users_dob_check',
       sql`${t.dob} is not null or ${t.userType} in ('coach', 'staff', 'recruiter')`,
     ),
+    check(
+      'users_open_to_check',
+      sql`not (${t.openToMentoring} or ${t.openToHiring}) or ${t.userType} not in ('teen', 'staff')`,
+    ),
+    check('users_team_impact_alum_check', sql`not ${t.teamImpactAlum} or ${t.userType} <> 'staff'`),
     index('users_pending_erasure_idx')
       .on(t.deletedAt)
       .where(sql`${t.deletedAt} is not null`),

@@ -25,6 +25,9 @@ const recruiter = (twoFactorEnabled: boolean): Me => ({
   createdAt: '2026-10-01T12:00:00.000Z',
   twoFactorEnabled,
   twoFactorRequired: true,
+  openToMentoring: false,
+  openToHiring: false,
+  teamImpactAlum: false,
 });
 
 /**
@@ -86,7 +89,7 @@ const fakeApi = ({ signedIn, enabled }: { signedIn: boolean; enabled: boolean })
           : json(401, { error: { code: 'unauthenticated', message: 'Sign in first' } });
       }
       if (api === '/config/flags') {
-        return json(200, { identitySearch: false, medicalCommunities: false });
+        return json(200, { identitySearch: false });
       }
       // Like the API: nothing but /me until two-factor is on.
       if (!me.twoFactorEnabled) {

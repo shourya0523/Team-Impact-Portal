@@ -5,11 +5,13 @@ import Animated from 'react-native-reanimated';
 import { AthleteCard, cardHeightFor } from '@team-impact/ui-primitives/native';
 import { alpha, spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
-import { toCardData } from '@/components/cardData';
+import { canBeOpenToRecruiting, canExportCard, type Role } from '@team-impact/contracts';
+import { cardBadges, toCardData } from '@/components/cardData';
 import { ActionTile, HintPill, NavRow } from '@/components/stage';
 import { Async, ErrorText, Gutter, Screen, SectionLabel, Info } from '@/components/ui';
 import { shortDate } from '@/components/format';
 import { useApi } from '@/hooks/useApi';
+import { useRole } from '@/navigation/role';
 import {
   Pill,
   Button,
@@ -35,8 +37,20 @@ const GLOW = { width: 460, height: 560, lift: 30 };
 /** The aura reaches this far past the card on every side, so its light spills over the edges. */
 const AURA_SPILL = 1.3;
 
+/** Who sees a published card, by the owner's role (open community §3). */
+const audience = (role: Role | null, recruiting: boolean) =>
+  role === 'teen'
+    ? 'Visible to your team'
+    : role === 'athlete'
+      ? recruiting
+        ? 'Visible to the community and partner recruiters'
+        : 'Visible to the community'
+      : 'Visible to the community';
+
 /**
- * "/card": the athlete's Impact Card. Start screen (upload or build by hand) before the first
+ * "/card": your Impact Card. Every account but staff has one; its face follows your role
+ * (athletes: sport, class and major; coaches: team and coaching history; recruiters: company and
+ * what you hire for; parents, members and teens: your story). Start screen (upload or build by hand) before the first
  * publish; afterwards the card itself, its status and what to do next.
  */
 export default function CardHome() {
@@ -44,6 +58,10 @@ export default function CardHome() {
   const theme = useTheme();
   const { width } = useWindowDimensions();
   const reduceMotion = useReducedMotion();
+  const { role } = useRole();
+  const athlete = role === 'athlete';
+  const exportable = !!role && canExportCard(role);
+  const recruitable = !!role && canBeOpenToRecruiting(role);
   const { state, reload } = useApi(() => api.myCard());
   const [error, setError] = useState<string | null>(null);
   // The card names its team, colour included: light the app with it.
@@ -101,6 +119,9 @@ export default function CardHome() {
                       {card.visibility.openToRecruiting && (
                         <Pill tone="attention" label="Open to recruiting" />
                       )}
+                      {cardBadges(card).map((b) => (
+                        <Pill key={b} label={b} />
+                      ))}
                     </View>
                     <Text variant="small" color="muted">
                       Season {card.season} · updated {shortDate(card.updatedAt)}
@@ -157,21 +178,25 @@ export default function CardHome() {
                       label="Edit"
                       onPress={() => router.push('/card/editor')}
                     />
-                    <ActionTile
-                      icon="download"
-                      label="Export"
-                      onPress={() => router.push('/card/export')}
-                    />
+                    {exportable && (
+                      <ActionTile
+                        icon="download"
+                        label="Export"
+                        onPress={() => router.push('/card/export')}
+                      />
+                    )}
                     <ActionTile
                       icon="history"
                       label="Seasons"
                       onPress={() => router.push('/card/history')}
                     />
-                    <ActionTile
-                      icon="briefcase"
-                      label="Recruiting"
-                      onPress={() => router.push('/me/recruiting')}
-                    />
+                    {recruitable && (
+                      <ActionTile
+                        icon="briefcase"
+                        label="Recruiting"
+                        onPress={() => router.push('/me/recruiting')}
+                      />
+                    )}
                   </View>
                 </>
               ) : (
@@ -180,17 +205,20 @@ export default function CardHome() {
                     Build your card
                   </Text>
                   <Text color="secondary">
-                    Your Impact Card is your resume here. Upload one and we’ll fill in what we can,
-                    or type it in yourself. You check everything before anyone sees it.
+                    {athlete
+                      ? 'Your Impact Card is your resume here. Upload one and we’ll fill in what we can, or type it in yourself. You check everything before anyone sees it.'
+                      : 'Your Impact Card tells the community who you are. Fill it in, check it, then publish it.'}
                   </Text>
-                  <Button
-                    label="Upload resume"
-                    icon="plus"
-                    onPress={() => router.push('/card/upload')}
-                  />
+                  {athlete && (
+                    <Button
+                      label="Upload resume"
+                      icon="plus"
+                      onPress={() => router.push('/card/upload')}
+                    />
+                  )}
                   <Button
                     label="Fill it in myself"
-                    variant="secondary"
+                    variant={athlete ? 'secondary' : 'primary'}
                     onPress={() => router.push('/card/editor')}
                   />
                 </GlassPanel>
@@ -202,8 +230,9 @@ export default function CardHome() {
                     You have unpublished changes
                   </Text>
                   <Info label="Who sees drafts">
-                    Only you see them. Publishing updates the card your team
-                    {card?.visibility.openToRecruiting ? ' and recruiters' : ''} see.
+                    Only you see them. Publishing updates the card{' '}
+                    {role === 'teen' ? 'your team sees' : 'the community sees'}
+                    {card?.visibility.openToRecruiting ? ', recruiters included' : ''}.
                   </Info>
                   <View style={styles.actions}>
                     <Button
@@ -222,14 +251,18 @@ export default function CardHome() {
                   <Text variant="lead" weight="semibold">
                     {!card.visibility.published
                       ? 'Only you see this card'
-                      : card.visibility.openToRecruiting
-                        ? 'Visible to your team and partner recruiters'
-                        : 'Visible to your team'}
+                      : audience(role, card.visibility.openToRecruiting)}
                   </Text>
                   <Info label="Publishing and unpublishing">
                     {card.visibility.published
-                      ? 'Unpublishing hides it from everyone else right away, recruiters included, and turns recruiting off. You keep the card and its seasons.'
-                      : 'Publish it to show it to your team. Turn recruiting on afterwards if you want recruiters to find you.'}
+                      ? recruitable
+                        ? 'Unpublishing hides it from everyone else right away, recruiters included, and turns recruiting off. You keep the card and its seasons.'
+                        : 'Unpublishing hides it from everyone else right away. You keep the card and its seasons.'
+                      : recruitable
+                        ? 'Publish it to show it to the community. Turn recruiting on afterwards if you want recruiters to find you.'
+                        : role === 'teen'
+                          ? 'Publish it to show it to your team. Teen cards never reach search or recruiters.'
+                          : 'Publish it to show it to people in the community.'}
                   </Info>
                   <Button
                     label={card.visibility.published ? 'Unpublish' : 'Publish'}
@@ -252,30 +285,36 @@ export default function CardHome() {
                     sub="Change any field, then publish"
                     onPress={() => router.push('/card/editor')}
                   />
-                  <NavRow
-                    icon="upload"
-                    title="Upload a new resume"
-                    sub="We read it; you confirm each field"
-                    onPress={() => router.push('/card/upload')}
-                  />
-                  <NavRow
-                    icon="card"
-                    title="Export as image"
-                    sub="A PNG to share outside the app"
-                    onPress={() => router.push('/card/export')}
-                  />
+                  {athlete && (
+                    <NavRow
+                      icon="upload"
+                      title="Upload a new resume"
+                      sub="We read it; you confirm each field"
+                      onPress={() => router.push('/card/upload')}
+                    />
+                  )}
+                  {exportable && (
+                    <NavRow
+                      icon="card"
+                      title="Export as image"
+                      sub="A PNG to share outside the app"
+                      onPress={() => router.push('/card/export')}
+                    />
+                  )}
                   <NavRow
                     icon="calendar"
                     title="Earlier seasons"
                     sub="Every card you published"
                     onPress={() => router.push('/card/history')}
                   />
-                  <NavRow
-                    icon="briefcase"
-                    title="Contacts and recruiting"
-                    sub="Who sees your details; open to recruiting"
-                    onPress={() => router.push('/me/recruiting')}
-                  />
+                  {recruitable && (
+                    <NavRow
+                      icon="briefcase"
+                      title="Contacts and recruiting"
+                      sub="Who sees your details; open to recruiting"
+                      onPress={() => router.push('/me/recruiting')}
+                    />
+                  )}
                 </View>
               </View>
             )}

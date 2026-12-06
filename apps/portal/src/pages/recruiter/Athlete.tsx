@@ -7,6 +7,7 @@ import { api, track } from '../../api';
 import { Form, FormError, useAction } from '../../forms';
 import { Async, Button, Card, Icon, InfoPill, PageHeader, Select, Text } from '../../ui';
 import { useApi } from '../../useApi';
+import { AlumPill } from './AlumPill';
 
 /** R6: save the athlete to any of your company's lists. */
 const SaveToList = ({ athleteId }: { athleteId: string }) => {
@@ -128,11 +129,14 @@ export const AthletePage = () => {
             <PageHeader
               title={`${card.firstName} ${card.lastName}`}
               info={
-                <Text color="secondary" weight="semibold">
-                  {card.team
-                    ? `${card.team.college.name} · ${card.team.name}`
-                    : 'Team Impact alumni'}
-                </Text>
+                <span className="ti-row ti-row--nowrap">
+                  {card.team && (
+                    <Text color="secondary" weight="semibold">
+                      {`${card.team.college.name} · ${card.team.name}`}
+                    </Text>
+                  )}
+                  {card.alumni && <AlumPill />}
+                </span>
               }
             />
             <div className="ti-row ti-row--top ti-row--wide">

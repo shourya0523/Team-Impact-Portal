@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated from 'react-native-reanimated';
-import { hasImpactCard, type CardFace } from '@team-impact/contracts';
+import { canExportCard, type CardFace } from '@team-impact/contracts';
 import {
   AthleteCardFace,
   CARD_HEIGHT,
@@ -25,10 +25,10 @@ const SIDES: readonly CardSide[] = ['front', 'back'];
 const SIDE_LABEL: Record<CardSide, string> = { front: 'Front', back: 'Back' };
 
 /**
- * "/card/export": both faces of the published card as PNGs (PRD A8, TI-114). Only athletes and
- * alumni athletes have a card; anyone else gets a note and no export, and the API refuses them
- * too. The API hands out the published face without contact details, so children and teens are
- * never exported. Images come from the flat card face, so tilt and shine never bake in: native
+ * "/card/export": both faces of the published card as PNGs (PRD A8, TI-114). Every card holder
+ * but teens can export (`canExportCard`): a teen's card stays with their team, so they get a note
+ * and no export, and the API refuses them too. The API hands out the published face without
+ * contact details. Images come from the flat card face, so tilt and shine never bake in: native
  * snapshots `AthleteCardFace` and opens the share sheet; the web draws the face on a canvas.
  */
 export default function ExportCard() {
@@ -36,14 +36,16 @@ export default function ExportCard() {
   const { role } = useRole();
   return (
     <Screen back="Card" eyebrow="Impact Card" title="Export as image" accent="image">
-      {role && hasImpactCard(role) ? (
+      {role && canExportCard(role) ? (
         <ExportSides />
       ) : (
         <Gutter>
           <Card style={styles.note}>
             <Icon name="card" size={20} color={theme.text.primary} />
             <Text variant="small" color="secondary" style={styles.grow}>
-              Only athletes and alumni athletes have an Impact Card to export.
+              {role === 'teen'
+                ? 'Your card stays with your team, so it can’t be exported.'
+                : 'Your account has no Impact Card to export.'}
             </Text>
           </Card>
         </Gutter>

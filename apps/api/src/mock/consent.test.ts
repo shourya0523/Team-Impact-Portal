@@ -8,7 +8,8 @@ import {
   type Role,
 } from '@team-impact/contracts';
 import { buildApp } from '../app';
-import { id } from './fixtures';
+import { id, type MockUser, USERS } from './fixtures';
+import { SESSION_COOKIE } from './routes/context';
 
 const FIRST_GEN = id(304); // official interest community; Jordan and Priya opted in to being findable
 const FINANCE = id(305); // open interest community
@@ -20,15 +21,21 @@ afterEach(() => close?.());
 const world = async () => {
   const app = await buildApp({ sessionSecret: 'x'.repeat(32), corsOrigins: [], mock: true });
   close = () => app.close();
-  const as = async (role: Role, newcomer = false) => {
-    const res = await app.inject({
-      method: 'POST',
-      url: '/auth/dev-sign-in',
-      payload: { role, newcomer },
-    });
-    expect(res.statusCode).toBe(200);
-    const cookie = res.cookies[0]!;
-    const cookies = { [cookie.name]: cookie.value };
+  /** A role's dev sign-in user, or any fixture user (a signed session cookie for them). */
+  const as = async (who: Role | MockUser, newcomer = false) => {
+    let cookies: Record<string, string>;
+    if (typeof who === 'string') {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/auth/dev-sign-in',
+        payload: { role: who, newcomer },
+      });
+      expect(res.statusCode).toBe(200);
+      const cookie = res.cookies[0]!;
+      cookies = { [cookie.name]: cookie.value };
+    } else {
+      cookies = { [SESSION_COOKIE]: app.signCookie(who.id) };
+    }
     const call = async (method: 'GET' | 'POST' | 'PUT', url: string, payload?: object) => {
       const r = await app.inject({ method, url, payload, cookies });
       return { status: r.statusCode, body: r.json() };
@@ -88,7 +95,8 @@ describe('consent flag names', () => {
 describe('consent records: where everyone starts', () => {
   it('the fixtures’ opt-ins are already recorded, so the newest record is always the current value', async () => {
     const { as } = await world();
-    for (const role of ['athlete', 'alumni_athlete'] as const) {
+    // Lisa (a parent) and Chris (a member) have cards too, with their own sharing choices.
+    for (const role of ['athlete', 'parent', 'member', USERS.priya] as const) {
       const who = await as(role);
       const current = fromHistory(await who.history());
       for (const [flag, on] of flagsIn(await who.settings())) expect(current(flag), flag).toBe(on);
@@ -101,11 +109,8 @@ describe('consent records: where everyone starts', () => {
         [consentFlags.familiesSee('email'), true],
       ]),
     );
-    const priya = await as('alumni_athlete');
-    expect(choices(await priya.history())).toContainEqual([
-      consentFlags.findableIn(FIRST_GEN),
-      true,
-    ]);
+    const lisa = await as('parent');
+    expect(choices(await lisa.history())).toContainEqual([consentFlags.familiesSee('email'), true]);
   });
 
   it('publishing a first card records the email it shares by default', async () => {
@@ -250,7 +255,7 @@ describe('consent records: findable through a community', () => {
 
   it('records the opt-in ending when the athlete leaves the community', async () => {
     const { as } = await world();
-    const priya = await as('alumni_athlete');
+    const priya = await as(USERS.priya);
     const added = await watch(priya);
     expect((await priya.post(`/communities/${FIRST_GEN}/leave`)).status).toBe(200);
     expect(await added()).toEqual([[consentFlags.findableIn(FIRST_GEN), false]]);
@@ -273,9 +278,12 @@ describe('consent history', () => {
     const jordan = await as('athlete');
     const added = await watch(jordan);
     await jordan.put('/me/settings', { openToRecruiting: false });
-    for (const role of ['parent', 'coach', 'recruiter', 'staff', 'teen'] as const) {
+    for (const role of ['coach', 'recruiter', 'staff', 'teen'] as const) {
       expect(await (await as(role)).history(), role).toEqual([]);
     }
+    // Lisa has only her own card's choices, none of Jordan's.
+    const lisa = await (await as('parent')).history();
+    expect(lisa.map((r: ConsentRecord) => r.flag)).not.toContain(consentFlags.openToRecruiting);
     expect(await added()).toHaveLength(1);
   });
 });

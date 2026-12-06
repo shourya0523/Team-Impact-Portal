@@ -212,7 +212,7 @@ describe('deleting your account', () => {
     const late = await addUser('Late', 'athlete');
     const [book] = await db
       .insert(schema.communities)
-      .values({ kind: 'interest', name: 'Book club', private: true, createdBy: maya.id })
+      .values({ kind: 'interest', name: 'Book club', createdBy: maya.id })
       .returning();
     const at = (days: number) => new Date(Date.now() - days * DAY);
     await db.insert(schema.memberships).values([
@@ -235,7 +235,7 @@ describe('deleting your account', () => {
     const active = await addUser('Active', 'athlete');
     const [book] = await db
       .insert(schema.communities)
-      .values({ kind: 'interest', name: 'Book club', private: true, createdBy: maya.id })
+      .values({ kind: 'interest', name: 'Book club', createdBy: maya.id })
       .returning();
     const at = (days: number) => new Date(Date.now() - days * DAY);
     await db.insert(schema.memberships).values([

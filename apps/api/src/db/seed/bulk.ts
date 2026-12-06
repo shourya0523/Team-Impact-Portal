@@ -4,7 +4,8 @@
 // Fixed cast for manual testing (every seeded account's password is team-impact-dev):
 //   staff@example.test, tufts.coach@example.test, tufts.athlete1..10@example.test,
 //   tufts.parent1..2@example.test, tufts.teen@example.test, recruiter@northwind.example,
-//   alumni@example.test
+//   alumni@example.test (an athlete whose class year is over), member@example.test (a former
+//   Team IMPACT kid)
 import { createHash } from 'node:crypto';
 import { faker } from '@faker-js/faker';
 import type { PgTable } from 'drizzle-orm/pg-core';
@@ -65,8 +66,7 @@ const seasonForGradYear = (year: number) => `${year - 1}-${String(year).slice(2)
 const AGES: Record<UserType, [number, number]> = {
   athlete: [18, 23],
   teen: [13, 17],
-  alumni_athlete: [24, 42],
-  alumni_mentor: [24, 42],
+  member: [20, 60],
   parent: [32, 56],
   coach: [27, 62],
   recruiter: [24, 55],
@@ -103,6 +103,7 @@ const rows = {
   savedSearches: [] as Row<typeof schema.savedSearches>[],
   shortlists: [] as Row<typeof schema.shortlists>[],
   shortlistEntries: [] as Row<typeof schema.shortlistEntries>[],
+  shortlistPasses: [] as Row<typeof schema.shortlistPasses>[],
   shortlistNotes: [] as Row<typeof schema.shortlistNotes>[],
   reports: [] as Row<typeof schema.reports>[],
   moderationActions: [] as Row<typeof schema.moderationActions>[],
@@ -177,8 +178,7 @@ const log = (userId: string | null, event: TrackedEvent, occurredAt = recent(365
 /** The contracts' role for each seeded user type. */
 const ROLE_BY_USER_TYPE: Record<(typeof schema.userType.enumValues)[number], Role> = {
   athlete: 'athlete',
-  alumni_athlete: 'alumni_athlete',
-  alumni_mentor: 'alumni_mentor',
+  member: 'member',
   recruiter: 'recruiter',
   staff: 'staff',
   coach: 'coach',
@@ -374,17 +374,26 @@ const addCards = (
   seasons: readonly string[],
   completenessBias?: number,
 ) => {
+  // One live card per athlete (cards_one_published_key): the current season's when it is complete
+  // enough, otherwise the season before; every other version is archived.
+  const currentCompleteness = completenessBias ?? pick(COMPLETENESS);
+  const currentPublished = currentCompleteness >= 60;
   seasons.forEach((season, seasonIndex) => {
     const isCurrent = seasonIndex === seasons.length - 1;
+    const isPrevious = seasonIndex === seasons.length - 2;
     const versions = isCurrent ? int(1, 3) : 1;
-    const completeness = completenessBias ?? pick(COMPLETENESS);
+    const completeness = isCurrent ? currentCompleteness : (completenessBias ?? pick(COMPLETENESS));
     for (let version = 1; version <= versions; version++) {
       const latest = version === versions;
       const status = !latest
         ? 'archived'
-        : completeness >= 60 || !isCurrent
-          ? 'published'
-          : 'draft';
+        : isCurrent
+          ? currentPublished
+            ? 'published'
+            : 'draft'
+          : isPrevious && !currentPublished
+            ? 'published'
+            : 'archived';
       const filled = Math.round((completeness * version) / versions);
       rows.cards.push({
         id: uuid(),
@@ -714,7 +723,8 @@ const addIngested = (college: (typeof colleges)[number], gradYear: number, name:
 const addAlumnus = (college: (typeof colleges)[number], email?: string) => {
   const gradYear = int(2010, 2024);
   const sport = pick(Object.keys(SPORTS));
-  const user = addUser('alumni_athlete', {
+  // Alumni are athletes whose class year is over (contracts `isAlumni`), not a separate type.
+  const user = addUser('athlete', {
     ...(email ? { email } : {}),
     collegeId: college.id,
     major: pick(MAJORS),
@@ -722,8 +732,9 @@ const addAlumnus = (college: (typeof colleges)[number], email?: string) => {
     industry: pick(INDUSTRIES),
     jobTitle: faker.person.jobTitle(),
     currentEmployer: faker.company.name(),
-    mentoring: chance(0.6),
-    hiring: chance(0.3),
+    openToMentoring: chance(0.6),
+    openToHiring: chance(0.3),
+    teamImpactAlum: chance(0.1),
     phone: faker.phone.number({ style: 'national' }),
   });
   const record = addIngested(college, gradYear, `${user.firstName} ${user.lastName}`);
@@ -755,6 +766,19 @@ const addAlumnus = (college: (typeof colleges)[number], email?: string) => {
 
 const fixedAlumnus = addAlumnus(tufts, 'alumni@example.test');
 const alumni = [fixedAlumnus, ...Array.from({ length: 200 }, () => addAlumnus(pick(colleges)))];
+
+// Members: the general adult account (supporters, volunteers, former Team IMPACT kids), on no team.
+const members = [
+  addUser('member', { email: 'member@example.test', teamImpactAlum: true, openToMentoring: true }),
+  ...Array.from({ length: 80 }, () =>
+    addUser('member', {
+      teamImpactAlum: chance(0.5),
+      openToMentoring: chance(0.3),
+      openToHiring: chance(0.1),
+      currentEmployer: faker.company.name(),
+    }),
+  ),
+];
 
 for (let i = 0; i < 200; i++) {
   const college = pick(colleges);
@@ -802,12 +826,27 @@ log(staff.id, {
   name: 'community.marked_official',
   properties: { communityId: officialAffinity.id },
 });
+// Care & resources: ordinary open interest communities about caring for people and finding help.
+for (const [name, about] of [
+  ['Heart families', 'Families and friends of kids with heart conditions: rides, meals, advice.'],
+  ['Long hospital stays', 'Tips and support for families spending weeks at the hospital.'],
+] as const) {
+  affinityGroups.push(
+    addCommunity({
+      kind: 'interest',
+      category: 'care_resources',
+      name,
+      about,
+      createdBy: pick(members).id,
+    }),
+  );
+}
 for (const group of affinityGroups) {
-  const members = faker.helpers.arrayElements([...athletes.map((a) => a.user), ...alumni], {
-    min: 40,
-    max: 140,
-  });
-  for (const member of members) {
+  const joined = faker.helpers.arrayElements(
+    [...athletes.map((a) => a.user), ...alumni, ...members],
+    { min: 40, max: 140 },
+  );
+  for (const member of joined) {
     addMembership({
       userId: member.id,
       communityId: group.id,
@@ -849,15 +888,31 @@ const recruitersByOrg = orgs.map((org, orgIndex) => {
 
 const recruitable = athletes.filter((a) => a.user.openToRecruiting).map((a) => a.user);
 for (const { org, recruiters } of recruitersByOrg) {
-  ['Saved', 'Spring interns', 'Analyst pipeline'].forEach((name, i) => {
+  (
+    [
+      ['Saved', {}],
+      ['Spring interns', { classYear: 2027 }],
+      ['Analyst pipeline', { major: 'Economics', region: 'northeast' }],
+    ] as const
+  ).forEach(([name, filterJson]) => {
     const shortlistId = uuid();
     rows.shortlists.push({
       id: shortlistId,
       orgId: org.id,
       name,
       createdBy: pick(recruiters).id,
-      isDefault: i === 0,
+      filterJson,
     });
+    // Athletes someone passed in this list's deck.
+    for (const athlete of faker.helpers.arrayElements(recruitable, int(0, 6))) {
+      rows.shortlistPasses.push({
+        id: uuid(),
+        shortlistId,
+        athleteId: athlete.id,
+        recruiterId: pick(recruiters).id,
+        createdAt: daysAgo(int(1, 60)),
+      });
+    }
     for (const athlete of faker.helpers.arrayElements(recruitable, int(15, 35))) {
       const entryId = uuid();
       rows.shortlistEntries.push({
@@ -1173,6 +1228,7 @@ export const BULK_ROWS: [PgTable, object[]][] = [
   [schema.savedSearches, rows.savedSearches],
   [schema.shortlists, rows.shortlists],
   [schema.shortlistEntries, rows.shortlistEntries],
+  [schema.shortlistPasses, rows.shortlistPasses],
   [schema.shortlistNotes, rows.shortlistNotes],
   [schema.reports, rows.reports],
   [schema.moderationActions, rows.moderationActions],

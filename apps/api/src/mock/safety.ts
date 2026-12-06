@@ -221,6 +221,10 @@ export const deleteAccount = (world: MockWorld, u: MockUser): [number, string] |
     // Lists are the company's: a departed owner's stay, for anyone there to manage.
     if (l.ownerId !== null && gone(l.ownerId)) l.ownerId = null;
     l.entries = l.entries.filter((e) => !gone(e.athleteId));
+    // Passes go with the athlete; a departed recruiter's passes stay, unattributed.
+    l.passes = l.passes.filter((p) => !gone(p.athleteId));
+    for (const p of l.passes)
+      if (p.recruiterId !== null && gone(p.recruiterId)) p.recruiterId = null;
     // A departed colleague's saves stay on the list, credited to its owner.
     for (const e of l.entries)
       if (e.addedById !== null && gone(e.addedById)) e.addedById = l.ownerId;
@@ -228,8 +232,7 @@ export const deleteAccount = (world: MockWorld, u: MockUser): [number, string] |
 
   for (const c of [...world.communities]) {
     c.members = c.members.filter((m) => !gone(m.userId));
-    if (c.kind !== 'interest' && c.kind !== 'medical') continue;
-    c.requests = c.requests.filter((r) => !gone(r.userId));
+    if (c.kind !== 'interest') continue;
     if (!gone(c.createdById)) continue;
     // The longest-standing member takes over; an empty community goes with its creator.
     const heir = [...c.members].sort((a, b) => a.joinedAt.localeCompare(b.joinedAt))[0];

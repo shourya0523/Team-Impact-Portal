@@ -24,7 +24,7 @@ const blended = (
   halfLifeHours,
   commentWeight: 2,
   damping,
-  communityWeight: { team, interest: 1.5, medical: 1.5, team_impact: 1 },
+  communityWeight: { team, interest: 1.5, team_impact: 1 },
 });
 
 /** A label that names a formula's settings. */
@@ -44,8 +44,8 @@ export const VARIANTS: Variant[] = [
 ];
 
 export const PERSONAS: { label: string; user: MockUser }[] = [
-  { label: 'Jordan (athlete: team, private, medical, First Gen)', user: USERS.jordan },
-  { label: 'Lisa (parent on two teams, medical)', user: USERS.lisa },
+  { label: 'Jordan (athlete: team, captains, care & resources, First Gen)', user: USERS.jordan },
+  { label: 'Lisa (parent on two teams, care & resources)', user: USERS.lisa },
   { label: 'Noah (teen)', user: USERS.noah },
   { label: 'Dana (coach)', user: USERS.coach },
   { label: 'Elena (recruiter)', user: USERS.elena },

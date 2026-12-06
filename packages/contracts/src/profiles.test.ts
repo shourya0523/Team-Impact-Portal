@@ -17,7 +17,7 @@ import {
 const ID = '00000000-0000-4000-8000-000000000001';
 
 describe('profiles contract', () => {
-  it('cannot express a medical community on a profile', () => {
+  it('has no medical kind to express on a profile', () => {
     expect(ProfileCommunity.safeParse({ id: ID, name: 'x', kind: 'medical' }).success).toBe(false);
     expect(ProfileCommunity.safeParse({ id: ID, name: 'x', kind: 'interest' }).success).toBe(true);
   });
@@ -100,7 +100,8 @@ describe('profiles contract', () => {
 
   it('lets only card holders be open to recruiting', () => {
     expect(canBeOpenToRecruiting('athlete')).toBe(true);
-    expect(canBeOpenToRecruiting('alumni_athlete')).toBe(true);
+    expect(canBeOpenToRecruiting('member')).toBe(false);
+    expect(canBeOpenToRecruiting('coach')).toBe(false);
     expect(canBeOpenToRecruiting('teen')).toBe(false);
     expect(canBeOpenToRecruiting('parent')).toBe(false);
   });

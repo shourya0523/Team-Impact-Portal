@@ -1,10 +1,6 @@
 import { router } from 'expo-router';
 import { Pressable, View } from 'react-native';
-import {
-  type CalendarEvent,
-  type Community,
-  MEMBERS_PRIVATE_MEDICAL,
-} from '@team-impact/contracts';
+import type { CalendarEvent, Community } from '@team-impact/contracts';
 import { layout, spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { monthDay, ROLE_LABEL, shortDate } from '@/components/format';
@@ -126,13 +122,12 @@ function MemberList({ community }: { community: Community }) {
 }
 
 /**
- * The Members tab. Lists only reach members. Nobody is told who else is in a medical community,
- * Team Impact's community is everyone (count only), and recruiters see members of nothing.
+ * The Members tab. Lists only reach members, shown alike for every community (care & resources
+ * included). Team Impact's community is everyone (count only), and recruiters see members of
+ * nothing.
  */
 export function CommunityMembers({ community }: { community: Community }) {
   const { role } = useRole();
-  if (community.kind === 'medical')
-    return <EmptyNote icon="lock">{`${MEMBERS_PRIVATE_MEDICAL}.`}</EmptyNote>;
   if (community.kind === 'team_impact') {
     return (
       <EmptyNote>{`Everyone at Team Impact is here: ${community.memberCount} members.`}</EmptyNote>
@@ -141,12 +136,9 @@ export function CommunityMembers({ community }: { community: Community }) {
   if (role === 'recruiter')
     return <EmptyNote icon="lock">Member lists aren’t shown to recruiters.</EmptyNote>;
   if (!community.myMembership) {
-    const isPrivate = community.kind === 'interest' && community.private;
     return (
-      <EmptyNote icon={isPrivate ? 'lock' : 'people'}>
-        {isPrivate
-          ? 'Private community: only members see who’s here.'
-          : `Join to see who’s here. ${community.memberCount} members so far.`}
+      <EmptyNote icon={community.kind === 'team' ? 'lock' : 'people'}>
+        {`Join to see who’s here. ${community.memberCount} members so far.`}
       </EmptyNote>
     );
   }

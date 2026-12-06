@@ -11,7 +11,7 @@ const SOCCER_COMMUNITY = id(301);
 const FIRST_GEN = id(304); // official interest
 const FINANCE = id(305); // open interest: Priya, Riley and Sam
 const CRYPTO = id(306); // interest held for review
-const CAPTAINS = id(307); // private interest
+const CAPTAINS = id(307); // open interest
 const KAI_REQUEST = id(1101); // pending on soccer
 const LACROSSE_INVITE = id(1401); // sent by staff, pending
 const REVOKED_INVITE = id(1402);
@@ -159,11 +159,9 @@ describeBackends('staff-admin', 'communities', (h) => {
     const merge = (from: string, intoId: string) =>
       staff.post(`/staff/communities/${from}/merge`, { intoId });
     expect((await merge(FINANCE, FINANCE)).status).toBe(400);
-    expect((await merge(FINANCE, id(303))).status).toBe(400); // interest into medical
     expect((await merge(SOCCER_COMMUNITY, id(302))).status).toBe(400);
-    const priv = await merge(CAPTAINS, FINANCE);
-    expect(priv.status).toBe(400);
-    expect(priv.body.error.message).toMatch(/private/);
+    expect((await merge(FINANCE, SOCCER_COMMUNITY)).status).toBe(400);
+    expect((await merge(id(302), FINANCE)).status).toBe(400);
     expect(await community(staff, CAPTAINS)).toBeTruthy();
   });
 

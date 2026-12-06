@@ -73,7 +73,7 @@ describe('the real API’s routes', () => {
       const real = await h.start();
       await real.app.ready();
       const mock = await routesOf((app) =>
-        registerMockRoutes(app, new MockWorld({ identitySearch: true, medicalCommunities: true })),
+        registerMockRoutes(app, new MockWorld({ identitySearch: true })),
       );
       const missing = mock.filter((r) => {
         if (MOCK_ONLY.has(r) || NOT_PORTED.has(r)) return false;

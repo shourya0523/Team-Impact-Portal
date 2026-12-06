@@ -55,7 +55,6 @@ const EnvSchema = z
     APPLE_PRIVATE_KEY: z.string().min(1).optional(),
     APPLE_APP_BUNDLE_ID: z.string().min(1).optional(),
     FLAG_IDENTITY_SEARCH: z.stringbool().default(true),
-    FLAG_MEDICAL_COMMUNITIES: z.stringbool().default(true),
     // Private bucket for uploads (TI-111): DigitalOcean Spaces in staging and production.
     S3_ENDPOINT: z.url().optional(),
     S3_REGION: z.string().default('us-east-1'),

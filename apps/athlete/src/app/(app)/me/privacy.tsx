@@ -27,17 +27,10 @@ export default function Privacy() {
   const styles = useStyles();
   const { role } = useRole();
   const { state } = useApi(() => api.settings());
-  // Medical communities sit behind a switch that hides the kind everywhere (PRD §11); teens and
-  // recruiters can't join them, so they're never told about them.
-  const flags = useApi(() => api.flags());
-  const medical =
-    flags.state.status === 'ready' &&
-    !!flags.state.data.medicalCommunities &&
-    role !== 'teen' &&
-    role !== 'recruiter';
   const [override, setOverride] = useState<MySettings | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const cardHolder = role === 'athlete' || role === 'alumni_athlete';
+  // Only athletes (current or alumni) reach recruiters, so only they get these switches.
+  const cardHolder = role === 'athlete';
 
   const update = (body: Parameters<typeof api.updateSettings>[0]) =>
     api.updateSettings(body).then(
@@ -73,10 +66,10 @@ export default function Privacy() {
                     in search, recruiter views or card exports.
                   </Assurance>
                 )}
-                {medical && (
+                {role !== 'teen' && role !== 'recruiter' && (
                   <Assurance>
-                    Medical communities you join are private to you: never on your profile, never
-                    searchable, never a recruiter filter.
+                    Communities you join show on your profile, care and resources ones included.
+                    Anything you share about health is your choice; nobody asks for it.
                   </Assurance>
                 )}
               </Gutter>

@@ -5,6 +5,7 @@ import {
   IdParams,
   ModerationTicket,
   ResolveTicketRequest,
+  SetCommunityCategoryRequest,
   SetCommunityOfficialRequest,
   StaffCommunity,
   Team,
@@ -124,12 +125,35 @@ export const registerStaffRoutes = (app: ZodApp, world: MockWorld, { requireRole
       const c = world.communities.find((x) => x.id === request.params.id);
       if (!c || !world.canSeeCommunity(c, u)) throw httpError(404, 'No such community');
       const refused = officialRefusal(
-        { kind: c.kind, private: 'private' in c && c.private, moderation: c.moderation },
+        { kind: c.kind, moderation: c.moderation },
         request.body.official,
       );
       if (refused) throw httpError(400, refused);
       if (c.kind !== 'interest') return world.staffCommunity(c, u);
       c.official = request.body.official;
+      return world.staffCommunity(c, u);
+    },
+  );
+
+  /**
+   * Staff move an interest community between categories (general, care & resources). A label for
+   * finding it: the rules are the same either way.
+   */
+  app.put(
+    '/staff/communities/:id/category',
+    {
+      schema: {
+        params: IdParams,
+        body: SetCommunityCategoryRequest,
+        response: { 200: StaffCommunity },
+      },
+    },
+    async (request) => {
+      const u = requireRole(request, 'staff');
+      const c = world.communities.find((x) => x.id === request.params.id);
+      if (!c || !world.canSeeCommunity(c, u)) throw httpError(404, 'No such community');
+      if (c.kind !== 'interest') throw httpError(400, 'Only interest communities have a category');
+      c.category = request.body.category;
       return world.staffCommunity(c, u);
     },
   );

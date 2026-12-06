@@ -15,13 +15,17 @@ afterEach(() => close?.());
 const signedIn = async () => {
   const app = await buildApp({ sessionSecret: 'x'.repeat(32), corsOrigins: [], mock: true });
   close = () => app.close();
-  const as = async (role: 'athlete' | 'recruiter') => {
+  const as = async (role: 'athlete' | 'recruiter' | 'staff') => {
     const res = await app.inject({ method: 'POST', url: '/auth/dev-sign-in', payload: { role } });
     const cookie = res.cookies[0]!;
     return (method: 'GET' | 'POST', url: string, payload?: object) =>
       app.inject({ method, url, payload, cookies: { [cookie.name]: cookie.value } });
   };
-  return { athlete: await as('athlete'), recruiter: await as('recruiter') };
+  return {
+    athlete: await as('athlete'),
+    recruiter: await as('recruiter'),
+    staff: await as('staff'),
+  };
 };
 
 const upload = (bytes: Uint8Array, mimeType = 'application/pdf') => ({
@@ -91,11 +95,9 @@ describe('POST /cards/me/resume with a file', () => {
     expect((await athlete('POST', '/cards/me/resume', typed)).statusCode).toBe(200);
   });
 
-  it('is for card holders only', async () => {
-    const { recruiter } = await signedIn();
+  it('is for card holders only: everyone but staff', async () => {
+    const { staff } = await signedIn();
     const c = CORPUS[0]!;
-    expect((await recruiter('POST', '/cards/me/resume', upload(await c.pdf()))).statusCode).toBe(
-      403,
-    );
+    expect((await staff('POST', '/cards/me/resume', upload(await c.pdf()))).statusCode).toBe(403);
   });
 });

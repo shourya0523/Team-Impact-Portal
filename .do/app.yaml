@@ -65,7 +65,6 @@ services:
       # set the value in the platform store (a placeholder sent as a token would be refused).
       # - { key: EXPO_ACCESS_TOKEN, value: REPLACE_ME, type: SECRET, scope: RUN_TIME }
       - { key: FLAG_IDENTITY_SEARCH, value: 'true', scope: RUN_TIME }
-      - { key: FLAG_MEDICAL_COMMUNITIES, value: 'true', scope: RUN_TIME }
 
 static_sites:
   - name: portal

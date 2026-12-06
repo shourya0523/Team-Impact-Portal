@@ -12,7 +12,17 @@ import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { ContactLinks, hasContact } from '@/components/contact';
 import { ROLE_LABEL, shortDate } from '@/components/format';
-import { fullName, joinedLine, nameList, NoTeam, openProfile, useTeamId } from '@/components/team';
+import {
+  canAskToJoinTeam,
+  fullName,
+  isAlumMember,
+  joinedLine,
+  JoinTeam,
+  nameList,
+  NoTeam,
+  openProfile,
+  useTeamId,
+} from '@/components/team';
 import { StatusNote } from '@/components/stage';
 import { PersonLine, ToolTile } from '@/components/team/kit';
 import { Async, ErrorText, Gutter, Screen, SectionLabel, Segmented } from '@/components/ui';
@@ -181,10 +191,12 @@ function Members({
 }) {
   const { me } = useRole();
   const manage = roster.canManage;
-  /** A coach's remove button, or "You" on your own row. */
+  /** A coach's remove button, or "You" on your own row; graduates carry an "Alum" badge. */
   const right = (m: TeamMember) =>
     manage ? (
       <RemoveButton member={m} myId={me?.id} />
+    ) : isAlumMember(m) ? (
+      <Pill label={m.user.id === me?.id ? 'You · Alum' : 'Alum'} caps={false} />
     ) : m.user.id === me?.id ? (
       <Pill label="You" caps={false} />
     ) : m.user.role === 'coach' ? (
@@ -247,7 +259,7 @@ function Members({
             key={a.user.id}
             name={fullName(a.user)}
             uri={a.user.avatarUrl}
-            detail={joinedLine(a)}
+            detail={isAlumMember(a) && manage ? `Alum · ${joinedLine(a)}` : joinedLine(a)}
             right={right(a)}
             top={i > 0}
             onPress={() => openProfile(a.user.id)}
@@ -330,7 +342,9 @@ function CoachTools() {
 }
 
 /**
- * "/team": the roster for everyone on the team, grouped by role. Coaches also get join approvals,
+ * "/team": the roster for everyone on the team, grouped by role. Graduated athletes (alumni) stay
+ * on the roster with an "Alum" badge. Without a team, athletes, parents and teens are offered
+ * "Join a team" (joining is optional, open community §2). Coaches also get join approvals,
  * removing members, the QR code, adding coaches and editing the team. Families' contact details
  * reach the team's coaches only; parents see the contacts each athlete shares with families; teens
  * never see anyone's (PRD §6).
@@ -382,9 +396,7 @@ export default function TeamScreen() {
       <Async state={roster.state} onRetry={roster.reload}>
         {(r) =>
           !r || !teamId ? (
-            <Gutter>
-              <NoTeam />
-            </Gutter>
+            <Gutter>{canAskToJoinTeam(role) ? <JoinTeam /> : <NoTeam />}</Gutter>
           ) : (
             <>
               {r.canManage && (

@@ -5,15 +5,7 @@ import type { Area } from '../routes';
 import { agentFor } from '../test/agents';
 import { type Agent, describeBackends, type Harness } from '../test/backends';
 import type { ZodApp } from '../zod';
-import {
-  announce,
-  canReceive,
-  commentsFor,
-  DEFAULT_PREFS,
-  DISCREET_PUSH_TEXT,
-  notify,
-  notifyJoinApproved,
-} from './activity';
+import { announce, canReceive, commentsFor, DEFAULT_PREFS, notify } from './activity';
 import { id, type MockUser, USERS } from './fixtures';
 import { suspend, warn } from './staff-tools';
 import { removeMember } from './team';
@@ -21,10 +13,10 @@ import { MockWorld } from './world';
 
 const TEAM = id(301);
 const TEAM_IMPACT = id(302);
-const MEDICAL = id(303);
+const CARE = id(303); // care & resources interest, Lisa made it; Lisa and Jordan are in it
 const FIRST_GEN = id(304); // official interest; Jordan made it, Priya opted in to recruiter search
 const FINANCE = id(305); // open interest, Priya made it
-const CAPTAINS = id(307); // private interest, the coach made it
+const CAPTAINS = id(307); // open interest, the coach made it; the coach and Jordan are in it
 const COACH_POST = id(401); // approved, in the team community
 const SAM_POST = id(403); // approved, in First Gen
 const FAMILY_NIGHT = id(502); // approved, Team Impact's
@@ -57,10 +49,15 @@ const world = async (flags?: FeatureFlags, seeded?: MockWorld) => {
       world: seeded,
     });
     close = () => app.close();
-    return { as: (role: Role) => devSignIn(app, role) };
+    return {
+      as: (who: Role | MockUser) => {
+        if (typeof who !== 'string') throw new Error('seeded worlds sign in by role');
+        return devSignIn(app, who);
+      },
+    };
   }
   const app = await h.start(flags ? { flags } : {});
-  return { as: (role: Role) => app.signInAs(role) };
+  return { as: (who: Role | MockUser) => app.signInAs(who) };
 };
 
 /** Dev sign-in on a hand-seeded mock app. */
@@ -186,11 +183,11 @@ describeBackends(AREAS, 'activity', (harness) => {
       expect((await teen.post(`/communities/${TEAM_IMPACT}/posts`, { text: 'Hi' })).status).toBe(
         403,
       );
-      // Teens never see medical communities, so it's not even there to post in.
-      expect((await teen.post(`/communities/${MEDICAL}/posts`, { text: 'Hi' })).status).toBe(404);
+      // Care & resources communities are open to teens, but teens only post in their team's.
+      expect((await teen.post(`/communities/${CARE}/posts`, { text: 'Hi' })).status).toBe(403);
     });
 
-    it('needs membership: no posting into a private community from outside', async () => {
+    it('needs membership: no posting into an interest community from outside', async () => {
       const { as } = await world();
       const jordan = await as('athlete'); // in Captains, not in Finance
       expect((await jordan.post(`/communities/${FINANCE}/posts`, { text: 'Hi' })).status).toBe(403);
@@ -256,15 +253,7 @@ describeBackends(AREAS, 'activity', (harness) => {
   });
 
   describe('staff: published at once, no review queue', () => {
-    const READERS: Role[] = [
-      'coach',
-      'athlete',
-      'parent',
-      'teen',
-      'recruiter',
-      'alumni_athlete',
-      'alumni_mentor',
-    ];
+    const READERS: Role[] = ['coach', 'athlete', 'parent', 'teen', 'recruiter', 'member'];
     const openTickets = async (staff: Client, targetId: string) =>
       (await staff.get('/staff/moderation/tickets')).body.filter(
         (t: { target: { id: string }; status: string }) =>
@@ -367,7 +356,6 @@ describeBackends(AREAS, 'activity', (harness) => {
           kind: 'interest',
           name: 'Athletes in Law',
           about: 'Mentors and LSAT prep.',
-          private: false,
         });
         expect(created.status).toBe(201);
         expect(created.body).toMatchObject({ moderation: 'approved', official: false });
@@ -435,7 +423,7 @@ describeBackends(AREAS, 'activity', (harness) => {
     /** Seeds an approved staff post and event by `author` in `communityId`, joining them to it. */
     const seedStaffItems = (w: MockWorld, author: MockUser, communityId: string) => {
       const c = w.communities.find((x) => x.id === communityId)!;
-      if (c.kind === 'interest' || c.kind === 'medical') {
+      if (c.kind === 'interest') {
         c.members.push({ userId: author.id, joinedAt: '2026-10-01T00:00:00.000Z' });
       }
       const createdAt = new Date().toISOString();
@@ -470,14 +458,14 @@ describeBackends(AREAS, 'activity', (harness) => {
     };
 
     harness.itMockOnly(
-      'keeps another staff member’s medical and private posts and events from non-members',
+      'keeps another staff member’s posts and events in communities Maya isn’t in',
       async () => {
-        const flags = { identitySearch: true, medicalCommunities: true };
+        const flags = { identitySearch: true };
         const w = new MockWorld(flags);
         const ava = { ...USERS.staff, id: id(199), firstName: 'Ava', email: 'ava@teamimpact.org' };
         w.users.push(ava);
-        const [medicalPost, medicalEvent] = seedStaffItems(w, ava, MEDICAL);
-        const [privatePost, privateEvent] = seedStaffItems(w, ava, CAPTAINS);
+        const [carePost, careEvent] = seedStaffItems(w, ava, CARE);
+        const [captainsPost, captainsEvent] = seedStaffItems(w, ava, CAPTAINS);
         const [openPost, openEvent] = seedStaffItems(w, ava, TEAM_IMPACT);
         const { as } = await world(flags, w);
         const maya = await as('staff');
@@ -487,28 +475,10 @@ describeBackends(AREAS, 'activity', (harness) => {
         // Ava's Team Impact items still reach Maya, so only the communities she isn't in are cut.
         expect(posts).toContain(openPost);
         expect(events).toContain(openEvent);
-        expect(posts).not.toContain(medicalPost);
-        expect(posts).not.toContain(privatePost);
-        expect(events).not.toContain(medicalEvent);
-        expect(events).not.toContain(privateEvent);
-      },
-    );
-
-    harness.itMockOnly(
-      'drops medical posts and events while medical communities are switched off',
-      async () => {
-        const listed = async (medicalCommunities: boolean) => {
-          const w = new MockWorld({ identitySearch: true, medicalCommunities });
-          const [post, event] = seedStaffItems(w, USERS.staff, MEDICAL);
-          const { as } = await world({ identitySearch: true, medicalCommunities }, w);
-          const staff = await as('staff');
-          const posts = ids((await staff.get('/staff/posts')).body);
-          const events = ids((await staff.get('/staff/events')).body);
-          await close?.();
-          return { post: posts.includes(post), event: events.includes(event) };
-        };
-        expect(await listed(true)).toEqual({ post: true, event: true });
-        expect(await listed(false)).toEqual({ post: false, event: false });
+        expect(posts).not.toContain(carePost);
+        expect(posts).not.toContain(captainsPost);
+        expect(events).not.toContain(careEvent);
+        expect(events).not.toContain(captainsEvent);
       },
     );
 
@@ -534,7 +504,7 @@ describeBackends(AREAS, 'activity', (harness) => {
 
     /** A world where Jordan has one phone. */
     const withPhone = () => {
-      const w = new MockWorld({ identitySearch: true, medicalCommunities: true });
+      const w = new MockWorld({ identitySearch: true });
       w.devices.push({
         userId: USERS.jordan.id,
         token: 'jordan-phone',
@@ -571,7 +541,7 @@ describeBackends(AREAS, 'activity', (harness) => {
       'shows official communities’ posts in both feeds, and no other interest community’s',
       async () => {
         const { as } = await world();
-        const priya = await as('alumni_athlete');
+        const priya = await as(USERS.priya);
         const created = await priya.post(`/communities/${FINANCE}/posts`, {
           text: 'Mock interviews?',
         });
@@ -592,7 +562,8 @@ describeBackends(AREAS, 'activity', (harness) => {
         expect(ids((await recruiter.get(`/communities/${FIRST_GEN}/posts`)).body.items)).toContain(
           SAM_POST,
         );
-        expect((await recruiter.get(`/communities/${FINANCE}/posts`)).status).toBe(404);
+        // Recruiters find every interest community, but read only official ones without joining.
+        expect((await recruiter.get(`/communities/${FINANCE}/posts`)).body.items).toEqual([]);
       },
     );
   });
@@ -607,7 +578,7 @@ describeBackends(AREAS, 'activity', (harness) => {
      * would never accept, plus a comment in his team. Built on the world directly for that reason.
      */
     const slippedIn = () => {
-      const w = new MockWorld({ identitySearch: true, medicalCommunities: true });
+      const w = new MockWorld({ identitySearch: true });
       const samPost = w.posts.find((p) => p.id === SAM_POST)!;
       w.posts.push({ ...samPost, id: TEEN_POST, authorId: USERS.noah.id });
       const comment = (commentId: string, postId: string) => ({
@@ -696,7 +667,7 @@ describeBackends(AREAS, 'activity', (harness) => {
     harness.itMockOnly(
       'pages through every home and community feed to exactly the full feed',
       () => {
-        const w = new MockWorld({ identitySearch: true, medicalCommunities: true });
+        const w = new MockWorld({ identitySearch: true });
         // A rally and comment on posts that land past the first page, so their counts come from
         // the page they're on.
         w.rallies.push({ postId: id(402), userId: USERS.jordan.id });
@@ -726,7 +697,7 @@ describeBackends(AREAS, 'activity', (harness) => {
     harness.itMockOnly(
       'splits the home feed by chip: team, and everything else, each in feed order',
       () => {
-        const w = new MockWorld({ identitySearch: true, medicalCommunities: true });
+        const w = new MockWorld({ identitySearch: true });
         const isTeam = (p: { community: { kind: string } }) => p.community.kind === 'team';
         for (const u of w.users) {
           const all = w.feed(u);
@@ -746,15 +717,16 @@ describeBackends(AREAS, 'activity', (harness) => {
     harness.itMockOnly(
       'never widens what a chip shows past the communities the reader reads',
       () => {
-        const w = new MockWorld({ identitySearch: true, medicalCommunities: true });
+        const w = new MockWorld({ identitySearch: true });
         const coach = w.feedPage(USERS.coach, { limit: 100, scope: 'communities' })!.items;
         expect(coach.length).toBeGreaterThan(0);
-        expect(coach.some((p) => p.community.id === MEDICAL)).toBe(false);
+        // The coach isn't in the care & resources community, so its posts stay out.
+        expect(coach.some((p) => p.community.id === CARE)).toBe(false);
       },
     );
 
     harness.itMockOnly('refuses a cursor from another chip', async () => {
-      const w = new MockWorld({ identitySearch: true, medicalCommunities: true });
+      const w = new MockWorld({ identitySearch: true });
       const team = w.feedPage(USERS.jordan, { limit: 1, scope: 'team' })!;
       expect(team.nextCursor).not.toBeNull();
       const cursor = team.nextCursor!;
@@ -771,19 +743,19 @@ describeBackends(AREAS, 'activity', (harness) => {
     });
 
     harness.itMockOnly('refuses a cursor from another feed, even one the reader can’t see', () => {
-      const w = new MockWorld({ identitySearch: true, medicalCommunities: true });
+      const w = new MockWorld({ identitySearch: true });
       const home = w.feedPage(USERS.jordan, { limit: 1 })!;
       const team = w.communities.find((c) => c.id === TEAM)!;
-      const medical = w.communities.find((c) => c.id === MEDICAL)!;
+      const care = w.communities.find((c) => c.id === CARE)!;
       expect(
         w.communityFeedPage(team, USERS.jordan, { cursor: home.nextCursor!, limit: 1 }),
       ).toBeNull();
-      // The coach doesn't read the medical community: an empty page, but a bad cursor is still bad.
-      expect(w.communityFeedPage(medical, USERS.coach, { limit: 20 })).toEqual({
+      // The coach doesn't read the care community: an empty page, but a bad cursor is still bad.
+      expect(w.communityFeedPage(care, USERS.coach, { limit: 20 })).toEqual({
         items: [],
         nextCursor: null,
       });
-      expect(w.communityFeedPage(medical, USERS.coach, { cursor: 'nope', limit: 20 })).toBeNull();
+      expect(w.communityFeedPage(care, USERS.coach, { cursor: 'nope', limit: 20 })).toBeNull();
     });
 
     harness.itNeeds(['staff'])(
@@ -818,7 +790,7 @@ describeBackends(AREAS, 'activity', (harness) => {
 
   describe('feeds: people on two teams', () => {
     harness.itMockOnly('weights both teams alike, and keeps each team page to its own', () => {
-      const w = new MockWorld({ identitySearch: true, medicalCommunities: true });
+      const w = new MockWorld({ identitySearch: true });
       const basketball = addBasketball(w);
       const samPost = w.posts.find((p) => p.id === SAM_POST)!;
       const at = (createdAt: string, n: number) => ({
@@ -833,7 +805,7 @@ describeBackends(AREAS, 'activity', (harness) => {
 
       // Lisa, a parent on both teams: both teams weigh the same. 491 is 3 hours newer than soccer's
       // 401 and 406, which outweighs their one comment each at a 12-hour half-life; Team Impact's
-      // 402 (48 rallies) comes before basketball's older 492, then medical.
+      // 402 (48 rallies) comes before basketball's older 492, then care & resources.
       expect(ids(w.feed(USERS.lisa))).toEqual([491, 406, 401, 402, 492, 404].map(id));
       expect(ids(w.communityFeed(basketball, USERS.lisa))).toEqual([491, 492].map(id));
       const soccer = w.communities.find((c) => c.id === TEAM)!;
@@ -997,17 +969,16 @@ describeBackends(AREAS, 'activity', (harness) => {
       async () => {
         const { as } = await world();
         const athlete = await as('athlete');
-        const priya = await as('alumni_athlete');
+        const priya = await as(USERS.priya);
         const created = await athlete.post('/communities', {
           kind: 'interest',
           name: 'Pre-med athletes',
           about: 'MCAT study groups.',
-          private: true,
         });
         expect(created.status).toBe(201);
         expect(created.body).toMatchObject({
           moderation: 'in_review',
-          private: true,
+          category: 'general',
           official: false,
         });
         expect(created.body.myMembership).not.toBeNull();
@@ -1026,7 +997,6 @@ describeBackends(AREAS, 'activity', (harness) => {
           kind: 'interest',
           name: 'Pre-med athletes',
           about: 'MCAT study groups.',
-          private: false,
         });
         const at = `/communities/${created.body.id}`;
         const event = {
@@ -1054,51 +1024,24 @@ describeBackends(AREAS, 'activity', (harness) => {
       expect(dup.status).toBe(409);
     });
 
-    it('lets parents create medical communities only, and teens and recruiters neither kind', async () => {
+    it('makes care & resources a category of interest community, with no medical kind', async () => {
       const { as } = await world();
-      const body = { kind: 'medical', name: 'Teen heart group', about: 'Support.' };
-      expect((await (await as('teen')).post('/communities', body)).status).toBe(403);
-      expect((await (await as('recruiter')).post('/communities', body)).status).toBe(403);
-      expect((await (await as('parent')).post('/communities', body)).status).toBe(201);
-      const interest = { kind: 'interest', name: 'Pickup basketball', about: 'Sunday games.' };
+      const care = {
+        kind: 'interest',
+        category: 'care_resources',
+        name: 'Hospital stays',
+        about: 'Finding resources for long stays.',
+      };
+      const made = await (await as('athlete')).post('/communities', care);
+      expect(made.status).toBe(201);
+      expect(made.body).toMatchObject({ kind: 'interest', category: 'care_resources' });
+      // Parents, teens and recruiters start neither category, as for any interest community.
       for (const role of ['parent', 'teen', 'recruiter'] as const) {
-        expect((await (await as(role)).post('/communities', interest)).status, role).toBe(403);
+        expect((await (await as(role)).post('/communities', care)).status, role).toBe(403);
       }
+      const medical = { kind: 'medical', name: 'X', about: 'Y.' };
+      expect((await (await as('parent')).post('/communities', medical)).status).toBe(400);
     });
-
-    it('hides the medical kind entirely while its switch is off', async () => {
-      const { as } = await world({ identitySearch: true, medicalCommunities: false });
-      const parent = await as('parent');
-      const res = await parent.post('/communities', { kind: 'medical', name: 'X', about: 'Y.' });
-      expect(res.status).toBe(400);
-      expect(res.text).not.toContain('edical');
-      expect((await parent.post(`/communities/${MEDICAL}/posts`, { text: 'Hi' })).status).toBe(404);
-    });
-
-    harness.itMockOnly(
-      'keeps a medical community’s events off the events list while its switch is off',
-      () => {
-        const coffee = {
-          id: id(9001),
-          title: 'Family coffee',
-          details: null,
-          startsAt: '2026-11-05T15:00:00.000Z',
-          endsAt: null,
-          location: 'Davis Square',
-          hostId: USERS.lisa.id,
-          communityId: MEDICAL,
-          goingCount: 1,
-          moderation: 'approved' as const,
-          createdAt: '2026-10-20T12:00:00.000Z',
-        };
-        // With the switch on, Lisa sees it, so the switch is what hides it.
-        for (const on of [true, false]) {
-          const w = new MockWorld({ identitySearch: true, medicalCommunities: on });
-          w.events.push(coffee);
-          expect(ids(w.eventsFor(w.user(USERS.lisa.id)!)).includes(coffee.id), String(on)).toBe(on);
-        }
-      },
-    );
 
     harness.itNeeds(['staff'])(
       'takes a held community down when staff remove it, and frees its name',
@@ -1128,7 +1071,7 @@ describeBackends(AREAS, 'activity', (harness) => {
 
     harness.itNeeds(['recruiter'])('clears the recruiter opt-in on leaving', async () => {
       const { as } = await world();
-      const priya = await as('alumni_athlete');
+      const priya = await as(USERS.priya);
       const recruiter = await as('recruiter');
       const found = await recruiter.get(`/search/athletes?communityId=${FIRST_GEN}`);
       expect(found.text).toContain(USERS.priya.id);
@@ -1149,24 +1092,24 @@ describeBackends(AREAS, 'activity', (harness) => {
       expect((await (await as('athlete')).post(`/communities/${TEAM}/leave`)).status).toBe(400);
     });
 
-    it('keeps the creator in, and lets a member leave a medical community', async () => {
+    it('keeps the creator in, and lets a member leave and rejoin in one tap', async () => {
       const { as } = await world();
-      const lisa = await as('parent'); // made it
+      const lisa = await as('parent'); // made the care & resources community
       const jordan = await as('athlete'); // a member
-      expect((await lisa.post(`/communities/${MEDICAL}/leave`)).status).toBe(400);
+      expect((await lisa.post(`/communities/${CARE}/leave`)).status).toBe(400);
       expect((await jordan.get('/feed')).text).toContain('sent meals');
-      const left = await jordan.post(`/communities/${MEDICAL}/leave`);
+      const left = await jordan.post(`/communities/${CARE}/leave`);
       expect(left.status).toBe(200);
       expect(left.body.myMembership).toBeNull();
       expect((await jordan.get('/feed')).text).not.toContain('sent meals');
-      // It's private, so coming back is a request to Lisa, not a rejoin.
-      const back = await jordan.post(`/communities/${MEDICAL}/join`);
-      expect(back.body).toMatchObject({ myMembership: null });
-      expect(back.body.myJoinRequest).not.toBeNull();
+      // Every community is open: coming back is a rejoin, not a request.
+      const back = await jordan.post(`/communities/${CARE}/join`);
+      expect(back.body.myMembership).not.toBeNull();
+      expect((await jordan.get('/feed')).text).toContain('sent meals');
     });
   });
 
-  describe('private communities', () => {
+  describe('open communities', () => {
     harness.itNeeds(['staff'])('shows posts and events to members only', async () => {
       const { as } = await world();
       const coach = await as('coach'); // made Captains
@@ -1179,62 +1122,50 @@ describeBackends(AREAS, 'activity', (harness) => {
       await approve(await as('staff'), created.body.id);
       expect(ids((await jordan.get('/events')).body)).toContain(created.body.id);
 
-      const outsider = await as('alumni_athlete');
+      const outsider = await as(USERS.priya);
       expect(ids((await outsider.get('/events')).body)).not.toContain(created.body.id);
-      expect((await outsider.get(`/events/${created.body.id}`)).status).toBe(404);
       expect((await outsider.get(`/communities/${CAPTAINS}/posts`)).body.items).toHaveLength(0);
       const post = (await jordan.get(`/communities/${CAPTAINS}/posts`)).body.items[0];
       expect((await outsider.get(`/posts/${post.id}`)).status).toBe(404);
-      expect((await outsider.get(`/posts/${post.id}/comments`)).status).toBe(404);
-      expect((await outsider.post(`/posts/${post.id}/comments`, { text: 'Hi' })).status).toBe(404);
       const event = { title: 'x', startsAt: '2026-11-02T17:00:00.000Z', location: 'y' };
       expect((await outsider.post(`/communities/${CAPTAINS}/events`, event)).status).toBe(403);
+
+      // One tap in, and everything is there.
+      expect((await outsider.post(`/communities/${CAPTAINS}/join`)).status).toBe(200);
+      expect(ids((await outsider.get('/events')).body)).toContain(created.body.id);
+      expect(ids((await outsider.get(`/communities/${CAPTAINS}/posts`)).body.items)).toContain(
+        post.id,
+      );
     });
 
-    harness.itNeeds(['notifications'])(
-      'tells the requester when the creator lets them in',
-      async () => {
-        const { as } = await world();
-        const priya = await as('alumni_athlete');
-        const coach = await as('coach');
-        await priya.post(`/communities/${CAPTAINS}/join`);
-        await coach.post(`/communities/${CAPTAINS}/requests/${USERS.priya.id}`, {
-          decision: 'approve',
-        });
-        const notes = (await priya.get('/notifications')).body.items;
-        expect(notes[0]).toMatchObject({
-          kind: 'join_approved',
-          target: { kind: 'community', id: CAPTAINS },
-        });
-      },
-    );
+    it('lets anyone join in one tap, teens, recruiters and members included', async () => {
+      const { as } = await world();
+      for (const who of ['teen', 'recruiter', 'member', 'parent'] as const) {
+        const u = await as(who);
+        for (const c of [CAPTAINS, CARE]) {
+          const joined = await u.post(`/communities/${c}/join`);
+          expect(joined.status, `${who} in ${c}`).toBe(200);
+          expect(joined.body.myMembership, `${who} in ${c}`).not.toBeNull();
+          expect(joined.body).not.toHaveProperty('private');
+          expect(joined.body).not.toHaveProperty('myJoinRequest');
+        }
+      }
+      // Recruiters read what they join, but still never post.
+      const recruiter = await as('recruiter');
+      expect((await recruiter.post(`/communities/${CAPTAINS}/posts`, { text: 'Hi' })).status).toBe(
+        403,
+      );
+    });
 
-    harness.itNeeds(['notifications'])(
-      'leaves the requester out when the creator declines, and tells them nothing',
-      async () => {
-        const { as } = await world();
-        const priya = await as('alumni_athlete');
-        const coach = await as('coach');
-        await priya.post(`/communities/${CAPTAINS}/join`);
-        const decline = { decision: 'decline' };
-        const url = `/communities/${CAPTAINS}/requests/${USERS.priya.id}`;
-        const waiting = await coach.post(url, decline);
-        expect(waiting.status).toBe(200);
-        expect(waiting.body.map((r: { user: { id: string } }) => r.user.id)).not.toContain(
-          USERS.priya.id,
-        );
-        // The request is used up: deciding it again finds nothing.
-        expect((await coach.post(url, decline)).status).toBe(404);
-        const captains = (await priya.get(`/communities/${CAPTAINS}`)).body;
-        expect(captains).toMatchObject({ myMembership: null, myJoinRequest: null, memberCount: 2 });
-        expect((await priya.get(`/communities/${CAPTAINS}/posts`)).body.items).toEqual([]);
-        const notes = (await priya.get('/notifications')).body.items;
-        expect(notes.filter((n: { kind: string }) => n.kind === 'join_approved')).toEqual([]);
-        // A decline isn't a ban: she can ask again.
-        const again = await priya.post(`/communities/${CAPTAINS}/join`);
-        expect(again.body.myJoinRequest).not.toBeNull();
-      },
-    );
+    it('has no join requests to list or decide', async () => {
+      const { as } = await world();
+      const coach = await as('coach');
+      expect((await coach.get(`/communities/${CAPTAINS}/requests`)).status).toBe(404);
+      const decide = await coach.post(`/communities/${CAPTAINS}/requests/${USERS.sam.id}`, {
+        decision: 'approve',
+      });
+      expect(decide.status).toBe(404);
+    });
   });
 
   describe('notifications', () => {
@@ -1254,11 +1185,11 @@ describeBackends(AREAS, 'activity', (harness) => {
     });
 
     harness.itNeeds(['staff', 'notifications'])(
-      'tells only members about an event in a medical community',
+      'tells only members about an event in a care & resources community',
       async () => {
         const { as } = await world();
         const athlete = await as('athlete'); // Jordan is a member
-        const hosted = await athlete.post(`/communities/${MEDICAL}/events`, {
+        const hosted = await athlete.post(`/communities/${CARE}/events`, {
           title: 'Meal train',
           startsAt: '2026-11-03T17:00:00.000Z',
           location: 'Online',
@@ -1277,7 +1208,7 @@ describeBackends(AREAS, 'activity', (harness) => {
 describe('push text', () => {
   /** A world where Jordan has one phone. */
   const withPhone = () => {
-    const w = new MockWorld({ identitySearch: true, medicalCommunities: true });
+    const w = new MockWorld({ identitySearch: true });
     w.devices.push({
       userId: USERS.jordan.id,
       token: 'jordan-phone',
@@ -1298,33 +1229,10 @@ describe('push text', () => {
       communityId,
     });
 
-  it('never names a medical community on the lock screen, but keeps it in the app', () => {
+  it('names a care & resources community like any other', () => {
     const w = withPhone();
-    const c = community(w, MEDICAL);
-    notifyJoinApproved(w, c, USERS.jordan.id, w.user(USERS.lisa.id)!);
-    expect(w.pushOutbox.map((p) => p.text)).toEqual([DISCREET_PUSH_TEXT]);
-    expect(w.notifications[0]!.text).toContain(c.name);
-  });
-
-  it('never names a medical community’s creator, even to the member they let in', () => {
-    const w = withPhone();
-    notifyJoinApproved(w, community(w, MEDICAL), USERS.jordan.id, w.user(USERS.lisa.id)!);
-    expect(w.notifications[0]).toMatchObject({ kind: 'join_approved', actorId: null });
-    expect(w.notifications[0]!.text).not.toContain('Lisa');
-  });
-
-  it('keeps a medical community discreet even when it isn’t private', () => {
-    const w = withPhone();
-    Object.assign(community(w, MEDICAL), { private: false });
-    eventIn(w, MEDICAL);
-    expect(w.pushOutbox[0]!.text).toBe(DISCREET_PUSH_TEXT);
-    expect(w.pushOutbox[0]!.text).not.toContain('Meal train');
-  });
-
-  it('never names a private interest community either', () => {
-    const w = withPhone();
-    eventIn(w, CAPTAINS);
-    expect(w.pushOutbox[0]!.text).toBe(DISCREET_PUSH_TEXT);
+    eventIn(w, CARE);
+    expect(w.pushOutbox[0]!.text).toBe(w.notifications[0]!.text);
   });
 
   it('sends the full text for an open community', () => {
@@ -1350,8 +1258,8 @@ describe('push text', () => {
 });
 
 describe('who gets a push', () => {
-  /** A world where Jordan (a member of the medical community) has one phone. */
-  const withPhone = (flags: FeatureFlags = { identitySearch: true, medicalCommunities: true }) => {
+  /** A world where Jordan has one phone. */
+  const withPhone = (flags: FeatureFlags = { identitySearch: true }) => {
     const w = new MockWorld(flags);
     w.devices.push({
       userId: USERS.jordan.id,
@@ -1379,10 +1287,6 @@ describe('who gets a push', () => {
   });
 
   it('sends nothing about a community the reader can’t see', () => {
-    const off = withPhone({ identitySearch: true, medicalCommunities: false });
-    tellJordan(off, MEDICAL);
-    expect(off.pushOutbox).toEqual([]);
-
     const removed = withPhone();
     removed.communities.find((c) => c.id === FINANCE)!.moderation = 'removed';
     tellJordan(removed, FINANCE);
@@ -1401,8 +1305,9 @@ describe('who gets a push', () => {
   });
 
   it('agrees with the in-app list, which uses the same check', () => {
-    const w = withPhone({ identitySearch: true, medicalCommunities: false });
-    tellJordan(w, MEDICAL);
+    const w = withPhone();
+    w.communities.find((c) => c.id === CARE)!.moderation = 'removed';
+    tellJordan(w, CARE);
     tellJordan(w, TEAM_IMPACT);
     const jordan = w.user(USERS.jordan.id)!;
     const listed = w.notifications.filter((n) => canReceive(w, jordan.id, n.communityId));

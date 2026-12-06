@@ -11,6 +11,10 @@ const CARD = '00000000-0000-4000-8000-000000000601';
 const card: CardWithContact = {
   id: CARD,
   athleteId: JORDAN,
+  ownerRole: 'athlete',
+  alumni: false,
+  teamImpactAlum: false,
+  company: null,
   season: 2026,
   team: null,
   photoUrl: null,
@@ -26,6 +30,9 @@ const card: CardWithContact = {
   experience: [],
   skills: [],
   lookingFor: null,
+  story: null,
+  offers: null,
+  hiringFor: null,
   contact: { email: 'jordan@example.edu' },
 };
 

@@ -5,44 +5,44 @@ import type { Role } from './roles';
 import { UserSummary } from './users';
 
 /**
- * Communities (PRD v2.3 §5) replace affinity groups and feed scopes. Every post and event lives in
- * one, and the home feed merges every community you belong to, medical and private ones included.
+ * Communities (PRD v2.3 §5, open community Dec 2026) replace affinity groups and feed scopes.
+ * Every post and event lives in one, and the home feed merges every community you belong to.
  *
  * - `team`: made with the team; private to its members and their families. Team membership
  *   (coach approval or QR join) drives it, so nobody joins it directly.
  * - `team_impact`: made by staff, open to everyone; announcements and network-wide posts.
- * - `medical`: made by anyone who can join one. Membership is private to the member: never on a
- *   profile, never searchable, never a recruiter filter. One switch hides the kind everywhere
- *   (PRD §11).
- * - `interest`: user-made; staff can mark an open one official, which makes it a recruiter filter.
- *
- * Interest and medical communities can be made private at creation, like team communities:
- * findable by name and description, but posts, events and members are for members only, and
- * joining is a request the creator approves.
+ * - `interest`: user-made and open: anyone joins in one tap, recruiters and teens included.
+ *   Staff can mark one official, which makes it a recruiter filter. Its `category` is `general`
+ *   or `care_resources` (discussing the care of people and finding resources; membership never
+ *   means a member has a condition). Both categories follow exactly the same rules.
  */
-export const COMMUNITY_KINDS = ['team', 'team_impact', 'medical', 'interest'] as const;
+export const COMMUNITY_KINDS = ['team', 'team_impact', 'interest'] as const;
 export const CommunityKind = z.enum(COMMUNITY_KINDS);
 export type CommunityKind = z.infer<typeof CommunityKind>;
 
 /** Kinds users create themselves. Team communities come with the team; staff run Team Impact's. */
-export const CREATABLE_COMMUNITY_KINDS = ['interest', 'medical'] as const;
+export const CREATABLE_COMMUNITY_KINDS = ['interest'] as const;
 export const CreatableCommunityKind = z.enum(CREATABLE_COMMUNITY_KINDS);
 export type CreatableCommunityKind = z.infer<typeof CreatableCommunityKind>;
 
-/** Recruiters and parents can't create interest communities; teens and recruiters can't make medical ones. */
+/** What an interest community is about. A label for finding it: the rules are the same. */
+export const COMMUNITY_CATEGORIES = ['general', 'care_resources'] as const;
+export const CommunityCategory = z.enum(COMMUNITY_CATEGORIES);
+export type CommunityCategory = z.infer<typeof CommunityCategory>;
+
+/** Recruiters, parents and teens can't create interest communities. */
 export const canCreateCommunity = (role: Role, kind: CreatableCommunityKind): boolean =>
-  kind === 'medical'
-    ? canJoinCommunity(role, 'medical')
-    : role !== 'recruiter' && role !== 'parent' && role !== 'teen';
+  kind === 'interest' && role !== 'recruiter' && role !== 'parent' && role !== 'teen';
 
 /**
- * Whether a role may join a kind at all. Team communities follow team membership instead.
- * Recruiters join nothing; they only read Team Impact and official communities.
+ * Whether a role may join a kind at all. Team communities follow team membership instead, and
+ * recruiters only read Team Impact's. Every interest community is open to every role: recruiters
+ * join to read (they still can't post, comment or Rally), teens join but their name only ever
+ * shows in their own team's community.
  */
 export const canJoinCommunity = (role: Role, kind: CommunityKind): boolean => {
   if (kind === 'team') return false;
-  if (role === 'recruiter') return false;
-  if (kind === 'medical') return role !== 'teen';
+  if (kind === 'team_impact') return role !== 'recruiter';
   return true;
 };
 
@@ -66,17 +66,9 @@ const communityBase = {
   createdAt: Timestamp,
 };
 
-const userMade = {
-  createdBy: UserSummary,
-  /** Set at creation. Content and members for members only; joining needs the creator's yes. */
-  private: z.boolean(),
-  /** The viewer's own request to join a private community, while it waits on the creator. */
-  myJoinRequest: z.object({ requestedAt: Timestamp }).nullable(),
-};
-
 /**
  * A community as its viewer sees it. `myMembership` is the viewer's own and null if they haven't
- * joined; nobody is ever told who else is in a medical community.
+ * joined.
  */
 export const Community = z.discriminatedUnion('kind', [
   z.object({
@@ -92,23 +84,10 @@ export const Community = z.discriminatedUnion('kind', [
   }),
   z.object({
     ...communityBase,
-    kind: z.literal('medical'),
-    ...userMade,
-    /**
-     * Null for everyone but the creator: the creator is always a member, so naming them to anyone
-     * else would show a medical community's membership (PRD §5).
-     */
-    createdBy: UserSummary.nullable(),
-    myMembership: z.object(membership).nullable(),
-  }),
-  z.object({
-    ...communityBase,
     kind: z.literal('interest'),
-    ...userMade,
-    /**
-     * Only open interest communities can be official, and only official ones are recruiter
-     * filters. A private community is never official.
-     */
+    category: CommunityCategory,
+    createdBy: UserSummary,
+    /** Only official communities are recruiter filters (either category). */
     official: z.boolean(),
     myMembership: z
       .object({
@@ -132,14 +111,14 @@ export const StaffCommunity = z.object({
 export type StaffCommunity = z.infer<typeof StaffCommunity>;
 
 /**
- * Interest or medical only. Names are unique per kind, ignoring case. The creator joins
- * automatically, and new interest communities aren't official. `private` can only be set here.
+ * Interest communities only. Names are unique per kind, ignoring case. The creator joins
+ * automatically, and new communities aren't official.
  */
 export const CreateCommunityRequest = z.object({
   kind: CreatableCommunityKind,
+  category: CommunityCategory.default('general'),
   name: z.string().trim().min(1).max(60),
   about: z.string().trim().min(1, 'Say what the community is for.').max(500),
-  private: z.boolean().default(false),
 });
 export type CreateCommunityRequest = z.infer<typeof CreateCommunityRequest>;
 
@@ -147,16 +126,16 @@ export type CreateCommunityRequest = z.infer<typeof CreateCommunityRequest>;
 export const UpdateCommunityMembershipRequest = z.object({ recruiterSearchOptIn: z.boolean() });
 export type UpdateCommunityMembershipRequest = z.infer<typeof UpdateCommunityMembershipRequest>;
 
-/** Someone waiting to join a private community, as its creator sees them. */
-export const CommunityJoinRequest = z.object({
-  user: UserSummary,
-  requestedAt: Timestamp,
-});
-export type CommunityJoinRequest = z.infer<typeof CommunityJoinRequest>;
-
-/** Staff only, open interest communities only. Un-marking removes it from recruiter filters. */
+/** Staff only, interest communities only (either category). Un-marking removes it from recruiter filters. */
 export const SetCommunityOfficialRequest = z.object({ official: z.boolean() });
 export type SetCommunityOfficialRequest = z.infer<typeof SetCommunityOfficialRequest>;
+
+/**
+ * Staff only, interest communities only: moves one between `general` and `care_resources`. A
+ * label for finding it; no rule changes with it, so an official community stays official.
+ */
+export const SetCommunityCategoryRequest = z.object({ category: CommunityCategory });
+export type SetCommunityCategoryRequest = z.infer<typeof SetCommunityCategoryRequest>;
 
 /**
  * Staff only. Moves members, posts and events of the duplicate (the path id) into `intoId`, then

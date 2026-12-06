@@ -13,7 +13,7 @@ import { useRole } from '@/navigation/role';
 import { Button, Input, Text } from '@/ui';
 
 /**
- * "/home/compose": a new post into one community. Staff, coaches, athletes and alumni post in any
+ * "/home/compose": a new post into one community. Staff, coaches, athletes and members post in any
  * community they belong to; teens only in their team's (T3); parents and recruiters don't post.
  * Every post waits for review before anyone else sees it (P5). `?communityId=` preselects one.
  * Mock-up HfCompose: a close bar, "NEW POST", the community chips, the fields, and the actions

@@ -10,3 +10,4 @@ export * from './suspension';
 export * from './teen-visibility';
 export * from './communities';
 export * from './recruiter';
+export * from './people';

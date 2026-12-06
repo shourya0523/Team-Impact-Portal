@@ -14,10 +14,12 @@ import {
   Select,
   Drawer,
   Table,
+  Text,
 } from '../../ui';
 import { useApi } from '../../useApi';
 import { canManage, DeleteList } from './List';
 import { LIST_COLORS } from './listColors';
+import { type FilterValues, SearchFilterFields, toSearchFilters } from './SearchFilters';
 
 /** R6: every list at the recruiter's company, shared with all their colleagues. */
 export const ListsPage = () => {
@@ -28,19 +30,30 @@ export const ListsPage = () => {
   const [name, setName] = useState('');
   const [note, setNote] = useState('');
   const [color, setColor] = useState<string>(LIST_COLORS[0]!.value);
+  const [filters, setFilters] = useState<FilterValues>({});
   const create = useAction();
   const remove = useAction();
 
-  const submit = () =>
-    create.run(
-      () => api.createList({ name, color, ...(note.trim() ? { note } : {}) }),
+  const submit = () => {
+    const parsed = toSearchFilters(filters);
+    if ('problem' in parsed) return create.setError(parsed.problem);
+    return create.run(
+      () =>
+        api.createList({
+          name,
+          color,
+          ...(note.trim() ? { note } : {}),
+          filters: parsed.filters,
+        }),
       () => {
         setCreating(false);
         setName('');
         setNote('');
+        setFilters({});
         reload();
       },
     );
+  };
 
   return (
     <>
@@ -73,7 +86,7 @@ export const ListsPage = () => {
           <Table
             rows={lists}
             rowKey={(l) => l.id}
-            empty="No lists yet. Save athletes from search to start one."
+            empty="No lists yet. Create one with the filters it screens for."
             columns={[
               {
                 header: 'List',
@@ -135,6 +148,19 @@ export const ListsPage = () => {
               </option>
             ))}
           </Select>
+          <section className="ti-stack ti-hair-top ti-section" aria-label="Filters">
+            <Text as="h3" weight="semibold">
+              Filters
+            </Text>
+            <InfoPill label="What filters do">
+              Quick review only shows athletes who match them. Leave a filter on Any to skip it; you
+              can change them later.
+            </InfoPill>
+            <SearchFilterFields
+              values={filters}
+              onChange={(k, v) => setFilters((f) => ({ ...f, [k]: v }))}
+            />
+          </section>
           <FormError>{create.error}</FormError>
           <Actions end>
             <Button label="Cancel" variant="ghost" onClick={() => setCreating(false)} />

@@ -23,11 +23,18 @@ const meFor = (role: Role): Me => ({
   createdAt: '2026-10-01T12:00:00.000Z',
   twoFactorEnabled: role === 'recruiter',
   twoFactorRequired: role === 'recruiter',
+  openToMentoring: false,
+  openToHiring: false,
+  teamImpactAlum: false,
 });
 
 const card: CardWithContact = {
   id: ID,
   athleteId: ID,
+  ownerRole: 'athlete',
+  alumni: false,
+  teamImpactAlum: false,
+  company: null,
   season: 2026,
   team: null,
   photoUrl: null,
@@ -43,6 +50,9 @@ const card: CardWithContact = {
   experience: [{ role: 'Treasurer', organization: 'Investment Club', period: '2025 – Now' }],
   skills: [],
   lookingFor: null,
+  story: null,
+  offers: null,
+  hiringFor: null,
   contact: { email: 'jordan.lee@tufts.edu' },
 };
 
@@ -71,8 +81,7 @@ const fakeApi = (signedInAs: Role | null, { termsChanged = false } = {}) => {
         if (init?.method === 'POST') mustAccept = false;
         return json(200, { current: 'now', accepted: mustAccept ? 'before' : 'now', mustAccept });
       }
-      if (path === '/config/flags')
-        return json(200, { identitySearch: true, medicalCommunities: true });
+      if (path === '/config/flags') return json(200, { identitySearch: true });
       if (path === '/auth/dev-sign-in') {
         me = meFor((JSON.parse(String(init?.body)) as { role: Role }).role);
         return json(200, me);

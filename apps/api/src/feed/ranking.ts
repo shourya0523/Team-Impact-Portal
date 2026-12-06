@@ -20,8 +20,6 @@ export interface RankablePost {
 /** What ranking needs to know about the post's community. */
 export interface RankableCommunity {
   kind: CommunityKind;
-  /** Interest and medical communities only. */
-  private?: boolean;
 }
 
 /**
@@ -45,8 +43,6 @@ export interface HeuristicParams {
   damping: 'log' | 'sqrt';
   /** Per kind of community, 1 when left out. This is what puts the reader's team first. */
   communityWeight?: Partial<Record<CommunityKind, number>>;
-  /** Extra weight for private communities, 1 when left out. */
-  privateWeight?: number;
 }
 
 const HOUR = 3_600_000;
@@ -62,8 +58,7 @@ export const heuristic =
   (p, c, asOf) => {
     const ageHours = Math.max(0, (Date.parse(asOf) - Date.parse(p.createdAt)) / HOUR);
     const recency = 0.5 ** (ageHours / params.halfLifeHours);
-    const weight =
-      (params.communityWeight?.[c.kind] ?? 1) * (c.private ? (params.privateWeight ?? 1) : 1);
+    const weight = params.communityWeight?.[c.kind] ?? 1;
     const activity = p.likeCount + params.commentWeight * commentsOf(p.id);
     const damped = params.damping === 'log' ? Math.log1p(activity) : Math.sqrt(activity);
     return recency * weight * (1 + damped);
@@ -80,7 +75,7 @@ export const PILOT_RANKING: HeuristicParams = {
   halfLifeHours: 12,
   commentWeight: 2,
   damping: 'log',
-  communityWeight: { team: 4, interest: 1.5, medical: 1.5, team_impact: 1 },
+  communityWeight: { team: 4, interest: 1.5, team_impact: 1 },
 };
 
 /** Where a post sits in feed order. Ids are unique, so no two posts share a key. */

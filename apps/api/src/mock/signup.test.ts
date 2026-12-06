@@ -165,7 +165,7 @@ describeBackends(['join', 'team', 'session'], 'parents adding children to a join
   });
 
   h.itMockOnly('approval adds a child row a parent runs, and no user', () => {
-    const world = new MockWorld({ identitySearch: true, medicalCommunities: true });
+    const world = new MockWorld({ identitySearch: true });
     const users = world.users.length;
     const request: JoinRequest = {
       id: world.newId(),
@@ -189,7 +189,7 @@ describeBackends(['join', 'team', 'session'], 'parents adding children to a join
   });
 
   h.itMockOnly('declining adds no child', () => {
-    const world = new MockWorld({ identitySearch: true, medicalCommunities: true });
+    const world = new MockWorld({ identitySearch: true });
     const before = world.children.length;
     const request: JoinRequest = {
       id: world.newId(),
@@ -265,7 +265,7 @@ describeBackends(['signup', 'session'], 'team QR codes', (h) => {
 
   it('only lets people who could ask to join scan in', async () => {
     const { call, signInAs } = await client(h);
-    for (const role of ['recruiter', 'alumni_mentor'] as const) {
+    for (const role of ['recruiter', 'member'] as const) {
       await signInAs(role);
       expect((await call('POST', `/qr/${QR_TOKENS.live}/join`)).status, role).toBe(403);
     }

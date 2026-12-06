@@ -1,14 +1,11 @@
-import { and, asc, eq, ne, type SQL } from 'drizzle-orm';
+import { and, eq, ne } from 'drizzle-orm';
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import {
   CalendarEvent,
   Community,
-  CommunityJoinRequest,
   consentFlags,
-  DecideJoinRequest,
   FeedQuery,
-  Id,
   IdParams,
   page,
   PageQuery,
@@ -30,71 +27,28 @@ import {
   shapeCommunities,
   shapeCommunity,
   shapeEvents,
-  summaryColumns,
-  toSummary,
 } from '../community/rows';
-import type { Db } from '../db/client';
-import {
-  cards,
-  communities,
-  communityJoinRequests,
-  consentRecords,
-  memberships,
-  users,
-} from '../db/schema';
-import { notify } from '../notify';
-import {
-  decidesJoins,
-  DECIDE_REFUSED,
-  findableProblem,
-  homeFeedName,
-  inFeedScope,
-  joinApprovedNotice,
-  joinOutcome,
-  NO_SUCH_REQUEST,
-} from '../policy';
+import { cards, communities, consentRecords, memberships } from '../db/schema';
+import { findableProblem, homeFeedName, inFeedScope, joinOutcome } from '../policy';
 import type { ZodApp } from '../zod';
 import { httpError } from './context';
 import type { RealRouteDeps } from './deps';
 
-/** Requests waiting on a private community's creator, oldest first. */
-const pendingRequests = async (db: Db, communityId: string) => {
-  const rows = await db
-    .select({ user: summaryColumns, requestedAt: communityJoinRequests.requestedAt })
-    .from(communityJoinRequests)
-    .innerJoin(users, eq(users.id, communityJoinRequests.userId))
-    .where(
-      and(
-        eq(communityJoinRequests.communityId, communityId),
-        eq(communityJoinRequests.status, 'pending'),
-      ),
-    )
-    .orderBy(asc(communityJoinRequests.requestedAt), asc(communityJoinRequests.id));
-  return rows.map((r) => ({ user: toSummary(r.user), requestedAt: r.requestedAt.toISOString() }));
-};
-
 /**
- * Real routes for communities (migration phase 4, docs/real-api-migration.md): list, open, join,
- * private-community requests, findable opt-in, the home feed, a community's feed, and the events
- * list. Twin of `src/mock/routes/communities.ts`: same paths, contracts, status codes and messages.
+ * Real routes for communities (migration phase 4, docs/real-api-migration.md): list, open, join
+ * (one tap: every interest community is open, open community §5), findable opt-in, the home feed,
+ * a community's feed, and the events list. Twin of `src/mock/routes/communities.ts`: same paths, contracts, status codes and messages.
  */
 export const registerCommunityRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
   const { db, flags, guards } = deps;
   const ctxOf = async (request: FastifyRequest) => ctxFor(db, await guards.viewer(request), flags);
-
-  /** Kept as tight as the rule: removed ones never, and medical ones not at all while switched off. */
-  const listable = (): SQL =>
-    and(
-      ne(communities.status, 'removed'),
-      flags.medicalCommunities ? undefined : ne(communities.kind, 'medical'),
-    )!;
 
   app.get(
     '/communities',
     { schema: { response: { 200: z.array(Community) } } },
     async (request) => {
       const ctx = await ctxOf(request);
-      const all = await loadCommunities(ctx, listable());
+      const all = await loadCommunities(ctx, ne(communities.status, 'removed'));
       const seen = all
         .filter((s) => seesCommunity(ctx, s))
         .sort(
@@ -138,88 +92,18 @@ export const registerCommunityRoutes = (app: ZodApp, deps: RealRouteDeps): void 
       const ctx = await ctxOf(request);
       const s = await seenCommunity(ctx, request.params.id);
       const outcome = joinOutcome(
-        { kind: s.row.kind, moderation: moderationOf(s.row.status), private: s.row.private },
+        { kind: s.row.kind, moderation: moderationOf(s.row.status) },
         ctx.viewer.role,
         !!s.mine,
       );
       if ('error' in outcome) throw httpError(403, outcome.error);
-      if (outcome.action === 'request') {
-        await db
-          .insert(communityJoinRequests)
-          .values({ userId: ctx.viewer.id, communityId: s.row.id })
-          .onConflictDoNothing();
-      } else if (outcome.action === 'join') {
+      if (outcome.action === 'join') {
         await db
           .insert(memberships)
           .values({ userId: ctx.viewer.id, communityId: s.row.id, source: 'join_request' })
           .onConflictDoNothing();
       }
       return shapeCommunity(ctx, await seenCommunity(ctx, s.row.id));
-    },
-  );
-
-  app.get(
-    '/communities/:id/requests',
-    { schema: { params: IdParams, response: { 200: z.array(CommunityJoinRequest) } } },
-    async (request) => {
-      const ctx = await ctxOf(request);
-      const s = await seenCommunity(ctx, request.params.id);
-      if (!decidesJoins({ kind: s.row.kind, createdById: s.row.createdBy }, ctx.viewer.id)) {
-        throw httpError(403, 'Only the creator sees join requests');
-      }
-      return pendingRequests(db, s.row.id);
-    },
-  );
-
-  app.post(
-    '/communities/:id/requests/:userId',
-    {
-      schema: {
-        params: z.object({ id: Id, userId: Id }),
-        body: DecideJoinRequest,
-        response: { 200: z.array(CommunityJoinRequest) },
-      },
-    },
-    async (request) => {
-      const ctx = await ctxOf(request);
-      const s = await seenCommunity(ctx, request.params.id);
-      if (!decidesJoins({ kind: s.row.kind, createdById: s.row.createdBy }, ctx.viewer.id)) {
-        throw httpError(403, DECIDE_REFUSED);
-      }
-      const { userId } = request.params;
-      const { decision } = request.body;
-      await db.transaction(async (tx) => {
-        const [decided] = await tx
-          .update(communityJoinRequests)
-          .set({
-            status: decision === 'approve' ? 'approved' : 'declined',
-            decidedBy: ctx.viewer.id,
-            decidedAt: new Date(),
-          })
-          .where(
-            and(
-              eq(communityJoinRequests.communityId, s.row.id),
-              eq(communityJoinRequests.userId, userId),
-              eq(communityJoinRequests.status, 'pending'),
-            ),
-          )
-          .returning({ id: communityJoinRequests.id });
-        if (!decided) throw httpError(404, NO_SUCH_REQUEST);
-        if (decision !== 'approve') return;
-        await tx
-          .insert(memberships)
-          .values({ userId, communityId: s.row.id, source: 'join_request' })
-          .onConflictDoNothing();
-        // A medical community's creator stays unnamed, even to the member they let in (PRD §5).
-        await notify(tx, {
-          userId,
-          kind: 'join_approved',
-          ...joinApprovedNotice(s.row, ctx.viewer),
-          target: { kind: 'community', id: s.row.id },
-          communityId: s.row.id,
-        });
-      });
-      return pendingRequests(db, s.row.id);
     },
   );
 

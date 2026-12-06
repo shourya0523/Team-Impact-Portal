@@ -22,8 +22,7 @@ const fakeApi = (signUp: Answer) => {
         return json(signUp.status, signUp.body);
       }
       if (url.includes('/get-session')) return json(200, null);
-      if (url.includes('/config/flags'))
-        return json(200, { identitySearch: false, medicalCommunities: false });
+      if (url.includes('/config/flags')) return json(200, { identitySearch: false });
       return json(404, { error: { code: 'not_found', message: url } });
     }),
   );

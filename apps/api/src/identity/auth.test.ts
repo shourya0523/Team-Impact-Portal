@@ -170,6 +170,17 @@ describe('sign-up', () => {
     expect(flags.map((f) => f.flag).sort()).toEqual(['parent_agreed', 'terms']);
   });
 
+  it('signs up a member with no team, keeping the Team IMPACT alum answer', async () => {
+    expect((await signUp({ accountType: 'member', teamImpactAlum: true })).statusCode).toBe(200);
+    const member = await userByEmail('maya@tufts.edu');
+    expect(member).toMatchObject({ userType: 'member', teamImpactAlum: true });
+    expect((await signUp({ email: 'sam@tufts.edu', teamImpactAlum: false })).statusCode).toBe(200);
+    expect(await userByEmail('sam@tufts.edu')).toMatchObject({
+      userType: 'athlete',
+      teamImpactAlum: false,
+    });
+  });
+
   it('never lets anyone sign up as staff or a coach, or set server-owned fields', async () => {
     for (const accountType of ['staff', 'coach']) {
       const res = await signUp({ accountType });

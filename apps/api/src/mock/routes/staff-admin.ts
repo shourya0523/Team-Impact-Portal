@@ -409,14 +409,10 @@ export const registerStaffAdminRoutes = (
       const u = staffOnly(request);
       const from = findCommunity(request.params.id, u);
       const into = findCommunity(request.body.intoId, u);
-      const refused = mergeRefusal(
-        { kind: from.kind, private: 'private' in from && from.private },
-        { kind: into.kind, private: 'private' in into && into.private },
-        from.id === into.id,
-      );
+      const refused = mergeRefusal({ kind: from.kind }, { kind: into.kind }, from.id === into.id);
       if (refused) throw httpError(400, refused);
-      if (from.kind !== 'interest' && from.kind !== 'medical') return world.staffCommunity(into, u);
-      if (into.kind !== 'interest' && into.kind !== 'medical') return world.staffCommunity(into, u);
+      if (from.kind !== 'interest' || into.kind !== 'interest')
+        return world.staffCommunity(into, u);
       for (const m of from.members) {
         // The old community goes away, and with it any opt-in to being findable through it.
         world.recordConsent(
@@ -428,12 +424,6 @@ export const registerStaffAdminRoutes = (
         if (into.members.some((x) => x.userId === m.userId)) continue;
         // Being findable through a community is its own opt-in; it never carries over.
         into.members.push({ userId: m.userId, joinedAt: m.joinedAt, recruiterSearchOptIn: false });
-      }
-      for (const r of from.requests) {
-        const known =
-          into.members.some((x) => x.userId === r.userId) ||
-          into.requests.some((x) => x.userId === r.userId);
-        if (!known) into.requests.push(r);
       }
       for (const p of world.posts) if (p.communityId === from.id) p.communityId = into.id;
       for (const e of world.events) if (e.communityId === from.id) e.communityId = into.id;
@@ -466,9 +456,8 @@ export const registerStaffAdminRoutes = (
   );
 
   /**
-   * Approved, in a community `u` reads (`community.read`): a member, not removed, not medical while
-   * switched off. Being staff isn't enough, or private and medical content (and who's in a medical
-   * community) would reach staff who aren't members.
+   * Approved, in a community `u` reads (`community.read`): a member, not removed. Being staff
+   * isn't enough: a team community's content stays with its members.
    */
   const listable = (item: { communityId: string; moderation: string }, u: MockUser) => {
     const c = world.communities.find((x) => x.id === item.communityId);

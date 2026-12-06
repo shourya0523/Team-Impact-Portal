@@ -16,7 +16,9 @@ import {
   type CardFacts,
   type ContactSharing,
   type ExperienceEntry,
+  isAlumni,
   type Region,
+  type Role,
   type TeamSummary,
   type UserSummary,
 } from '@team-impact/contracts';
@@ -28,6 +30,7 @@ import {
   colleges,
   consentRecords,
   contactVisibility,
+  orgs,
   teams,
   users,
 } from '../db/schema';
@@ -43,6 +46,10 @@ export interface CardPayload {
   experience?: ExperienceEntry[];
   skills?: string[];
   lookingFor?: string | null;
+  /** Parents and members: their story and what they offer. Recruiters: what they hire for. */
+  story?: string | null;
+  offers?: string | null;
+  hiringFor?: string | null;
   /** The name when it was published; the live card always shows the account's current name. */
   firstName?: string;
   lastName?: string;
@@ -130,46 +137,69 @@ export const liveCards = async (
 export interface CardOwner {
   firstName: string;
   lastName: string;
+  /** Decides the face (open community §3). */
+  userType: Role;
+  teamImpactAlum: boolean;
 }
 
-/** A version as the face the card shows. `live` takes the owner's current name. */
+/**
+ * A version as the face the card shows. `live` takes the owner's current name. The face depends on
+ * the owner's role: athletes show class year and major (and the "Alum" badge once the class year
+ * is over), recruiters their `company`, everyone the Team IMPACT alum badge they declared.
+ */
 export const faceOf = (
   row: CardRow,
   owner: CardOwner,
   team: TeamSummary | null,
   live: boolean,
+  company: { id: string; name: string } | null = null,
 ): CardFace => {
   const p = payloadOf(row);
+  const athlete = owner.userType === 'athlete';
   return {
     id: row.id,
     athleteId: row.athleteId!,
+    ownerRole: owner.userType,
     season: Number(row.season),
     team,
     photoUrl: p.photoUrl ?? null,
+    alumni: athlete && row.gradYear !== null && isAlumni(row.gradYear),
+    teamImpactAlum: owner.teamImpactAlum,
+    company: owner.userType === 'recruiter' ? company : null,
     firstName: live ? owner.firstName : (p.firstName ?? owner.firstName),
     lastName: live ? owner.lastName : (p.lastName ?? owner.lastName),
     jerseyNumber: p.jerseyNumber ?? null,
     position: row.position,
-    classYear: row.gradYear!,
-    major: row.major ?? '',
+    classYear: row.gradYear ?? null,
+    major: row.major ?? null,
     hometown: p.hometown ?? null,
     city: row.city,
     region: (row.region as Region | null) ?? null,
     experience: p.experience ?? [],
     skills: p.skills ?? [],
     lookingFor: p.lookingFor ?? null,
+    story: p.story ?? null,
+    offers: p.offers ?? null,
+    hiringFor: p.hiringFor ?? null,
   };
 };
 
 /** The policy facts (`can(..., 'card.read')`) for a card, for a viewer who may have blocked it. */
 export const cardFactsOf = (
   row: CardRow,
-  owner: { role: CardFacts['ownerRole']; openToRecruiting: boolean; suspended: boolean },
+  owner: {
+    role: CardFacts['ownerRole'];
+    openToRecruiting: boolean;
+    suspended: boolean;
+    /** Every team the owner is on now: a teen's card reaches only these. */
+    teamIds: readonly string[];
+  },
   blocked: boolean,
 ): CardFacts => ({
   athleteId: row.athleteId!,
   ownerRole: owner.role,
   teamId: payloadOf(row).teamId ?? null,
+  ownerTeamIds: owner.teamIds,
   published: row.status === 'published',
   openToRecruiting: owner.openToRecruiting,
   ownerSuspended: owner.suspended,
@@ -270,4 +300,17 @@ export const setVisibility = async (
 export const userRow = async (db: Db, id: string) => {
   const [row] = await db.select().from(users).where(eq(users.id, id));
   return row;
+};
+
+/** A recruiter owner's company, for their card face; null for every other role. */
+export const companyOfOwner = async (
+  db: Db,
+  owner: { userType: Role; orgId: string | null },
+): Promise<{ id: string; name: string } | null> => {
+  if (owner.userType !== 'recruiter' || !owner.orgId) return null;
+  const [org] = await db
+    .select({ id: orgs.id, name: orgs.name })
+    .from(orgs)
+    .where(eq(orgs.id, owner.orgId));
+  return org ?? null;
 };

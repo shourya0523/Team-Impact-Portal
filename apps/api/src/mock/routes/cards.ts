@@ -2,7 +2,9 @@ import { z } from 'zod';
 import {
   CardExport,
   CardVersion,
+  canExportCard,
   classYearProblem,
+  hasImpactCard,
   ConfirmResumeRequest,
   MyCardState,
   RESUME_UPLOAD_LIMITS,
@@ -31,23 +33,29 @@ import { httpError, type Guards } from './context';
 export const RESUME_READS_PER_HOUR = 10;
 
 /** Refuses a class year the athlete can't have (smoke test B7), wherever it's sent. */
-const checkClassYear = (u: MockUser, year: number | undefined) => {
-  const problem = year === undefined ? null : classYearProblem(u.role, year);
+const checkClassYear = (u: MockUser, year: number | null | undefined) => {
+  const problem = year === undefined || year === null ? null : classYearProblem(u.role, year);
   if (problem) throw httpError(400, problem);
 };
 
 /**
- * The athlete's own Impact Card: draft, resume upload and review, publish, history, export.
- * Only card holders (current and alumni athletes) reach these, so parents can't make a card for
- * a child and teens never have one.
+ * The owner's own Impact Card: draft, resume upload and review, publish, history, export. Every
+ * account but staff holds one (`hasImpactCard`, open community §3); its face depends on the
+ * owner's role. Children have no account, so a parent can't make a card for a child. A teen's
+ * card stays with their team and is never exported.
  */
 export const registerCardRoutes = (
   app: ZodApp,
   world: MockWorld,
-  { requireRole }: Guards,
+  { viewer }: Guards,
   resume: ResumeReaderConfig = {},
 ) => {
-  const athlete = (request: FastifyRequest) => requireRole(request, 'athlete', 'alumni_athlete');
+  /** The signed-in card holder: everyone but staff. */
+  const athlete = (request: FastifyRequest) => {
+    const u = viewer(request);
+    if (!hasImpactCard(u.role)) throw httpError(403, 'Not available for your role');
+    return u;
+  };
   const now = () => new Date().toISOString();
 
   /** Each real read runs pdf.js (or OCR), the expensive part, so an athlete gets a few an hour. */
@@ -185,11 +193,12 @@ export const registerCardRoutes = (
   );
 
   /**
-   * The face a PNG export may draw. Published cards of athletes only: children and teens have no
-   * card, so their profiles never end up in an export. No contact details.
+   * The face a PNG export may draw: published cards of every holder but teens (their card stays
+   * with their team), and children have none, so neither ends up in an export. No contact details.
    */
   app.post('/cards/me/export', { schema: { response: { 200: CardExport } } }, async (request) => {
     const u = athlete(request);
+    if (!canExportCard(u.role)) throw httpError(403, 'Teen cards stay with your team');
     const card = cardOf(world, u.id);
     if (!card?.visibility.published) throw httpError(400, 'Publish your Impact Card first');
     const face = world.cardFace(card);

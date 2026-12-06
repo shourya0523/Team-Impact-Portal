@@ -41,19 +41,16 @@ export const noAuthorMessage = (targetKind: string) =>
 
 export interface CommunityFacts {
   kind: CommunityKind;
-  private: boolean;
   /** `approved`, `in_review` or `removed`. */
   moderation: string;
 }
 
 /**
- * Why staff can't set `official` on a community, or null. Only open, approved interest
- * communities can be official (CLAUDE.md: a private community can never be official). Turning it
- * off is always allowed for an interest community.
+ * Why staff can't set `official` on a community, or null. Only approved interest communities (of
+ * either category) can be official. Turning it off is always allowed for an interest community.
  */
 export const officialRefusal = (c: CommunityFacts, official: boolean): string | null => {
   if (c.kind !== 'interest') return 'Only interest communities can be official';
-  if (official && c.private) return 'Private communities can’t be official';
   if (official && c.moderation !== 'approved') {
     return 'Approve the community before marking it official';
   }
@@ -62,18 +59,14 @@ export const officialRefusal = (c: CommunityFacts, official: boolean): string | 
 
 /** Why `from` can't merge into `into`, or null. `sameId` is whether they are one community. */
 export const mergeRefusal = (
-  from: Pick<CommunityFacts, 'kind' | 'private'>,
-  into: Pick<CommunityFacts, 'kind' | 'private'>,
+  from: Pick<CommunityFacts, 'kind'>,
+  into: Pick<CommunityFacts, 'kind'>,
   sameId: boolean,
 ): string | null => {
   if (sameId) return 'Pick a different community to merge into';
   if (from.kind !== into.kind) return 'Only communities of the same kind merge';
   if (from.kind === 'team' || from.kind === 'team_impact' || into.kind === 'team') {
     return 'Team and Team Impact communities can’t be merged';
-  }
-  // Members-only posts can't move somewhere anyone can read them.
-  if (from.private && !into.private) {
-    return 'A private community can only merge into another private one';
   }
   return null;
 };

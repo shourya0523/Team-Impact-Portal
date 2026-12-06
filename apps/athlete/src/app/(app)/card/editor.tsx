@@ -15,7 +15,7 @@ import {
 } from '@team-impact/contracts';
 import { radius, spacing } from '@team-impact/ui-tokens';
 import { api, ApiRequestError } from '@/api';
-import { FIELD_LABEL } from '@/components/cardData';
+import { faceKindOf, FIELD_LABEL, type CardFaceKind } from '@/components/cardData';
 import {
   Async,
   Chip,
@@ -30,7 +30,15 @@ import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
 import { Button, GlassPanel, Input, RingAvatar, Text, useLightTeam, type InputProps } from '@/ui';
 
-type TextField = 'position' | 'jerseyNumber' | 'hometown' | 'city' | 'lookingFor';
+type TextField =
+  | 'position'
+  | 'jerseyNumber'
+  | 'hometown'
+  | 'city'
+  | 'lookingFor'
+  | 'story'
+  | 'offers'
+  | 'hiringFor';
 
 /** The photo is resized on the device to this width (square) before it's saved. */
 const PHOTO_SIZE = 600;
@@ -95,6 +103,9 @@ const startingValues = ({ card, draft }: MyCardState): UpdateCardRequest => ({
     experience: card.experience,
     skills: card.skills,
     lookingFor: card.lookingFor,
+    story: card.story,
+    offers: card.offers,
+    hiringFor: card.hiringFor,
   }),
   ...draft,
 });
@@ -107,23 +118,35 @@ const ENTRY_FIELDS: { key: keyof ExperienceEntry; label: string; placeholder: st
 
 const blankEntry = (): ExperienceEntry => ({ role: '', organization: '', period: '' });
 
-/** Empty text means "not set", so optional fields clear rather than fail validation. */
+/**
+ * Empty text means "not set", so optional fields clear rather than fail validation. Only the
+ * fields the owner's face shows are sent (`kind`); the rest stay as saved.
+ */
 const toRequest = (
   form: Record<string, string>,
   region: Region | null,
   experience: ExperienceEntry[],
+  kind: CardFaceKind,
 ): UpdateCardRequest => {
   const text = (k: TextField) => {
     const v = form[k]?.trim() ?? '';
     return v === '' ? null : v;
   };
   const year = Number(form.classYear);
+  const athlete = kind === 'athlete';
   return {
     // Names and major are required: blank means "leave as saved", never "clear".
     firstName: form.firstName?.trim() || undefined,
     lastName: form.lastName?.trim() || undefined,
-    major: form.major?.trim() || undefined,
-    classYear: Number.isInteger(year) && year > 0 ? year : undefined,
+    ...(athlete && {
+      major: form.major?.trim() || undefined,
+      classYear: Number.isInteger(year) && year > 0 ? year : undefined,
+      lookingFor: text('lookingFor'),
+      region,
+    }),
+    ...(kind !== 'athlete' && { story: text('story') }),
+    ...(kind === 'community' && { offers: text('offers') }),
+    ...(kind === 'recruiter' && { hiringFor: text('hiringFor') }),
     position: text('position'),
     jerseyNumber: padJersey(text('jerseyNumber')),
     hometown: text('hometown'),
@@ -136,8 +159,6 @@ const toRequest = (
         period: e.period.trim(),
       }))
       .filter((e) => e.role || e.organization || e.period),
-    lookingFor: text('lookingFor'),
-    region,
     skills: (form.skills ?? '')
       .split(',')
       .map((s) => s.trim())
@@ -155,6 +176,56 @@ function Pair({ children }: { children: ReactNode[] }) {
         </View>
       ))}
     </View>
+  );
+}
+
+/** The athlete's own fields: academics and where they want to work (the rookie front). */
+function AthleteFields({
+  field,
+  form,
+  set,
+  issues,
+  region,
+  setRegion,
+}: {
+  field: (key: 'major' | 'city' | 'hometown', props?: InputExtras) => ReactNode;
+  form: Record<string, string>;
+  set: (key: string) => (value: string) => void;
+  issues: Record<string, string>;
+  region: Region | null;
+  setRegion: (r: Region | null) => void;
+}) {
+  return (
+    <>
+      <SectionLabel inGutter>Academics</SectionLabel>
+      <Pair>
+        {field('major', { placeholder: 'Economics' })}
+        <Input
+          label={FIELD_LABEL.classYear}
+          value={form.classYear}
+          onChangeText={set('classYear')}
+          keyboardType="number-pad"
+          maxLength={4}
+          placeholder="2027"
+          error={issues.classYear}
+        />
+      </Pair>
+
+      <SectionLabel inGutter>Where you want to work</SectionLabel>
+      {field('city', { placeholder: 'Boston' })}
+      <SectionLabel inGutter>{FIELD_LABEL.region}</SectionLabel>
+      <View accessibilityRole="radiogroup" style={styles.chips}>
+        {REGIONS.map((r) => (
+          <Chip
+            key={r}
+            label={REGION_LABEL[r]}
+            selected={region === r}
+            onPress={() => setRegion(region === r ? null : r)}
+          />
+        ))}
+      </View>
+      {field('hometown', { placeholder: 'Lowell, MA' })}
+    </>
   );
 }
 
@@ -180,6 +251,9 @@ function Editor({
     hometown: initial.hometown ?? '',
     city: initial.city ?? '',
     lookingFor: initial.lookingFor ?? '',
+    story: initial.story ?? '',
+    offers: initial.offers ?? '',
+    hiringFor: initial.hiringFor ?? '',
     skills: (initial.skills ?? []).join(', '),
   }));
   const [region, setRegion] = useState<Region | null>(initial.region ?? null);
@@ -187,6 +261,7 @@ function Editor({
     ...(initial.experience ?? []),
   ]);
   const { role } = useRole();
+  const kind = faceKindOf(role ?? 'athlete');
   const [issues, setIssues] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -229,7 +304,7 @@ function Editor({
   const save = (thenPublish: boolean) => {
     setIssues({});
     setError(null);
-    const request = toRequest(form, region, experience);
+    const request = toRequest(form, region, experience, kind);
     // Health details are caught here too, so they never leave the phone; the API refuses them as
     // well. Other problems are left to the API, which explains them field by field.
     const checked = UpdateCardRequest.safeParse(request);
@@ -243,7 +318,9 @@ function Editor({
     }
     // The class year a current athlete can have (this year to six ahead), shown on its field.
     const yearProblem =
-      role && request.classYear !== undefined ? classYearProblem(role, request.classYear) : null;
+      role && typeof request.classYear === 'number'
+        ? classYearProblem(role, request.classYear)
+        : null;
     if (yearProblem) {
       setIssues({ classYear: yearProblem });
       setError(yearProblem);
@@ -271,14 +348,12 @@ function Editor({
     });
   const remove = (i: number) => setExperience((list) => list.filter((_, n) => n !== i));
 
-  const field = (key: TextField | 'firstName' | 'lastName' | 'major', props: InputExtras = {}) => (
-    <Input
-      label={FIELD_LABEL[key]}
-      value={form[key]}
-      onChangeText={set(key)}
-      error={issues[key]}
-      {...props}
-    />
+  const field = (
+    key: TextField | 'firstName' | 'lastName' | 'major',
+    props: InputExtras = {},
+    label: string = FIELD_LABEL[key],
+  ) => (
+    <Input label={label} value={form[key]} onChangeText={set(key)} error={issues[key]} {...props} />
   );
 
   return (
@@ -325,41 +400,64 @@ function Editor({
           {field('firstName', { autoComplete: 'given-name', textContentType: 'givenName' })}
           {field('lastName', { autoComplete: 'family-name', textContentType: 'familyName' })}
         </Pair>
-        <Pair>
-          {field('position', { placeholder: 'Midfielder' })}
-          {field('jerseyNumber', { placeholder: '07', keyboardType: 'number-pad', maxLength: 2 })}
-        </Pair>
+        {kind === 'athlete' || role === 'teen' ? (
+          <Pair>
+            {field('position', { placeholder: 'Midfielder' })}
+            {field('jerseyNumber', { placeholder: '07', keyboardType: 'number-pad', maxLength: 2 })}
+          </Pair>
+        ) : kind === 'coach' ? (
+          field('position', { placeholder: 'Head coach' }, 'Title')
+        ) : kind === 'recruiter' ? (
+          field('position', { placeholder: 'Campus recruiter' }, 'Job title')
+        ) : null}
 
-        <SectionLabel inGutter>Academics</SectionLabel>
-        <Pair>
-          {field('major', { placeholder: 'Economics' })}
-          <Input
-            label={FIELD_LABEL.classYear}
-            value={form.classYear}
-            onChangeText={set('classYear')}
-            keyboardType="number-pad"
-            maxLength={4}
-            placeholder="2027"
-            error={issues.classYear}
+        {kind === 'athlete' ? (
+          <AthleteFields
+            field={field}
+            form={form}
+            set={set}
+            issues={issues}
+            region={region}
+            setRegion={setRegion}
           />
-        </Pair>
+        ) : (
+          <>
+            {kind === 'recruiter' && (
+              <>
+                <SectionLabel inGutter>What you hire for</SectionLabel>
+                {field('hiringFor', {
+                  placeholder: 'Analyst roles in finance, Boston and New York',
+                  multiline: true,
+                })}
+              </>
+            )}
+            <SectionLabel inGutter>{kind === 'coach' ? 'About you' : 'Your story'}</SectionLabel>
+            {field('story', {
+              placeholder:
+                kind === 'coach'
+                  ? 'How you coach and what the team means to you'
+                  : 'How you’re part of Team IMPACT',
+              multiline: true,
+              maxLength: 500,
+            })}
+            {kind === 'community' && role !== 'teen' && (
+              <>
+                <SectionLabel inGutter>What you offer</SectionLabel>
+                {field('offers', {
+                  placeholder: 'Mentoring, career advice, a friendly ear',
+                  multiline: true,
+                })}
+              </>
+            )}
+            <SectionLabel inGutter>Where you are</SectionLabel>
+            {field('city', { placeholder: 'Boston' })}
+            {field('hometown', { placeholder: 'Lowell, MA' })}
+          </>
+        )}
 
-        <SectionLabel inGutter>Where you want to work</SectionLabel>
-        {field('city', { placeholder: 'Boston' })}
-        <SectionLabel inGutter>{FIELD_LABEL.region}</SectionLabel>
-        <View accessibilityRole="radiogroup" style={styles.chips}>
-          {REGIONS.map((r) => (
-            <Chip
-              key={r}
-              label={REGION_LABEL[r]}
-              selected={region === r}
-              onPress={() => setRegion(region === r ? null : r)}
-            />
-          ))}
-        </View>
-        {field('hometown', { placeholder: 'Lowell, MA' })}
-
-        <SectionLabel inGutter>Experience and skills</SectionLabel>
+        <SectionLabel inGutter>
+          {kind === 'coach' ? 'Coaching history' : 'Experience and skills'}
+        </SectionLabel>
         <Text variant="small" color="secondary">
           {`Up to ${MAX_EXPERIENCE_ENTRIES}. Each one is a row on your card, in this order.`}
         </Text>
@@ -426,7 +524,8 @@ function Editor({
           placeholder="Excel, SQL, team captain"
           error={issues.skills}
         />
-        {field('lookingFor', { placeholder: 'Finance internships, Boston', multiline: true })}
+        {kind === 'athlete' &&
+          field('lookingFor', { placeholder: 'Finance internships, Boston', multiline: true })}
 
         <Text variant="small" color="muted">
           {`Saved as your ${season} season card. No health details, please.`}

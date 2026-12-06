@@ -6,7 +6,7 @@ import { children, media } from '../db/schema';
 import { id, USERS } from '../mock/fixtures';
 import { type Agent, describeBackends } from './backends';
 
-const MEDICAL = id(303); // Jordan and Lisa are members
+const CARE = id(303); // care & resources, not official; Jordan and Lisa are members
 const FIRST_GEN = id(304); // official interest community; Jordan opted in
 const FINANCE = id(305); // interest, not official
 
@@ -107,8 +107,14 @@ describeBackends(['profiles', 'cards'], 'cards: draft, publish, unpublish, histo
     expect(card.body.card).toMatchObject({ firstName: 'Jordan', lastName: 'Lee' });
   });
 
-  it('is for athletes only', async () => {
-    for (const role of ['teen', 'parent', 'coach', 'recruiter', 'staff'] as const) {
+  it('gives every account but staff a card of their own', async () => {
+    for (const role of ['teen', 'parent', 'coach', 'recruiter', 'member'] as const) {
+      const u = await h.signInAs(role);
+      const mine = await u.get('/cards/me');
+      expect(mine.status, role).toBe(200);
+      expect((await u.put('/cards/me', { lookingFor: 'Friends' })).status, role).toBe(200);
+    }
+    for (const role of ['staff'] as const) {
       const u = await h.signInAs(role);
       expect((await u.get('/cards/me')).status, role).toBe(403);
       expect((await u.put('/cards/me', { major: 'x' })).status, role).toBe(403);
@@ -213,7 +219,7 @@ describeBackends(['profiles', 'cards'], 'cards: resume reading waits for the ath
     expect(gone.status).toBe(404);
   });
 
-  it('is for athletes, and one athlete can’t confirm another’s reading', async () => {
+  it('is for card holders, and one person can’t confirm another’s reading', async () => {
     const jordan = await h.signInAs('athlete');
     const sam = await jordan.app.signInAs(USERS.sam);
     const read = await upload(jordan);
@@ -226,7 +232,7 @@ describeBackends(['profiles', 'cards'], 'cards: resume reading waits for the ath
     expect(
       (
         await (
-          await jordan.app.signInAs('teen')
+          await jordan.app.signInAs('staff')
         ).post('/cards/me/resume', {
           fileName: 'r.pdf',
           mimeType: 'application/pdf',
@@ -310,7 +316,7 @@ describeBackends(['profiles', 'cards'], 'settings: recruiting, sharing and conse
     await jordan.put('/me/settings', { familiesSee: { phone: true }, openToRecruiting: false });
     const refused = await jordan.put('/me/settings', {
       familiesSee: { email: false },
-      searchable: [{ communityId: MEDICAL, on: true }],
+      searchable: [{ communityId: CARE, on: true }],
     });
     expect(refused.status).toBe(400);
     expect((await jordan.get('/me/consent-history')).body.length).toBe(history.length);
@@ -325,7 +331,7 @@ describeBackends(['profiles', 'cards'], 'settings: recruiting, sharing and conse
     expect((await jordan.get('/me/consent-history')).body.length).toBeGreaterThan(0);
   });
 
-  it('turns being findable through an official community on and off, never a medical one', async () => {
+  it('turns being findable through an official community on and off, never an unofficial one', async () => {
     const jordan = await h.signInAs('athlete');
     const settings = await jordan.get('/me/settings');
     expect(settings.body.searchable).toEqual([
@@ -337,7 +343,7 @@ describeBackends(['profiles', 'cards'], 'settings: recruiting, sharing and conse
     expect(off.status).toBe(200);
     expect(off.body.searchable[0].on).toBe(false);
 
-    for (const communityId of [MEDICAL, FINANCE]) {
+    for (const communityId of [CARE, FINANCE]) {
       const res = await jordan.put('/me/settings', { searchable: [{ communityId, on: true }] });
       expect(res.status, communityId).toBe(400);
     }
@@ -377,23 +383,25 @@ describeBackends(['profiles', 'cards'], 'settings: recruiting, sharing and conse
   it('refuses teens, parents and others what only athletes have', async () => {
     const noah = await h.signInAs('teen');
     expect((await noah.put('/me/settings', { openToRecruiting: true })).status).toBe(403);
-    expect((await noah.put('/me/settings', { familiesSee: { phone: true } })).status).toBe(403);
+    expect((await noah.put('/me/settings', { familiesSee: { phone: true } })).status).not.toBe(200);
+    // A parent has a card of their own now (open community §3), so their contacts are theirs to
+    // set; being findable through a community is still for athletes.
     const lisa = await noah.app.signInAs('parent');
     expect((await lisa.put('/me/settings', { contact: { phone: '+1 617 555 0100' } })).status).toBe(
-      403,
+      200,
     );
-    const settings = await lisa.get('/me/settings');
-    expect(settings.body).toMatchObject({ contact: null, searchable: [] });
+    expect((await lisa.put('/me/settings', { openToRecruiting: true })).status).toBe(403);
+    expect((await lisa.get('/me/settings')).body.searchable).toEqual([]);
   });
 });
 
 describeBackends('profiles', 'profiles: what each viewer sees', (h) => {
-  it('never lists a medical community on a profile, nor a private one, nor any to recruiters', async () => {
+  it('lists interest communities on a profile like any other, care & resources included', async () => {
     const lisa = await h.signInAs('parent');
     const jordan = await lisa.get(`/profiles/${USERS.jordan.id}`);
     const kinds = jordan.body.communities.map((c: { kind: string }) => c.kind);
     expect(kinds).toContain('team');
-    expect(jordan.text).not.toContain(MEDICAL);
+    expect(jordan.text).toContain(CARE);
     const recruiter = await lisa.app.signInAs('recruiter');
     expect((await recruiter.get(`/profiles/${USERS.jordan.id}`)).body.communities).toEqual([]);
   });
@@ -401,9 +409,10 @@ describeBackends('profiles', 'profiles: what each viewer sees', (h) => {
   it('lists a parent’s teams only to people on them', async () => {
     const jordan = await h.signInAs('athlete'); // on the team
     expect((await jordan.get(`/profiles/${USERS.lisa.id}`)).body.teams).toHaveLength(1);
-    const alum = await jordan.app.signInAs('alumni_athlete');
-    const seen = await alum.get(`/profiles/${USERS.lisa.id}`);
-    if (seen.status === 200) expect(seen.body.teams).toEqual([]);
+    const member = await jordan.app.signInAs('member'); // on no team
+    const seen = await member.get(`/profiles/${USERS.lisa.id}`);
+    expect(seen.status).toBe(200);
+    expect(seen.body.teams).toEqual([]);
     const staff = await jordan.app.signInAs('staff');
     expect((await staff.get(`/profiles/${USERS.lisa.id}`)).body.teams).toHaveLength(1);
   });

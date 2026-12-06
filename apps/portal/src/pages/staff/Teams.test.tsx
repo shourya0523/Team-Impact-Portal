@@ -82,6 +82,7 @@ const replaced = invite(5005, 'assistant.coach@tufts.edu', {
 const coach = (user: UserSummary, suspended = false) => ({
   user,
   joinedVia: 'coach_invite' as const,
+  alumni: false,
   joinedAt: '2026-10-01T12:00:00.000Z',
   addedBy: null,
   suspended,

@@ -15,9 +15,13 @@ const ID = '7f1d6a2e-3b4c-4d5e-8f60-123456789abc';
 const myCard: MyCard = {
   id: ID,
   athleteId: ID,
+  ownerRole: 'athlete',
   season: 2026,
   team: null,
   photoUrl: null,
+  alumni: false,
+  teamImpactAlum: false,
+  company: null,
   firstName: 'Maya',
   lastName: 'Okafor',
   jerseyNumber: '07',
@@ -30,6 +34,9 @@ const myCard: MyCard = {
   experience: [],
   skills: [],
   lookingFor: null,
+  story: null,
+  offers: null,
+  hiringFor: null,
   contact: { email: 'maya@tufts.edu', phone: '(401) 555-0119', linkedinUrl: null },
   visibility: {
     published: true,

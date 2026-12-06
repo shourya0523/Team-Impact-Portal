@@ -137,7 +137,7 @@ const notifyMany = async (
 /**
  * Who belongs to community `c` (not recruiters reading it), with their roles, in one query:
  * a team's and user-made ones' memberships, everyone but recruiters for Team Impact's. Then
- * `community.see`, so a teen never hears about a medical community.
+ * `community.see`, so nobody hears about a community they can't see.
  */
 const membersOf = async (
   db: Db,
@@ -161,12 +161,9 @@ const membersOf = async (
       can({ id: u.id, role: u.role, teamIds: [] }, 'community.see', {
         kind: c.kind,
         moderation: moderationOf(c.status),
-        medicalEnabled: flags.medicalCommunities,
         isMember: true,
         ...(c.kind === 'interest' ? { official: c.official } : {}),
-        ...(isUserMade(c.kind)
-          ? { private: c.private, createdById: c.createdBy ?? undefined }
-          : {}),
+        ...(isUserMade(c.kind) ? { createdById: c.createdBy ?? undefined } : {}),
       }),
   );
 };

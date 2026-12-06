@@ -19,25 +19,40 @@ describe('fixture seed', () => {
     expect(ids('posts')).toEqual(fx.POSTS.map((p) => p.id));
     expect(ids('events')).toEqual(fx.EVENTS.map((e) => e.id));
     expect(new Set(rows.communities!.map((c) => c.kind))).toEqual(
-      new Set(['team', 'team_impact', 'medical', 'interest']),
+      new Set(['team', 'team_impact', 'interest']),
     );
   });
 
-  it('only makes open interest communities official, and only user-made ones private', () => {
+  it('seeds the open-community world: no alumni roles, a member, an alum, care & resources', () => {
+    const roles = new Set(rows.users!.map((u) => u.userType));
+    expect(roles).toContain('member');
+    expect(roles).not.toContain('alumni_athlete');
+    expect(roles).not.toContain('alumni_mentor');
+    expect(rows.users!.some((u) => u.userType === 'member' && u.teamImpactAlum)).toBe(true);
+    // An alumni athlete: a published card with a class year already over.
+    expect(
+      rows.cards!.some(
+        (c) => c.status === 'published' && typeof c.gradYear === 'number' && c.gradYear < 2026,
+      ),
+    ).toBe(true);
+    expect(rows.communities!.some((c) => c.category === 'care_resources')).toBe(true);
+    expect(rows.shortlists!.some((l) => Object.keys(l.filterJson as object).length > 0)).toBe(true);
+  });
+
+  it('makes only interest communities official, and gives only them a category', () => {
     for (const c of rows.communities!) {
-      if (c.official) expect([c.kind, c.private], String(c.name)).toEqual(['interest', false]);
-      if (c.private) expect(['interest', 'medical'], String(c.name)).toContain(c.kind);
+      if (c.official) expect(c.kind, String(c.name)).toBe('interest');
+      if (c.category !== 'general') expect(c.kind, String(c.name)).toBe('interest');
       expect(c.kind === 'team', String(c.name)).toBe(c.teamId != null);
     }
   });
 
-  it('keeps teens and recruiters out of medical communities, and recruiters out of all of them', () => {
-    const users = byId('users');
-    const communities = byId('communities');
-    for (const m of rows.memberships!) {
-      const role = users.get(m.userId)!.userType;
-      expect(role).not.toBe('recruiter');
-      if (communities.get(m.communityId)!.kind === 'medical') expect(role).not.toBe('teen');
+  it('gives teens and staff no mentoring or hiring switch, and staff no alum badge', () => {
+    for (const u of rows.users!) {
+      if (u.userType === 'teen' || u.userType === 'staff') {
+        expect([u.openToMentoring, u.openToHiring], String(u.email)).toEqual([false, false]);
+      }
+      if (u.userType === 'staff') expect(u.teamImpactAlum).toBe(false);
     }
   });
 

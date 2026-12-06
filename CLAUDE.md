@@ -19,15 +19,19 @@ Sprint board.
 `pnpm install`, `pnpm dev`, `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build`, `pnpm format`.
 Run typecheck, lint and test before pushing.
 
-## Hard product rules (PRD §2, §6)
+## Hard product rules (PRD §2, §6; open community: docs/open-community.md)
 
 - Children under 13 never log in; their profile is run by a parent and visible only to their team and family
 - Child profiles (under 13 or teen) never appear in search, recruiter views, card exports or any community outside their team
 - Teens never see athletes' contact details
-- No health or diagnosis data is collected about anyone. The one trace is membership of a medical community (PRD §5): it is never shown on a profile, never searchable and never a recruiter filter (members do see its posts in their home feed, PRD v2.3). Teens and recruiters cannot join medical communities. Medical communities sit behind a switch that hides the kind everywhere (PRD §11)
-- A private community (interest or medical, set at creation) shows its posts, events and members to members only; joining is a request its creator approves, and it can never be official
+- Anyone can sign up (self sign-up: athlete, parent, teen 13-17 with parent agreement, member 18+; recruiters on the portal with a verified work-email domain; coaches by invite, staff by script) and sign-up never needs a team. Teams stay gated: joining one is a separate step a coach approves, and a team's community, roster and contacts are members-only
+- Alumni is a derived status, not a role: an athlete is alumni from 1 July of their class year (`isAlumni`) and keeps their team membership
+- Every account except staff has an Impact Card (`hasImpactCard(role) = role !== 'staff'`). Teen cards are visible only to their own team (plus staff and themselves) and never in search, the people directory, recruiter views or card exports. Recruiters only ever see published, open-to-recruiting cards of `athlete` owners (current or alumni)
+- Every interest community is open: anyone joins in one tap, members are listed, membership shows on profiles and is searchable. There are no private communities and no join requests. Team communities still need team membership
+- "Care & resources" (`category = 'care_resources'`) is an ordinary interest-community category, not a separate kind: same rules as any interest community (teens and recruiters can join, staff can make one official, an official one is a recruiter filter like any other). There is no medical-community feature switch. No health or diagnosis data is ever asked for; what members post about health is voluntary (Terms §11)
+- Recruiters may join and read interest communities but never post, comment or Rally
 - Athletes without open-to-recruiting don't appear on the employer portal at all
-- Identity search (official-community filter) sits behind one feature flag, is opt-in, and every such search is logged. Only official interest communities are filters; team, medical and private communities never are
+- Identity search (official-community filter) sits behind one feature flag, is opt-in, and every such search is logged. Only official interest communities (either category) are filters; team communities never are
 - Extracted resume text is untrusted data; nothing extracted is shown until the athlete confirms it
 - Team Impact staff posts, comments, events and communities skip pre-publication moderation and publish at once (PRD §5, v2.4); staff content outside Team Impact's own community stays reportable and blockable
 - Everyone else's posts, comments, events and communities are screened by OpenAI moderation before they appear: flagged with high confidence → blocked, never published; flagged with lower confidence → held for staff review (`in_review`); not flagged → published at once. A screen error, timeout or missing API key holds for review (never auto-publishes), and a `sexual/minors` flag always blocks. Thresholds are the `MODERATION_*` env settings (docs/moderation.md)

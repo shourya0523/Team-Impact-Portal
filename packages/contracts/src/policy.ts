@@ -23,11 +23,17 @@ export interface Actor {
   companyId?: string | null;
 }
 
-/** What decides whether a card reaches the employer portal at all. */
+/**
+ * What decides who reads a card, and whether it reaches the employer portal at all. Every
+ * non-staff account has a card; `athleteId` is its owner whatever their role.
+ */
 export interface CardFacts {
   athleteId: string;
   ownerRole: Role;
+  /** The card's team (shown on the face); approved parents on it get the family contact set. */
   teamId: string | null;
+  /** Every team the owner is on now: a teen's card reaches only these teams. */
+  ownerTeamIds: readonly string[];
   published: boolean;
   openToRecruiting: boolean;
   ownerSuspended: boolean;
@@ -38,17 +44,18 @@ export interface CardFacts {
   blocked: boolean;
 }
 
+/**
+ * A community, as the rules need it. An interest community's category (general or care &
+ * resources) changes none of them, so it isn't a fact here.
+ */
 export interface CommunityFacts {
   kind: CommunityKind;
   /** Interest communities only. */
   official?: boolean;
-  private?: boolean;
   moderation: ModerationStatus;
   createdById?: string;
   /** The actor belongs to it (for a team community: is on the team). */
   isMember: boolean;
-  /** The switch that hides medical communities everywhere (PRD §11). */
-  medicalEnabled: boolean;
 }
 
 /** A post, comment or event, as seen by the actor. */
@@ -81,8 +88,6 @@ interface Targets {
     teamIds: readonly string[];
     companyId?: string | null;
     card: CardFacts | null;
-    /** Both are members of an open, approved interest community. */
-    sharesOpenCommunity: boolean;
     /** The actor and this person blocked each other. */
     blocked: boolean;
   };
@@ -92,8 +97,8 @@ interface Targets {
   'community.see': CommunityFacts;
   'community.read': CommunityFacts;
   'community.join': { kind: CommunityKind };
-  /** Starting a community of a kind; `medicalEnabled` is the medical switch (PRD §11). */
-  'community.create': { kind: CreatableCommunityKind; medicalEnabled: boolean };
+  /** Starting a community of a kind. */
+  'community.create': { kind: CreatableCommunityKind };
   'community.members': CommunityFacts;
   /** One person appearing in a community's member list. */
   'community.listMember': {
@@ -126,39 +131,40 @@ export type Target<A extends Action> = Targets[A];
 const onTeam = (a: Actor, teamId: string | null) => teamId !== null && a.teamIds.includes(teamId);
 const sharesTeam = (a: Actor, teamIds: readonly string[]) => teamIds.some((t) => onTeam(a, t));
 
-/** On the employer portal at all: a published card, open to recruiting, of an athlete. */
+/**
+ * On the employer portal at all: a published card, open to recruiting, of an athlete (current or
+ * alumni) who isn't suspended. Never a teen's card, never another role's.
+ */
 export const recruiterVisible = (card: CardFacts) =>
-  card.published &&
-  card.openToRecruiting &&
-  !card.ownerSuspended &&
-  (card.ownerRole === 'athlete' || card.ownerRole === 'alumni_athlete');
+  card.published && card.openToRecruiting && !card.ownerSuspended && card.ownerRole === 'athlete';
 
 /** Whose contact choices apply to the actor: all of them, a chosen set, or none. */
 export type ContactAudience = 'owner' | 'recruiters' | 'families' | 'none';
 
-/** Teens never see contacts; approved parents see the family set, recruiters their own set. */
+/**
+ * Teens never see contacts; approved parents on the card's team see the family set, recruiters
+ * their own set (only for cards on the employer portal). Everyone else who may read a card sees
+ * its face only.
+ */
 export const contactAudience = (a: Actor, card: CardFacts): ContactAudience => {
   if (a.id === card.athleteId) return 'owner';
   if (!can(a, 'card.read', card)) return 'none';
   if (a.role === 'recruiter') return 'recruiters';
-  if (a.role === 'parent') return 'families';
+  if (a.role === 'parent' && onTeam(a, card.teamId)) return 'families';
   return 'none';
 };
 
 /** Why a member list is closed to the actor, or null when it's open. */
-export type MembersDenial = 'recruiter' | 'medical' | 'team_impact' | 'private' | 'not_member';
+export type MembersDenial = 'recruiter' | 'team_impact' | 'not_member';
 
 export const membersDenial = (a: Actor, c: CommunityFacts): MembersDenial | null => {
   if (a.role === 'recruiter') return 'recruiter';
-  if (c.kind === 'medical') return 'medical';
   if (c.kind === 'team_impact') return 'team_impact';
-  if (!can(a, 'community.read', c))
-    return c.kind === 'interest' && c.private ? 'private' : 'not_member';
+  if (!can(a, 'community.read', c)) return 'not_member';
   return null;
 };
 
 const canSeeCommunity = (a: Actor, c: CommunityFacts) => {
-  if (c.kind === 'medical' && !c.medicalEnabled) return false;
   if (c.moderation === 'removed') return false;
   const creator = c.createdById === a.id;
   if (c.moderation !== 'approved' && a.role !== 'staff' && !creator) return false;
@@ -167,12 +173,9 @@ const canSeeCommunity = (a: Actor, c: CommunityFacts) => {
     case 'team':
       return c.isMember;
     case 'team_impact':
-      return true;
-    case 'medical':
-      // Teens and recruiters never see medical communities, not even their names.
-      return canJoinCommunity(a.role, 'medical');
     case 'interest':
-      return a.role === 'recruiter' ? !!c.official : true;
+      // Every interest community is open: anyone finds and joins it, recruiters included.
+      return true;
   }
 };
 
@@ -200,18 +203,27 @@ const RULES: { [A in Action]: (a: Actor, t: Targets[A]) => boolean } = {
       return !!t.card && recruiterVisible(t.card);
     }
     if (t.role === 'recruiter') return false;
-    if (sharesTeam(a, t.teamIds)) return true;
-    if (t.role === 'alumni_athlete' || t.role === 'alumni_mentor') return true;
-    return t.sharesOpenCommunity;
+    // Every community is open now, so any signed-in member reads any adult (athletes, coaches,
+    // parents, members). Teens are covered above: only their own team.
+    return true;
   },
 
+  // The owner; staff; once published, anyone who may read the owner as a person. A teen's card
+  // stays with their own team; recruiters only ever get cards on the employer portal. Blocks cut
+  // both ways.
   'card.read': (a, card) => {
     if (a.id === card.athleteId) return true;
     if (card.blocked && a.role !== 'staff') return false;
     if (!card.published) return false;
-    if (a.role === 'recruiter') return recruiterVisible(card);
     if (a.role === 'staff') return true;
-    return onTeam(a, card.teamId);
+    if (a.role === 'recruiter') return recruiterVisible(card);
+    return RULES['person.read'](a, {
+      id: card.athleteId,
+      role: card.ownerRole,
+      teamIds: card.ownerTeamIds,
+      card,
+      blocked: card.blocked,
+    });
   },
 
   'card.contacts': (a, card) => contactAudience(a, card) !== 'none',
@@ -219,6 +231,7 @@ const RULES: { [A in Action]: (a: Actor, t: Targets[A]) => boolean } = {
   'community.see': canSeeCommunity,
 
   // Whose posts and events reach the feed: members, plus what recruiters may read.
+  // Recruiters also read Team Impact's and official communities without joining.
   'community.read': (a, c) =>
     canSeeCommunity(a, c) &&
     (c.isMember ||
@@ -227,9 +240,8 @@ const RULES: { [A in Action]: (a: Actor, t: Targets[A]) => boolean } = {
 
   'community.join': (a, t) => canJoinCommunity(a.role, t.kind),
 
-  // What PRD §5 lets the role make; with the switch off the medical kind doesn't exist (PRD §11).
-  'community.create': (a, t) =>
-    (t.kind !== 'medical' || t.medicalEnabled) && canCreateCommunity(a.role, t.kind),
+  // What the role may make (PRD §5).
+  'community.create': (a, t) => canCreateCommunity(a.role, t.kind),
 
   'community.members': (a, c) => membersDenial(a, c) === null,
 

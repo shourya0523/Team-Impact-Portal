@@ -13,6 +13,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { at, createdAt, id } from './columns';
 import {
+  communityCategory,
   communityKind,
   joinRequestStatus,
   membershipRole,
@@ -84,22 +85,23 @@ export const coachInvites = pgTable(
 );
 
 /**
- * Where every post and event lives (PRD v2.3 §5). A `team` community comes with its team;
- * `team_impact` is staff-run and open to all; `interest` and `medical` are user-made and can be made
- * `private` at creation, after which joining is a request the creator decides. Only staff set
- * `official`, only on open interest communities. Medical membership is never shown or searchable.
+ * Where every post and event lives (PRD v2.3 §5, open community §5). A `team` community comes with
+ * its team and is members-only; `team_impact` is staff-run and open to all; `interest` is user-made
+ * and open: anyone joins in one tap. An interest community's `category` (`general` or
+ * `care_resources`) is a label for finding it and changes no rule. Only staff set `official`, only
+ * on interest communities (either category).
  */
 export const communities = pgTable(
   'communities',
   {
     id: id(),
     kind: communityKind('kind').notNull(),
+    category: communityCategory('category').notNull().default('general'),
     name: text('name').notNull(),
     about: text('about').notNull().default(''),
     teamId: uuid('team_id')
       .unique()
       .references(() => teams.id, { onDelete: 'cascade' }),
-    private: boolean('private').notNull().default(false),
     official: boolean('official').notNull().default(false),
     // Names and descriptions pass moderation like posts; only approved ones are listed.
     status: moderationStatus('status').notNull().default('pending'),
@@ -108,24 +110,19 @@ export const communities = pgTable(
   },
   (t) => [
     index('communities_created_by_idx').on(t.createdBy),
-    // Names are unique per kind, ignoring case, among the kinds people create. A removed
+    // Interest community names are unique, ignoring case, whatever the category. A removed
     // community frees its name; a held one keeps it.
     uniqueIndex('communities_kind_name_key')
       .on(t.kind, sql`lower(${t.name})`)
-      .where(sql`${t.kind} in ('interest', 'medical') and ${t.status} <> 'removed'`),
+      .where(sql`${t.kind} = 'interest' and ${t.status} <> 'removed'`),
     // There is exactly one Team Impact community.
     uniqueIndex('communities_team_impact_key')
       .on(t.kind)
       .where(sql`${t.kind} = 'team_impact'`),
     check('communities_team_id_check', sql`(${t.kind} = 'team') = (${t.teamId} is not null)`),
-    check(
-      'communities_private_check',
-      sql`not ${t.private} or ${t.kind} in ('interest', 'medical')`,
-    ),
-    check(
-      'communities_official_check',
-      sql`not ${t.official} or (${t.kind} = 'interest' and not ${t.private})`,
-    ),
+    check('communities_official_check', sql`not ${t.official} or ${t.kind} = 'interest'`),
+    // Only interest communities have a category other than the default.
+    check('communities_category_check', sql`${t.category} = 'general' or ${t.kind} = 'interest'`),
   ],
 );
 
@@ -217,30 +214,5 @@ export const joinRequests = pgTable(
     index('join_requests_user_id_idx').on(t.userId),
     index('join_requests_team_status_idx').on(t.teamId, t.status),
     index('join_requests_decided_by_idx').on(t.decidedBy),
-  ],
-);
-
-/** Requests to join a private interest or medical community. Only its creator decides them. */
-export const communityJoinRequests = pgTable(
-  'community_join_requests',
-  {
-    id: id(),
-    userId: uuid('user_id')
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    communityId: uuid('community_id')
-      .notNull()
-      .references(() => communities.id, { onDelete: 'cascade' }),
-    status: joinRequestStatus('status').notNull().default('pending'),
-    requestedAt: at('requested_at').notNull().defaultNow(),
-    decidedBy: uuid('decided_by').references(() => users.id, { onDelete: 'set null' }),
-    decidedAt: at('decided_at'),
-  },
-  (t) => [
-    uniqueIndex('community_join_requests_pending_key')
-      .on(t.communityId, t.userId)
-      .where(sql`${t.status} = 'pending'`),
-    index('community_join_requests_user_id_idx').on(t.userId),
-    index('community_join_requests_decided_by_idx').on(t.decidedBy),
   ],
 );

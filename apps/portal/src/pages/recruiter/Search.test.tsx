@@ -17,7 +17,13 @@ const COMMUNITIES = [
   { id: 'c-official', name: 'First-Gen Athletes', kind: 'interest', official: true },
   { id: 'c-plain', name: 'Book Club', kind: 'interest', official: false },
   { id: 'c-team', name: 'Tufts Soccer', kind: 'team', official: false },
-  { id: 'c-medical', name: 'Heart Families', kind: 'medical', official: false },
+  {
+    id: 'c-care',
+    name: 'Heart Families',
+    kind: 'interest',
+    category: 'care_resources',
+    official: true,
+  },
 ];
 
 const fakeApi = (identitySearch: boolean) => {
@@ -29,7 +35,7 @@ const fakeApi = (identitySearch: boolean) => {
       const json = (body: unknown) =>
         new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
       if (path === '/me') return json({ user: { id: 'r', role: 'recruiter' } });
-      if (path === '/config/flags') return json({ identitySearch, medicalCommunities: true });
+      if (path === '/config/flags') return json({ identitySearch });
       if (path === '/communities') return json(COMMUNITIES);
       if (path.startsWith('/search/athletes')) {
         searches.push(path);
@@ -53,14 +59,14 @@ const renderAt = (url = '/search') =>
   );
 
 describe('recruiter search', () => {
-  it('offers official interest communities only, while the flag is on', async () => {
+  it('offers official interest communities of either category, while the flag is on', async () => {
     fakeApi(true);
     renderAt();
     // useApi keeps the previous (empty) list until the flagged request lands.
     await waitFor(() => {
       const select = screen.getByLabelText('Official community');
       const options = [...select.querySelectorAll('option')].map((o) => o.textContent);
-      expect(options).toEqual(['Any', 'First-Gen Athletes']);
+      expect(options).toEqual(['Any', 'First-Gen Athletes', 'Heart Families']);
     });
   });
 

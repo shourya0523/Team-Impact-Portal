@@ -152,6 +152,11 @@ export const TeamMember = z.object({
    * QR joins and approved requests, and once the person who added them has deleted their account.
    */
   addedBy: UserSummary.nullable(),
+  /**
+   * An athlete whose class year is over (`isAlumni`, open community §4): they stay on the team and
+   * show with an "Alum" badge. False for every other role.
+   */
+  alumni: z.boolean().default(false),
 });
 export type TeamMember = z.infer<typeof TeamMember>;
 

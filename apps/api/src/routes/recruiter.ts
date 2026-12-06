@@ -1,18 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import {
-  and,
-  asc,
-  desc,
-  eq,
-  exists,
-  ilike,
-  inArray,
-  isNull,
-  ne,
-  not,
-  type SQL,
-  sql,
-} from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, inArray, isNull, ne, not, type SQL, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { alias } from 'drizzle-orm/pg-core';
 import {
@@ -27,6 +14,7 @@ import {
   RecruiterList,
   RecruiterListDetail,
   type RecruiterNote,
+  RecruiterSearchFilters,
   searchFilters,
   type TrackedEvent,
   type UserSummary,
@@ -38,6 +26,7 @@ import {
   cards,
   communities,
   memberships,
+  orgs,
   recruiterNotes,
   shortlistEntries,
   shortlists,
@@ -46,7 +35,7 @@ import {
 import { track } from '../events-log';
 import { identityFilterRefusal, listAccess, visibleContact } from '../policy';
 import type { ZodApp } from '../zod';
-import { actorOf, httpError, paginate, type Viewer } from './context';
+import { actorOf, httpError, paginate, teamIdsOf, type Viewer } from './context';
 import type { RealRouteDeps } from './deps';
 import {
   type CardOwner,
@@ -97,8 +86,9 @@ const blockedWith = (viewerId: string): SQL => sql`exists (
      or (${blocks.blockerId} = ${users.id} and ${blocks.blockedId} = ${viewerId})
 )`;
 
-/** Roles whose cards can reach the employer portal (contracts `recruiterVisible`). */
-const RECRUITABLE_ROLES = ['athlete', 'alumni_athlete'] as const;
+/** Roles whose cards can reach the employer portal (contracts `recruiterVisible`): current and
+ * alumni athletes alike, since alumni is a status, not a role. */
+const RECRUITABLE_ROLES = ['athlete'] as const;
 
 /**
  * On the employer portal for recruiter `viewerId`, in SQL, over `cards` joined to `users` on the
@@ -125,6 +115,9 @@ const cardColumns = {
     firstName: users.firstName,
     lastName: users.lastName,
     role: users.userType,
+    userType: users.userType,
+    teamImpactAlum: users.teamImpactAlum,
+    orgId: users.orgId,
     status: users.status,
     openToRecruiting: users.openToRecruiting,
     // The email an athlete shares on their card, not their login (0008).
@@ -138,6 +131,7 @@ type Row = {
   card: CardRow;
   owner: CardOwner & {
     role: Viewer['role'];
+    orgId: string | null;
     status: string;
     openToRecruiting: boolean;
     email: string | null;
@@ -146,14 +140,19 @@ type Row = {
   };
 };
 
-/** The facts `can()` decides on. `blocked` comes from the query. */
-const factsOf = (r: Row, blocked: boolean): CardFacts =>
+/**
+ * The facts `can()` decides on. `blocked` comes from the query; `teamIds` are the owner's teams
+ * (a teen's card is only for their team). Rows on the employer portal are adult athletes, so
+ * recruiter callers pass none.
+ */
+const factsOf = (r: Row, blocked: boolean, teamIds: readonly string[] = []): CardFacts =>
   cardFactsOf(
     r.card,
     {
       role: r.owner.role,
       openToRecruiting: r.owner.openToRecruiting,
       suspended: r.owner.status !== 'active',
+      teamIds,
     },
     blocked,
   );
@@ -165,9 +164,24 @@ const facesOf = async (db: Db, rows: Row[], apiUrl: string): Promise<CardFace[]>
     rows.flatMap((r) => payloadOf(r.card).teamId ?? []),
     apiUrl,
   );
+  // A recruiter's card shows their company.
+  const orgIds = [
+    ...new Set(rows.flatMap((r) => (r.owner.role === 'recruiter' && r.owner.orgId) || [])),
+  ];
+  const companies = new Map(
+    orgIds.length === 0
+      ? []
+      : (
+          await db
+            .select({ id: orgs.id, name: orgs.name })
+            .from(orgs)
+            .where(inArray(orgs.id, orgIds))
+        ).map((o) => [o.id, o]),
+  );
   return rows.map((r) => {
     const teamId = payloadOf(r.card).teamId;
-    return faceOf(r.card, r.owner, teamId ? (teamsById.get(teamId) ?? null) : null, true);
+    const company = r.owner.orgId ? (companies.get(r.owner.orgId) ?? null) : null;
+    return faceOf(r.card, r.owner, teamId ? (teamsById.get(teamId) ?? null) : null, true, company);
   });
 };
 
@@ -247,6 +261,59 @@ const experienceText: SQL = sql`(
   ) as e
 )`;
 
+/**
+ * Why `communityId` can't be a search or list filter, or null when it can (`identityFilterRefusal`:
+ * behind the flag, official approved interest communities of either category only).
+ */
+export const communityFilterRefusal = async (
+  db: Db,
+  identitySearch: boolean,
+  communityId: string,
+): Promise<string | null> => {
+  const [c] = identitySearch
+    ? await db
+        .select({
+          kind: communities.kind,
+          official: communities.official,
+          moderation: communities.status,
+        })
+        .from(communities)
+        .where(eq(communities.id, communityId))
+    : [];
+  return identityFilterRefusal(identitySearch, c ?? null);
+};
+
+/**
+ * The card's owner (`users`) opted in to being found through official interest community
+ * `communityId` (PRD §7). Only members who opted in ever match a community filter.
+ */
+export const findableThrough = (communityId: string): SQL =>
+  sql`exists (
+    select 1 from ${memberships}
+    inner join ${communities} on ${communities.id} = ${memberships.communityId}
+    where ${memberships.communityId} = ${communityId}
+      and ${memberships.userId} = ${users.id}
+      and ${memberships.recruiterSearchOptIn}
+      and ${communities.kind} = 'interest'
+      and ${communities.official}
+  )`;
+
+/**
+ * The search filters other than the community, in SQL over `cards`: text filters
+ * case-insensitively anywhere in the field, the rest exactly (`matchesSearchFilters`).
+ */
+export const filterConditions = (q: RecruiterSearchFilters): SQL[] => {
+  const where: SQL[] = [];
+  if (q.region) where.push(eq(cards.region, q.region));
+  if (q.city) where.push(ilike(cards.city, contains(q.city)));
+  if (q.sport) where.push(ilike(cards.sport, contains(q.sport)));
+  if (q.major) where.push(ilike(cards.major, contains(q.major)));
+  if (q.classYear) where.push(eq(cards.gradYear, q.classYear));
+  if (q.division) where.push(eq(cards.division, q.division));
+  if (q.experience) where.push(sql`${experienceText} ilike ${contains(q.experience)}`);
+  return where;
+};
+
 // Lists (reads) ------------------------------------------------------------------------------------
 // `GET /lists` and `GET /lists/:id` are the mock recruiter area's; the writes are in ./lists.ts,
 // which shares these readers.
@@ -279,6 +346,7 @@ const listColumns = {
   note: shortlists.note,
   createdAt: shortlists.createdAt,
   updatedAt: shortlists.updatedAt,
+  filterJson: shortlists.filterJson,
   ownerId: owner.id,
   ownerFirstName: owner.firstName,
   ownerLastName: owner.lastName,
@@ -335,12 +403,19 @@ const entriesOf = async (db: Db, listIds: string[]) =>
 const liveAthlete = (e: { athleteId: string | null; status: string }) =>
   e.status === 'active' ? e.athleteId : null;
 
+/** A list's saved filters, read back through the contract (anything it no longer accepts drops). */
+export const listFilters = (l: { filterJson: unknown }): RecruiterSearchFilters => {
+  const parsed = RecruiterSearchFilters.safeParse(l.filterJson ?? {});
+  return parsed.success ? parsed.data : {};
+};
+
 const toList = (l: ListRow, athleteCount: number): RecruiterList => ({
   id: l.id,
   companyId: l.orgId,
   name: l.name,
   color: l.color ?? DEFAULT_LIST_COLOR,
   note: l.note,
+  filters: listFilters(l),
   owner: summaryOf({
     id: l.ownerId,
     firstName: l.ownerFirstName,
@@ -369,7 +444,7 @@ export const listSummaries = async (db: Db, v: Viewer, lists: ListRow[]) => {
 };
 
 /** The company's newest note on each athlete, whoever wrote it, even if they've since left. */
-const latestNotes = async (db: Db, orgId: string, athleteIds: string[]) => {
+export const latestNotes = async (db: Db, orgId: string, athleteIds: string[]) => {
   if (athleteIds.length === 0) return new Map<string, RecruiterNote>();
   const rows = await db
     .selectDistinctOn([recruiterNotes.athleteId], {
@@ -463,48 +538,14 @@ export const registerRecruiterRoutes = (app: ZodApp, deps: RealRouteDeps): void 
       let identity: { communityId: string; companyId: string } | undefined;
 
       if (q.communityId) {
-        const [c] = flags.identitySearch
-          ? await db
-              .select({
-                id: communities.id,
-                kind: communities.kind,
-                official: communities.official,
-                private: communities.private,
-                moderation: communities.status,
-              })
-              .from(communities)
-              .where(eq(communities.id, q.communityId))
-          : [];
-        // Only official interest communities are filters; team, medical and private ones never are.
-        const refusal = identityFilterRefusal(flags.identitySearch, c ?? null);
-        if (refusal || !c || !u.companyId) {
+        const refusal = await communityFilterRefusal(db, flags.identitySearch, q.communityId);
+        if (refusal || !u.companyId) {
           throw httpError(400, refusal ?? 'Only official communities can be used as filters');
         }
-        // Only members who opted in to being found through it (PRD §7).
-        where.push(
-          exists(
-            db
-              .select({ one: sql`1` })
-              .from(memberships)
-              .where(
-                and(
-                  eq(memberships.communityId, c.id),
-                  eq(memberships.userId, users.id),
-                  eq(memberships.recruiterSearchOptIn, true),
-                ),
-              ),
-          ),
-        );
-        identity = { communityId: c.id, companyId: u.companyId };
+        where.push(findableThrough(q.communityId));
+        identity = { communityId: q.communityId, companyId: u.companyId };
       }
-
-      if (q.region) where.push(eq(cards.region, q.region));
-      if (q.city) where.push(ilike(cards.city, contains(q.city)));
-      if (q.sport) where.push(ilike(cards.sport, contains(q.sport)));
-      if (q.major) where.push(ilike(cards.major, contains(q.major)));
-      if (q.classYear) where.push(eq(cards.gradYear, q.classYear));
-      if (q.division) where.push(eq(cards.division, q.division));
-      if (q.experience) where.push(sql`${experienceText} ilike ${contains(q.experience)}`);
+      where.push(...filterConditions(q));
 
       const filter = and(...where);
       const [counted] = await db
@@ -577,7 +618,9 @@ export const registerRecruiterRoutes = (app: ZodApp, deps: RealRouteDeps): void 
       if (!row) throw httpError(404, 'No such card');
 
       const actor = u.role === 'recruiter' ? recruiterActor(u) : await actorOf(db, u);
-      const facts = factsOf(row, row.blocked);
+      // A teen's card is only for their own team (open community §3).
+      const ownerTeamIds = row.owner.role === 'teen' ? await teamIdsOf(db, athleteId) : [];
+      const facts = factsOf(row, row.blocked, ownerTeamIds);
       if (!can(actor, 'card.read', facts)) throw httpError(404, 'No such card');
       const [[face], choices] = await Promise.all([
         facesOf(db, [row], deps.links.apiUrl),

@@ -1,6 +1,7 @@
 import {
   type CalendarEvent,
   can,
+  canBeOpenToRecruiting,
   recruiterVisible,
   type CardFace,
   type CardWithContact,
@@ -23,16 +24,13 @@ import {
 import { eventRow } from '../events-log';
 import { holdEverything, type Screen } from '../moderation';
 import {
-  decidesJoins,
-  DECIDE_REFUSED,
   findableProblem,
   homeFeedName,
   inFeedScope,
   inTeamImpact,
   joinOutcome,
   listAccess,
-  namesCreator,
-  NO_SUCH_REQUEST,
+  personIsAlumni,
   seesModerated,
   teenOutsideTeam,
   visibleContact,
@@ -186,6 +184,9 @@ export class MockWorld {
     // straight in. The set-up and code screens run against the real API (VITE_AUTH=real).
     twoFactorEnabled: requiresTwoFactor(u.role),
     twoFactorRequired: requiresTwoFactor(u.role),
+    openToMentoring: u.openToMentoring ?? false,
+    openToHiring: u.openToHiring ?? false,
+    teamImpactAlum: u.teamImpactAlum ?? false,
   });
 
   teamSummary = (teamId: string): TeamSummary => {
@@ -199,7 +200,7 @@ export class MockWorld {
   /**
    * Team Impact's own community, where announcements go. There is exactly one: nobody can create,
    * remove or merge one. The database doesn't enforce that yet (its unique index covers interest
-   * and medical names only), so the real route needs a partial unique index or a seeded id.
+   * names only), so the real route needs a partial unique index or a seeded id.
    */
   teamImpact = () => this.communities.find((c) => c.kind === 'team_impact')!;
 
@@ -247,17 +248,12 @@ export class MockWorld {
         return { ...base, kind: 'team', teamId: c.teamId, myMembership: joined };
       case 'team_impact':
         return { ...base, kind: 'team_impact', myMembership: joined };
-      case 'medical': {
-        // Only the creator is told it's theirs: the creator is always a member (PRD §5).
-        const made = this.userMade(c, u);
-        const createdBy = namesCreator(c, u.id) ? made.createdBy : null;
-        return { ...base, kind: 'medical', ...made, createdBy, myMembership: joined };
-      }
       case 'interest':
         return {
           ...base,
           kind: 'interest',
-          ...this.userMade(c, u),
+          category: c.category,
+          createdBy: fx.summaryOf(this.user(c.createdById)!),
           official: c.official,
           myMembership: mine && {
             joinedAt: mine.joinedAt,
@@ -267,16 +263,6 @@ export class MockWorld {
     }
   };
 
-  private userMade = (c: MockCommunity & { createdById: string }, u: MockUser) => {
-    if (c.kind !== 'medical' && c.kind !== 'interest') throw new Error('not user-made');
-    const request = c.requests.find((r) => r.userId === u.id);
-    return {
-      createdBy: fx.summaryOf(this.user(c.createdById)!),
-      private: c.private,
-      myJoinRequest: request ? { requestedAt: request.requestedAt } : null,
-    };
-  };
-
   staffCommunity = (c: MockCommunity, staff: MockUser): StaffCommunity => ({
     community: this.community(c, staff),
     recruiterSearchOptInCount:
@@ -284,8 +270,8 @@ export class MockWorld {
   });
 
   /**
-   * Communities whose posts and events reach `u`'s home feed and events list: every one they read,
-   * medical and private ones included (PRD v2.3). Private ones only ever reach members.
+   * Communities whose posts and events reach `u`'s home feed and events list: every one they read
+   * (PRD v2.3).
    */
   private homeCommunities = (u: MockUser) =>
     new Map(this.communities.filter((c) => this.readsCommunity(c, u)).map((c) => [c.id, c]));
@@ -455,55 +441,19 @@ export class MockWorld {
       : undefined;
 
   /**
-   * Join an interest or medical community. Team communities follow the team and everyone is
-   * already in Team Impact's. Returns an error message, or null on success.
+   * Join an interest community: one tap, for every role (open community §5). Team communities
+   * follow the team and everyone is already in Team Impact's. Returns an error message, or null.
    */
   join = (c: MockCommunity, u: MockUser): string | null => {
-    const isMember =
-      (c.kind === 'interest' || c.kind === 'medical') && c.members.some((m) => m.userId === u.id);
-    const outcome = joinOutcome(
-      { kind: c.kind, moderation: c.moderation, private: 'private' in c && c.private },
-      u.role,
-      isMember,
-    );
+    const isMember = c.kind === 'interest' && c.members.some((m) => m.userId === u.id);
+    const outcome = joinOutcome({ kind: c.kind, moderation: c.moderation }, u.role, isMember);
     if ('error' in outcome) return outcome.error;
-    if (c.kind !== 'interest' && c.kind !== 'medical') return null;
-    if (outcome.action === 'request' && !c.requests.some((r) => r.userId === u.id)) {
-      c.requests.push({ userId: u.id, requestedAt: new Date().toISOString() });
-    } else if (outcome.action === 'join') {
+    if (c.kind === 'interest' && outcome.action === 'join') {
       c.members.push({
         userId: u.id,
         joinedAt: new Date().toISOString(),
         recruiterSearchOptIn: false,
       });
-    }
-    return null;
-  };
-
-  /** Requests waiting on a private community's creator; null if `u` isn't the creator. */
-  communityJoinRequests = (c: MockCommunity, u: MockUser) => {
-    if (c.kind !== 'interest' && c.kind !== 'medical') return null;
-    if (!decidesJoins(c, u.id)) return null;
-    return c.requests.map((r) => ({
-      user: fx.summaryOf(this.user(r.userId)!),
-      requestedAt: r.requestedAt,
-    }));
-  };
-
-  /** The creator approves or declines one request. Returns an error message, or null. */
-  decideJoin = (
-    c: MockCommunity,
-    u: MockUser,
-    userId: string,
-    decision: 'approve' | 'decline',
-  ): string | null => {
-    if (c.kind !== 'interest' && c.kind !== 'medical') return DECIDE_REFUSED;
-    if (!decidesJoins(c, u.id)) return DECIDE_REFUSED;
-    const request = c.requests.find((r) => r.userId === userId);
-    if (!request) return NO_SUCH_REQUEST;
-    c.requests = c.requests.filter((r) => r !== request);
-    if (decision === 'approve') {
-      c.members.push({ userId, joinedAt: new Date().toISOString(), recruiterSearchOptIn: false });
     }
     return null;
   };
@@ -514,14 +464,18 @@ export class MockWorld {
    * batch can be checked in full before any of it is applied.
    */
   findableProblem = (c: MockCommunity, u: MockUser, findable: boolean): string | null =>
-    findableProblem(
-      { kind: c.kind, official: c.kind === 'interest' && c.official },
-      {
-        isMember: c.members.some((m) => m.userId === u.id),
-        cardPublished: !!this.cards.find((k) => k.face.athleteId === u.id)?.visibility.published,
-      },
-      findable,
-    );
+    // Everyone joins interest communities now, but only athletes are ever found by recruiters.
+    findable && !canBeOpenToRecruiting(u.role)
+      ? 'Only athletes can be found by recruiters'
+      : findableProblem(
+          { kind: c.kind, official: c.kind === 'interest' && c.official },
+          {
+            isMember: c.members.some((m) => m.userId === u.id),
+            cardPublished: !!this.cards.find((k) => k.face.athleteId === u.id)?.visibility
+              .published,
+          },
+          findable,
+        );
 
   /** Sets the opt-in and records the change. Returns `findableProblem`'s error, or null. */
   setFindable = (c: MockCommunity, u: MockUser, findable: boolean): string | null => {
@@ -564,9 +518,25 @@ export class MockWorld {
 
   // Cards ----------------------------------------------------------------------------------------
 
+  /**
+   * The face as anyone sees it. Owner role, alumni status, the Team IMPACT alum badge and a
+   * recruiter's company are read from the owner each time, so they never go stale.
+   */
   cardFace = (card: MockCard): CardFace => {
     const { teamId, ...face } = card.face;
-    return { ...face, team: teamId ? this.teamSummary(teamId) : null };
+    const owner = this.user(face.athleteId);
+    const ownerRole = owner?.role ?? 'athlete';
+    const company = owner?.companyId
+      ? this.companies.find((c) => c.id === owner.companyId)
+      : undefined;
+    return {
+      ...face,
+      ownerRole,
+      alumni: personIsAlumni({ role: ownerRole, classYear: face.classYear }),
+      teamImpactAlum: owner?.teamImpactAlum ?? false,
+      company: ownerRole === 'recruiter' && company ? { id: company.id, name: company.name } : null,
+      team: teamId ? this.teamSummary(teamId) : null,
+    };
   };
 
   /** On the employer portal at all: a published card, open to recruiting, of an athlete. */
@@ -614,7 +584,7 @@ export class MockWorld {
   };
 
   /** The company's latest note on an athlete, whoever wrote it, even if they've since left. */
-  private latestNote = (athleteId: string, companyId: string): RecruiterNote | null => {
+  latestNote = (athleteId: string, companyId: string): RecruiterNote | null => {
     const note = this.notes
       .filter((n) => n.athleteId === athleteId && n.companyId === companyId)
       .at(-1);
@@ -629,6 +599,7 @@ export class MockWorld {
     name: l.name,
     color: l.color,
     note: l.note,
+    filters: l.filters,
     owner: this.summaryOrNull(l.ownerId),
     athleteCount: l.entries.filter((e) => this.available(e.athleteId, u)).length,
     createdAt: l.createdAt,

@@ -22,7 +22,7 @@ import type { MockCommunity, MockUser } from '../fixtures';
 import type { MockWorld } from '../world';
 import { httpError, type Guards } from './context';
 
-/** A community the viewer may see, or 404 (also for medical ones while the switch is off). */
+/** A community the viewer may see, or 404 (removed ones, and other teams' communities). */
 export const seenCommunity = (world: MockWorld, u: MockUser, id: string) => {
   const c = world.communities.find((x) => x.id === id);
   if (!c || !world.canSeeCommunity(c, u)) throw httpError(404, 'No such community');

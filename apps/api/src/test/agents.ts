@@ -24,7 +24,7 @@ import type { TestDb } from './db';
  */
 
 export const SESSION_SECRET = 'x'.repeat(32);
-const ALL_ON: FeatureFlags = { identitySearch: true, medicalCommunities: true };
+const ALL_ON: FeatureFlags = { identitySearch: true };
 
 type App = ZodApp;
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';

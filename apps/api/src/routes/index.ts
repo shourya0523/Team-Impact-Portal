@@ -8,6 +8,7 @@ import { registerEventRoutes } from './events';
 import { registerJoinRoutes } from './join';
 import { registerListRoutes } from './lists';
 import { registerNotificationRoutes } from './notifications';
+import { registerPeopleRoutes } from './people';
 import { registerPostRoutes } from './posts';
 import { registerProfileRoutes } from './profiles';
 import { registerRecruiterRoutes } from './recruiter';
@@ -37,6 +38,7 @@ export const REAL_AREAS = {
   join: registerJoinRoutes,
   team: registerTeamRoutes,
   profiles: registerProfileRoutes,
+  people: registerPeopleRoutes,
   cards: registerCardRoutes,
   uploads: registerUploadRoutes,
   communities: registerCommunityRoutes,

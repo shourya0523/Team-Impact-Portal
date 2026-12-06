@@ -1,6 +1,6 @@
 # Team IMPACT Terms of Use
 
-> **Version:** 2026-11-draft.1
+> **Version:** 2026-12-draft.1
 > **Status:** DRAFT — NOT LEGAL ADVICE, pending Team Impact counsel. Not in force until counsel approves it and the version is marked final.
 > **Applies to:** the Team IMPACT app (iOS, Android and web) and the Team IMPACT portal.
 
@@ -10,7 +10,7 @@ Text in [square brackets] is a placeholder for Team IMPACT and its counsel to fi
 
 ## 1. Who we are
 
-Team IMPACT ("we", "us") connects children facing serious illness with college sports teams. The app keeps those teams, the children's families, Team IMPACT staff, alumni and recruiters from partner companies connected. The portal is the website recruiters and Team IMPACT staff use.
+Team IMPACT ("we", "us") connects children facing serious illness with college sports teams. The app is a social app for the whole Team IMPACT community: the teams, the children's families, alumni, supporters, Team IMPACT staff and recruiters from partner companies. The portal is the website recruiters and Team IMPACT staff use.
 
 The legal entity that runs the service is [Team IMPACT legal entity name and address].
 
@@ -20,10 +20,11 @@ The legal entity that runs the service is [Team IMPACT legal entity name and add
 
 - **Children under 13 never get an account and never sign in.** A parent or guardian can add their child to their team. The parent runs the child's profile (first name, team, photo, age and an optional short bio about their interests) and is responsible for it. A child's profile is visible only to their own team and family.
 - **Teens (13 to 17).** See section 3.
+- **Athletes, parents and members** (18 or older) sign up on their own. A member is anyone else in the Team IMPACT community: supporters, friends, volunteers and former Team IMPACT kids.
+- **You don't need a team to sign up.** Joining a team is a separate, optional step: a coach approves your request, or you scan the team's QR code or enter its join code from a coach. A team's community, roster and contact details are only for that team's members.
 - **Coaches** are added by Team IMPACT staff or by another coach on the same team.
-- **Athletes, parents and teens** join a team when a coach approves their request or when they scan the team's QR code from a coach.
 - **Recruiters** sign up with a work email at a company Team IMPACT has onboarded as a partner. They get access after verifying that email address, and Team IMPACT staff may review each sign-up first. Personal email addresses can't be used.
-- **Alumni** can sign up on their own or from a Team IMPACT invite.
+- **Alumni** are not a separate kind of account. An athlete becomes an alum once their class year is over, keeps their team and shows with an "Alum" badge. A former Team IMPACT kid can mark themselves as a Team IMPACT alum.
 
 You may not use Team IMPACT if we have suspended or removed you before, or if the law where you live doesn't allow it.
 
@@ -33,9 +34,9 @@ If you are 13 to 17 years old:
 
 - **When you sign up you confirm that a parent or legal guardian has read these terms, the Privacy Policy and the Acceptable Use Policy, and agreed to you joining Team IMPACT.** We record that confirmation, with the version of the terms, alongside your account.
 - Do not sign up if a parent or guardian has not agreed.
-- Your profile is visible only to your own team and family. It never appears in search, to recruiters, in card exports or in any community outside your team.
+- Your profile and your Impact Card are visible only to your own team and family. They never appear in search, the people directory, to recruiters, in card exports or in any community outside your team.
 - You never see athletes' contact details.
-- You can read and comment in communities you have joined, but you can post only to your team's community. You can't join medical communities.
+- You can read and comment in communities you have joined, but you can post only to your team's community.
 
 Parents and guardians: by agreeing, you accept these terms on your teen's behalf and are responsible for their use of Team IMPACT. If you did not agree, or you change your mind, contact us at [privacy contact email] and we will delete the account.
 
@@ -51,15 +52,19 @@ Parents and guardians: by agreeing, you accept these terms on your teen's behalf
 
 What you see depends on your role and your team. In short:
 
-| Member    | Can                                                                                                                                                                                                            |
-| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Athlete   | Build an Impact Card (your profile), post, comment, create events, choose which contact details families and recruiters see, turn open-to-recruiting on or off, join and create communities.                   |
-| Parent    | See your team's roster and the contact details athletes chose to share with families, run your child's profile, comment, RSVP, join and create communities. Parents can't post or create events.               |
-| Teen      | See section 3.                                                                                                                                                                                                 |
-| Coach     | Approve and remove team members, add coaches, manage team QR codes, post and create events.                                                                                                                    |
-| Recruiter | Search athletes who have a published card and have turned on open-to-recruiting, see the contact details they chose to share with recruiters, and keep lists and notes shared with colleagues at your company. |
-| Alumni    | Post, comment, create events, join and create communities, and flag yourself as mentoring or hiring so athletes can find you.                                                                                  |
-| Staff     | Run teams, companies, moderation and the Team IMPACT community.                                                                                                                                                |
+| Member    | Can                                                                                                                                                                                                                                                                                                        |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Athlete   | Build an Impact Card, post, comment, create events, choose which contact details families and recruiters see, turn open-to-recruiting on or off, join and create communities. Alumni athletes keep their team.                                                                                             |
+| Parent    | Build an Impact Card, see your team's roster and the contact details athletes chose to share with families, run your child's profile, comment, RSVP, join and create communities. Parents can't post or create events.                                                                                     |
+| Member    | Build an Impact Card, post, comment, create events, join and create communities.                                                                                                                                                                                                                           |
+| Teen      | See section 3.                                                                                                                                                                                                                                                                                             |
+| Coach     | Build an Impact Card, approve and remove team members, add coaches, manage team QR codes, post and create events.                                                                                                                                                                                          |
+| Recruiter | Build an Impact Card, search athletes who have a published card and have turned on open-to-recruiting, see the contact details they chose to share with recruiters, keep lists and notes shared with colleagues at your company, and join and read communities (recruiters can't post or comment in them). |
+| Staff     | Run teams, companies, moderation and the Team IMPACT community.                                                                                                                                                                                                                                            |
+
+Any adult except staff can also mark themselves as open to mentoring or open to hiring, so others can find them in the people directory. The people directory shows adults only, never teens or children.
+
+Your Impact Card is shown to the people who can see your profile once you publish it. Recruiters only ever see the cards of athletes (current or alumni) who have published their card and turned on open-to-recruiting.
 
 There is no in-app messaging. People reach each other through contact details the owner chose to share.
 
@@ -88,34 +93,43 @@ If you can see someone's contact details, use them only for the reason they were
 
 You can fill your card by uploading a resume. We read the fields from it automatically, but nothing read from your resume is shown to anyone until you check and confirm it. You are responsible for what your card says. See the Privacy Policy for how resumes are handled.
 
-## 10. Communities, including medical communities
+## 10. Communities
 
-Communities can be open or private. Private communities show their posts, events and members only to members, and their creator approves who joins.
+Every interest community is open: anyone with an account can join in one tap, including teens and recruiters. A community's members are listed, and the communities you belong to show on your profile and can be searched, like any other. A team's community is different: only members of that team can join it.
 
-Medical communities are for support between people with similar experiences. They are not medical advice and are not run by medical professionals. Team IMPACT does not collect health or diagnosis information. Membership of a medical community is private: it never appears on your profile, in search or to recruiters. Teens and recruiters can't join them. Team IMPACT may switch the whole medical community feature off. [Counsel question, see the cover note.]
+Some communities are in the **Care & resources** category. They are for talking about the care of children facing serious illness and finding resources. They follow exactly the same rules as every other community. They are not medical advice and are not run by medical professionals. **Joining one says nothing about anyone's health**: people join to support, learn and help. Section 11 explains how health information is handled.
 
-## 11. Safety: reporting, blocking, suspension
+## 11. Health information is shared by choice
+
+- **Team IMPACT never asks for health or diagnosis information**, about you or anyone else. No part of sign-up, your profile or your Impact Card asks for it.
+- **Joining a community, including a Care & resources community, says nothing about your health or anyone else's.**
+- **Anything you post about your own or your child's health or care is shared by your own choice.** It is visible to the members of the community you post it in. Those members can be anyone with an account who chose to join, including teens and recruiters. Think before you post, and share only what you are comfortable with all of them reading.
+- **Don't share another person's or another family's health details without their consent.** That includes their diagnosis, treatment, hospital or care.
+- **Children's profiles stay visible only to their team and family**, wherever their parent posts about their care. Post photos of a child, or tag a child, only in that child's team community (section 6).
+- Posts about health go through the same moderation as everything else. [Counsel question, see the cover note.]
+
+## 12. Safety: reporting, blocking, suspension
 
 - You can report any post, comment, event, community or profile, and you can block anyone. A blocked person can't see or reply to your content.
 - Team IMPACT reviews reports and may warn, remove content, suspend or remove accounts, or suspend a recruiter's company.
 - We may act without notice to protect children, members or the service.
 
-## 12. Deleting your account
+## 13. Deleting your account
 
 You can delete your account at any time in the app. It is hidden from everyone straight away and its data is erased after 30 days, including from backups once their retention period has passed. Details are in the Privacy Policy. A parent deleting their account also removes the profiles of children they run.
 
-## 13. Changes to these terms
+## 14. Changes to these terms
 
 When we change any of these three documents we give the set a new version number. We will tell you about important changes and ask you to accept the new version before you keep using Team IMPACT. We keep a record of each version you accepted.
 
-## 14. Disclaimers and liability
+## 15. Disclaimers and liability
 
 [Counsel to draft: service provided "as is", no guarantee of recruiting outcomes, limitation of liability, indemnity, and any consumer-law carve-outs that apply.]
 
-## 15. Law and disputes
+## 16. Law and disputes
 
 [Counsel to draft: governing law, venue and dispute process.]
 
-## 16. Contact
+## 17. Contact
 
 Questions about these terms: [legal contact email]. Team requests and app help: appdev@teamimpact.org.

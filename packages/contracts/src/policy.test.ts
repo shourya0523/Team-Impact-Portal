@@ -21,6 +21,7 @@ const card = (over: Partial<CardFacts> = {}): CardFacts => ({
   athleteId: 'jordan',
   ownerRole: 'athlete',
   teamId: 't1',
+  ownerTeamIds: ['t1'],
   published: true,
   openToRecruiting: true,
   ownerSuspended: false,
@@ -31,11 +32,9 @@ const card = (over: Partial<CardFacts> = {}): CardFacts => ({
 const community = (over: Partial<CommunityFacts>): CommunityFacts => ({
   kind: 'interest',
   official: false,
-  private: false,
   moderation: 'approved',
   createdById: 'someone',
   isMember: false,
-  medicalEnabled: true,
   ...over,
 });
 
@@ -71,7 +70,7 @@ describe('child profiles', () => {
 
 describe('teen profiles', () => {
   const teen = { id: 'teen', teamIds: ['t1'], blocked: false };
-  const asPerson = { ...teen, role: 'teen' as const, card: null, sharesOpenCommunity: true };
+  const asPerson = { ...teen, role: 'teen' as const, card: null };
 
   it('are readable by the teen and their team only', () => {
     expect(can(actor('teen'), 'teen.read', teen)).toBe(true);
@@ -80,8 +79,63 @@ describe('teen profiles', () => {
     expect(can(actor('recruiter', ['t1']), 'teen.read', teen)).toBe(false);
   });
 
-  it('are not opened up by shared communities or alumni rules', () => {
+  it('are not opened up by open communities: only their own team', () => {
     expect(can(actor('athlete', ['t2']), 'person.read', asPerson)).toBe(false);
+    expect(can(actor('member'), 'person.read', asPerson)).toBe(false);
+    expect(can(actor('athlete', ['t1']), 'person.read', asPerson)).toBe(true);
+  });
+
+  it('have cards only their own team (and staff, and themselves) can read', () => {
+    const teenCard = card({ athleteId: 'teen', ownerRole: 'teen', openToRecruiting: false });
+    expect(can(actor('athlete', ['t1']), 'card.read', teenCard)).toBe(true);
+    expect(can(actor('teen', [], 'teen'), 'card.read', { ...teenCard, published: false })).toBe(
+      true,
+    );
+    expect(can(actor('staff'), 'card.read', teenCard)).toBe(true);
+    for (const a of [actor('athlete', ['t2']), actor('member'), actor('parent'), actor('coach')]) {
+      expect(can(a, 'card.read', teenCard), a.role).toBe(false);
+    }
+    expect(can(actor('recruiter'), 'card.read', { ...teenCard, openToRecruiting: true })).toBe(
+      false,
+    );
+    expect(can(actor('athlete', ['t1']), 'card.read', { ...teenCard, blocked: true })).toBe(false);
+  });
+});
+
+describe('adult profiles and cards', () => {
+  const adult = (role: Role) => ({ id: 'x', role, teamIds: ['t9'], card: null, blocked: false });
+
+  it('any signed-in non-recruiter reads any adult, whatever team they are on', () => {
+    for (const role of ['athlete', 'coach', 'parent', 'member'] as const) {
+      for (const viewer of ['athlete', 'parent', 'member', 'coach', 'teen'] as const) {
+        expect(can(actor(viewer), 'person.read', adult(role)), `${viewer}->${role}`).toBe(true);
+      }
+      expect(can(actor('member'), 'person.read', { ...adult(role), blocked: true })).toBe(false);
+    }
+  });
+
+  it('recruiters stay closed to non-recruiters', () => {
+    expect(can(actor('member'), 'person.read', adult('recruiter'))).toBe(false);
+  });
+
+  it('a published card is read by anyone who may read its owner', () => {
+    const memberCard = card({
+      athleteId: 'm',
+      ownerRole: 'member',
+      teamId: null,
+      ownerTeamIds: [],
+    });
+    expect(can(actor('athlete'), 'card.read', memberCard)).toBe(true);
+    expect(can(actor('teen'), 'card.read', memberCard)).toBe(true);
+    expect(can(actor('athlete'), 'card.read', { ...memberCard, published: false })).toBe(false);
+    expect(can(actor('athlete'), 'card.read', { ...memberCard, blocked: true })).toBe(false);
+    expect(can(actor('athlete', ['t2']), 'card.read', card())).toBe(true);
+  });
+
+  it('recruiters only ever get cards of athletes on the employer portal', () => {
+    for (const ownerRole of ['member', 'parent', 'coach', 'recruiter', 'teen'] as const) {
+      expect(can(actor('recruiter'), 'card.read', card({ ownerRole })), ownerRole).toBe(false);
+    }
   });
 });
 
@@ -91,8 +145,9 @@ describe('contacts', () => {
     expect(can(actor('teen', ['t1']), 'card.contacts', card())).toBe(false);
   });
 
-  it('approved parents on the team get the family set', () => {
+  it('approved parents on the team get the family set; other parents only the face', () => {
     expect(contactAudience(actor('parent', ['t1']), card())).toBe('families');
+    expect(can(actor('parent', ['t2']), 'card.read', card())).toBe(true);
     expect(contactAudience(actor('parent', ['t2']), card())).toBe('none');
   });
 
@@ -151,7 +206,6 @@ describe('recruiters', () => {
       id: 'jordan',
       role: 'athlete' as const,
       teamIds: [],
-      sharesOpenCommunity: false,
       blocked: false,
     };
     expect(can(r, 'person.read', { ...person, card: card() })).toBe(true);
@@ -167,38 +221,43 @@ describe('recruiters', () => {
       role: 'recruiter' as const,
       teamIds: [],
       card: null,
-      sharesOpenCommunity: false,
       blocked: false,
     };
     expect(can(r, 'person.read', { ...other, companyId: 'acme' })).toBe(true);
     expect(can(r, 'person.read', { ...other, companyId: 'globex' })).toBe(false);
   });
 
-  it('read official communities and Team Impact, join nothing, list no members', () => {
+  it('read official communities and Team Impact, join interest ones, list no members', () => {
     expect(can(r, 'community.read', community({ official: true }))).toBe(true);
     expect(can(r, 'community.read', community({ kind: 'team_impact' }))).toBe(true);
-    expect(can(r, 'community.see', community({ official: false }))).toBe(false);
-    expect(can(r, 'community.join', { kind: 'interest' })).toBe(false);
-    expect(membersDenial(r, community({ official: true }))).toBe('recruiter');
+    expect(can(r, 'community.see', community({ official: false }))).toBe(true);
+    expect(can(r, 'community.read', community({ official: false }))).toBe(false);
+    expect(can(r, 'community.read', community({ official: false, isMember: true }))).toBe(true);
+    expect(can(r, 'community.join', { kind: 'interest' })).toBe(true);
+    expect(can(r, 'community.join', { kind: 'team_impact' })).toBe(false);
+    expect(can(r, 'community.join', { kind: 'team' })).toBe(false);
+    expect(can(r, 'community.create', { kind: 'interest' })).toBe(false);
+    expect(membersDenial(r, community({ official: true, isMember: true }))).toBe('recruiter');
   });
 });
 
 describe('communities', () => {
-  it('medical: hidden by the switch, never for teens or recruiters, members never listed', () => {
-    const med = community({ kind: 'medical', isMember: true });
-    expect(can(actor('athlete'), 'community.see', med)).toBe(true);
-    expect(can(actor('athlete'), 'community.see', { ...med, medicalEnabled: false })).toBe(false);
-    expect(can(actor('teen'), 'community.see', med)).toBe(false);
-    expect(can(actor('teen'), 'community.join', { kind: 'medical' })).toBe(false);
-    expect(can(actor('recruiter'), 'community.see', med)).toBe(false);
-    expect(membersDenial(actor('athlete'), med)).toBe('medical');
+  it('are all open: anyone sees and joins an interest community, teens included', () => {
+    const open = community({});
+    for (const role of ['athlete', 'parent', 'teen', 'member', 'coach', 'recruiter'] as const) {
+      expect(can(actor(role), 'community.see', open), role).toBe(true);
+      expect(can(actor(role), 'community.join', { kind: 'interest' }), role).toBe(true);
+    }
+    expect(can(actor('athlete'), 'community.read', open)).toBe(false);
+    expect(membersDenial(actor('athlete'), open)).toBe('not_member');
+    expect(can(actor('athlete'), 'community.members', { ...open, isMember: true })).toBe(true);
   });
 
-  it('private: posts and members for members only', () => {
-    const priv = community({ private: true });
-    expect(can(actor('athlete'), 'community.read', priv)).toBe(false);
-    expect(membersDenial(actor('athlete'), priv)).toBe('private');
-    expect(can(actor('athlete'), 'community.members', { ...priv, isMember: true })).toBe(true);
+  it('team communities stay for the team', () => {
+    const team = community({ kind: 'team' });
+    expect(can(actor('athlete'), 'community.see', team)).toBe(false);
+    expect(can(actor('athlete'), 'community.see', { ...team, isMember: true })).toBe(true);
+    expect(can(actor('athlete'), 'community.join', { kind: 'team' })).toBe(false);
   });
 
   it('pending ones are seen only by their creator and staff', () => {
@@ -208,19 +267,13 @@ describe('communities', () => {
     expect(can(actor('staff'), 'community.see', pending)).toBe(true);
   });
 
-  it('creating follows the role, and medical needs its switch on', () => {
-    const create = (role: Role, kind: 'interest' | 'medical', medicalEnabled = true) =>
-      can(actor(role), 'community.create', { kind, medicalEnabled });
-    expect(create('athlete', 'interest')).toBe(true);
-    expect(create('athlete', 'medical')).toBe(true);
-    expect(create('athlete', 'medical', false)).toBe(false);
-    expect(create('athlete', 'interest', false)).toBe(true);
-    expect(create('parent', 'medical')).toBe(true);
-    expect(create('parent', 'medical', false)).toBe(false);
-    expect(create('parent', 'interest')).toBe(false);
-    for (const role of ['teen', 'recruiter'] as const) {
-      expect(create(role, 'interest'), role).toBe(false);
-      expect(create(role, 'medical'), role).toBe(false);
+  it('creating follows the role', () => {
+    const create = (role: Role) => can(actor(role), 'community.create', { kind: 'interest' });
+    for (const role of ['athlete', 'coach', 'member', 'staff'] as const) {
+      expect(create(role), role).toBe(true);
+    }
+    for (const role of ['parent', 'teen', 'recruiter'] as const) {
+      expect(create(role), role).toBe(false);
     }
   });
 

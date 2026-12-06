@@ -32,7 +32,7 @@ describe('shareContact', () => {
 describe('checkPublish', () => {
   it('needs the required fields', () => {
     const res = checkPublish('athlete', { firstName: 'Ava', lastName: 'Cole', skills: [] }, {});
-    expect(res).toEqual({ error: 'Check classYear before publishing.' });
+    expect(res).toEqual({ error: 'Add your class year.' });
   });
 
   it('lets the draft override the live card', () => {
@@ -45,17 +45,26 @@ describe('checkPublish', () => {
     expect('error' in res && res.error).toMatch(/health details/);
   });
 
-  it('holds a current athlete’s class year to the range, but not an alum’s', () => {
-    expect(checkPublish('athlete', BASE, { classYear: 2015 })).toMatchObject({
-      error: expect.stringContaining('Class year should be between'),
+  it('takes an alum’s past class year, but nothing more than six years ahead', () => {
+    expect(checkPublish('athlete', BASE, { classYear: 2015 })).toHaveProperty('data');
+    const ahead = new Date().getFullYear() + 7;
+    expect(checkPublish('athlete', BASE, { classYear: ahead })).toMatchObject({
+      error: expect.stringContaining('or earlier'),
     });
-    expect(checkPublish('alumni_athlete', BASE, { classYear: 2015 })).toHaveProperty('data');
   });
 
-  it('is for athletes only', () => {
-    for (const role of ['teen', 'parent', 'coach', 'recruiter'] as const) {
-      expect(checkPublish(role, BASE, {})).toEqual({ error: 'Only athletes have an Impact Card.' });
+  it('needs a class year and major from athletes only', () => {
+    const names = { firstName: 'Ana', lastName: 'Ruiz', skills: [] };
+    expect(checkPublish('athlete', names, {})).toEqual({ error: 'Add your class year.' });
+    for (const role of ['teen', 'parent', 'coach', 'recruiter', 'member'] as const) {
+      expect(checkPublish(role, names, { story: 'Here for the team.' }), role).toHaveProperty(
+        'data',
+      );
     }
+  });
+
+  it('is for every account but staff', () => {
+    expect(checkPublish('staff', BASE, {})).toEqual({ error: 'Staff don’t have an Impact Card.' });
   });
 
   it('keeps at most three experience entries', () => {
@@ -83,8 +92,13 @@ describe('settingsChangeProblem', () => {
     expect(settingsChangeProblem({ ...ok, role: 'parent', openToRecruiting: false })).toMatchObject(
       { status: 403, error: 'Only athletes can be open to recruiting' },
     );
-    expect(settingsChangeProblem({ ...ok, role: 'coach', touchesCard: true })).toMatchObject({
+    expect(settingsChangeProblem({ ...ok, role: 'staff', touchesCard: true })).toMatchObject({
       status: 403,
+    });
+    expect(settingsChangeProblem({ ...ok, role: 'coach', touchesCard: true })).toBeNull();
+    expect(settingsChangeProblem({ ...ok, role: 'member', searchableCount: 1 })).toMatchObject({
+      status: 403,
+      error: 'Only athletes can be found by recruiters',
     });
   });
   it('needs a card, and a published one for recruiting', () => {
@@ -114,7 +128,8 @@ describe('recruitingReason', () => {
     expect(recruitingReason('teen', true)).toBe('Teens can’t be open to recruiting.');
     expect(recruitingReason('parent', true)).toBe('Only athletes can be open to recruiting.');
     expect(recruitingReason('athlete', false)).toBe('Publish your Impact Card first.');
-    expect(recruitingReason('alumni_athlete', true)).toBeNull();
+    expect(recruitingReason('athlete', true)).toBeNull();
+    expect(recruitingReason('member', true)).toBe('Only athletes can be open to recruiting.');
   });
 });
 
@@ -134,9 +149,8 @@ describe('findableProblem', () => {
     expect(findableProblem(facts, true)).toBeNull();
     expect(findableProblem({ ...facts, cardPublished: false }, false)).toBeNull();
   });
-  it('never allows medical, team or unofficial communities', () => {
+  it('never allows team or unofficial communities', () => {
     for (const community of [
-      { kind: 'medical' as const, official: false },
       { kind: 'team' as const, official: false },
       { kind: 'team_impact' as const, official: false },
       { kind: 'interest' as const, official: false },
@@ -167,18 +181,15 @@ describe('profileCommunities', () => {
     id: 'c',
     name: 'C',
     kind: 'interest' as const,
-    private: false,
     approved: true,
     viewerCanSee: true,
     ownerIsMember: true,
     ...over,
   });
-  it('lists team and open interest communities, never medical, private or Team Impact’s', () => {
+  it('lists team and interest communities (care & resources too), never Team Impact’s', () => {
     const all = [
       c({ id: 'team', kind: 'team' }),
       c({ id: 'open' }),
-      c({ id: 'medical', kind: 'medical' }),
-      c({ id: 'private', private: true }),
       c({ id: 'ti', kind: 'team_impact' }),
       c({ id: 'pending', approved: false }),
       c({ id: 'hidden', viewerCanSee: false }),
@@ -195,7 +206,7 @@ describe('visibleTeamIds and profileContact', () => {
   const parent = { id: 'p', role: 'parent' as const, teamIds: ['t1'] };
   it('shows a parent’s team only to people on it, themselves and staff', () => {
     expect(visibleTeamIds(parent, { id: 'a', role: 'athlete', teamIds: ['t1'] })).toEqual(['t1']);
-    expect(visibleTeamIds(parent, { id: 'x', role: 'alumni_athlete', teamIds: [] })).toEqual([]);
+    expect(visibleTeamIds(parent, { id: 'x', role: 'member', teamIds: [] })).toEqual([]);
     expect(visibleTeamIds(parent, { id: 's', role: 'staff', teamIds: [] })).toEqual(['t1']);
     expect(visibleTeamIds(parent, { id: 'p', role: 'parent', teamIds: ['t1'] })).toEqual(['t1']);
   });
@@ -227,14 +238,14 @@ describe('resume text', () => {
     expect(fields.experience).toHaveLength(3);
   });
 
-  it('leaves out a class year the athlete couldn’t save', () => {
+  it('leaves out a class year the athlete couldn’t save, and keeps an alum’s', () => {
     const base = {
       id: 'x',
       status: 'unconfirmed' as const,
       fileName: 'r.pdf',
       failed: false,
       failReason: null,
-      fields: { classYear: 2015, major: 'Economics' },
+      fields: { classYear: thisYear + 10, major: 'Economics' },
       needsReview: ['classYear', 'major'] as ('classYear' | 'major')[],
       check: ['classYear'] as 'classYear'[],
       checkEntries: [],
@@ -244,6 +255,7 @@ describe('resume text', () => {
     expect(athlete.fields).toEqual({ major: 'Economics' });
     expect(athlete.needsReview).toEqual(['major']);
     expect(athlete.check).toEqual([]);
-    expect(withoutBadClassYear(base, 'alumni_athlete')).toBe(base);
+    const alum = { ...base, fields: { classYear: 2015, major: 'Economics' } };
+    expect(withoutBadClassYear(alum, 'athlete')).toBe(alum);
   });
 });

@@ -42,8 +42,9 @@ themselves are in `signup-rules.ts`:
 
 - Under 13: refused, nothing stored. Children exist only as a profile their parent runs.
 - 13 to 17: `accountType: 'teen'` only, with `parentAgreed: true`. 18 and over can't be teens.
-- Anyone signs up as athlete, parent, teen, alumni or recruiter. Never staff or coach: coaches
-  come in by invite (TI-149), staff are created by the server.
+- Anyone signs up as athlete, parent, teen, member or recruiter, and sign-up never needs a team
+  (docs/open-community.md). Never staff or coach: coaches come in by invite (TI-149), staff are
+  created by the server. Alumni is not a role: it is derived from an athlete's class year.
 - Recruiters: an adult on a work email whose domain (or a parent domain) staff registered for an
   active company. The account is linked to that company (`users.org_id`).
 - Consent: `terms` (and `parent_agreed` for teens) go into `consent_records` with the terms version.

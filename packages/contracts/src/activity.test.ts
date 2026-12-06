@@ -25,8 +25,7 @@ const official: Community = {
   ...base,
   kind: 'interest',
   official: true,
-  private: false,
-  myJoinRequest: null,
+  category: 'general',
   createdBy: { id: ID, firstName: 'A', lastName: 'B', role: 'athlete', avatarUrl: null },
   myMembership: null,
 };
@@ -54,9 +53,8 @@ describe('posting permissions (PRD §5)', () => {
       ...base,
       kind: 'interest',
       official: false,
-      private: false,
-      myJoinRequest: null,
-      createdBy: official.createdBy,
+      category: 'care_resources',
+      createdBy: (official as Extract<Community, { kind: 'interest' }>).createdBy,
       moderation: 'in_review',
       myMembership: { ...joined, recruiterSearchOptIn: false },
     };

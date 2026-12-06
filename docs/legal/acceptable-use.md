@@ -1,6 +1,6 @@
 # Team IMPACT Acceptable Use Policy
 
-> **Version:** 2026-11-draft.1
+> **Version:** 2026-12-draft.1
 > **Status:** DRAFT — NOT LEGAL ADVICE, pending Team Impact counsel. Not in force until counsel approves it and the version is marked final.
 > **Applies to:** everyone using the Team IMPACT app or portal.
 
@@ -31,7 +31,7 @@ Athletes choose which contact details families and recruiters see. If you can se
 Don't:
 
 - pretend to be someone else, or another organisation;
-- sign up as a coach, recruiter, parent or alumnus when you aren't one, or use someone else's work email;
+- sign up as a coach, recruiter, parent or athlete when you aren't one, claim to be a Team IMPACT alum when you aren't, or use someone else's work email;
 - make a profile for someone else (a parent running their own child's profile is the one exception);
 - misrepresent your relationship with a child, a team or Team IMPACT.
 
@@ -41,14 +41,19 @@ Don't:
 - Never ask a child or teen for their contact details, to meet up, or to move to another app.
 - Don't share anything about a child outside the app without their parent's agreement.
 
-## Keep health information private
+## Respect health information
 
-Medical communities are for support. Don't share someone else's diagnosis or medical details, and think carefully before sharing your own. Never use anyone's membership of a medical community against them.
+Care & resources communities are for discussing care and finding resources. Joining one says nothing about anyone's health.
+
+- Don't share another person's or family's diagnosis, treatment or care details without their consent.
+- What you share about your own or your child's health is your choice, and every member of that community can read it, including teens and recruiters. Think before you post.
+- Never assume someone's health from the communities they join, and never use what someone shared, or their membership of a community, against them.
 
 ## Recruiters
 
 - Recruit only for your own company, and only while you work there.
 - Never use identity search, or anything else, to exclude or treat anyone differently because of who they are. Every identity search is logged and reviewed.
+- Never use anything you read in a community about someone's or their family's health, or which communities they joined, in a recruiting decision.
 - Don't scrape, export or automate access to the portal.
 
 ## Don't misuse the service

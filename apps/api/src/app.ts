@@ -86,8 +86,8 @@ declare module 'fastify' {
   }
 }
 
-/** Identity search and medical communities ship on for the pilot (PRD §7, §5). */
-const DEFAULT_FLAGS: Flags = { identitySearch: true, medicalCommunities: true };
+/** Identity search ships on for the pilot (PRD §7). */
+const DEFAULT_FLAGS: Flags = { identitySearch: true };
 
 export const buildApp = async ({
   sessionSecret,

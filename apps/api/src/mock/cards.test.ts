@@ -223,19 +223,24 @@ describeBackends(['cards'], 'cards: unpublish', (h) => {
   );
 
   h.itNeeds(['recruiter'])(
-    'is for card holders only; children and teens never get a card',
+    'is for every account but staff; children never get one, and teens’ stay with their team',
     async () => {
       const w = await worldOf(h);
       const athlete = await w.as('athlete', true);
       expect((await athlete.post('/cards/me/unpublish')).status).toBe(400);
-      for (const role of ['teen', 'parent', 'coach', 'recruiter'] as const) {
+      const staff = await w.as('staff');
+      expect((await staff.post('/cards/me/unpublish')).status).toBe(403);
+      expect((await staff.put('/cards/me', { story: 'Hi' })).status).toBe(403);
+      expect((await staff.post('/cards/me/publish')).status).toBe(403);
+      for (const role of ['teen', 'coach', 'recruiter', 'member'] as const) {
         const u = await w.as(role);
-        expect((await u.post('/cards/me/unpublish')).status, role).toBe(403);
-        expect((await u.put('/cards/me', { experience: [entry('Intern')] })).status, role).toBe(
-          403,
-        );
-        expect((await u.post('/cards/me/publish')).status, role).toBe(403);
+        expect((await u.put('/cards/me', { story: 'Here for the team.' })).status, role).toBe(200);
+        expect((await u.post('/cards/me/publish')).status, role).toBe(200);
+        expect((await u.get('/cards/me')).body.card.ownerRole, role).toBe(role);
       }
+      // A teen's card never leaves the team: no export, and recruiters never read it.
+      const teen = await w.as('teen');
+      expect((await teen.post('/cards/me/export')).status).toBe(403);
       const recruiter = await w.as('recruiter');
       expect((await recruiter.get(`/cards/${MATEO}`)).status).toBe(404);
       expect((await recruiter.get(`/cards/${USERS.noah.id}`)).status).toBe(404);
@@ -285,7 +290,7 @@ describeBackends(['cards'], 'cards: per season', (h) => {
   h.itMockOnly(
     'publishing a card from an earlier season saves this season’s card and keeps the old one',
     () => {
-      const w = new MockWorld({ identitySearch: true, medicalCommunities: true });
+      const w = new MockWorld({ identitySearch: true });
       const jordan = w.user(USERS.jordan.id)!;
       const card = w.cards.find((c) => c.face.athleteId === jordan.id)!;
       const lastSeasonId = card.face.id;
@@ -305,18 +310,17 @@ describeBackends(['cards'], 'cards: per season', (h) => {
 });
 
 describeBackends(['cards'], 'cards: class year (smoke test B7)', (h) => {
-  it('limits current athletes to this year through six ahead, but not alumni', async () => {
+  it('takes an alum’s past class year, but nothing more than six years ahead', async () => {
     const w = await worldOf(h);
     const thisYear = new Date().getFullYear();
     const jordan = await w.as('athlete');
-    expect((await jordan.put('/cards/me', { classYear: 1999 })).status).toBe(400);
     expect((await jordan.put('/cards/me', { classYear: thisYear + 7 })).status).toBe(400);
     expect((await jordan.put('/cards/me', { classYear: thisYear + 6 })).status).toBe(200);
-    const alum = await w.as('alumni_athlete');
-    expect((await alum.put('/cards/me', { classYear: 1999 })).status).toBe(200);
+    // Alumni are athletes whose class year is over: any past year is theirs.
+    expect((await jordan.put('/cards/me', { classYear: 1999 })).status).toBe(200);
   });
 
-  it('holds a resume’s class year to the same range, from reading to publishing', async () => {
+  it('holds a resume’s class year to the same rule, from reading to publishing', async () => {
     const w = await worldOf(h);
     const thisYear = new Date().getFullYear();
     const jordan = await w.as('athlete');
@@ -328,44 +332,34 @@ describeBackends(['cards'], 'cards: class year (smoke test B7)', (h) => {
         text: `Major: Economics\nClass year: ${classYear}`,
       });
 
-    // An old graduation year is left out of the reading, not offered and then refused.
-    const old = await read(2015);
-    expect(old.status).toBe(200);
-    expect(old.body.fields).not.toHaveProperty('classYear');
-    expect(old.body.needsReview).not.toContain('classYear');
-    expect(old.body.fields.major).toBe('Economics');
+    // A year too far ahead is left out of the reading, not offered and then refused.
+    const ahead = await read(thisYear + 10);
+    expect(ahead.status).toBe(200);
+    expect(ahead.body.fields).not.toHaveProperty('classYear');
+    expect(ahead.body.needsReview).not.toContain('classYear');
+    expect(ahead.body.fields.major).toBe('Economics');
 
-    // A year in range is offered as usual.
-    const fine = await read(thisYear + 1);
-    expect(fine.body.fields.classYear).toBe(thisYear + 1);
+    // A past (alum's) year is kept.
+    const old = await read(2015);
+    expect(old.body.fields.classYear).toBe(2015);
 
     // And a year typed over on the review screen is checked on confirm.
     const confirm = await jordan.post('/cards/me/resume/confirm', {
-      draftId: fine.body.id,
-      fields: { classYear: 2015 },
+      draftId: old.body.id,
+      fields: { classYear: thisYear + 10 },
     });
     expect(confirm.status).toBe(400);
-    expect(confirm.text).toContain('Class year should be between');
-
-    // An alum's resume keeps its year.
-    const alum = await w.as('alumni_athlete');
-    const theirs = await alum.post('/cards/me/resume', {
-      fileName: 'resume.pdf',
-      mimeType: 'application/pdf',
-      sizeBytes: 20_000,
-      text: 'Class year: 2015',
-    });
-    expect(theirs.body.fields.classYear).toBe(2015);
+    expect(confirm.text).toContain('or earlier');
   });
 
   h.itMockOnly(
     'won’t publish a class year out of range that reached the draft some other way',
     () => {
-      const w = new MockWorld({ identitySearch: true, medicalCommunities: true });
+      const w = new MockWorld({ identitySearch: true });
       const jordan = w.user(USERS.jordan.id)!;
+      w.profiles.drafts.set(jordan.id, { classYear: new Date().getFullYear() + 10 });
+      expect(publishCard(w, jordan, new Date().toISOString())).toMatch(/or earlier/);
       w.profiles.drafts.set(jordan.id, { classYear: 2015 });
-      expect(publishCard(w, jordan, new Date().toISOString())).toMatch(/Class year should be/);
-      w.profiles.drafts.set(jordan.id, { classYear: new Date().getFullYear() + 1 });
       expect(publishCard(w, jordan, new Date().toISOString())).toBeNull();
     },
   );

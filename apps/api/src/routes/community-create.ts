@@ -3,7 +3,7 @@ import { Community, consentFlags, CreateCommunityRequest, IdParams } from '@team
 import { BLOCKED_MESSAGE, screenNew, settleScreen, statusOf } from '../community/publish';
 import { ctxFor, loadCommunities, seenCommunity, shapeCommunity } from '../community/rows';
 import type { Db } from '../db/client';
-import { communities, communityJoinRequests, consentRecords, memberships } from '../db/schema';
+import { communities, consentRecords, memberships } from '../db/schema';
 import { createRefusal, leaveProblem } from '../policy';
 import type { ZodApp } from '../zod';
 import { httpError } from './context';
@@ -18,10 +18,11 @@ const isUniqueViolation = (e: unknown): boolean => {
 };
 
 /**
- * Names are unique per kind, ignoring case; held names count, removed ones don't. The database's
- * `communities_kind_name_key` index says the same (migration 0009), so a race still ends in 409.
+ * Names are unique per kind (across both interest categories), ignoring case; held names count,
+ * removed ones don't. The database's `communities_kind_name_key` index says the same (migrations
+ * 0009, 0015), so a race still ends in 409.
  */
-const nameTaken = async (db: Db, kind: 'interest' | 'medical', name: string) => {
+const nameTaken = async (db: Db, kind: 'interest', name: string) => {
   const [hit] = await db
     .select({ id: communities.id })
     .from(communities)
@@ -37,7 +38,8 @@ const nameTaken = async (db: Db, kind: 'interest' | 'medical', name: string) => 
 };
 
 /**
- * Real routes for creating and leaving communities (migration phase 4, docs/real-api-migration.md).
+ * Real routes for creating (interest, general or care & resources, always open) and leaving
+ * communities (migration phase 4, docs/real-api-migration.md).
  * Twin of `src/mock/routes/community-create.ts`: same paths, contracts, status codes and messages.
  */
 export const registerCommunityCreateRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
@@ -48,9 +50,8 @@ export const registerCommunityCreateRoutes = (app: ZodApp, deps: RealRouteDeps):
     { schema: { body: CreateCommunityRequest, response: { 201: Community } } },
     async (request, reply) => {
       const ctx = await ctxFor(db, await guards.viewer(request), flags);
-      const { kind, name, about } = request.body;
-      // With the medical switch off the kind doesn't exist anywhere (PRD §11): a 400, not a 403.
-      const refused = createRefusal(ctx.actor, kind, flags.medicalCommunities);
+      const { kind, category, name, about } = request.body;
+      const refused = createRefusal(ctx.actor, kind);
       if (refused) throw httpError(refused.status, refused.message);
       // Checked before screening, so a taken name isn't sent out, and again after it: another
       // request may have taken the name while this one waited on the screen.
@@ -68,7 +69,7 @@ export const registerCommunityCreateRoutes = (app: ZodApp, deps: RealRouteDeps):
               kind,
               name,
               about,
-              private: request.body.private,
+              category,
               official: false,
               status: statusOf(verdict),
               createdBy: ctx.viewer.id,
@@ -120,15 +121,6 @@ export const registerCommunityCreateRoutes = (app: ZodApp, deps: RealRouteDeps):
         await tx
           .delete(memberships)
           .where(and(eq(memberships.userId, ctx.viewer.id), eq(memberships.communityId, s.row.id)));
-        await tx
-          .delete(communityJoinRequests)
-          .where(
-            and(
-              eq(communityJoinRequests.userId, ctx.viewer.id),
-              eq(communityJoinRequests.communityId, s.row.id),
-              eq(communityJoinRequests.status, 'pending'),
-            ),
-          );
       });
       return shapeCommunity(ctx, await seenCommunity(ctx, s.row.id));
     },

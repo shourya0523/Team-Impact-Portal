@@ -23,6 +23,7 @@ import {
   TeamQrCode,
   TeamRoster,
   UpdateTeamRequest,
+  isAlumni,
 } from '@team-impact/contracts';
 import type { Db } from '../db/client';
 import {
@@ -212,6 +213,7 @@ export const registerTeamRoutes = (
               firstName: users.firstName,
               lastName: users.lastName,
               userType: users.userType,
+              gradYear: users.gradYear,
               image: users.image,
               email: users.email,
               phone: users.phone,
@@ -253,6 +255,8 @@ export const registerTeamRoutes = (
           joinedVia: joinedVia(m.source),
           joinedAt: m.joinedAt.toISOString(),
           addedBy: (m.addedBy && adders.get(m.addedBy)) || null,
+          // Graduates keep their team membership and show as alumni (open community §4).
+          alumni: u.userType === 'athlete' && u.gradYear !== null && isAlumni(u.gradYear),
         };
         return [{ u, member }];
       })
@@ -348,6 +352,7 @@ export const registerTeamRoutes = (
           openToRecruiting: false,
           ownerSuspended: a.status !== 'active',
           blocked: isBlocked,
+          ownerTeamIds: [teamId],
         };
         const channels = new Set(
           contactAudience(actor, facts) === 'families'

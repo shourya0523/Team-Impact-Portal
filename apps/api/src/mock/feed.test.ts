@@ -165,8 +165,7 @@ describe('feed: cursors that aren’t ours', () => {
 describe('feed: heuristic score', () => {
   const PARAMS: HeuristicParams = { halfLifeHours: 24, commentWeight: 2, damping: 'log' };
   const noComments = () => 0;
-  const PRIVATE = COMMUNITIES.find((c) => c.kind === 'interest' && c.private)!;
-  const MEDICAL = COMMUNITIES.find((c) => c.kind === 'medical')!;
+  const TEAM_IMPACT = COMMUNITIES.find((c) => c.kind === 'team_impact')!;
   const hoursBefore = (hours: number) =>
     new Date(Date.parse(NOW) - hours * 3_600_000).toISOString();
   const at = (hours: number, likeCount = 0) => ({
@@ -205,18 +204,12 @@ describe('feed: heuristic score', () => {
     expect(score(at(0, 9), { ...PARAMS, damping: 'sqrt' })).toBe(4);
   });
 
-  it('multiplies by the community’s weight, and the private weight on top', () => {
-    const params = {
-      ...PARAMS,
-      communityWeight: { interest: 2, medical: 3 },
-      privateWeight: 1.5,
-    };
+  it('multiplies by the community’s weight', () => {
+    const params = { ...PARAMS, communityWeight: { interest: 2, team_impact: 3 } };
     const p = at(0, 4);
     const base = score(p);
     expect(score(p, params)).toBeCloseTo(base * 2, 10);
-    // The fixture medical community is private too, so both weights apply.
-    expect(score(p, params, noComments, MEDICAL)).toBeCloseTo(base * 3 * 1.5, 10);
-    expect(score(p, params, noComments, PRIVATE)).toBeCloseTo(base * 2 * 1.5, 10);
+    expect(score(p, params, noComments, TEAM_IMPACT)).toBeCloseTo(base * 3, 10);
   });
 
   it('treats a post made after `asOf` as brand new, not from the future', () => {

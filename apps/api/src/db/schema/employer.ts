@@ -1,14 +1,5 @@
 import { sql } from 'drizzle-orm';
-import {
-  boolean,
-  index,
-  jsonb,
-  pgTable,
-  text,
-  unique,
-  uniqueIndex,
-  uuid,
-} from 'drizzle-orm/pg-core';
+import { index, jsonb, pgTable, text, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { at, createdAt, id } from './columns';
 import { orgStatus, orgTier, shortlistEntryStatus } from './enums';
 import { users } from './identity';
@@ -53,7 +44,11 @@ export const savedSearches = pgTable(
   ],
 );
 
-/** Lists shared across a company. `is_default` is where mobile quick-review swipes land. */
+/**
+ * Lists shared across a company: each is a screening pipeline (open community §6). `filter_json`
+ * holds the list's recruiter search filters (contracts `RecruiterSearchFilters`); its quick-review
+ * deck shows only cards matching them.
+ */
 export const shortlists = pgTable(
   'shortlists',
   {
@@ -63,7 +58,7 @@ export const shortlists = pgTable(
       .references(() => orgs.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
-    isDefault: boolean('is_default').notNull().default(false),
+    filterJson: jsonb('filter_json').$type<Record<string, unknown>>().notNull().default({}),
     // Contracts `RecruiterList`: a hex colour and what the list is for. Null colour: the route's
     // default.
     color: text('color'),
@@ -102,6 +97,33 @@ export const shortlistEntries = pgTable(
     unique('shortlist_entries_list_athlete_key').on(t.shortlistId, t.athleteId),
     index('shortlist_entries_athlete_id_idx').on(t.athleteId),
     index('shortlist_entries_added_by_idx').on(t.addedBy),
+  ],
+);
+
+/**
+ * Athletes a recruiter passed in a list's quick-review deck (open community §6): they don't come up
+ * in that list's deck again, and nowhere else is affected. Goes with the list; erasing the athlete
+ * deletes the pass (unlike an entry, a pass with no athlete says nothing). The athlete is never
+ * told.
+ */
+export const shortlistPasses = pgTable(
+  'shortlist_passes',
+  {
+    id: id(),
+    shortlistId: uuid('shortlist_id')
+      .notNull()
+      .references(() => shortlists.id, { onDelete: 'cascade' }),
+    athleteId: uuid('athlete_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    // Who passed. Null once their account is gone; the pass still holds for the list.
+    recruiterId: uuid('recruiter_id').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique('shortlist_passes_list_athlete_key').on(t.shortlistId, t.athleteId),
+    index('shortlist_passes_athlete_id_idx').on(t.athleteId),
+    index('shortlist_passes_recruiter_id_idx').on(t.recruiterId),
   ],
 );
 

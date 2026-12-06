@@ -26,8 +26,8 @@ export const communityEvents = (
 export type MembersResult = { members: CommunityMember[] } | { status: 403; error: string };
 
 /**
- * The member list, or why it can't be shown. Lists reach members only. Nobody is told who else is
- * in a medical community; the Team Impact community is everyone, so only its count shows;
+ * The member list, or why it can't be shown. Lists reach members only, care & resources
+ * communities like any other; the Team Impact community is everyone, so only its count shows;
  * recruiters see members of nothing. Children are never users, so never listed; a teen's name only
  * appears in their own team's community (to its members), never in interest communities. Blocks
  * cut both ways.

@@ -6,7 +6,7 @@ import { id, USERS } from './fixtures';
 import { describeBackends, type BackendApp } from '../test/backends';
 
 const TEAM_IMPACT = id(302);
-const MEDICAL = id(303);
+const CARE = id(303); // care & resources; Jordan is a member
 const POST = id(401);
 
 type Kind = 'join_approved' | 'reply' | 'event' | 'announcement' | 'warning';
@@ -127,11 +127,11 @@ describeBackends(['notifications'], 'notifications', (h) => {
     expect((await jordan.get('/notifications')).body.items).toHaveLength(1);
   });
 
-  it('drops notifications about a medical community while the medical switch is off', async () => {
-    const off = { identitySearch: true, medicalCommunities: false };
-    const jordan = await h.signInAs(USERS.jordan, { flags: off });
-    await send(jordan.app, USERS.jordan.id, 'join_approved', { communityId: MEDICAL });
+  h.itMockOnly('drops notifications about a community that has since been removed', async () => {
+    const jordan = await h.signInAs(USERS.jordan);
+    await send(jordan.app, USERS.jordan.id, 'event', { communityId: CARE });
     await send(jordan.app, USERS.jordan.id, 'announcement');
+    jordan.app.world!.communities.find((c) => c.id === CARE)!.moderation = 'removed';
     const list = await jordan.get('/notifications');
     expect(list.status).toBe(200);
     expect(list.body.items.map((n: { kind: string }) => n.kind)).toEqual(['announcement']);

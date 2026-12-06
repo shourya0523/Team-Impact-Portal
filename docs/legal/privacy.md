@@ -1,6 +1,6 @@
 # Team IMPACT Privacy Policy
 
-> **Version:** 2026-11-draft.1
+> **Version:** 2026-12-draft.1
 > **Status:** DRAFT — NOT LEGAL ADVICE, pending Team Impact counsel. Not in force until counsel approves it and the version is marked final.
 > **Applies to:** the Team IMPACT app (iOS, Android and web) and the Team IMPACT portal.
 
@@ -11,7 +11,7 @@ Text in [square brackets] is a placeholder for Team IMPACT and its counsel to fi
 ## The short version
 
 - You must be 13 or older to have an account. Children under 13 never sign in; a parent runs their profile, and only their team and family can see it.
-- **We don't collect health or diagnosis information about anyone.**
+- **We never ask for health or diagnosis information about anyone.** Anything you post about your own or your child's health or care is shared by your choice, with the community you post it in.
 - You choose which contact details families see and, separately, which recruiters see. Recruiters only see athletes who have a published card and have turned on open-to-recruiting.
 - Being findable through an identity community is a separate choice you can withdraw at any time, and every such search is logged.
 - Every post, comment and event is checked by automated moderation before it appears.
@@ -22,7 +22,7 @@ Text in [square brackets] is a placeholder for Team IMPACT and its counsel to fi
 
 **Account details.** Name, email, a password (stored only as a one-way hash), your role, and your birth date. We use your birth date only to check your age (13 or older; 13 to 17 means a teen account) and to know when a teen becomes an adult. It is never shown to anyone.
 
-**Profile and Impact Card.** What you add: photo, college, team, position, major, graduation year, hometown, experience, interests, and for alumni where you work and whether you're mentoring or hiring.
+**Profile and Impact Card.** What you add: photo, college, team, position, major, graduation year, hometown, experience, interests, and for adults where you work, whether you're open to mentoring or hiring, and whether you're a former Team IMPACT kid (Team IMPACT alum). If you're an athlete, your class year also tells us when you become an alum.
 
 **Contact details.** Phone number, email and LinkedIn, and your choices about who sees each one.
 
@@ -38,24 +38,25 @@ Text in [square brackets] is a placeholder for Team IMPACT and its counsel to fi
 
 ### What we don't collect
 
-- **No health or diagnosis information.** The only trace is that you are a member of a medical community you chose to join (section 5).
+- **No health or diagnosis information.** We never ask for it. If you choose to post about health or care, it is stored like any other post (section 5).
 - No race, ethnicity or gender fields.
 - No location tracking, no advertising identifiers.
 - From resumes, no home addresses or birth dates (section 7).
 
 ## 2. Who can see what
 
-| Information                                    | Who can see it                                                                                                                                                        |
-| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| An athlete's contact details for families      | Approved parents on the athlete's team. The athlete picks which of phone, email and LinkedIn.                                                                         |
-| An athlete's contact details for recruiters    | Recruiters at partner companies, only while the athlete has a published card and open-to-recruiting turned on. The athlete picks a separate set from the family one.  |
-| An athlete's Impact Card                       | Their team and families; recruiters only with open-to-recruiting on and a published card. Without open-to-recruiting, an athlete doesn't appear on the portal at all. |
-| A child's profile (under 13) and a teen's      | Only their own team and family. Never in search, to recruiters, in card exports or in any community outside their team.                                               |
-| Athletes' contact details, for teens           | Nobody: teens never see athletes' contact details.                                                                                                                    |
-| Alumni profiles and contact details            | Athletes, and only while the alumnus has flagged mentoring or hiring.                                                                                                 |
-| Posts, comments and events                     | The members of the community they were posted in. A private community shows them to its members only.                                                                 |
-| Medical community membership                   | Only you (and Team IMPACT staff running the service). See section 5.                                                                                                  |
-| Your birth date, reports you make, your blocks | Never shown to other members.                                                                                                                                         |
+| Information                                    | Who can see it                                                                                                                                                                                                                                     |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| An athlete's contact details for families      | Approved parents on the athlete's team. The athlete picks which of phone, email and LinkedIn.                                                                                                                                                      |
+| An athlete's contact details for recruiters    | Recruiters at partner companies, only while the athlete has a published card and open-to-recruiting turned on. The athlete picks a separate set from the family one.                                                                               |
+| An Impact Card                                 | You and Team IMPACT staff; once you publish it, anyone who can see your profile. Recruiters see only athletes' cards, with open-to-recruiting on and a published card. Without open-to-recruiting, an athlete doesn't appear on the portal at all. |
+| A teen's Impact Card                           | Only their own team (and Team IMPACT staff). Never in search, the people directory, recruiter views or card exports.                                                                                                                               |
+| A child's profile (under 13) and a teen's      | Only their own team and family. Never in search, to recruiters, in card exports or in any community outside their team.                                                                                                                            |
+| Athletes' contact details, for teens           | Nobody: teens never see athletes' contact details.                                                                                                                                                                                                 |
+| The people directory                           | Members other than recruiters can search it by alum, mentoring, hiring, Team IMPACT alum, sport and city. It lists adults only: never teens or children.                                                                                           |
+| Posts, comments and events                     | The members of the community they were posted in. Anyone with an account can join an interest community, including teens and recruiters.                                                                                                           |
+| Which communities you've joined                | Other members: memberships are listed and show on your profile, including Care & resources communities. Membership says nothing about your health. See section 5.                                                                                  |
+| Your birth date, reports you make, your blocks | Never shown to other members.                                                                                                                                                                                                                      |
 
 Team IMPACT staff can see what they need to run the service, handle reports and keep members safe.
 
@@ -66,7 +67,7 @@ Once someone can see your contact details they could keep a copy outside the app
 Recruiters can filter athletes by an **official** Team IMPACT interest community (for example, a first-generation college students community). This is called identity search.
 
 - Joining a community and being findable through it are **two separate choices**. You are only included if you opt in for that community, and you can withdraw at any time in the app. Withdrawing takes effect for new searches straight away.
-- Only official interest communities can be used as filters. Team, medical and private communities never are.
+- Only official interest communities (of either category, including Care & resources) can be used as filters. Team communities never are.
 - **Every identity search is logged** with the recruiter, their company and the time, and Team IMPACT reviews the log.
 - The whole feature sits behind one switch. Team IMPACT can turn it off at any time; the rest of search keeps working.
 
@@ -79,16 +80,16 @@ Recruiters can filter athletes by an **official** Team IMPACT interest community
 - Teens confirm at sign-up that a parent or guardian agreed, and we store that confirmation with the terms version. A teen's profile is visible only to their team and family, and teens never see athletes' contact details.
 - [Counsel to confirm the right framework for teens, for example COPPA, state privacy laws for minors, and app store age rules.]
 
-## 5. Medical communities
+## 5. Care & resources communities and health information
 
-Medical communities let families and athletes support each other. Being a member is the only health-related trace in Team IMPACT, and we treat it carefully:
+Care & resources communities are for talking about the care of children facing serious illness and finding resources. They are open and follow the same rules as every other community.
 
-- Membership is never shown on your profile, never searchable and never a recruiter filter.
-- Teens and recruiters can't join medical communities.
-- Posts in them go through the same moderation as everywhere else, and members see them in their home feed.
-- Team IMPACT can hide the whole medical community feature with one switch.
-
-Please don't post diagnoses or medical details you wouldn't want other members to read.
+- **We never ask for health or diagnosis information**, and joining a Care & resources community says nothing about anyone's health.
+- Membership is listed and shows on your profile like any other community. An official Care & resources community can be a recruiter filter in identity search, only for athletes who opt in (section 3).
+- **Anything you post about your own or your child's health or care is shared voluntarily** and visible to that community's members, who can be anyone with an account, including teens and recruiters.
+- Don't share another person's or family's health details without their consent.
+- Children's profiles stay visible only to their team and family.
+- Posts go through the same moderation as everywhere else.
 
 ## 6. Moderation and safety
 
