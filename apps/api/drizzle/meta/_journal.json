@@ -106,6 +106,13 @@
       "when": 1796513570816,
       "tag": "0014_recruiter_no_dob",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796516760892,
+      "tag": "0015_recruiter_two_factor_on",
+      "breakpoints": true
     }
   ]
 }

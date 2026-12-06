@@ -15,7 +15,7 @@
 import { getTableName, is, sql } from 'drizzle-orm';
 import { PgTable } from 'drizzle-orm/pg-core';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
-import { type FeatureFlags, requiresTwoFactor, type Role } from '@team-impact/contracts';
+import { type FeatureFlags, type Role } from '@team-impact/contracts';
 import { buildApp } from '../app';
 import * as schema from '../db/schema';
 import { fixtureRows } from '../db/seed/fixtures';
@@ -55,12 +55,6 @@ export interface StartOptions {
 export interface SignInOptions {
   /** With a role: the fixture newcomer on no team yet (`NEWCOMERS`). */
   newcomer?: boolean;
-  /**
-   * Real backend: a recruiter (who must have two-factor sign-in) sets up an authenticator app on
-   * first sign-in, and answers the code step on later ones, like the portal. `false` leaves a
-   * recruiter who hasn't set it up as they are. The mock has no second factor.
-   */
-  twoFactor?: boolean;
 }
 
 /** A fresh app on one backend, starting from the fixture world. */
@@ -78,8 +72,8 @@ export interface BackendApp {
   /** Every email the real API sent, newest last (real backend only). Use `sentMail` for both. */
   mailer?: ReturnType<typeof createMemoryMailer>;
   /**
-   * Real backend: the authenticator key of each account `signInAs` set two-factor up for, by
-   * email (`totpCode(key)` in ./totp.ts makes its codes).
+   * Real backend: authenticator keys by email. `signInAs` answers a recruiter's second step with
+   * the app's code when their key is here (`setUpTwoFactor` returns it), else with the emailed code.
    */
   totpKeys?: Map<string, Buffer>;
 }
@@ -175,8 +169,8 @@ const mockHarness = (closeLater: (close: () => Promise<void>) => void) => ({
 const ALL_TABLES = (Object.values(schema) as unknown[]).filter((v): v is PgTable => is(v, PgTable));
 
 /**
- * Turns on two-factor sign-in for the agent's signed-in account, as the portal's set-up screen
- * does: enable with the password, then confirm the first code. Returns the authenticator key.
+ * Sets up an authenticator app for the agent's signed-in recruiter, as the portal's settings do:
+ * enable with the password, then confirm the first code. Returns the authenticator key.
  */
 export const setUpTwoFactor = async (agent: Agent, password: string) => {
   const enabled = await agent.post('/api/auth/two-factor/enable', { password });
@@ -227,6 +221,11 @@ const realHarness = (closeLater: (close: () => Promise<void>) => void) => {
       });
       closeLater(() => app.close());
       const totpKeys = new Map<string, Buffer>();
+      /** The newest sign-in code emailed to `email`. */
+      const emailedCode = (email: string) => {
+        const mail = mailer.sent.findLast((m) => m.to === email && /sign-in code/.test(m.subject));
+        return /\b(\d{6})\b/.exec(mail?.text ?? '')?.[1];
+      };
       return {
         backend: 'real',
         app,
@@ -234,9 +233,9 @@ const realHarness = (closeLater: (close: () => Promise<void>) => void) => {
         mailer,
         totpKeys,
         anonymous: () => agentFor(app, { origin: PORTAL }),
-        // A real Better Auth session: the seeded user signs in with the seed's password, then
-        // gives an authenticator code or sets one up when their role needs it.
-        signInAs: async (who, { newcomer = false, twoFactor = true } = {}) => {
+        // A real Better Auth session: the seeded user signs in with the seed's password, then a
+        // recruiter gives the second step as the portal does: the emailed code (or their app's).
+        signInAs: async (who, { newcomer = false } = {}) => {
           const u = userFor(who, newcomer);
           const agent = agentFor(app, { origin: PORTAL });
           const res = await agent.post('/api/auth/sign-in/email', {
@@ -246,13 +245,19 @@ const realHarness = (closeLater: (close: () => Promise<void>) => void) => {
           expect(res.status, `sign in as ${u.email}`).toBe(200);
           if (res.body?.twoFactorRedirect) {
             const key = totpKeys.get(u.email);
-            if (!key) throw new Error(`${u.email} has two-factor on, but not through signInAs`);
-            const code = await agent.post('/api/auth/two-factor/verify-totp', {
-              code: totpCode(key),
-            });
-            expect(code.status, `authenticator code for ${u.email}`).toBe(200);
-          } else if (twoFactor && requiresTwoFactor(u.role)) {
-            totpKeys.set(u.email, await setUpTwoFactor(agent, DEV_PASSWORD));
+            if (key) {
+              const code = await agent.post('/api/auth/two-factor/verify-totp', {
+                code: totpCode(key),
+              });
+              expect(code.status, `authenticator code for ${u.email}`).toBe(200);
+            } else {
+              const sent = await agent.post('/api/auth/two-factor/send-otp', {});
+              expect(sent.status, `email a code to ${u.email}`).toBe(200);
+              const code = await agent.post('/api/auth/two-factor/verify-otp', {
+                code: emailedCode(u.email),
+              });
+              expect(code.status, `emailed code for ${u.email}`).toBe(200);
+            }
           }
           return agent;
         },

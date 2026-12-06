@@ -182,10 +182,12 @@ export class MockWorld {
     teamIds: this.teamIdsOf(u.id),
     notificationPrefs: this.notificationPrefs.get(u.id) ?? DEFAULT_PREFS,
     createdAt: u.createdAt,
-    // The mock has no second factor: everyone who needs one counts as set up, so the portal goes
-    // straight in. The set-up and code screens run against the real API (VITE_AUTH=real).
+    // Recruiters always have two-factor sign-in, as on the real API. The mock's dev sign-in has no
+    // second step and no authenticator app: the code screen and the authenticator settings run
+    // against the real API (VITE_AUTH=real).
     twoFactorEnabled: requiresTwoFactor(u.role),
     twoFactorRequired: requiresTwoFactor(u.role),
+    authenticatorEnabled: false,
   });
 
   teamSummary = (teamId: string): TeamSummary => {

@@ -12,7 +12,7 @@ import {
   withDefaults,
 } from '@team-impact/contracts';
 import type { Db } from '../db/client';
-import { authSessions, consentRecords, deviceTokens, users } from '../db/schema';
+import { authSessions, authTwoFactors, consentRecords, deviceTokens, users } from '../db/schema';
 import { termsAcceptProblem, termsFlags } from '../policy';
 import type { ZodApp } from '../zod';
 import { renameCardDraft } from './cards';
@@ -52,7 +52,17 @@ export const meOf = async (db: Db, userId: string): Promise<Me | undefined> => {
     createdAt: u.createdAt.toISOString(),
     twoFactorEnabled: u.twoFactorEnabled,
     twoFactorRequired: requiresTwoFactor(u.userType),
+    authenticatorEnabled: await hasAuthenticator(db, u.id),
   };
+};
+
+/** Whether the account has a confirmed authenticator app (an optional extra to emailed codes). */
+const hasAuthenticator = async (db: Db, userId: string) => {
+  const [row] = await db
+    .select({ verified: authTwoFactors.verified })
+    .from(authTwoFactors)
+    .where(eq(authTwoFactors.userId, userId));
+  return row?.verified === true;
 };
 
 /** The version of `userId`'s latest terms acceptance, or null if none is on record. */
@@ -114,8 +124,8 @@ export const registerSessionRoutes = (app: ZodApp, { db, guards }: RealRouteDeps
     return reply.status(204).send();
   });
 
-  // The one route a recruiter can read before setting up two-factor sign-in: `twoFactorRequired`
-  // and `twoFactorEnabled` tell the portal to send them to set it up.
+  // Read even by a recruiter whose two-factor sign-in is somehow off (the `two_factor_required`
+  // safety net, routes/context.ts), so the portal can say why nothing else loads.
   app.get('/me', { schema: { response: { 200: Me } } }, async (request) =>
     me((await viewer(request, { beforeTwoFactor: true })).id),
   );

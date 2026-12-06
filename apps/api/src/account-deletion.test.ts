@@ -64,6 +64,7 @@ const addUser = async (firstName: string, userType: UserType, extra = {}) => {
       userType,
       dob: '1990-01-01',
       emailVerified: true,
+      twoFactorEnabled: userType === 'recruiter',
       ...extra,
     })
     .returning();
