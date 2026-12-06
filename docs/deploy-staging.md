@@ -12,16 +12,20 @@ One hostname, `https://<app>.ondigitalocean.app`:
 - `/api/*` is the API, with `/api` stripped before it reaches Fastify (the same shape as the Vite
   proxy in development). So health is `/api/health` and sign-in is `/api/api/auth/sign-in/email`.
 
-The real API serves today: `/health`, `/config/flags`, Better Auth under `/api/auth` (sign-up,
-email verification, sign-in, password reset), `DELETE /me`, uploads (`routes/media.ts`) and
-`POST /events`. **Feed, communities, search, cards, join requests and the staff tools are still
-mock-only** (`apps/api/src/mock`), and both clients still sign in through the mock's
-`/auth/dev-sign-in`. Until those are ported, the deployed portal loads but can't sign in. Keep using
-`pnpm dev:mock` for screen work.
+The real API serves every area the clients use: Better Auth under `/api/auth` (sign-up, email
+verification, sign-in, two-factor, password reset, sign-out) plus the ported routes in
+`apps/api/src/routes` (session, sign-up, teams and joining, profiles, people directory, cards,
+uploads, communities, feed, posts, events, notifications, recruiter search and lists with their
+swipe deck, staff tools), `/health`, `/config/flags` and `POST /events`. The portal and the athlete
+app sign in with email and password against it (docs/auth.md); the passwordless dev sign-in exists
+only on the mock API and is never shown here. `pnpm dev:mock` is still there for screen work.
 
-Other gaps: the athlete app's web build isn't hosted (its emailed links land on the portal for now),
-there is no staff-creation script, and without a verified sending domain Resend only delivers to the
-Resend account owner's own address.
+Never turn `MOCK_API` on in a deployed environment: it serves fixture data and lets anyone sign in
+as any role without a password.
+
+Other gaps: the athlete app's web build isn't hosted (its emailed links land on the portal for now).
+Email goes through Resend from `no-reply@updates.teamimpact.app`, a domain verified there, so
+verification and reset links reach any address.
 
 ## Before the browser agent starts (a person does these)
 
@@ -91,7 +95,7 @@ Copy everything in this section into the agent.
 >
 > **Step 7. Check.** Open `<app URL>/api/health`: it must show `{"status":"ok","version":"<a
 commit hash>"}`. Open `<app URL>/api/config/flags`: it must show both flags `true`. Open `<app
-URL>/`: the portal's first screen must load (signing in is not expected to work yet).
+URL>/`: the portal's sign-in screen (email and password) must load.
 >
 > **Step 8. Report.** Reply with: the app URL, the database cluster name, the bucket name, the
 > names (not values) of the keys you created in DigitalOcean, Resend and OpenAI, the monthly
@@ -99,13 +103,59 @@ URL>/`: the portal's first screen must load (signing in is not expected to work 
 
 ## After it is up
 
+- Create the first staff account, since staff can't sign up: `staff:create` from a machine you
+  have added to the cluster's Trusted sources (docs/auth.md, "Staff accounts"). Recruiters sign up
+  on the portal with an address on a company domain staff registered.
+- Check sign-in end to end: sign up as a recruiter on a registered domain, open the emailed link
+  (it lands on `/verified`), sign in, and the portal home loads; a wrong password shows one generic
+  error; sign out returns to sign-in; `/api/auth/dev-sign-in` answers 404.
 - Add each resource to the provisioning inventory (resource, provider, account, who pays, moved?)
   and tick the matching TI-5 criteria.
-- Point a build of the athlete app at it with `EXPO_PUBLIC_API_URL=<app URL>/api`.
+- The athlete app's `preview` EAS build profile (`apps/athlete/eas.json`) points at staging's
+  `/api`; change it there if the staging URL changes.
 - Migrations run on every deploy before the server starts (`node dist/migrate.js`). To roll one
   back, run `db:rollback` from a machine allowed to reach the cluster (Databases → Settings →
   Trusted sources).
 - Rate limits are in memory per instance (docs/auth.md): keep the API at one instance until they
   move to Valkey.
-- Before real users: a custom domain, a verified sending domain (SPF/DKIM) with `MAIL_FROM` on it,
-  and the move to Team Impact's own account (Stack decisions §2).
+- Before real users: a custom domain and the move to Team Impact's own account (Stack decisions §2).
+  `MAIL_FROM` must stay on a domain Resend has verified (`updates.teamimpact.app` today), or Resend
+  refuses the mail.
+
+## CI/CD (TI-1)
+
+How a change reaches staging:
+
+1. **Pull request → CI** (`.github/workflows/ci.yml`): format check, then typecheck, lint and build,
+   then tests against a throwaway Postgres. On PRs Turborepo runs only the packages the PR changed
+   and their dependents.
+2. **Merge to `main` → deploy.** App Platform builds and deploys `main` on every push
+   (`deploy_on_push` in `.do/app.yaml`); nothing else has to run.
+3. **Deploy → smoke test** (`.github/workflows/staging-smoke.yml`): waits until `/api/health`
+   reports the merged commit (15-minute budget), then checks the flags, that a signed-out
+   `get-session` is `null`, that `/api/auth/dev-sign-in` is 404 (so `MOCK_API` is off), and that the
+   portal and its client-side routes load. A red run means the deploy failed, was slow, or went out
+   broken: read the `api` component's logs in DigitalOcean. Run it by hand from the Actions tab
+   ("Run workflow"). It reads public URLs only and needs no secrets; set the repository variable
+   `STAGING_URL` if the URL changes.
+
+4. **Smoke test passes → athlete app update** (`.github/workflows/athlete-update.yml`): when the
+   merge touched `apps/athlete`, `packages/` or the lockfile, publishes the app's JavaScript to the
+   EAS Update `preview` channel, which preview builds (`eas.json`) read. Idle until set up: run
+   `npx eas-cli@latest update:configure` in `apps/athlete` while logged in to the Expo account that
+   should own the app (it adds `updates.url` and the project ID to `app.json` and channels to
+   `eas.json`; commit that), then add an `EXPO_TOKEN` repository secret (an Expo robot token).
+   Until both exist, runs end early with a notice.
+
+`main` is protected by the "Main" ruleset (PR with one approval, no force-push or deletion); CI's
+`check` job should be a required status check there so a red PR cannot merge.
+
+### Production (when it exists)
+
+Production deploys from a `prod` branch; `main` stays staging. To release, open a PR from `main`
+into `prod` once staging looks right, and merge it. `.github/workflows/release.yml` then tags the
+commit (`v2026.12.05`, then `.2`, `.3` the same day) and publishes a GitHub release whose notes list
+the PRs merged since the last one. For an urgent fix, branch from `prod`, merge into `prod`, then
+merge `prod` back into `main`. Protect `prod` with its own ruleset (PR required, CI required, no
+force-push or deletion). The production app itself (its own spec, database, bucket and keys, in
+Team Impact's account) is not set up yet.

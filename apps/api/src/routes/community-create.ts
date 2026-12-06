@@ -20,7 +20,7 @@ const isUniqueViolation = (e: unknown): boolean => {
 /**
  * Names are unique per kind (across both interest categories), ignoring case; held names count,
  * removed ones don't. The database's `communities_kind_name_key` index says the same (migrations
- * 0009, 0015), so a race still ends in 409.
+ * 0009, 0016), so a race still ends in 409.
  */
 const nameTaken = async (db: Db, kind: 'interest', name: string) => {
   const [hit] = await db

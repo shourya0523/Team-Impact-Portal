@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Button } from './Button';
 import { Drawer } from './Drawer';
 import { Icon, type IconName } from './Icon';
@@ -24,6 +25,8 @@ export type ConfirmProps = {
   error?: string | null;
   onConfirm: () => void;
   onCancel: () => void;
+  /** Anything the confirm needs first, under the effects (e.g. the password again). */
+  children?: ReactNode;
 };
 
 /**
@@ -40,6 +43,7 @@ export function Confirm({
   error,
   onConfirm,
   onCancel,
+  children,
 }: ConfirmProps) {
   return (
     <Drawer
@@ -61,6 +65,7 @@ export function Confirm({
           </li>
         ))}
       </ul>
+      {children}
       {error && (
         <Text role="alert" weight="semibold" color="attention">
           {error}

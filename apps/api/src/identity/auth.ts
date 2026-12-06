@@ -10,7 +10,8 @@
 //   - recruiters only on a domain staff registered for an active company, linked to that company
 //   - consent records for the terms (and a teen's "a parent agreed") in consent_records
 //   - suspended or deleted accounts, and recruiters of a suspended company, can't sign in
-//   - recruiters need two-factor sign-in (two-factor.ts); with it on, no Google or Apple sign-in
+//   - recruiters always have two-factor sign-in, an emailed code by default (two-factor.ts), so
+//     they sign up and sign in with email and password only: never Google or Apple
 //
 // Data: Better Auth uses our own `users` table as its user table, plus auth_sessions,
 // auth_accounts, auth_verifications and auth_two_factors (db/schema/auth.ts). Everything stays in
@@ -26,15 +27,17 @@ import {
   APIError,
   createAuthMiddleware,
   getOAuthState,
+  getSessionFromCtx,
 } from 'better-auth/api';
 import { and, eq, inArray } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
+import { signInCodeEmail } from '../emails/sign-in-code';
 import { accountExistsEmail, passwordResetEmail, verificationEmail } from './emails';
 import type { Mailer, MailMessage } from './mailer';
 import { type AccountType, checkSelfSignup, domainCandidates } from './signup-rules';
 import { buildSocialProviders, pickAnswers, type SocialConfig, SignupContext } from './social';
-import { requiresTwoFactor, twoFactorPlugin } from './two-factor';
+import { CODE_MINUTES, limitCodeSends, requiresTwoFactor, twoFactorPlugin } from './two-factor';
 
 const MINUTE = 60;
 const HOUR = 60 * MINUTE;
@@ -48,6 +51,12 @@ export const TERMS_VERSION = CURRENT_TERMS_VERSION;
 
 /** argon2id, 64 MiB / 3 passes / 4 lanes: what CLAUDE.md specifies and the seed's hashes use. */
 const ARGON2 = { type: argon2.argon2id, memoryCost: 65_536, timeCost: 3, parallelism: 4 } as const;
+
+/** Password rules Better Auth enforces below; the staff script (staff.ts) applies the same. */
+export const PASSWORD_LENGTH = { min: 12, max: 128 } as const;
+
+/** How every password is stored, whether it comes through sign-up or the staff script. */
+export const hashPassword = (password: string) => argon2.hash(password, ARGON2);
 
 export interface AuthConfig {
   db: Db;
@@ -104,6 +113,16 @@ const appUrlFor = (links: AuthConfig['links'], user: object) => {
 
 const refuse = (field: string, message: string) =>
   new APIError('BAD_REQUEST', { code: 'SIGNUP_REFUSED', field, message });
+
+/** The plugin's sign-in challenge cookie (`two_factor`, with our `ti` prefix). */
+const TWO_FACTOR_COOKIE = 'two_factor';
+
+/**
+ * Recruiters always have two-factor sign-in, and Better Auth asks for the second step only after a
+ * password sign-in: so recruiters never use Google or Apple (two-factor.ts).
+ */
+const RECRUITERS_USE_PASSWORD =
+  'Recruiters sign up and sign in with their work email and a password, then a code we email them.';
 
 export const createAuth = (config: AuthConfig) => {
   const { db, mailer, links } = config;
@@ -239,13 +258,13 @@ export const createAuth = (config: AuthConfig) => {
     emailAndPassword: {
       enabled: true,
       // Length is the only password rule (NIST SP 800-63B); the cap stops huge inputs.
-      minPasswordLength: 12,
-      maxPasswordLength: 128,
+      minPasswordLength: PASSWORD_LENGTH.min,
+      maxPasswordLength: PASSWORD_LENGTH.max,
       requireEmailVerification: true,
       // Signing up never signs you in: the email has to be verified first.
       autoSignIn: false,
       password: {
-        hash: (password) => argon2.hash(password, ARGON2),
+        hash: hashPassword,
         // A hash argon2 can't read (bad data) counts as a wrong password, never a crash.
         verify: ({ hash, password }) => argon2.verify(hash, password).catch(() => false),
       },
@@ -303,12 +322,44 @@ export const createAuth = (config: AuthConfig) => {
        * client (unlike `additionalData`, which is deliberately never read).
        */
       before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === '/two-factor/send-otp') {
+          // A code is emailed only for a sign-in in progress (its challenge cookie), to that
+          // account, and not too often (two-factor.ts).
+          const cookie = ctx.context.createAuthCookie(TWO_FACTOR_COOKIE);
+          const challenge = await ctx.getSignedCookie(cookie.name, ctx.context.secret);
+          const pending = challenge
+            ? await ctx.context.internalAdapter.findVerificationValue(challenge)
+            : null;
+          if (!challenge || !pending || pending.expiresAt < new Date()) {
+            throw new APIError('UNAUTHORIZED', {
+              code: 'INVALID_TWO_FACTOR_COOKIE',
+              message: 'Sign in again.',
+            });
+          }
+          await limitCodeSends(db, pending.value, challenge);
+          return;
+        }
+        if (ctx.path === '/two-factor/enable') {
+          // Only accounts that need two-factor can set it up: anyone else would lock themselves
+          // out of the athlete app, which has no screens for it.
+          const session = await getSessionFromCtx(ctx);
+          const userType = (session?.user as { userType?: AccountType } | undefined)?.userType;
+          if (session && !(userType && requiresTwoFactor(userType))) {
+            throw new APIError('FORBIDDEN', {
+              code: 'TWO_FACTOR_NOT_AVAILABLE',
+              message: 'Two-factor sign-in is for recruiter accounts.',
+            });
+          }
+          return;
+        }
         if (ctx.path !== '/sign-in/social') return;
         const body = (ctx.body ?? {}) as Record<string, unknown>;
         if (body.requestSignUp !== true) return;
         const answers = pickAnswers(body);
         const refusal = checkSelfSignup(answers);
         if (refusal) throw refuse(refusal.field, refusal.message);
+        if (answers.accountType === 'recruiter')
+          throw refuse('accountType', RECRUITERS_USE_PASSWORD);
         await addOAuthServerContext({ signup: answers });
         if (body.idToken && ctx.request) nativeAnswers.set(ctx.request, answers);
       }),
@@ -369,6 +420,8 @@ export const createAuth = (config: AuthConfig) => {
             if (userType !== 'recruiter') {
               return { data: { ...user, ...profile, userType, dob, teamImpactAlum } };
             }
+            // Belt and braces: the request hook already turns recruiters away from social sign-up.
+            if (viaSocial) throw refuse('accountType', RECRUITERS_USE_PASSWORD);
 
             const orgId = await companyFor(user.email);
             if (!orgId) {
@@ -377,7 +430,18 @@ export const createAuth = (config: AuthConfig) => {
                 'Your company isn’t a registered Team Impact partner yet. Ask your Team Impact contact to add it.',
               );
             }
-            return { data: { ...user, ...profile, userType, dob, orgId, teamImpactAlum } };
+            // Two-factor sign-in from the start: an emailed code at every sign-in (two-factor.ts).
+            return {
+              data: {
+                ...user,
+                ...profile,
+                userType,
+                dob,
+                orgId,
+                teamImpactAlum,
+                twoFactorEnabled: true,
+              },
+            };
           },
           /** What a self-sign-up agreed to, kept as consent history (PRD §6). */
           after: async (user, ctx) => {
@@ -398,6 +462,25 @@ export const createAuth = (config: AuthConfig) => {
                 termsVersion: TERMS_VERSION,
               })),
             );
+          },
+        },
+        update: {
+          /**
+           * Recruiters can't turn two-factor sign-in off. The plugin's `/two-factor/disable` (with
+           * the password) still removes their authenticator app; they fall back to emailed codes.
+           * The database refuses it anyway (users_recruiter_two_factor_check).
+           */
+          before: async (data, ctx) => {
+            if (data.twoFactorEnabled !== false) return;
+            const userId = ctx?.context.session?.user.id;
+            if (!userId) return;
+            const [row] = await db
+              .select({ userType: schema.users.userType })
+              .from(schema.users)
+              .where(eq(schema.users.id, userId));
+            if (row && requiresTwoFactor(row.userType)) {
+              return { data: { ...data, twoFactorEnabled: true } };
+            }
           },
         },
       },
@@ -433,15 +516,13 @@ export const createAuth = (config: AuthConfig) => {
                   'This account is suspended. Contact appdev@teamimpact.org if you think that’s a mistake.',
               });
             }
-            // The two-factor plugin only asks for a code after a password sign-in, so a Google or
-            // Apple sign-in would skip it: once a recruiter has turned two-factor on, they sign in
-            // with their password (two-factor.ts). Before that, the session they get can only
-            // reach `GET /me` and the set-up, which asks for their password.
-            if (row?.twoFactorEnabled && requiresTwoFactor(row.userType) && socialPath(ctx?.path)) {
+            // The two-factor plugin only asks for the second step after a password sign-in, so a
+            // Google or Apple sign-in would skip it: recruiters sign in with their password
+            // (two-factor.ts). One who has none yet sets one with "Forgot your password?".
+            if (row && requiresTwoFactor(row.userType) && socialPath(ctx?.path)) {
               throw new APIError('FORBIDDEN', {
                 code: 'PASSWORD_SIGN_IN_REQUIRED',
-                message:
-                  'Recruiters sign in with email, password and an authenticator app. No password yet? Use “Forgot your password?” to set one.',
+                message: `${RECRUITERS_USE_PASSWORD} No password yet? Use “Forgot your password?” to set one.`,
               });
             }
           },
@@ -449,8 +530,14 @@ export const createAuth = (config: AuthConfig) => {
       },
     },
 
-    // Two-factor sign-in (TOTP and backup codes), required for recruiters: ./two-factor.ts.
-    plugins: [expo(), twoFactorPlugin()],
+    // Two-factor sign-in, always on for recruiters: emailed codes, or an authenticator app and
+    // backup codes (./two-factor.ts).
+    plugins: [
+      expo(),
+      twoFactorPlugin({
+        sendCode: (code) => deliver(signInCodeEmail({ ...code, minutes: CODE_MINUTES })),
+      }),
+    ],
   });
 };
 

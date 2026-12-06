@@ -1,0 +1,77 @@
+name: Staging smoke test
+
+# CD check for TI-1: every push to main auto-deploys to DigitalOcean App Platform (.do/app.yaml,
+# deploy_on_push). This waits until staging is serving that exact commit, then checks it works.
+# It needs no secrets: it only reads public URLs. A red run here means the deploy failed, was
+# slower than the budget, or went out broken; see the api component's logs in DigitalOcean.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# A newer push to main supersedes an older run: only the latest commit is worth waiting for.
+concurrency:
+  group: staging-smoke
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Override with a repository variable if the staging URL changes (Settings > Variables).
+  STAGING_URL: ${{ vars.STAGING_URL || 'https://team-impact-staging-hu2d9.ondigitalocean.app' }}
+  # TI-1: a merge to main is on staging within 10 minutes. 15 leaves room for a cold build.
+  DEPLOY_BUDGET_SECONDS: 900
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Wait for staging to serve this commit
+        run: |
+          deadline=$(( $(date +%s) + DEPLOY_BUDGET_SECONDS ))
+          while :; do
+            version=$(curl -fsS --max-time 10 "$STAGING_URL/api/health" | jq -r '.version // empty' || true)
+            if [ "$version" = "$GITHUB_SHA" ]; then
+              echo "Staging is serving $GITHUB_SHA"
+              break
+            fi
+            if [ "$(date +%s)" -ge "$deadline" ]; then
+              echo "::error::Staging still serves '${version:-nothing}' after ${DEPLOY_BUDGET_SECONDS}s, expected $GITHUB_SHA. Check the deploy in DigitalOcean App Platform."
+              exit 1
+            fi
+            sleep 20
+          done
+
+      - name: Check the API, auth and portal
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+
+          health=$(curl -fsS "$STAGING_URL/api/health")
+          [ "$(echo "$health" | jq -r .status)" = ok ] || fail "/api/health is not ok: $health"
+
+          flags=$(curl -fsS "$STAGING_URL/api/config/flags")
+          echo "$flags" | jq -e '.identitySearch | type == "boolean"' >/dev/null \
+            || fail "/api/config/flags is missing a flag: $flags"
+
+          # Better Auth answers a signed-out caller with 200 and null (the API is under /api, so /api/api/auth).
+          session=$(curl -fsS "$STAGING_URL/api/api/auth/get-session")
+          [ "$session" = null ] || fail "get-session for a signed-out caller should be null, got: $session"
+
+          # The mock's passwordless sign-in must never be reachable on a deployed API.
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d '{}' "$STAGING_URL/api/auth/dev-sign-in")
+          [ "$code" = 404 ] || fail "/api/auth/dev-sign-in answered $code; MOCK_API must be off on staging"
+
+          curl -fsS "$STAGING_URL/" | grep -q '<title>Team Impact Portal' || fail "The portal's index page did not load"
+          # Client-side routes fall back to index.html (catchall_document).
+          code=$(curl -s -o /dev/null -w '%{http_code}' "$STAGING_URL/sign-in")
+          [ "$code" = 200 ] || fail "/sign-in answered $code; the static site's catch-all is broken"
+
+          {
+            echo "### Staging is up"
+            echo "- URL: $STAGING_URL"
+            echo "- Commit: \`$GITHUB_SHA\`"
+            echo "- Health, flags, signed-out session, no dev sign-in, portal and SPA routes: all OK"
+          } >> "$GITHUB_STEP_SUMMARY"

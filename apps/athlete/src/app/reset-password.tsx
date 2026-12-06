@@ -3,11 +3,11 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { spacing } from '@team-impact/ui-tokens';
 import { AuthProblem, resetPassword } from '@/api/auth';
-import { REAL_AUTH } from '@/api/config';
 import { StatusNote, TopBar } from '@/components/stage';
 import { Field } from '@/components/start/controls';
 import { Col, FlowTitle } from '@/components/start/kit';
 import { ErrorText, Screen } from '@/components/ui';
+import { useRole } from '@/navigation/role';
 import { Button, makeStyles } from '@/ui';
 
 /**
@@ -17,6 +17,7 @@ import { Button, makeStyles } from '@/ui';
  */
 export default function ResetPassword() {
   const styles = useStyles();
+  const { devSignIn } = useRole();
   const { token, error: linkError } = useLocalSearchParams<{ token?: string; error?: string }>();
   const [password, setPassword] = useState('');
   const [again, setAgain] = useState('');
@@ -25,7 +26,8 @@ export default function ResetPassword() {
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
 
-  if (!REAL_AUTH) return <Redirect href="/welcome" />;
+  // The mock API (`flags.devSignIn`) has no passwords.
+  if (devSignIn) return <Redirect href="/dev-sign-in" />;
 
   const mismatch = again.length > 0 && again !== password;
 
@@ -56,7 +58,12 @@ export default function ResetPassword() {
   );
 
   return (
-    <Screen flush title="Choose a new password" bar={<TopBar logo />} footer={footer}>
+    <Screen
+      flush
+      title="Choose a new password"
+      bar={<TopBar back="Back" logo fallback="/welcome" />}
+      footer={footer}
+    >
       <View style={styles.page}>
         <FlowTitle
           text={done ? 'Password changed' : expired ? 'This link no longer works' : 'New password'}
@@ -84,14 +91,14 @@ export default function ResetPassword() {
               secureTextEntry
             />
             <Field
-              label="New password again"
+              label="Same password again"
               value={again}
               onChangeText={setAgain}
               autoComplete="new-password"
               secureTextEntry
               state={mismatch ? 'error' : undefined}
             />
-            {mismatch && <ErrorText>The two passwords differ.</ErrorText>}
+            {mismatch && <ErrorText>The passwords don’t match.</ErrorText>}
           </Col>
         )}
         {error && !expired && (
@@ -105,5 +112,5 @@ export default function ResetPassword() {
 }
 
 const useStyles = makeStyles(() => ({
-  page: { gap: spacing.md },
+  page: { gap: spacing.md, paddingTop: spacing.snug + spacing['2xs'] },
 }));

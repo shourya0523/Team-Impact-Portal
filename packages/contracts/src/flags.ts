@@ -7,5 +7,11 @@ import { z } from 'zod';
 export const FeatureFlags = z.object({
   /** Recruiters filtering by official community (PRD §7). Off hides the filter; search still works. */
   identitySearch: z.boolean(),
+  /**
+   * Set by the API, not by a switch: true only on the mock API (`MOCK_API=1`), which signs in
+   * without passwords (`/auth/dev-sign-in`). The clients show their dev sign-in only then, and real
+   * email and password sign-in otherwise. Absent reads as false.
+   */
+  devSignIn: z.boolean().optional(),
 });
 export type FeatureFlags = z.infer<typeof FeatureFlags>;

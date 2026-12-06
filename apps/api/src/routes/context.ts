@@ -11,8 +11,8 @@
 //
 // Refusals and messages are the mock's, word for word, so clients see the same errors on both:
 // 401 "Sign in first", 403 for a suspended company, 403 for a suspended account, 403 for a role.
-// The real API adds one the mock doesn't have: 403 `two_factor_required` for a recruiter who hasn't
-// set up two-factor sign-in (the mock has no second factor; its recruiters count as set up).
+// The real API adds one the mock doesn't have: 403 `two_factor_required` for a recruiter found with
+// two-factor sign-in off. Recruiters always have it, so it is a safety net (identity/two-factor.ts).
 // =============================================================================================
 import { and, eq, gt } from 'drizzle-orm';
 import type { FastifyRequest } from 'fastify';
@@ -54,8 +54,8 @@ export interface Viewer {
 
 export interface ViewerOptions {
   /**
-   * Let in a recruiter who hasn't set up two-factor sign-in yet. Only `GET /me` does, so the
-   * portal can see that and send them to set it up; every other route refuses them.
+   * Let in a recruiter whose two-factor sign-in is off (the safety net). Only `GET /me` does, so
+   * the portal can say why; every other route refuses them.
    */
   beforeTwoFactor?: boolean;
 }

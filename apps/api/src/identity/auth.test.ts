@@ -224,8 +224,15 @@ describe('recruiter sign-up', () => {
     const org = await addCompany(['northbeam.com']);
     for (const email of ['sam@northbeam.com', 'jo@nyc.northbeam.com']) {
       expect((await signUp(recruiter(email))).statusCode, email).toBe(200);
-      expect((await userByEmail(email))!.orgId, email).toBe(org.id);
+      // Two-factor sign-in (an emailed code) from the start: nothing to set up.
+      expect(await userByEmail(email), email).toMatchObject({
+        orgId: org.id,
+        twoFactorEnabled: true,
+      });
     }
+    // Nobody else gets it.
+    expect((await signUp()).statusCode).toBe(200);
+    expect((await userByEmail('maya@tufts.edu'))!.twoFactorEnabled).toBe(false);
     expect(linkTo('sam@northbeam.com').searchParams.get('callbackURL')).toBe(
       'http://portal.test/verified',
     );
@@ -360,10 +367,19 @@ describe('suspension and deletion', () => {
 
   it('suspending a company locks out its recruiters', async () => {
     const org = await addCompany(['northbeam.com']);
-    const cookie = await verifiedSignIn('sam@northbeam.com', {
-      accountType: 'recruiter',
-      birthDate: '1990-02-02',
-    });
+    expect(
+      (await signUp({ email: 'sam@northbeam.com', accountType: 'recruiter' })).statusCode,
+    ).toBe(200);
+    expect((await open(linkTo('sam@northbeam.com'))).statusCode).toBe(302);
+    // The second step: the code emailed after the password (identity/two-factor.ts).
+    const challenge = await signIn('sam@northbeam.com');
+    expect(challenge.json()).toEqual({ twoFactorRedirect: true, twoFactorMethods: ['otp'] });
+    const step = { cookie: cookieOf(challenge) };
+    expect((await post('/api/auth/two-factor/send-otp', {}, step)).statusCode).toBe(200);
+    const code = /\b(\d{6})\b/.exec(mailer.sent.at(-1)!.text)![1];
+    const verified = await post('/api/auth/two-factor/verify-otp', { code }, step);
+    expect(verified.statusCode).toBe(200);
+    const cookie = cookieOf(verified);
     expect((await whoami(cookie)).json().userType).toBe('recruiter');
     await db.update(schema.orgs).set({ status: 'suspended' }).where(eq(schema.orgs.id, org.id));
     expect((await whoami(cookie)).statusCode).toBe(401);

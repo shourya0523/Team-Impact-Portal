@@ -127,7 +127,14 @@ export const buildApp = async ({
     version: process.env.APP_VERSION ?? 'dev',
   }));
 
-  app.get('/config/flags', { schema: { response: { 200: FeatureFlags } } }, async () => flags);
+  // `devSignIn` comes from how the API runs, never from the flags passed in: only the mock API has
+  // passwordless sign-in, so only it tells the clients to show their dev sign-in.
+  const clientFlags: Flags = { ...flags, devSignIn: mock };
+  app.get(
+    '/config/flags',
+    { schema: { response: { 200: FeatureFlags } } },
+    async () => clientFlags,
+  );
 
   let authenticate: Authenticate | undefined;
   let mailer: Mailer | undefined;

@@ -52,8 +52,10 @@ export const users = pgTable(
     emailVerifiedAt: at('email_verified_at'),
     // Avatar URL (Better Auth's `image`).
     image: text('image'),
-    // Better Auth's two-factor plugin: true once an authenticator app is confirmed with a code
-    // (auth_two_factors). Recruiters can't use the portal until it is (src/identity/two-factor.ts).
+    // Better Auth's two-factor plugin: sign-in asks for a second step (an emailed code, or an
+    // authenticator app's when one is set up in auth_two_factors). Always true for recruiters, from
+    // the moment the account is made: see users_recruiter_two_factor_check and
+    // src/identity/two-factor.ts.
     twoFactorEnabled: boolean('two_factor_enabled').notNull().default(false),
     status: userStatus('status').notNull().default('active'),
     // Requires a published card; enforced in the access layer.
@@ -105,6 +107,11 @@ export const users = pgTable(
       sql`not (${t.openToMentoring} or ${t.openToHiring}) or ${t.userType} not in ('teen', 'staff')`,
     ),
     check('users_team_impact_alum_check', sql`not ${t.teamImpactAlum} or ${t.userType} <> 'staff'`),
+    // A recruiter can never be without two-factor sign-in (migration 0015).
+    check(
+      'users_recruiter_two_factor_check',
+      sql`${t.userType} <> 'recruiter' or ${t.twoFactorEnabled}`,
+    ),
     index('users_pending_erasure_idx')
       .on(t.deletedAt)
       .where(sql`${t.deletedAt} is not null`),

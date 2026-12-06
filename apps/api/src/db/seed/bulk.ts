@@ -129,6 +129,8 @@ const addUser = (
     dob: faker.date.birthdate({ mode: 'age', min, max }).toISOString().slice(0, 10),
     emailVerified: true,
     emailVerifiedAt: createdAt,
+    // Recruiters always have two-factor sign-in (users_recruiter_two_factor_check).
+    twoFactorEnabled: userType === 'recruiter',
     createdAt,
     ...overrides,
   };

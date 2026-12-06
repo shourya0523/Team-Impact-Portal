@@ -1,14 +1,15 @@
 # Team Impact Portal
 
-Athlete Community Platform for [Team Impact](https://www.teamimpact.org/): an Expo app for athletes,
-families and coaches, and a web portal for recruiters and Team Impact staff. Spec and tickets live in
+Athlete Community Platform for [Team Impact](https://www.teamimpact.org/): an Expo app for the whole
+Team IMPACT community (athletes and alumni, families, coaches, members and recruiters; anyone can
+sign up, teams stay coach-approved), and a web portal for recruiters and Team Impact staff. Spec and tickets live in
 Notion (PRD, Stack decisions, Sprint board).
 
 ## Layout
 
 | Path                 | What                                                               |
 | -------------------- | ------------------------------------------------------------------ |
-| `apps/athlete`       | Expo (React Native) app for athletes, parents, coaches             |
+| `apps/athlete`       | Expo (React Native) app for every role but staff                   |
 | `apps/portal`        | React + Vite web portal for recruiters and staff                   |
 | `apps/api`           | Fastify API, Drizzle ORM, Postgres                                 |
 | `packages/contracts` | Shared Zod schemas and types, imported by the API and both clients |

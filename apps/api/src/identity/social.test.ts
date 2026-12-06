@@ -343,15 +343,13 @@ describe('Google: creating an account', () => {
     expect(flags.map((f) => f.flag).sort()).toEqual(['parent_agreed', 'terms']);
   });
 
-  it('makes a recruiter on a partner company domain and links the company', async () => {
-    const org = await addCompany(['northbeam.com']);
-    tokenClaims.google = googleClaims({ email: 'jo@nyc.northbeam.com', sub: 'g-3' });
-    const res = await comeBack('google', await begin('google', { accountType: 'recruiter' }));
-    expect(succeeded(res)).toBe(true);
-    expect(await userByEmail('jo@nyc.northbeam.com')).toMatchObject({
-      userType: 'recruiter',
-      orgId: org.id,
-    });
+  it('turns a recruiter away before Google is contacted: they sign up with a password', async () => {
+    // Recruiters always have two-factor sign-in, which Google would skip (two-factor.ts).
+    await addCompany(['northbeam.com']);
+    const res = await begin('google', { accountType: 'recruiter' });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({ code: 'SIGNUP_REFUSED', field: 'accountType' });
+    expect(await userCount()).toBe(0);
   });
 });
 
@@ -437,16 +435,16 @@ describe('Google: refusals', () => {
     }
   });
 
-  it('refuses a recruiter on a non-partner or personal address at the callback, storing nothing', async () => {
+  it('refuses a recruiter at the callback too, even on a partner address, storing nothing', async () => {
     await addCompany(['northbeam.com']);
-    for (const email of ['jo@unknown-company.com', 'jo@gmail.com']) {
-      tokenClaims.google = googleClaims({ email });
-      // The request itself passes: the address isn't known until Google answers.
-      const started = await begin('google', { accountType: 'recruiter' });
-      expect(started.statusCode).toBe(200);
-      expect(errorOf(await comeBack('google', started)), email).toBe('SIGNUP_REFUSED');
-      expect(await userCount()).toBe(0);
-    }
+    tokenClaims.google = googleClaims({ email: 'jo@northbeam.com' });
+    // The request hook already refuses recruiters; the create hook doesn't rely on it.
+    const started = await begin('google');
+    await tamper(started, (state) => {
+      (state.serverContext as { signup: Record<string, unknown> }).signup.accountType = 'recruiter';
+    });
+    expect(errorOf(await comeBack('google', started))).toBe('SIGNUP_REFUSED');
+    expect(await userCount()).toBe(0);
   });
 
   it('refuses an email Google does not vouch for', async () => {
@@ -491,7 +489,7 @@ describe('Google: existing accounts', () => {
   it('does not let sign-up answers change an existing account', async () => {
     const existing = await emailAccount();
     tokenClaims.google = googleClaims();
-    const res = await comeBack('google', await begin('google', { accountType: 'recruiter' }));
+    const res = await comeBack('google', await begin('google', { accountType: 'parent' }));
     expect(succeeded(res)).toBe(true);
     expect((await userByEmail('maya@tufts.edu'))!).toMatchObject({
       id: existing.id,
@@ -539,50 +537,47 @@ describe('Google: existing accounts', () => {
     expect(res.cookies.filter((c) => c.name.includes('session_token') && c.value)).toHaveLength(0);
   });
 
-  it('refuses a recruiter whose company is suspended, and a deleted account', async () => {
+  it('refuses every recruiter’s Google sign-in: a password and the emailed code instead', async () => {
+    // A recruiter made with email and password (two-factor on from the start), with a verified
+    // address Google vouches for: the account links, but no session is made.
     const org = await addCompany(['northbeam.com']);
-    tokenClaims.google = googleClaims({ email: 'jo@northbeam.com', sub: 'g-9' });
-    expect(
-      succeeded(await comeBack('google', await begin('google', { accountType: 'recruiter' }))),
-    ).toBe(true);
-    await db.update(schema.orgs).set({ status: 'suspended' }).where(eq(schema.orgs.id, org.id));
-    const signIn = () =>
-      post('/api/auth/sign-in/social', {
-        provider: 'google',
-        callbackURL: DONE,
-        errorCallbackURL: OOPS,
-      });
-    expect(errorOf(await comeBack('google', await signIn()))).toBe('ACCOUNT_SUSPENDED');
+    await db.insert(schema.users).values({
+      email: 'jo@northbeam.com',
+      firstName: 'Jo',
+      lastName: 'Park',
+      userType: 'recruiter',
+      orgId: org.id,
+      emailVerified: true,
+      twoFactorEnabled: true,
+    });
+    tokenClaims.google = googleClaims({ email: 'jo@northbeam.com', sub: 'g-10' });
+    const viaGoogle = async () =>
+      comeBack(
+        'google',
+        await post('/api/auth/sign-in/social', {
+          provider: 'google',
+          callbackURL: DONE,
+          errorCallbackURL: OOPS,
+        }),
+      );
+    const noSession = (res: LightMyRequestResponse) =>
+      expect(res.cookies.filter((c) => c.name.includes('session_token') && c.value)).toHaveLength(
+        0,
+      );
 
+    const res = await viaGoogle();
+    expect(errorOf(res)).toBe('PASSWORD_SIGN_IN_REQUIRED');
+    noSession(res);
+
+    // A suspended company or account still reads as suspended, as for everyone.
+    await db.update(schema.orgs).set({ status: 'suspended' }).where(eq(schema.orgs.id, org.id));
+    expect(errorOf(await viaGoogle())).toBe('ACCOUNT_SUSPENDED');
     await db.update(schema.orgs).set({ status: 'active' }).where(eq(schema.orgs.id, org.id));
     await db
       .update(schema.users)
       .set({ deletedAt: new Date() })
       .where(eq(schema.users.email, 'jo@northbeam.com'));
-    expect(succeeded(await comeBack('google', await signIn()))).toBe(false);
-  });
-
-  it('refuses a recruiter with two-factor sign-in on, which Google would skip', async () => {
-    await addCompany(['northbeam.com']);
-    tokenClaims.google = googleClaims({ email: 'jo@northbeam.com', sub: 'g-10' });
-    expect(
-      succeeded(await comeBack('google', await begin('google', { accountType: 'recruiter' }))),
-    ).toBe(true);
-    // Two-factor turned on (two-factor.ts): only a password sign-in can ask for the code.
-    await db
-      .update(schema.users)
-      .set({ twoFactorEnabled: true })
-      .where(eq(schema.users.email, 'jo@northbeam.com'));
-    const res = await comeBack(
-      'google',
-      await post('/api/auth/sign-in/social', {
-        provider: 'google',
-        callbackURL: DONE,
-        errorCallbackURL: OOPS,
-      }),
-    );
-    expect(errorOf(res)).toBe('PASSWORD_SIGN_IN_REQUIRED');
-    expect(res.cookies.filter((c) => c.name.includes('session_token') && c.value)).toHaveLength(0);
+    expect(succeeded(await viaGoogle())).toBe(false);
   });
 });
 
@@ -649,14 +644,15 @@ describe('Apple: the web flow (form_post)', () => {
     });
   });
 
-  it('never lets a relay address become a recruiter', async () => {
+  it('never lets anyone become a recruiter through Apple, a relay address least of all', async () => {
     await addCompany(['northbeam.com']);
     tokenClaims.apple = appleClaims({
       email: 'abc123@privaterelay.appleid.com',
       is_private_email: 'true',
     });
     const started = await begin('apple', { accountType: 'recruiter' });
-    expect(errorOf(await comeBack('apple', started, { via: 'POST' }))).toBe('SIGNUP_REFUSED');
+    expect(started.statusCode).toBe(400);
+    expect(started.json()).toMatchObject({ code: 'SIGNUP_REFUSED', field: 'accountType' });
     expect(await userCount()).toBe(0);
   });
 
@@ -672,7 +668,7 @@ describe('Apple: the web flow (form_post)', () => {
     expect(succeeded(await comeBack('apple', await begin('apple'), { via: 'POST' }))).toBe(true);
   });
 
-  it('refuses with no context, under-13, and a non-partner recruiter, like Google', async () => {
+  it('refuses with no context, under-13, and any recruiter, like Google', async () => {
     tokenClaims.apple = appleClaims({ email: 'jo@unknown-company.com' });
     const noContext = await begin('apple');
     await tamper(noContext, (state) => delete state.serverContext);
@@ -688,7 +684,7 @@ describe('Apple: the web flow (form_post)', () => {
     expect(res.json()).toMatchObject({ code: 'SIGNUP_REFUSED', field: 'birthDate' });
 
     const recruiter = await begin('apple', { accountType: 'recruiter' });
-    expect(errorOf(await comeBack('apple', recruiter, { via: 'POST' }))).toBe('SIGNUP_REFUSED');
+    expect(recruiter.json()).toMatchObject({ code: 'SIGNUP_REFUSED', field: 'accountType' });
     expect(await userCount()).toBe(0);
   });
 

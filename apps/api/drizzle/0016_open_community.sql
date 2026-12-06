@@ -2,8 +2,9 @@
 -- Roles (§1): `alumni_athlete` and `alumni_mentor` leave `user_type` and `member` joins it. Alumni
 -- athletes become `athlete` (alumni is now a status derived from the card's class year); alumni
 -- mentors become `member` with `team_impact_alum = true`. Postgres can't drop an enum value, so the
--- type is rebuilt and the column converted in one ALTER; `users_dob_check` names the type's values,
--- so it is dropped first and put back unchanged after.
+-- type is rebuilt and the column converted in one ALTER; `users_dob_check` and
+-- `users_recruiter_two_factor_check` (0015) name the type's values, so they are dropped first and put
+-- back unchanged after.
 -- People directory (§4): `open_to_mentoring`, `open_to_hiring` and `team_impact_alum` replace the
 -- alumni-only, nullable `mentoring` / `hiring` columns (their values carry over for adults; teens and
 -- staff never get them, see users_open_to_check).
@@ -27,11 +28,13 @@ UPDATE "users" SET "team_impact_alum" = true WHERE "user_type" = 'alumni_mentor'
 ALTER TABLE "users" DROP COLUMN "mentoring";--> statement-breakpoint
 ALTER TABLE "users" DROP COLUMN "hiring";--> statement-breakpoint
 ALTER TABLE "users" DROP CONSTRAINT "users_dob_check";--> statement-breakpoint
+ALTER TABLE "users" DROP CONSTRAINT "users_recruiter_two_factor_check";--> statement-breakpoint
 ALTER TYPE "public"."user_type" RENAME TO "user_type_old";--> statement-breakpoint
 CREATE TYPE "public"."user_type" AS ENUM('athlete', 'recruiter', 'staff', 'coach', 'parent', 'teen', 'member');--> statement-breakpoint
 ALTER TABLE "users" ALTER COLUMN "user_type" SET DATA TYPE "public"."user_type" USING (CASE "user_type"::text WHEN 'alumni_athlete' THEN 'athlete' WHEN 'alumni_mentor' THEN 'member' ELSE "user_type"::text END)::"public"."user_type";--> statement-breakpoint
 DROP TYPE "public"."user_type_old";--> statement-breakpoint
 ALTER TABLE "users" ADD CONSTRAINT "users_dob_check" CHECK ("users"."dob" is not null or "users"."user_type" in ('coach', 'staff', 'recruiter'));--> statement-breakpoint
+ALTER TABLE "users" ADD CONSTRAINT "users_recruiter_two_factor_check" CHECK ("users"."user_type" <> 'recruiter' or "users"."two_factor_enabled");--> statement-breakpoint
 ALTER TABLE "users" ADD CONSTRAINT "users_open_to_check" CHECK (not ("users"."open_to_mentoring" or "users"."open_to_hiring") or "users"."user_type" not in ('teen', 'staff'));--> statement-breakpoint
 ALTER TABLE "users" ADD CONSTRAINT "users_team_impact_alum_check" CHECK (not "users"."team_impact_alum" or "users"."user_type" <> 'staff');--> statement-breakpoint
 

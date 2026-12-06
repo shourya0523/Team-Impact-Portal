@@ -4,7 +4,7 @@ The schema TI-14 implements: the TI-4 v2 model (PRD v2, see the TI-4 v2 validati
 v2.1 team onboarding (TI-148/TI-149), PRD v2.3 communities (migration `0003_communities`),
 Better Auth's tables (TI-101, migration `0004_better_auth`) and the real API's phase 0 gaps
 (migration `0006_schema_gaps`, see docs/real-api-migration.md), two-factor sign-in (migration
-`0013_two_factor`) and the open community (migration `0015_open_community`,
+`0013_two_factor`) and the open community (migration `0016_open_community`,
 docs/open-community.md). **38 tables.** Source of truth is
 `apps/api/src/db/schema/`; this page explains it. If you change the schema, update the diagrams here.
 
@@ -21,7 +21,7 @@ docs/open-community.md). **38 tables.** Source of truth is
 | + `auth_sessions`, `auth_accounts`, `auth_verifications` (TI-101, Better Auth)                       | 35     |
 | + `moderation_tickets`, `recruiter_notes` (real API phase 0, migration `0006_schema_gaps`)           | 37     |
 | + `auth_two_factors` (migration `0013_two_factor`)                                                   | 38     |
-| − `community_join_requests`, + `shortlist_passes` (open community, `0015_open_community`)            | **38** |
+| − `community_join_requests`, + `shortlist_passes` (open community, `0016_open_community`)            | **38** |
 
 Identity-search auditing is an `events_log` event (`search.identity_filter`), not its own table.
 Event names and properties are defined once, in `packages/contracts/src/analytics.ts`.
@@ -416,7 +416,7 @@ Small calls made while implementing, flagged for review:
 - `cards` gains `ingested_record_id`, and `athlete_id` is nullable, so an alumni card can exist
   before it is claimed.
 - `ingested_records.claim_proof` is `claim_token_hash`: the hash of the single-use claim token.
-- Open community (`0015_open_community`, docs/open-community.md): `alumni_athlete` users became
+- Open community (`0016_open_community`, docs/open-community.md): `alumni_athlete` users became
   `athlete`, `alumni_mentor` users became `member` with `team_impact_alum`; the nullable
   `mentoring` / `hiring` columns became `open_to_mentoring` / `open_to_hiring` (kept for adults);
   medical communities became interest communities in the care & resources category (one whose name

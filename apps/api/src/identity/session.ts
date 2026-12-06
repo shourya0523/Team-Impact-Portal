@@ -22,8 +22,9 @@ export interface SessionUser {
   id: string;
   userType: AccountType;
   /**
-   * A recruiter who hasn't turned on two-factor sign-in yet (two-factor.ts): they may read
-   * `GET /me` and set it up, and nothing else. Routes refuse them with 403 `two_factor_required`.
+   * A recruiter found with two-factor sign-in off. Recruiters always have it (two-factor.ts, and
+   * the database's users_recruiter_two_factor_check), so this is a safety net: they may read
+   * `GET /me` and nothing else. Routes refuse them with 403 `two_factor_required`.
    */
   twoFactorPending: boolean;
 }
@@ -32,7 +33,7 @@ export interface SessionUser {
 export const TWO_FACTOR_REQUIRED = {
   status: 403,
   code: 'two_factor_required',
-  message: 'Set up two-factor sign-in with an authenticator app first.',
+  message: 'Two-factor sign-in is off for this account. Contact Team Impact to turn it back on.',
 } as const;
 
 export type Authenticate = (request: FastifyRequest) => Promise<SessionUser | null>;

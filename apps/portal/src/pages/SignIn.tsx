@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import type { Role } from '@team-impact/contracts';
-import { REAL_AUTH } from '../api/auth';
 import { homeFor, isPortalRole, useSession } from '../session';
 import { InfoPill, Text } from '../ui';
 import { PasswordSignIn } from './RealAuth';
@@ -22,12 +21,20 @@ const CHOICES: { role: Role; title: string; who: string; detail: string }[] = [
   },
 ];
 
-/** `VITE_AUTH=real` shows the email and password form; the default is the mock's role picker. */
-export const SignInPage = () => (REAL_AUTH ? <PasswordSignIn /> : <DevSignInPage />);
+/**
+ * "/sign-in": email and password, or the mock API's role picker in development. The API decides
+ * (`flags.devSignIn`); until the flags load nothing shows, since the wrong form for a moment would
+ * be worse than none.
+ */
+export const SignInPage = () => {
+  const { flags } = useSession();
+  if (!flags) return null;
+  return flags.devSignIn ? <DevSignInPage /> : <PasswordSignIn />;
+};
 
 /**
- * While the API runs on mocks there are no passwords: pick a role and you're signed in as its
- * fixture user.
+ * Only when the API runs on mocks (`flags.devSignIn`): no passwords, pick a role and you're signed
+ * in as its fixture user. Never shown against the real API, which doesn't have it.
  */
 const DevSignInPage = () => {
   const { me, signIn } = useSession();

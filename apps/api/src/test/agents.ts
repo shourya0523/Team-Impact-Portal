@@ -127,6 +127,8 @@ export const dbUserAs = async (
       lastName: userType,
       dob: userType === 'teen' ? '2011-05-01' : '2000-05-06',
       userType,
+      // Recruiters always have two-factor sign-in (users_recruiter_two_factor_check).
+      twoFactorEnabled: userType === 'recruiter',
       ...fields,
     })
     .returning({ id: users.id });

@@ -140,7 +140,8 @@ describe('the migration chain', () => {
       const insert = (email: string, userType: string) =>
         t.db.execute(
           sql.raw(
-            `insert into users (email, first_name, last_name, user_type) values ('${email}', 'Sam', 'Lee', '${userType}')`,
+            // Recruiters always have two-factor on (0015's users_recruiter_two_factor_check).
+            `insert into users (email, first_name, last_name, user_type, two_factor_enabled) values ('${email}', 'Sam', 'Lee', '${userType}', ${userType === 'recruiter'})`,
           ),
         );
       await insert('sam@northbeam.com', 'recruiter');
@@ -158,6 +159,38 @@ describe('the migration chain', () => {
 
       await run(upStatements(tag));
       await t.db.execute(sql`delete from users where email = 'sam@northbeam.com'`);
+    },
+    DB_TIMEOUT_MS,
+  );
+
+  it(
+    'turns two-factor sign-in on for recruiters already there, and for no one else',
+    async () => {
+      const tag = entries.find((e) => e.tag.endsWith('_recruiter_two_factor_on'))!.tag;
+      // Before 0015: a recruiter could be without it.
+      await run(downStatements(tag));
+      await t.db.execute(sql`
+        insert into users (email, first_name, last_name, user_type, dob, two_factor_enabled) values
+          ('old@northbeam.com', 'Old', 'Hand', 'recruiter', null, false),
+          ('maya@tufts.edu', 'Maya', 'Lee', 'athlete', '2004-05-06', false)`);
+
+      await run(upStatements(tag));
+      const rows = await t.rows(sql`
+        select email, two_factor_enabled as on from users
+        where email in ('old@northbeam.com', 'maya@tufts.edu') order by email`);
+      expect(rows.map((r) => [r.email, r.on])).toEqual([
+        ['maya@tufts.edu', false],
+        ['old@northbeam.com', true],
+      ]);
+      // And from now on the database refuses a recruiter without it.
+      await expect(
+        t.db.execute(
+          sql`update users set two_factor_enabled = false where email = 'old@northbeam.com'`,
+        ),
+      ).rejects.toThrow();
+      await t.db.execute(
+        sql`delete from users where email in ('old@northbeam.com', 'maya@tufts.edu')`,
+      );
     },
     DB_TIMEOUT_MS,
   );

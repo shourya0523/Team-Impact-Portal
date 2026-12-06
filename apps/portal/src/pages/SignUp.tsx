@@ -23,7 +23,7 @@ const messageOf = (e: unknown) => {
 };
 
 /**
- * "/sign-up": recruiters at partner companies sign up with their work email. The domain names the
+ * "/sign-up" on the mock API: recruiters at partner companies sign up with their work email. The domain names the
  * company, which must be a partner and not suspended. They wait in `pending`, with no access to
  * athletes, until Team Impact staff approve them. The request names the version of the legal text
  * shown here, which the API stores with the acceptance (TI-107).

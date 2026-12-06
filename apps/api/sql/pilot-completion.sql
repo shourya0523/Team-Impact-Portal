@@ -1,7 +1,7 @@
 -- Pilot completion rate and time to first card, from events_log.
 --
 -- Cohort: everyone whose account was created as an athlete (current or alumni; sign-ups logged
--- before migration 0015 may still say `alumni_athlete`). Completed: they published a card at least once. Time to first card runs
+-- before migration 0016 may still say `alumni_athlete`). Completed: they published a card at least once. Time to first card runs
 -- from sign-up to their first card.published. Set the window in `pilot` to the pilot's dates; as
 -- written it covers all time. Paste into psql or a Metabase native query.
 with pilot as (

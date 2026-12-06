@@ -30,11 +30,15 @@ export const Me = UserSummary.extend({
   teamIds: z.array(Id),
   notificationPrefs: NotificationPrefs,
   createdAt: Timestamp,
-  /** Whether sign-in asks for an authenticator-app code (two-factor sign-in is on). */
+  /**
+   * Whether sign-in asks for a second step after the password: a code emailed to the account's
+   * own address, or one from an authenticator app when `authenticatorEnabled`. Always on for
+   * recruiters, from the moment their account is made.
+   */
   twoFactorEnabled: z.boolean(),
   /**
-   * Whether this account must turn two-factor sign-in on (recruiters). While it is required and
-   * not enabled, every route but `GET /me` answers 403 `two_factor_required`.
+   * Whether this account must have two-factor sign-in (recruiters). They always do; if it is ever
+   * found off, every route but `GET /me` answers 403 `two_factor_required` (a safety net).
    */
   twoFactorRequired: z.boolean(),
   /** Adults only (never teens or staff): shown in the people directory's mentoring filter. */
@@ -43,18 +47,23 @@ export const Me = UserSummary.extend({
   openToHiring: z.boolean(),
   /** A former Team IMPACT kid, self-declared at sign-up or in Me; shown as a badge. */
   teamImpactAlum: z.boolean(),
+  /**
+   * Whether an authenticator app is set up: an optional extra to emailed codes, which also gives
+   * backup codes. Removing it falls back to emailed codes.
+   */
+  authenticatorEnabled: z.boolean(),
 });
 export type Me = z.infer<typeof Me>;
 
 /**
- * Who must turn on two-factor sign-in before using the API: recruiters, who are let in on a
- * verified partner-domain email with no staff approval. Staff aren't here yet: they also use the
- * athlete app, which has no two-factor screens (docs/real-api-migration.md).
+ * Who must have two-factor sign-in: recruiters, who are let in on a verified partner-domain email
+ * with no staff approval. Staff aren't here yet: they also use the athlete app, which has no
+ * two-factor screens (docs/real-api-migration.md).
  */
 export const TWO_FACTOR_ROLES: readonly Role[] = ['recruiter'];
 export const requiresTwoFactor = (role: Role) => TWO_FACTOR_ROLES.includes(role);
 
-/** True while the account can only set up two-factor sign-in, and do nothing else. */
+/** True if two-factor sign-in is required but off: the API refuses everything but `GET /me`. */
 export const mustSetUpTwoFactor = (me: Pick<Me, 'twoFactorEnabled' | 'twoFactorRequired'>) =>
   me.twoFactorRequired && !me.twoFactorEnabled;
 

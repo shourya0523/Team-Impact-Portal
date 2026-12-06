@@ -1,16 +1,16 @@
-# Athlete app: routing skeleton
+# Athlete app
 
-The athlete app (Expo SDK 57) uses **Expo Router**. Every screen from the hi-fi wireframes exists
-as an unstyled placeholder route. Each placeholder shows its name, the wireframe board it stands for, and one
-button per place that board navigates to. Feature tickets replace placeholders with real screens.
-The navigation around them stays the same.
+The athlete app (Expo SDK 57) uses **Expo Router**. It is the mobile app for the whole Team IMPACT
+community (docs/open-community.md): every role but staff signs in here. Screens follow the hi-fi
+wireframes and are built from the design tokens; `components/Placeholder.tsx` is left on only the
+routes that have no real screen yet.
 
 - **Source of the sitemap:** the "Team Impact hi-fi wireframes" design artifact
   (claude.ai/artifact/LuJVQiAtjENgNBTSq4Bpsf), page **Mobile app**. The Recruiter portal and Staff
   portal pages are web-only and live in `apps/portal`.
 - **Roles:** `Role` from `@team-impact/contracts`.
-- **Sign-in is a placeholder.** The chosen role only lives in memory (`src/navigation/role.tsx`),
-  so a reload signs you out. The auth ticket replaces this.
+- **Sign-in:** Better Auth email and password against the real API, or the dev role picker
+  against the mock API (see "Which sign-in" below).
 
 ## Running it
 
@@ -23,14 +23,13 @@ pnpm demo:card          # opens straight into the athlete card demo
 Always start Expo **from `apps/athlete`**. From the repo root it can't find the app, and it
 creates a stray `tsconfig.json` and `.expo/` there.
 
-### Which sign-in: `EXPO_PUBLIC_AUTH`
+### Which sign-in
 
-`EXPO_PUBLIC_AUTH=dev` (the default, so `pnpm dev:mock` is unchanged) signs in through the mock's
-`/dev-sign-in` picker. `EXPO_PUBLIC_AUTH=real` uses Better Auth email and password against the real
-API (`docs/auth.md`): `/sign-in`, `/verified`, `/forgot-password`, `/reset-password`, and the
-sign-up account step calls `POST /api/auth/sign-up/email`. Put it in `apps/athlete/.env.local`
-(see `.env.example`) and restart with `npx expo start -c`; Expo bakes it in at bundle time. On
-iOS and Android the session cookie is kept in `expo-secure-store` and sent as a `cookie` header;
+The API decides, so the same build works against both: the mock API (`pnpm dev:mock`,
+`MOCK_API=1`) reports `devSignIn: true` in `/config/flags` and the app signs in through the
+`/dev-sign-in` picker. Against the real API it uses Better Auth email and password
+(`docs/auth.md`): `/sign-in`, `/check-email`, `/verified`, `/forgot-password`, `/reset-password`,
+and the sign-up account step calls `POST /api/auth/sign-up/email`. On iOS and Android the session cookie is kept in `expo-secure-store` and sent as a `cookie` header;
 on web the browser's HttpOnly cookie is used. Real mode needs the API running on the database,
 with `ATHLETE_APP_URL` set so emailed links open the app.
 
@@ -104,8 +103,8 @@ Opening `/card/upload` while signed in draws three layouts, outside in:
 - **Switching tabs** keeps each tab's stack, so returning to Card shows Upload again.
 - **Without `card/_layout.tsx`**, the seven `card/` screens would each become a separate tab, with
   no header or back button. The tab Stack is what makes them one tab.
-- **`child.tsx` has no layout.** It's a single screen, so it gets the tab bar but no header.
-  Turn it into a `child/` folder with a `<Stack />` layout once it needs sub-screens.
+- **`child/` has its own `<Stack />` layout**, like every other tab, so the child's profile
+  (`child/profile/[id].tsx`) opens inside the Child tab with a back button.
 
 Headers and back buttons come from `<Stack />` by default. Titles are currently the route names
 (`index`, `compose`) because no screen sets one. The back button is drawn by the platform (the iOS
@@ -138,8 +137,8 @@ src/
 │   ├── dev/card-demo.tsx     the card demo, outside the app's tabs
 │   └── (app)/                signed-in area
 │       ├── _layout.tsx       the role-based tab bar
-│       ├── home/  events/  team/  card/  review/  lists/  me/   one folder per tab
-│       └── child.tsx         parent's child tab (no sub-screens, so a single file)
+│       ├── home/  events/  team/  child/  card/  review/  lists/  me/   one folder per tab
+│       └── child/            parent's child tab and the child's profile
 ├── components/Placeholder.tsx   the placeholder screen used by every route
 ├── navigation/
 │   ├── role.tsx              RoleProvider / useRole (placeholder session)
@@ -163,7 +162,7 @@ src/
    on top of it with a back button (see [Layouts](#layouts-frames-around-screens)).
 5. **Each tab layout sets `unstable_settings = { anchor: 'index' }`**, and `Placeholder` navigates
    with `{ withAnchor: true }`. When a button jumps into another tab, for example Notifications → "A group"
-   lands on `/me/groups/1`, that tab's main screen is loaded underneath. Back and re-pressing the
+   lands on `/me/communities/1`, that tab's main screen is loaded underneath. Back and re-pressing the
    tab then return to it instead of getting stuck on the detail screen.
 6. **One route, different content per role.** Where the wireframe shows a different version of a
    screen for some roles, the screen reads `useRole()` and shows that variant. This keeps one URL
@@ -217,13 +216,21 @@ Join a team (optional; Team tab or Me) ─► /onboarding/find-team
 | `/welcome`              | Welcome                                                               | A-01                                                                        |
 | `/sign-up`              | Create account, pick a role                                           | A-03/05                                                                     |
 | `/onboarding/under-13`  | Under 13                                                              | A-04                                                                        |
-| `/onboarding/details`   | Details, per role                                                     | Details: athlete / parent / teen / coach (A-12) / alumni (A-47) / recruiter |
+| `/onboarding/details`   | Details, per role                                                     | Details: athlete / parent / teen / coach (A-12) / member (A-47) / recruiter |
 | `/onboarding/terms`     | House rules (teen: parent agreed)                                     | A-06                                                                        |
 | `/onboarding/find-team` | Find your team                                                        | A-07/08                                                                     |
 | `/onboarding/request`   | Request to join (parent / athlete)                                    | A-09 / A1                                                                   |
 | `/onboarding/pending`   | Request pending                                                       | A-10                                                                        |
 | `/scan`                 | Scan QR                                                               | A-11                                                                        |
 | `/signed`               | Signed                                                                | A-10/11                                                                     |
+| `/sign-in`              | Email and password sign-in (real API; `?next=` returns after)         |                                                                             |
+| `/check-email`          | After sign-up: open the emailed link                                  |                                                                             |
+| `/verified`             | The verification link lands here                                      |                                                                             |
+| `/forgot-password`      | Ask for a reset link                                                  |                                                                             |
+| `/reset-password`       | Set a new password from the emailed link                              |                                                                             |
+| `/dev-sign-in`          | Mock API only: sign in as any role or a newcomer                      |                                                                             |
+| `/terms-update`         | Agree to changed Terms, Privacy or Acceptable Use (TI-107)            |                                                                             |
+| `/invite/[token]`       | Coach invite: create the coach account or sign in                     | HfCoachInvite                                                               |
 | `/home`                 | Home feed (parent: no composer)                                       | A-13 / F5                                                                   |
 | `/home/notifications`   | Notifications                                                         | P1                                                                          |
 | `/home/compose`         | Composer (teen: team only)                                            | A-14 / T3                                                                   |
@@ -237,7 +244,9 @@ Join a team (optional; Team tab or Me) ─► /onboarding/find-team
 | `/team/remove`          | Remove member                                                         | C3                                                                          |
 | `/team/add-coach`       | Add a coach                                                           | C4                                                                          |
 | `/team/edit`            | Edit team details                                                     | C5                                                                          |
+| `/team/leave`           | A parent takes their family off the team                              |                                                                             |
 | `/child`                | Child profile                                                         | A-38                                                                        |
+| `/child/profile/[id]`   | The child as their team sees them                                     |                                                                             |
 | `/card`                 | Card start / my card                                                  | A-32 / A-32/36                                                              |
 | `/card/upload`          | Upload resume                                                         | A-33                                                                        |
 | `/card/review`          | Review extracted fields                                               | A-34                                                                        |
@@ -254,12 +263,16 @@ Join a team (optional; Team tab or Me) ─► /onboarding/find-team
 | `/me`                   | Me (rows depend on role) + sign out                                   | A-39                                                                        |
 | `/me/recruiting`        | Contacts and recruiting                                               | A-40/41/42                                                                  |
 | `/me/safety`            | Notifications, blocked, delete                                        | A-43/44/45                                                                  |
-| `/me/groups`            | Groups                                                                | A-17                                                                        |
-| `/me/groups/[id]`       | Group detail                                                          | A-18                                                                        |
-| `/me/groups/new`        | Create group                                                          | A6                                                                          |
+| `/me/edit`              | Edit your profile (name, photo)                                       | HfMeEdit                                                                    |
+| `/me/privacy`           | Who sees you; searchable through official communities                 | HfPrivacy / HfPrivacyTeen                                                   |
+| `/me/profile/[id]`      | Someone's profile, shaped for the viewer                              |                                                                             |
+| `/me/communities`       | Your communities, find and join (one tap, all open)                   | A-17                                                                        |
+| `/me/communities/[id]`  | Community: posts, events, members                                     | A-18                                                                        |
+| `/me/communities/new`   | New interest community (General or Care & resources)                  | A6                                                                          |
 | `/me/people`            | People directory (replaces Browse alumni)                             | A7                                                                          |
 | `/me/people/[id]`       | A person's profile from the directory                                 | L4                                                                          |
 | `/dev/card-demo`        | Athlete card demo (not in the wireframe)                              |                                                                             |
+| `/dev/tokens`           | Every token and primitive on one page (development)                   |                                                                             |
 
 **Left out:** the wireframe's three "Prototype" boards (Onboarding, CardFlow, RecruiterFlow). They
 chain existing screens together rather than adding new ones.

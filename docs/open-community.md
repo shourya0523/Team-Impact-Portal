@@ -1,7 +1,9 @@
 # Open community (Dec 2026 product change)
 
-Decided by the product lead on 5 Dec 2026. This replaces the matching parts of the PRD and of the
-"Hard product rules" in CLAUDE.md. Branch `open-community`, based on `real-api/integration`.
+Decided by the product lead on 5 Dec 2026 and implemented the same month. This replaces the
+matching parts of the PRD and of the "Hard product rules" in CLAUDE.md, and is the reference for
+how the open community works. Sections 1–7 are the decisions; "Implemented" at the end says where
+each part lives and what was decided while building it.
 
 **What the app is for:** a general social app for the whole Team IMPACT community; a place for each
 team to stay connected; a fast way for recruiters to screen candidates.
@@ -108,3 +110,45 @@ without consent. Flag for counsel review in `counsel-cover-note.md`.
 Children never log in and are visible only to their team and family; teens never see athletes'
 contacts; athletes without open-to-recruiting never appear on the employer portal; extracted resume
 text is untrusted until confirmed; moderation rules; staff content rules; account deletion.
+
+## Implemented
+
+### Where each part lives
+
+| Part                       | Where                                                                                                                                                                                                                                                                                                          |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Roles, alumni status       | `packages/contracts/src/roles.ts` (`ROLES`, `SELF_SIGNUP_ROLES`, `hasImpactCard`, `isAlumni`); `users.ts` (`canOfferMentoringOrHiring`, `canBeTeamImpactAlum`, the `Me` flags)                                                                                                                                 |
+| Visibility (cards, people) | `packages/contracts/src/policy.ts` (`person.read`, `card.read`, `recruiterVisible`, `canSeeCommunity`)                                                                                                                                                                                                         |
+| Communities                | `packages/contracts/src/communities.ts` (kinds `team`, `team_impact`, `interest`; `COMMUNITY_CATEGORIES`; `canJoinCommunity`); `apps/api/src/policy/communities.ts` (`joinOutcome`, `pushTextFor`)                                                                                                             |
+| People directory           | `packages/contracts/src/people.ts`; `apps/api/src/policy/people.ts` (`canUsePeopleDirectory`, `directoryVisible`, `matchesPeopleFilters`); routes `apps/api/src/routes/people.ts` and `src/mock/routes/people.ts` (`GET /people`)                                                                              |
+| Recruiter lists and deck   | `packages/contracts/src/lists.ts` (list filters, `DeckPage`, `DeckDecision`); `apps/api/src/policy/recruiter.ts` (`matchesSearchFilters`, `deckEligible`, `deckDecisionProblem`); `routes/lists.ts`, `src/mock/routes/lists.ts`, `src/mock/deck.ts` (`GET /lists/:id/deck`, `POST /lists/:id/deck/:athleteId`) |
+| Staff category switch      | `PUT /staff/communities/:id/category` (`routes/staff.ts`, `src/mock/routes/staff.ts`); portal `apps/portal/src/pages/staff/Communities.tsx`                                                                                                                                                                    |
+| Removed                    | `community_join_requests`, `GET/POST /communities/:id/requests[/:userId]`, the `medicalCommunities` flag and `FLAG_MEDICAL_COMMUNITIES`, `shortlists.is_default`, the app's Browse alumni and card-claim screens                                                                                               |
+| Migration                  | `apps/api/drizzle/0016_open_community.sql` and its down file (after main's `0015_recruiter_two_factor_on`); tested by `src/db/open-community-migration.test.ts`. Schema notes in docs/data-model.md                                                                                                            |
+| Tests                      | `apps/api/src/test/open-community.test.ts` (both backends), `src/mock/open-community.test.ts`, `src/test/hard-rules.test.ts`, `src/policy/people.test.ts`, `src/policy/recruiter.test.ts`                                                                                                                      |
+| App screens                | `apps/athlete/src/app`: `sign-up.tsx` (no team step), `(app)/card/*` (every role but staff), `(app)/me/index.tsx` (mentoring, hiring and alum switches), `(app)/me/people/*`, `(app)/me/communities/*`, `(app)/review/index.tsx` (pick a list), `(app)/review/deck/[id].tsx`, `(app)/lists/*`                  |
+| Portal pages               | `apps/portal/src/pages/recruiter/Lists.tsx` (a new list asks for filters), `List.tsx` (shows and edits them), `Search.tsx` and `SearchFilters.tsx`; `staff/Communities.tsx` (category)                                                                                                                         |
+| Legal                      | Terms `2026-12-draft.1` (voluntary health sharing, §11), privacy.md, acceptable-use.md, counsel-cover-note.md question 5                                                                                                                                                                                       |
+
+### Decided while building
+
+- **Recruiter cards** (company, what they hire for) are read only by their owner and staff. Other
+  recruiters, even colleagues, and community members don't see them.
+- **Push text.** Care & resources communities are ordinary communities, so their names appear in
+  push notifications like any other community's. Only an unknown community gets the generic text.
+- **Teens** may join any interest community (either category), but their name is listed only in
+  their own team's member list; other communities' member lists leave them out.
+- **People directory.** Staff appear in it; recruiters can't use it (403, they use search and
+  lists) and are never listed in it.
+- **Members** get what alumni mentors could do before (create interest communities, post, comment,
+  Rally and so on).
+- **Recruiters** may join interest communities of either category but stay read-only (no posts,
+  comments or Rally), and are not in Team Impact's community.
+- **Deck decisions** answer 204 with no body. A pass belongs to one list only: the athlete can
+  still come up in the recruiter's other lists' decks.
+- **Teens** may set the Team IMPACT alum flag in Me (they can't offer mentoring or hiring).
+- **Acceptable use:** recruiters never use health posts or community membership in a hiring or
+  recruiting decision (docs/legal/acceptable-use.md).
+- **Class years.** Team join requests still use the strict current class-year range
+  (`currentClassYearProblem`: this year to this year + 6). A card accepts any past class year
+  (`classYearProblem`), so alumni can make one.

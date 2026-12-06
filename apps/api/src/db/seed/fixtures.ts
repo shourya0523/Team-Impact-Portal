@@ -60,6 +60,8 @@ export const fixtureRows = (now = Date.now()) => {
       dob: DOB[u.role] ?? '1998-03-01',
       emailVerified: true,
       emailVerifiedAt: date(u.createdAt),
+      // Recruiters always have two-factor sign-in (users_recruiter_two_factor_check).
+      twoFactorEnabled: u.role === 'recruiter',
       createdAt: date(u.createdAt),
       openToRecruiting: card?.visibility.openToRecruiting ?? false,
       openToMentoring: u.openToMentoring ?? false,

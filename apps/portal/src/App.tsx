@@ -6,19 +6,16 @@ import { AthletePage } from './pages/recruiter/Athlete';
 import { ListPage } from './pages/recruiter/List';
 import { ListsPage } from './pages/recruiter/Lists';
 import { SearchPage } from './pages/recruiter/Search';
-import { REAL_AUTH } from './api/auth';
-import {
-  ForgotPasswordPage,
-  RecruiterSignUpPage,
-  ResetPasswordPage,
-  VerifiedPage,
-} from './pages/RealAuth';
+import { ForgotPasswordPage } from './pages/ForgotPassword';
+import { RecruiterSignUpPage } from './pages/RealAuth';
+import { ResetPasswordPage } from './pages/ResetPassword';
 import { SignInPage } from './pages/SignIn';
 import { AnnouncementsPage } from './pages/staff/Announcements';
 import { CollegesPage } from './pages/staff/Colleges';
 import { SignUpPage } from './pages/SignUp';
 import { TermsUpdatePage } from './pages/TermsUpdate';
-import { TwoFactorSetUpPage } from './pages/TwoFactor';
+import { AccountPage, TwoFactorOffPage } from './pages/TwoFactor';
+import { VerifiedPage } from './pages/Verified';
 import { CommunitiesPage } from './pages/staff/Communities';
 import { CompaniesPage } from './pages/staff/Companies';
 import { EventsPage } from './pages/staff/Events';
@@ -29,9 +26,10 @@ import { TeamsPage } from './pages/staff/Teams';
 import { homeFor, isPortalRole, SessionProvider, useSession } from './session';
 
 /**
- * Signed out → sign-in; a role outside `allow` → its own home; a recruiter without two-factor
- * sign-in → its set-up; terms changed since they agreed → the new terms first. The API refuses those calls too; this only keeps people off pages that
- * would fail.
+ * Signed out → sign-in; a role outside `allow` → its own home; a recruiter found with two-factor
+ * sign-in off → a page saying so (a safety net: they always have it); terms changed since they
+ * agreed → the new terms first. The API refuses those calls too; this only keeps people off pages
+ * that would fail.
  */
 const Guard = ({ allow, children }: { allow: Role[]; children: ReactNode }) => {
   const { me, mustAcceptTerms } = useSession();
@@ -41,13 +39,22 @@ const Guard = ({ allow, children }: { allow: Role[]; children: ReactNode }) => {
     return <Navigate to="/sign-in" replace state={{ from: location.pathname }} />;
   }
   if (!allow.includes(me.role)) return <Navigate to={homeFor(me.role)} replace />;
-  // A recruiter without two-factor sign-in: nothing else until it is set up (the API refuses
-  // everything but /me with `two_factor_required` until then).
-  if (mustSetUpTwoFactor(me)) return <TwoFactorSetUpPage />;
+  // The API refuses everything but /me with `two_factor_required` for such a recruiter.
+  if (mustSetUpTwoFactor(me)) return <TwoFactorOffPage />;
   if (mustAcceptTerms === undefined) return null;
   // The legal text changed since they last agreed: nothing else until they accept it (TI-107).
   if (mustAcceptTerms) return <TermsUpdatePage />;
   return children;
+};
+
+/**
+ * "/sign-up": the mock API's request-access form, or a recruiter's real sign-up (staff accounts
+ * are created by the server). Nothing until the flags say which.
+ */
+const SignUp = () => {
+  const { flags } = useSession();
+  if (!flags) return null;
+  return flags.devSignIn ? <SignUpPage /> : <RecruiterSignUpPage />;
 };
 
 const Home = () => {
@@ -60,17 +67,11 @@ export const AppRoutes = () => (
   <Routes>
     <Route path="/" element={<Home />} />
     <Route path="/sign-in" element={<SignInPage />} />
-    {REAL_AUTH ? (
-      <>
-        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-        <Route path="/reset-password" element={<ResetPasswordPage />} />
-        <Route path="/verified" element={<VerifiedPage />} />
-        {/* Recruiters only: staff accounts are created by the server. */}
-        <Route path="/sign-up" element={<RecruiterSignUpPage />} />
-      </>
-    ) : (
-      <Route path="/sign-up" element={<SignUpPage />} />
-    )}
+    <Route path="/sign-up" element={<SignUp />} />
+    {/* Where the API's emailed links land (docs/auth.md). */}
+    <Route path="/verified" element={<VerifiedPage />} />
+    <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+    <Route path="/reset-password" element={<ResetPasswordPage />} />
     <Route
       element={
         <Guard allow={['recruiter', 'staff']}>
@@ -107,6 +108,14 @@ export const AppRoutes = () => (
         element={
           <Guard allow={['recruiter']}>
             <ListPage />
+          </Guard>
+        }
+      />
+      <Route
+        path="/account"
+        element={
+          <Guard allow={['recruiter']}>
+            <AccountPage />
           </Guard>
         }
       />

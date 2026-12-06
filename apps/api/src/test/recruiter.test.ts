@@ -197,6 +197,7 @@ const poke = (app: BackendApp) => {
           lastName: u.lastName,
           dob: '1990-01-01',
           emailVerified: true,
+          twoFactorEnabled: true,
           orgId: companyId,
         });
         await db!.insert(schema.authAccounts).values({

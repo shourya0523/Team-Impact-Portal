@@ -52,7 +52,7 @@ services:
       - { key: ATHLETE_APP_URL, value: '${APP_URL}', scope: RUN_TIME }
       - { key: CORS_ORIGINS, value: '${APP_URL}', scope: RUN_TIME }
       - { key: SMTP_URL, value: REPLACE_ME, type: SECRET, scope: RUN_TIME }
-      - { key: MAIL_FROM, value: 'Team Impact <onboarding@resend.dev>', scope: RUN_TIME }
+      - { key: MAIL_FROM, value: 'Team Impact <no-reply@updates.teamimpact.app>', scope: RUN_TIME }
       - { key: S3_ENDPOINT, value: 'https://nyc3.digitaloceanspaces.com', scope: RUN_TIME }
       - { key: S3_REGION, value: us-east-1, scope: RUN_TIME }
       - { key: S3_BUCKET, value: REPLACE_ME, scope: RUN_TIME }

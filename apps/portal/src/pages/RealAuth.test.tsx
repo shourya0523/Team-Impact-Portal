@@ -3,8 +3,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Answer = { status: number; body: unknown };
 
-/** Fake API for the real-auth calls: `signUp` decides what sign-up answers; no one is signed in. */
-const fakeApi = (signUp: Answer) => {
+/**
+ * Fake API for the real-auth calls: `signUp` decides what sign-up answers; no one is signed in.
+ * `mode` is what `/config/flags` reports: `dev` is the mock API (`devSignIn`).
+ */
+const fakeApi = (signUp: Answer, mode: 'real' | 'dev' = 'real') => {
   const bodies: Record<string, unknown>[] = [];
   vi.stubGlobal(
     'fetch',
@@ -22,15 +25,18 @@ const fakeApi = (signUp: Answer) => {
         return json(signUp.status, signUp.body);
       }
       if (url.includes('/get-session')) return json(200, null);
-      if (url.includes('/config/flags')) return json(200, { identitySearch: false });
+      if (url.includes('/config/flags'))
+        return json(200, {
+          identitySearch: false,
+          devSignIn: mode === 'dev',
+        });
       return json(404, { error: { code: 'not_found', message: url } });
     }),
   );
   return bodies;
 };
 
-const load = async (mode: 'real' | 'dev') => {
-  vi.stubEnv('VITE_AUTH', mode);
+const load = async () => {
   vi.resetModules();
   const { App } = await import('../App');
   window.history.pushState({}, '', '/sign-up');
@@ -52,16 +58,16 @@ beforeEach(() => window.history.pushState({}, '', '/'));
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
-  vi.unstubAllEnvs();
 });
 
 describe('portal sign-up with real auth', () => {
   it('sends the recruiter sign-up and then asks them to check their email', async () => {
     const bodies = fakeApi({ status: 200, body: { user: { id: 'u1' } } });
-    await load('real');
+    await load();
+    await screen.findByLabelText('First name');
     fillForm();
     fireEvent.click(await screen.findByRole('button', { name: 'Create account' }));
-    expect(await screen.findByRole('heading', { name: 'Check your email' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Verify your work email' })).toBeTruthy();
     expect(bodies[0]).toMatchObject({
       accountType: 'recruiter',
       email: 'elena@northbeam.com',
@@ -83,7 +89,8 @@ describe('portal sign-up with real auth', () => {
         message: 'Your company is not a Team Impact partner yet.',
       },
     });
-    await load('real');
+    await load();
+    await screen.findByLabelText('First name');
     fillForm();
     fireEvent.click(await screen.findByRole('button', { name: 'Create account' }));
     const message = await screen.findByText('Your company is not a Team Impact partner yet.');
@@ -95,8 +102,8 @@ describe('portal sign-up with real auth', () => {
 
 describe('portal sign-up in dev mode', () => {
   it('keeps the mock recruiter form, with no birth date', async () => {
-    fakeApi({ status: 500, body: {} });
-    await load('dev');
+    fakeApi({ status: 500, body: {} }, 'dev');
+    await load();
     expect(await screen.findByRole('button', { name: 'Request access' })).toBeTruthy();
     expect(screen.queryByLabelText(/^Birth date/)).toBeNull();
   });

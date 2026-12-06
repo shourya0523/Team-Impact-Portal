@@ -1,6 +1,6 @@
-// Migration 0015 (open community) over live data: alumni roles, medical and private communities,
+// Migration 0016 (open community) over live data: alumni roles, medical and private communities,
 // pending community join requests and default lists, as the schema held them before. Runs on
-// PGlite (or the test Postgres when TEST_DATABASE_URL is set): down to 0014, old-shape rows in,
+// PGlite (or the test Postgres when TEST_DATABASE_URL is set): down to 0015, old-shape rows in,
 // up again, then down once more.
 import { readFileSync } from 'node:fs';
 import { sql } from 'drizzle-orm';
@@ -9,8 +9,8 @@ import { createTestDb, DB_TIMEOUT_MS, type TestDb } from '../test/db';
 
 const read = (path: string) =>
   readFileSync(new URL(`../../drizzle/${path}`, import.meta.url), 'utf8');
-const UP = read('0015_open_community.sql');
-const DOWN = read('down/0015_open_community.sql');
+const UP = read('0016_open_community.sql');
+const DOWN = read('down/0016_open_community.sql');
 
 let t: TestDb;
 beforeAll(async () => {
@@ -57,13 +57,13 @@ const community = (
      values ('${C(n)}', '${kind}', '${name}', ${opts.private ?? false}, '${opts.status ?? 'approved'}', ${at(opts.minute ?? n)})`,
   );
 
-describe('migration 0015: open community', () => {
+describe('migration 0016: open community', () => {
   it('moves alumni, medical and private communities, join requests and lists over', async () => {
     await down();
     await user(1, 'alumni_mentor', 'mentoring=true');
     await user(2, 'alumni_athlete', 'hiring=true');
     await user(3, 'athlete');
-    await user(4, 'recruiter');
+    await user(4, 'recruiter', 'two_factor_enabled=true');
     await exec(`insert into orgs (id, name) values ('${ORG}', 'Northbeam')`);
     await exec(
       `insert into shortlists (id, org_id, name, is_default) values ('${LIST}', '${ORG}', 'Spring', true)`,
