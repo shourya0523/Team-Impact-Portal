@@ -74,6 +74,8 @@ platform/credentials step, or a check nobody has run yet.
    platform store only if the Expo project turns on enhanced push security.
 2. **Google / Apple OAuth:** client IDs per platform, redirect URIs on the API, secrets
    (`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`, Apple key) in the platform store.
+   Production keeps both **off** for now (no `GOOGLE_*` or `APPLE_*` there); see "Decisions for
+   production" in `docs/deploy-staging.md`.
 3. **`SESSION_SECRET` is now permanent.** It also encrypts two-factor secrets and backup codes:
    rotating it breaks every optional authenticator (email codes keep working).
 4. **Email sender.** Two-factor codes make email part of signing in; keep the verified sending
