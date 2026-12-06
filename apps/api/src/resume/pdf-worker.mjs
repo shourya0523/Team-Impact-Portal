@@ -64,7 +64,9 @@ const read = async ({ bytes, maxPages, maxItems }) => {
           // Don't wait for pdf.js to wind down (it can take as long as reading the rest):
           // pdf.ts answers the upload and replaces this worker.
           abandoned = true;
-          void reader.cancel();
+          // pdf.js asserts that a cancel carries an Error; without one the cancel rejects, and
+          // nothing here waits for it, so it would surface as an unhandled rejection.
+          reader.cancel(new Error('Too many text runs')).catch(() => {});
           return { ok: false, reason: 'too_complex' };
         }
         raw.push(...value.items);

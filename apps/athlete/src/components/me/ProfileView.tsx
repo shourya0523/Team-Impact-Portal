@@ -1,13 +1,14 @@
 import { router } from 'expo-router';
 import { useEffect, type ReactNode } from 'react';
 import { useWindowDimensions, View } from 'react-native';
-import type {
-  CardFace,
-  ChildProfile,
-  PersonProfile,
-  Profile,
-  TeamSummary,
-  TeenProfile,
+import {
+  type CardFace,
+  type ChildProfile,
+  type PersonProfile,
+  type Profile,
+  sportLine,
+  type TeamSummary,
+  type TeenProfile,
 } from '@team-impact/contracts';
 import { layout, spacing } from '@team-impact/ui-tokens';
 import { api, track } from '@/api';
@@ -70,7 +71,7 @@ function Teams({ teams }: { teams: TeamSummary[] }) {
             key={t.id}
             left={<RingAvatar name={name} size={TEAM_CREST} lead />}
             title={name}
-            sub={`${t.sport} · Division ${t.division}`}
+            sub={sportLine(t)}
             top={false}
             onPress={mine ? () => router.navigate('/team') : undefined}
           />

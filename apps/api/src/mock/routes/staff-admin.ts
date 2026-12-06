@@ -20,6 +20,7 @@ import {
   TeamCoaches,
   type TrackedEvent,
 } from '@team-impact/contracts';
+import { mergeRefusal, removalRefusal } from '../../policy';
 import type { ZodApp } from '../../zod';
 import { announce } from '../activity';
 import { toPost } from '../safety';
@@ -408,17 +409,14 @@ export const registerStaffAdminRoutes = (
       const u = staffOnly(request);
       const from = findCommunity(request.params.id, u);
       const into = findCommunity(request.body.intoId, u);
-      if (from.id === into.id) throw httpError(400, 'Pick a different community to merge into');
-      if (from.kind !== into.kind) throw httpError(400, 'Only communities of the same kind merge');
-      if (from.kind === 'team' || from.kind === 'team_impact' || into.kind === 'team') {
-        throw httpError(400, 'Team and Team Impact communities can’t be merged');
-      }
+      const refused = mergeRefusal(
+        { kind: from.kind, private: 'private' in from && from.private },
+        { kind: into.kind, private: 'private' in into && into.private },
+        from.id === into.id,
+      );
+      if (refused) throw httpError(400, refused);
       if (from.kind !== 'interest' && from.kind !== 'medical') return world.staffCommunity(into, u);
       if (into.kind !== 'interest' && into.kind !== 'medical') return world.staffCommunity(into, u);
-      // Members-only posts can't move somewhere anyone can read them.
-      if (from.private && !into.private) {
-        throw httpError(400, 'A private community can only merge into another private one');
-      }
       for (const m of from.members) {
         // The old community goes away, and with it any opt-in to being findable through it.
         world.recordConsent(
@@ -447,9 +445,8 @@ export const registerStaffAdminRoutes = (
   app.delete('/staff/communities/:id', { schema: { params: IdParams } }, async (request, reply) => {
     const u = staffOnly(request);
     const c = findCommunity(request.params.id, u);
-    if (c.kind === 'team' || c.kind === 'team_impact') {
-      throw httpError(400, 'Team and Team Impact communities can’t be removed');
-    }
+    const refused = removalRefusal(c.kind);
+    if (refused) throw httpError(400, refused);
     c.moderation = 'removed';
     return reply.status(204).send();
   });

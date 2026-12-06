@@ -7,8 +7,16 @@ import type {
   RegisterDeviceRequest,
   RsvpStatus,
 } from '@team-impact/contracts';
-import { DEFAULT_NOTIFICATION_PREFS, NOTIFICATION_PREF } from '@team-impact/contracts';
+import { DEFAULT_PREFS } from '@team-impact/contracts';
 import { ALLOWED, type ScreenInput, type Verdict } from '../moderation';
+import {
+  joinApprovedNotice,
+  prefersNotification,
+  pushTextFor,
+  seesModerated,
+  silencedByBlock as silencedByBlockRule,
+  skipsScreening,
+} from '../policy';
 import { id, summaryOf, USERS } from './fixtures';
 import type { MockCommunity, MockPost, MockUser } from './fixtures';
 import { blockedBetween, hiddenFor } from './safety';
@@ -96,7 +104,8 @@ export const COMMENTS: MockComment[] = [
   comment(1307, 408, USERS.jordan, 'I’ll bring the lineup ideas.'),
 ];
 
-export const DEFAULT_PREFS: NotificationPrefs = DEFAULT_NOTIFICATION_PREFS;
+/** The shared defaults (`@team-impact/contracts`), re-exported for the mock's callers. */
+export { DEFAULT_PREFS };
 
 export const prefsOf = (world: MockWorld, userId: string): NotificationPrefs =>
   world.notificationPrefs.get(userId) ?? DEFAULT_PREFS;
@@ -108,7 +117,7 @@ type Target = CreateReportRequest['target'];
  * is never sent out and always publishes at once.
  */
 export const screenNew = (world: MockWorld, author: MockUser, input: ScreenInput) =>
-  author.role === 'staff' ? Promise.resolve(ALLOWED) : world.screen(input);
+  skipsScreening(author.role) ? Promise.resolve(ALLOWED) : world.screen(input);
 
 const STATUS_OF = { allow: 'approved', hold: 'in_review', block: 'removed' } as const;
 
@@ -147,13 +156,8 @@ export const settleScreen = (
 
 const name = (u: MockUser) => `${u.firstName} ${u.lastName}`;
 
-/**
- * What a push says instead of the in-app text when the community is medical or private. Push text
- * shows on lock screens and passes through Expo, Apple and Google, so it never names the community,
- * an event or a person in one (CLAUDE.md: medical membership is never shown; private communities
- * show nothing to non-members).
- */
-export const DISCREET_PUSH_TEXT = 'You have a new notification in Team Impact';
+/** Shared with the real push worker (src/policy/communities.ts). */
+export { DISCREET_PUSH_TEXT } from '../policy';
 
 /**
  * Whether `userId` may be told about something in `communityId`, by any channel. The in-app list
@@ -167,23 +171,13 @@ export const canReceive = (world: MockWorld, userId: string, communityId: string
 };
 
 /**
- * Kinds that are about another person's own activity, so a block between the reader and that
- * person silences them (PRD §9). Join approvals, warnings and announcements still arrive: those
- * are about the reader's account, not the other person's content (and staff can't be blocked).
+ * Whether a block between the reader and the actor silences this notification (rule:
+ * `silencedByBlock` in src/policy). Join approvals, warnings and announcements still arrive.
  */
-const SILENCED_BY_BLOCKS: ReadonlySet<NotificationKind> = new Set(['reply', 'event']);
-
-/** Whether a block between the reader and the actor silences this notification. */
 export const silencedByBlock = (
   world: MockWorld,
   n: Pick<MockNotification, 'userId' | 'kind' | 'actorId'>,
-) => SILENCED_BY_BLOCKS.has(n.kind) && !!n.actorId && blockedBetween(world, n.userId, n.actorId);
-
-/** True when push text must not say anything about the community. Unknown counts as discreet. */
-const isDiscreet = (world: MockWorld, communityId: string) => {
-  const c = world.communities.find((x) => x.id === communityId);
-  return !c || c.kind === 'medical' || ('private' in c && c.private);
-};
+) => silencedByBlockRule(n.kind, !!n.actorId && blockedBetween(world, n.userId, n.actorId));
 
 /** `push: false` stores the in-app notification only, as when staff untick push on an announcement. */
 export interface NotifyOptions {
@@ -200,7 +194,7 @@ export const notify = (
   { push = true }: NotifyOptions = {},
 ) => {
   // Staff warnings always arrive; every other kind follows the reader's switch.
-  if (n.kind !== 'warning' && !prefsOf(world, n.userId)[NOTIFICATION_PREF[n.kind]]) return;
+  if (!prefersNotification(n.kind, prefsOf(world, n.userId))) return;
   // Nothing about someone the reader blocked (or who blocked them).
   if (silencedByBlock(world, n)) return;
   const stored: MockNotification = {
@@ -213,7 +207,11 @@ export const notify = (
   // The in-app list re-checks `canReceive` each time it's read; a push can't be taken back, so
   // it's checked once, now.
   if (!push || !canReceive(world, n.userId, n.communityId)) return;
-  const pushText = isDiscreet(world, n.communityId) ? DISCREET_PUSH_TEXT : n.text;
+  const c = world.communities.find((x) => x.id === n.communityId);
+  const pushText = pushTextFor(
+    n.text,
+    c ? { kind: c.kind, private: 'private' in c && c.private } : null,
+  );
   for (const d of world.devices.filter((x) => x.userId === n.userId)) {
     world.pushOutbox.push({
       notificationId: stored.id,
@@ -236,9 +234,7 @@ export const notifyJoinApproved = (
     userId,
     kind: 'join_approved',
     // A medical community's creator stays unnamed, even to the member they let in (PRD §5).
-    ...(c.kind === 'medical'
-      ? { actorId: null, text: `Your request to join ${c.name} was approved` }
-      : { actorId: approver.id, text: `${name(approver)} let you into ${c.name}` }),
+    ...joinApprovedNotice(c, approver),
     target: { kind: 'community', id: c.id },
     communityId: c.id,
   });
@@ -395,11 +391,7 @@ export const commentsFor = (world: MockWorld, postId: string, u: MockUser): Comm
   if (!c) return [];
   return (
     world.comments
-      .filter(
-        (k) =>
-          k.postId === postId &&
-          (k.moderation === 'approved' || (k.moderation === 'in_review' && k.authorId === u.id)),
-      )
+      .filter((k) => k.postId === postId && seesModerated(k, u.id))
       .filter((k) => !world.teenOutsideTeam(k.authorId, c))
       // Blocks and the viewer's own reports hide comments too (./safety.ts).
       .filter((k) => !hiddenFor(world, u, { ...k, communityId: c.id }))

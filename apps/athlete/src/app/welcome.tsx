@@ -38,18 +38,22 @@ export default function Welcome() {
       footer={
         <>
           <Button label="Create an account" onPress={() => router.push('/sign-up')} />
-          <Button
-            label="Scan a team QR code"
-            variant="secondary"
-            icon="qr"
-            onPress={() => router.push('/scan')}
-          />
-          <Button
-            label={devSignIn ? 'Mock sign-in' : 'I already have an account'}
-            variant="ghost"
-            size="sm"
-            onPress={() => router.push(devSignIn ? '/dev-sign-in' : '/sign-in')}
-          />
+          <View style={styles.row}>
+            <Button
+              label="Sign in"
+              variant="secondary"
+              stretch
+              // The real API: email and password. The mock API: the role picker.
+              onPress={() => router.push(devSignIn ? '/dev-sign-in' : '/sign-in')}
+            />
+            <Button
+              label="Scan QR code"
+              variant="secondary"
+              icon="qr"
+              stretch
+              onPress={() => router.push('/scan')}
+            />
+          </View>
         </>
       }
     >

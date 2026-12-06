@@ -1,13 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { IdParams, UploadRequest, UploadResponse } from '@team-impact/contracts';
+import { can, IdParams, UploadRequest, UploadResponse } from '@team-impact/contracts';
 import type { Db } from '../db/client';
-import { children, communities, media, memberships } from '../db/schema';
-import type { Authenticate, SessionUser } from '../identity/session';
+import { children, communities, media, memberships, teams } from '../db/schema';
+import { type Authenticate, type SessionUser, TWO_FACTOR_REQUIRED } from '../identity/session';
 import type { Storage } from '../storage';
 import { matchesSignature, SIGNATURE_BYTES } from '../storage/sniff';
 import { httpError, type ZodTypeProvider } from '../zod';
+import { teamIdsOf } from './context';
+import { blockedBetween } from './profile-data';
 
 const UPLOAD_URL_TTL_SECONDS = 5 * 60;
 const READ_URL_TTL_SECONDS = 60;
@@ -39,6 +41,10 @@ export const mediaRoutes = async (
   const currentUser = async (request: FastifyRequest) => {
     const user = await authenticate(request);
     if (!user) throw httpError(401, 'Sign in first');
+    if (user.twoFactorPending) {
+      const { status, message, code } = TWO_FACTOR_REQUIRED;
+      throw httpError(status, message, code);
+    }
     return user;
   };
 
@@ -50,6 +56,8 @@ export const mediaRoutes = async (
   // Child photos are visible only to the child's team and family (PRD §2, §6). Everything else is
   // owner-only until the feature that shows it adds its own rule.
   const canView = async (user: SessionUser, row: MediaRow) => {
+    // Team logos are branding, not personal data: every signed-in user who can see the team.
+    if (row.purpose === 'team_logo') return Boolean(row.teamId);
     if (row.purpose !== 'child_photo') return row.ownerUserId === user.id;
     if (!row.childId) return false;
     const [child] = await db
@@ -59,6 +67,8 @@ export const mediaRoutes = async (
     if (!child) return false;
     if (child.parentUserId === user.id) return true;
     if (!child.teamId) return false;
+    // Not across a block with the parent, as for the child's profile (`child.read`).
+    if (await blockedBetween(db, user.id, child.parentUserId)) return false;
     // On the team: a member of the child's team community, any season.
     const [member] = await db
       .select({ id: memberships.id })
@@ -75,6 +85,34 @@ export const mediaRoutes = async (
     return Boolean(member);
   };
 
+  /** Staff, and the coaches of this team: the same people who may edit it (`team.manage`). */
+  const requireTeamManager = async (user: SessionUser, teamId: string) => {
+    const actor = {
+      id: user.id,
+      role: user.userType,
+      teamIds: await teamIdsOf(db, user.id),
+      companyId: null,
+    };
+    if (!can(actor, 'team.manage', { teamId })) {
+      throw httpError(403, 'Only this team’s coaches can change its logo');
+    }
+  };
+
+  /** Deletes a media row and its files (used for replaced and removed team logos). */
+  const dropMedia = async (mediaId: string, request: FastifyRequest) => {
+    const old = await findMedia(mediaId);
+    if (!old) return;
+    await db.delete(media).where(eq(media.id, mediaId));
+    try {
+      await Promise.all([
+        storage.delete(old.storageKey),
+        ...(old.finalKey ? [storage.delete(old.finalKey)] : []),
+      ]);
+    } catch (error) {
+      request.log.warn({ err: error, mediaId }, 'Could not delete the old logo files');
+    }
+  };
+
   app.post(
     '/uploads',
     { schema: { body: UploadRequest, response: { 201: UploadResponse } } },
@@ -88,7 +126,14 @@ export const mediaRoutes = async (
           .select({ id: children.id })
           .from(children)
           .where(and(eq(children.id, childId), eq(children.parentUserId, user.id)));
-        if (!child) throw httpError(403, "Only the child's parent can upload their photo");
+        if (!child) throw httpError(403, 'Only the child’s parent can upload their photo');
+      }
+
+      const teamId = body.purpose === 'team_logo' ? body.teamId : null;
+      if (teamId) {
+        const [team] = await db.select({ id: teams.id }).from(teams).where(eq(teams.id, teamId));
+        if (!team) throw httpError(404, 'No such team');
+        await requireTeamManager(user, teamId);
       }
 
       const id = randomUUID();
@@ -98,6 +143,7 @@ export const mediaRoutes = async (
         ownerUserId: user.id,
         purpose: body.purpose,
         childId,
+        teamId,
         storageKey,
         mimeType: body.mimeType,
         sizeBytes: body.sizeBytes,
@@ -125,6 +171,9 @@ export const mediaRoutes = async (
     if (!row || row.ownerUserId !== user.id || row.status === 'taken_down') {
       throw httpError(404, 'Upload not found');
     }
+
+    // A coach removed from the team since asking for the URL can no longer set its logo.
+    if (row.teamId && row.status === 'pending') await requireTeamManager(user, row.teamId);
 
     // Already complete: nothing is copied again and the final key stays as it is.
     if (row.status === 'ready') return reply.code(204).send();
@@ -154,6 +203,7 @@ export const mediaRoutes = async (
     }
 
     // Only a still-pending upload takes the key, so a concurrent completion can't replace it.
+    let replacedLogo: string | null = null;
     const completed = await db.transaction(async (tx) => {
       const [updated] = await tx
         .update(media)
@@ -163,6 +213,15 @@ export const mediaRoutes = async (
       if (!updated) return false;
       if (row.childId) {
         await tx.update(children).set({ photoMediaId: row.id }).where(eq(children.id, row.childId));
+      }
+      if (row.teamId) {
+        const [current] = await tx
+          .select({ logoMediaId: teams.logoMediaId })
+          .from(teams)
+          .where(eq(teams.id, row.teamId));
+        if (!current) return false;
+        await tx.update(teams).set({ logoMediaId: row.id }).where(eq(teams.id, row.teamId));
+        replacedLogo = current.logoMediaId;
       }
       return true;
     });
@@ -181,6 +240,8 @@ export const mediaRoutes = async (
     } catch (error) {
       request.log.warn({ err: error, mediaId: row.id }, 'Could not delete the upload object');
     }
+    // The logo this one replaced is no longer served: delete its files and row.
+    if (replacedLogo && replacedLogo !== row.id) await dropMedia(replacedLogo, request);
     return reply.code(204).send();
   });
 
@@ -218,6 +279,7 @@ export const mediaRoutes = async (
             .update(children)
             .set({ photoMediaId: null })
             .where(eq(children.photoMediaId, row.id));
+          await tx.update(teams).set({ logoMediaId: null }).where(eq(teams.logoMediaId, row.id));
           return updated?.finalKey ?? null;
         });
       }

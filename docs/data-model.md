@@ -1,8 +1,9 @@
 # Data model
 
 The schema TI-14 implements: the TI-4 v2 model (PRD v2, see the TI-4 v2 validation doc) plus PRD
-v2.1 team onboarding (TI-148/TI-149), PRD v2.3 communities (migration `0003_communities`) and
-Better Auth's tables (TI-101, migration `0004_better_auth`). **35 tables.** Source of truth is
+v2.1 team onboarding (TI-148/TI-149), PRD v2.3 communities (migration `0003_communities`),
+Better Auth's tables (TI-101, migration `0004_better_auth`) and the real API's phase 0 gaps
+(migration `0006_schema_gaps`, see docs/real-api-migration.md). **37 tables.** Source of truth is
 `apps/api/src/db/schema/`; this page explains it. If you change the schema, update the diagrams here.
 
 ## How the count gets to 35
@@ -15,7 +16,8 @@ Better Auth's tables (TI-101, migration `0004_better_auth`). **35 tables.** Sour
 | − `seats`, `contact_requests` (gone in PRD v2)                                                       | 29     |
 | + `coach_invites` (PRD v2.1); `schools` renamed `colleges`                                           | 30     |
 | + `community_join_requests`, `notifications` (PRD v2.3); `groups` renamed `communities`              | 32     |
-| + `auth_sessions`, `auth_accounts`, `auth_verifications` (TI-101, Better Auth)                       | **35** |
+| + `auth_sessions`, `auth_accounts`, `auth_verifications` (TI-101, Better Auth)                       | 35     |
+| + `moderation_tickets`, `recruiter_notes` (real API phase 0, migration `0006_schema_gaps`)           | **37** |
 
 Identity-search auditing is an `events_log` event (`search.identity_filter`), not its own table.
 Event names and properties are defined once, in `packages/contracts/src/analytics.ts`.

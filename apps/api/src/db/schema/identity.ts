@@ -2,9 +2,11 @@ import { sql } from 'drizzle-orm';
 import {
   type AnyPgColumn,
   boolean,
+  check,
   date,
   index,
   integer,
+  jsonb,
   pgTable,
   smallint,
   text,
@@ -22,7 +24,7 @@ import {
 } from './enums';
 import { media } from './cards';
 import { orgs } from './employer';
-import { colleges, teams } from './teams';
+import { colleges, joinRequests, teams } from './teams';
 
 /**
  * Everyone who logs in. Minor status is derived from `dob`, never stored. Type-specific columns are
@@ -41,15 +43,28 @@ export const users = pgTable(
     emailVerified: boolean('email_verified').notNull().default(false),
     firstName: text('first_name').notNull(),
     lastName: text('last_name').notNull(),
-    dob: date('dob', { mode: 'string' }).notNull(),
+    // Every athlete, parent, alumni and teen sign-up gives one (the age gate). Recruiters, coaches
+    // (by invite) and staff (by script) are adults by role and have none: see users_dob_check.
+    dob: date('dob', { mode: 'string' }),
     // When the email was verified; set alongside `emailVerified` by the auth hooks.
     emailVerifiedAt: at('email_verified_at'),
     // Avatar URL (Better Auth's `image`).
     image: text('image'),
+    // Better Auth's two-factor plugin: sign-in asks for a second step (an emailed code, or an
+    // authenticator app's when one is set up in auth_two_factors). Always true for recruiters, from
+    // the moment the account is made: see users_recruiter_two_factor_check and
+    // src/identity/two-factor.ts.
+    twoFactorEnabled: boolean('two_factor_enabled').notNull().default(false),
     status: userStatus('status').notNull().default('active'),
     // Requires a published card; enforced in the access layer.
     openToRecruiting: boolean('open_to_recruiting').notNull().default(false),
     channelPreference: channelPreference('channel_preference').notNull().default('both'),
+    // Which notifications to get (contracts `NotificationPrefs`). Missing keys are the defaults,
+    // so `{}` means every default.
+    notificationPrefs: jsonb('notification_prefs')
+      .$type<Record<string, boolean>>()
+      .notNull()
+      .default({}),
     createdAt: createdAt(),
     updatedAt: at('updated_at')
       .notNull()
@@ -70,11 +85,23 @@ export const users = pgTable(
     orgId: uuid('org_id').references(() => orgs.id, { onDelete: 'set null' }),
     currentEmployer: text('current_employer'),
     phone: text('phone'),
+    // The email an athlete shares on their Impact Card (their login email unless they change it).
+    // Null shares none. Never used to sign in.
+    contactEmail: text('contact_email'),
     linkedinUrl: text('linkedin_url'),
   },
   (t) => [
     index('users_college_id_idx').on(t.collegeId),
     index('users_org_id_idx').on(t.orgId),
+    check(
+      'users_dob_check',
+      sql`${t.dob} is not null or ${t.userType} in ('coach', 'staff', 'recruiter')`,
+    ),
+    // A recruiter can never be without two-factor sign-in (migration 0015).
+    check(
+      'users_recruiter_two_factor_check',
+      sql`${t.userType} <> 'recruiter' or ${t.twoFactorEnabled}`,
+    ),
     index('users_pending_erasure_idx')
       .on(t.deletedAt)
       .where(sql`${t.deletedAt} is not null`),
@@ -108,6 +135,12 @@ export const children = pgTable(
     // Copied from the parent's membership at join time.
     teamId: uuid('team_id').references(() => teams.id, { onDelete: 'set null' }),
     firstName: text('first_name').notNull(),
+    lastInitial: text('last_initial'),
+    // Set while the child waits on the coach with their parent's join request (team_id still
+    // null); approving it sets team_id, declining deletes the child.
+    joinRequestId: uuid('join_request_id').references((): AnyPgColumn => joinRequests.id, {
+      onDelete: 'set null',
+    }),
     // The current photo. Uploaded through media like every other file, never a raw storage key.
     photoMediaId: uuid('photo_media_id').references((): AnyPgColumn => media.id, {
       onDelete: 'set null',
@@ -120,6 +153,7 @@ export const children = pgTable(
     index('children_parent_user_id_idx').on(t.parentUserId),
     index('children_team_id_idx').on(t.teamId),
     index('children_photo_media_id_idx').on(t.photoMediaId),
+    index('children_join_request_id_idx').on(t.joinRequestId),
   ],
 );
 

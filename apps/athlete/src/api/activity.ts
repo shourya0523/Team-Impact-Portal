@@ -11,6 +11,7 @@ import type {
   NotificationList,
   NotificationPrefs,
   Post,
+  RegisterDeviceRequest,
   RsvpStatus,
 } from '@team-impact/contracts';
 import { post, put, request } from './client';
@@ -41,10 +42,19 @@ export const activity = {
   /** Leaving drops the recruiter opt-in too. */
   leaveCommunity: (id: string) => post<Community>(`/communities/${id}/leave`),
 
-  notifications: () => request<NotificationList>('/notifications'),
-  /** No ids marks everything read. */
+  /** Newest first, a page at a time: pass the previous page's `nextCursor`. `unreadCount` is for all pages. */
+  notifications: (cursor?: string) =>
+    request<NotificationList>(
+      cursor ? `/notifications?${new URLSearchParams({ cursor }).toString()}` : '/notifications',
+    ),
+  /** No ids marks everything read. Returns the first page. */
   markNotificationsRead: (ids?: string[]) =>
     post<NotificationList>('/notifications/read', ids ? { ids } : {}),
   setNotificationPrefs: (prefs: Partial<NotificationPrefs>) =>
     put<Me>('/me/notification-prefs', prefs),
+  /** This phone's Expo push token, so the API pushes the signed-in user's notifications to it. */
+  registerDevice: (body: RegisterDeviceRequest) => post<void>('/me/devices', body),
+  /** Stop pushing to this phone (sign-out). 404 when it was never registered to this account. */
+  unregisterDevice: (token: string) =>
+    request<void>('/me/devices', { method: 'DELETE', body: JSON.stringify({ token }) }),
 };

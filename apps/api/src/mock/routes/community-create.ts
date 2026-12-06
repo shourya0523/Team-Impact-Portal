@@ -1,10 +1,5 @@
-import {
-  can,
-  Community,
-  consentFlags,
-  CreateCommunityRequest,
-  IdParams,
-} from '@team-impact/contracts';
+import { Community, consentFlags, CreateCommunityRequest, IdParams } from '@team-impact/contracts';
+import { createRefusal, leaveProblem, sameCommunityName } from '../../policy';
 import type { ZodApp } from '../../zod';
 import { BLOCKED_MESSAGE, screenNew, settleScreen, statusOf } from '../activity';
 import type { MockCommunity } from '../fixtures';
@@ -12,8 +7,6 @@ import { actorOf } from '../policy';
 import type { MockWorld } from '../world';
 import { httpError, type Guards } from './context';
 import { seenCommunity } from './posts';
-
-const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** Creating an interest or medical community (open or private), and leaving one. */
 export const registerCommunityCreateRoutes = (
@@ -28,18 +21,13 @@ export const registerCommunityCreateRoutes = (
       const u = viewer(request);
       const { kind, name, about } = request.body;
       const medicalEnabled = world.flags.medicalCommunities;
-      if (!can(actorOf(world, u), 'community.create', { kind, medicalEnabled })) {
-        // With the medical switch off the kind doesn't exist anywhere (PRD §11), so it reads as
-        // a bad choice rather than a refusal.
-        if (kind === 'medical' && !medicalEnabled) {
-          throw httpError(400, 'Choose a kind of community');
-        }
-        throw httpError(403, 'You can’t create this kind of community');
-      }
+      // With the medical switch off the kind doesn't exist anywhere (PRD §11): a 400, not a 403.
+      const refused = createRefusal(actorOf(world, u), kind, medicalEnabled);
+      if (refused) throw httpError(refused.status, refused.message);
       // Names are unique per kind, ignoring case; held names count, removed ones don't.
       const refuseTaken = () => {
         const taken = world.communities.some(
-          (c) => c.kind === kind && c.moderation !== 'removed' && sameName(c.name, name),
+          (c) => c.kind === kind && c.moderation !== 'removed' && sameCommunityName(c.name, name),
         );
         if (taken) throw httpError(409, 'A community with that name already exists');
       };
@@ -79,12 +67,12 @@ export const registerCommunityCreateRoutes = (
     async (request) => {
       const u = viewer(request);
       const c = seenCommunity(world, u, request.params.id);
-      if (c.kind !== 'interest' && c.kind !== 'medical') {
-        throw httpError(400, 'Team and Team Impact communities can’t be left');
-      }
-      // PRD §11 leaves open who runs a community after its creator; until then they stay.
-      if (c.createdById === u.id)
-        throw httpError(400, 'You created this community, so you stay in it');
+      const problem = leaveProblem(
+        { kind: c.kind, createdById: 'createdById' in c ? c.createdById : null },
+        u.id,
+      );
+      if (problem) throw httpError(400, problem);
+      if (c.kind !== 'interest' && c.kind !== 'medical') return world.community(c, u);
       // Dropping the membership drops the recruiter opt-in with it; rejoining starts it off.
       // Leaving ends any "findable through this community" opt-in, so record it going off.
       world.recordConsent(

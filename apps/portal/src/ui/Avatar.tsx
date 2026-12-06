@@ -30,14 +30,19 @@ export function Avatar({ name, src, size = 'md', color }: AvatarProps) {
   );
 }
 
-export type TeamAvatarProps = Omit<AvatarProps, 'color'> & {
+export type TeamAvatarProps = Omit<AvatarProps, 'color' | 'src'> & {
   /** Per-team colour supplied at runtime; falls back to brand. */
   teamColor?: string | null;
+  /** The team's logo (`TeamSummary.logoUrl`). Null or absent: the colour and initials. */
+  logoUrl?: string | null;
 };
 
-/** Team avatar on the team's colour. Initials flip between white and ink to stay AA-legible. */
-export function TeamAvatar({ teamColor, ...props }: TeamAvatarProps) {
-  return <Avatar {...props} color={resolveTeamColor(teamColor)} />;
+/**
+ * Team avatar: the team's logo when it has one, otherwise its colour with initials (which flip
+ * between white and ink to stay AA-legible).
+ */
+export function TeamAvatar({ teamColor, logoUrl, ...props }: TeamAvatarProps) {
+  return <Avatar {...props} src={logoUrl ?? undefined} color={resolveTeamColor(teamColor)} />;
 }
 
 /**
@@ -86,10 +91,13 @@ export function CardThumb({
 export function Tile({
   text,
   teamColor,
+  logoUrl,
   size = 'sm',
 }: {
   text: string;
   teamColor?: string | null;
+  /** The team's logo, which replaces the monogram; the colour stays behind it. */
+  logoUrl?: string | null;
   size?: 'sm' | 'md';
 }) {
   const bg = resolveTeamColor(teamColor);
@@ -99,7 +107,7 @@ export function Tile({
       className={`ti-tile${size === 'md' ? ' ti-tile--md' : ''}`}
       style={{ background: bg, color: onTeamColor(bg) }}
     >
-      {text}
+      {logoUrl ? <img src={logoUrl} alt="" loading="lazy" /> : text}
     </span>
   );
 }

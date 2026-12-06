@@ -1,26 +1,28 @@
 import {
   can,
-  canBeOpenToRecruiting,
-  CARD_HEALTH_TEXT_MESSAGE,
   CardFields,
-  CardFieldsInput,
-  classYearProblem,
   type CardVersion,
   type ChildProfile,
   consentFlags,
-  EXTRACTABLE_CARD_FIELDS,
-  ExperienceEntry,
   hasImpactCard,
-  MAX_EXPERIENCE_ENTRIES,
   type MyCardState,
   type MySettings,
   type Profile,
-  type ProfileCommunity,
-  RESUME_FAIL_REASONS,
   type ResumeExtraction,
   type SharedContact,
   type UpdateCardRequest,
 } from '@team-impact/contracts';
+import {
+  checkPublish,
+  CURRENT_SEASON,
+  extractionFromFields,
+  extractionFromReading as readingToExtraction,
+  fieldsFromLabelledText,
+  profileCommunities as listProfileCommunities,
+  profileContact,
+  recruitingReason,
+  visibleTeamIds,
+} from '../policy';
 import type { ResumeReading } from '../resume';
 import * as fx from './fixtures';
 import type { MockCard, MockUser } from './fixtures';
@@ -60,8 +62,7 @@ export interface ProfileState {
 
 const SEEDED = '2026-10-05T12:00:00.000Z';
 
-/** The season a card is saved under when it's published. Earlier seasons stay in the history. */
-export const CURRENT_SEASON = 2026;
+export { CURRENT_SEASON };
 
 export const createProfileState = (cards: MockCard[]): ProfileState => {
   const history = new Map<string, StoredVersion[]>();
@@ -127,19 +128,25 @@ export const childProfile = (world: MockWorld, child: MockChild): ChildProfile =
  * communities the viewer can see. Never medical (PRD §5), never private, and none for recruiters,
  * so a membership the athlete didn't make searchable can't reach the employer side.
  */
-const profileCommunities = (world: MockWorld, t: MockUser, u: MockUser): ProfileCommunity[] => {
-  if (u.role === 'recruiter') return [];
+const profileCommunities = (world: MockWorld, t: MockUser, u: MockUser) => {
   const teamIds = new Set(world.teamIdsOf(t.id));
-  return world.communities
-    .filter((c) => world.canSeeCommunity(c, u) && c.moderation === 'approved')
-    .flatMap((c): ProfileCommunity[] => {
-      if (c.kind === 'team')
-        return teamIds.has(c.teamId) ? [{ id: c.id, name: c.name, kind: c.kind }] : [];
-      if (c.kind !== 'interest' || c.private) return [];
-      return c.members.some((m) => m.userId === t.id)
-        ? [{ id: c.id, name: c.name, kind: c.kind }]
-        : [];
-    });
+  return listProfileCommunities(
+    u.role,
+    world.communities.map((c) => ({
+      id: c.id,
+      name: c.name,
+      kind: c.kind,
+      private: c.kind === 'interest' || c.kind === 'medical' ? c.private : false,
+      approved: c.moderation === 'approved',
+      viewerCanSee: world.canSeeCommunity(c, u),
+      ownerIsMember:
+        c.kind === 'team'
+          ? teamIds.has(c.teamId)
+          : c.kind === 'interest'
+            ? c.members.some((m) => m.userId === t.id)
+            : false,
+    })),
+  );
 };
 
 /** Whether `u` may open `t`'s profile at all (teens included). */
@@ -180,15 +187,10 @@ export const profileFor = (world: MockWorld, id: string, u: MockUser): Profile |
     };
   }
 
-  const viewerTeams = new Set(world.teamIdsOf(u.id));
-  const teams = world
-    .teamIdsOf(t.id)
-    // A parent's team points at their child, so only people on it see it.
-    .filter(
-      (teamId) =>
-        t.role !== 'parent' || t.id === u.id || viewerTeams.has(teamId) || u.role === 'staff',
-    )
-    .map(world.teamSummary);
+  const teams = visibleTeamIds(
+    { id: t.id, role: t.role, teamIds: world.teamIdsOf(t.id) },
+    { id: u.id, role: u.role, teamIds: world.teamIdsOf(u.id) },
+  ).map(world.teamSummary);
 
   const withContact = hasImpactCard(t.role) ? world.cardFor(t.id, u) : null;
   let card = null;
@@ -197,7 +199,7 @@ export const profileFor = (world: MockWorld, id: string, u: MockUser): Profile |
     const { contact: shared, ...face } = withContact;
     card = face;
     // Profiles show contacts only to the audiences the athlete chose; teens never get any.
-    if (t.id !== u.id) contact = shared;
+    contact = profileContact(t.id, u.id, shared);
   }
   return {
     kind: 'person',
@@ -244,13 +246,7 @@ export const settingsFor = (world: MockWorld, u: MockUser): MySettings => {
   const holder = hasImpactCard(u.role);
   const card = holder ? cardOf(world, u.id) : undefined;
   const published = !!card?.visibility.published;
-  const reason = !canBeOpenToRecruiting(u.role)
-    ? u.role === 'teen'
-      ? 'Teens can’t be open to recruiting.'
-      : 'Only athletes can be open to recruiting.'
-    : !published
-      ? 'Publish your Impact Card first.'
-      : null;
+  const reason = recruitingReason(u.role, published);
   return {
     contact: card ? card.contact : null,
     familiesSee: card ? card.visibility.familiesSee : null,
@@ -299,34 +295,15 @@ export const myCardState = (world: MockWorld, u: MockUser): MyCardState => {
  * Returns an error message, or null.
  */
 export const publishCard = (world: MockWorld, u: MockUser, now: string): string | null => {
-  if (!hasImpactCard(u.role)) return 'Only athletes have an Impact Card.';
   const existing = cardOf(world, u.id);
   const draft = world.profiles.drafts.get(u.id) ?? {};
   const face = existing?.face as Record<string, unknown> | undefined;
   const base = face
     ? Object.fromEntries(Object.keys(CardFields.shape).map((k) => [k, face[k]]))
     : { firstName: u.firstName, lastName: u.lastName, skills: [] };
-  // The input schema, so a card never publishes health details, even from an older draft.
-  const parsed = CardFieldsInput.safeParse({
-    jerseyNumber: null,
-    position: null,
-    hometown: null,
-    city: null,
-    region: null,
-    experience: [],
-    lookingFor: null,
-    ...base,
-    ...draft,
-  });
-  if (!parsed.success) {
-    const missing = parsed.error.issues[0];
-    return missing?.message.startsWith('Add') || missing?.message === CARD_HEALTH_TEXT_MESSAGE
-      ? missing.message
-      : `Check ${String(missing?.path[0] ?? 'your card')} before publishing.`;
-  }
-  // A class year from before this rule (or any other way in) can't publish either.
-  const yearProblem = classYearProblem(u.role, parsed.data.classYear);
-  if (yearProblem) return yearProblem;
+  const checked = checkPublish(u.role, base, draft);
+  if ('error' in checked) return checked.error;
+  const parsed = { data: checked.data };
   const card: MockCard = existing ?? {
     face: {
       id: world.newId(),
@@ -399,22 +376,6 @@ export const historyFor = (world: MockWorld, u: MockUser): CardVersion[] =>
 
 // Resume extraction (mock) -----------------------------------------------------------------------
 
-const LABELS: Record<string, (typeof EXTRACTABLE_CARD_FIELDS)[number]> = {
-  position: 'position',
-  jersey: 'jerseyNumber',
-  number: 'jerseyNumber',
-  class: 'classYear',
-  'class year': 'classYear',
-  'grad year': 'classYear',
-  major: 'major',
-  hometown: 'hometown',
-  city: 'city',
-  experience: 'experience',
-  skills: 'skills',
-  'looking for': 'lookingFor',
-  objective: 'lookingFor',
-};
-
 /** What the mock reads from a file with no text: a believable resume. */
 const SAMPLE = [
   'Position: Midfielder',
@@ -425,38 +386,10 @@ const SAMPLE = [
   'Looking for: Finance internship, summer 2027',
 ].join('\n');
 
-/** Control characters and markup brackets out; plain text only. */
-const clean = (s: string) =>
-  s
-    // eslint-disable-next-line no-control-regex
-    .replace(/[\u0000-\u001f\u007f<>]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-
-/**
- * "Role, Organization, Period", "Role at Organization (Period)" or just "Role", one per `;`.
- * Entries that don't fit the card's fixed entry schema are dropped; at most three are kept.
- */
-const experienceEntries = (raw: string): ExperienceEntry[] =>
-  raw
-    .split(';')
-    .map(clean)
-    .filter(Boolean)
-    .flatMap((part) => {
-      const at = /^(.+?)\s+at\s+(.+?)(?:\s*\(([^)]*)\))?$/i.exec(part);
-      const [role = '', organization = '', period = ''] = at
-        ? [at[1], at[2], at[3]]
-        : part.split(',').map((x) => x.trim());
-      const ok = ExperienceEntry.safeParse({ role, organization, period });
-      return ok.success ? [ok.data] : [];
-    })
-    .slice(0, MAX_EXPERIENCE_ENTRIES);
-
 /**
  * Stand-in for the real extractor. The text is untrusted data: it is only matched against known
- * `Label: value` lines, every value is validated against the card's fixed schema (anything that
- * doesn't fit is dropped), and no addresses or birthdates are read. A file named `*fail*` fails,
- * so the type-it-yourself path can be tried.
+ * `Label: value` lines (`src/policy/resume-text.ts`, shared with the real API). A file named
+ * `*fail*` fails, so the type-it-yourself path can be tried.
  */
 export const extractResume = (
   world: MockWorld,
@@ -466,41 +399,7 @@ export const extractResume = (
 ): ResumeExtraction => {
   const failed = /fail/i.test(fileName);
   const source = failed ? '' : (text ?? SAMPLE);
-  const fields: Record<string, unknown> = {};
-  for (const line of source.split(/\r?\n/)) {
-    const match = /^\s*([A-Za-z ]{2,20}?)\s*:\s*(.+)$/.exec(line);
-    const key = match && LABELS[match[1]!.toLowerCase()];
-    if (!key || key in fields) continue;
-    const raw = clean(match[2]!);
-    const value =
-      key === 'classYear'
-        ? Number(/\b(19|20)\d{2}\b/.exec(raw)?.[0])
-        : key === 'skills'
-          ? raw.split(/[,;]/).map(clean).filter(Boolean).slice(0, 20)
-          : key === 'experience'
-            ? experienceEntries(raw)
-            : key === 'jerseyNumber'
-              ? raw.replace(/^#/, '')
-              : raw;
-    if (Array.isArray(value) && value.length === 0) continue;
-    // Resume text that names a condition is left out, never offered to the athlete or stored.
-    const ok = CardFieldsInput.shape[key].safeParse(value);
-    if (ok.success) fields[key] = ok.data;
-  }
-  const keys = EXTRACTABLE_CARD_FIELDS.filter((k) => k in fields);
-  return {
-    id: world.newId(),
-    status: 'unconfirmed',
-    fileName: clean(fileName),
-    failed: keys.length === 0,
-    failReason: keys.length === 0 ? 'nothing_found' : null,
-    fields: fields as ResumeExtraction['fields'],
-    needsReview: [...keys],
-    // Labelled lines are unambiguous, so nothing is flagged.
-    check: [],
-    checkEntries: [],
-    createdAt: now,
-  };
+  return extractionFromFields(world.newId(), fileName, fieldsFromLabelledText(source), now);
 };
 
 /**
@@ -512,17 +411,4 @@ export const extractionFromReading = (
   reading: ResumeReading,
   fileName: string,
   now: string,
-): ResumeExtraction => ({
-  id: world.newId(),
-  status: 'unconfirmed',
-  fileName: clean(fileName),
-  failed: reading.failed,
-  failReason: !reading.failed
-    ? null
-    : (RESUME_FAIL_REASONS.find((r) => r === reading.reason) ?? 'nothing_found'),
-  fields: reading.fields,
-  needsReview: reading.needsReview,
-  check: reading.check,
-  checkEntries: reading.checkEntries,
-  createdAt: now,
-});
+): ResumeExtraction => readingToExtraction(world.newId(), reading, fileName, now);

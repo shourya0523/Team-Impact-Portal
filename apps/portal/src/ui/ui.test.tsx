@@ -65,6 +65,20 @@ describe('portal primitives', () => {
     expect(screen.getByRole('alert').textContent).toBe('Required');
   });
 
+  it('TeamAvatar shows the logo when the team has one, and initials on its colour without', () => {
+    const { container, rerender } = render(
+      <TeamAvatar
+        name="Austin Hawks"
+        teamColor={sampleTeams.hawks}
+        logoUrl="http://api.test/logo"
+      />,
+    );
+    expect(container.querySelector('img')?.getAttribute('src')).toBe('http://api.test/logo');
+    rerender(<TeamAvatar name="Austin Hawks" teamColor={sampleTeams.hawks} logoUrl={null} />);
+    expect(container.querySelector('img')).toBeNull();
+    expect(container.textContent).toBe('AH');
+  });
+
   it('TeamAvatar keeps initials legible on any team colour', () => {
     render(<TeamAvatar name="Austin Hawks" teamColor={sampleTeams.hawks} />);
     const el = screen.getByRole('img', { name: 'Austin Hawks' });

@@ -40,6 +40,7 @@ const addUser = async (userType: (typeof users.userType.enumValues)[number] = 'a
       lastName: 'User',
       dob: '2004-05-06',
       userType,
+      twoFactorEnabled: userType === 'recruiter',
     })
     .returning({ id: users.id });
   return user!.id;

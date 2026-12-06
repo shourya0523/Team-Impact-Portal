@@ -18,7 +18,7 @@ export const rookieFields = (face: CardFace) =>
     teamColor: face.team?.color,
     classYear: face.classYear,
     major: face.major,
-    division: face.team?.division,
+    division: face.team?.division ?? undefined,
     season: face.season,
   }) satisfies Partial<AthleteCardData>;
 

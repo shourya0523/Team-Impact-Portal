@@ -71,7 +71,7 @@ function Step({
 export default function Pending() {
   const styles = useStyles();
   const { teamName, teamId } = useLocalSearchParams<{ teamName?: string; teamId?: string }>();
-  const { me, setMe, setRole } = useRole();
+  const { me, setMe, signOut: endSession } = useRole();
   const insets = useSafeAreaInsets();
   const [checking, setChecking] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -133,9 +133,8 @@ export default function Pending() {
   };
 
   const signOut = () => {
-    void api.signOut().catch(() => undefined);
-    setMe(null);
-    setRole(null);
+    // Ends the session (mock or real), even if the API can't be reached.
+    void endSession();
     router.replace('/welcome');
   };
 

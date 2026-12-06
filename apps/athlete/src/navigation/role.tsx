@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import type { Me, Role } from '@team-impact/contracts';
 import { api } from '@/api';
 // Also registers the stored native session with every API call (before the first `/me` below).
-import { auth } from '@/api/auth';
+import '@/api/auth';
 
 interface RoleState {
   role: Role | null;
@@ -52,9 +52,11 @@ export function RoleProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
+    // Started first: it stops pushes to this phone while the session still exists.
+    const ended = api.signOut(devSignIn).catch(() => undefined);
     setMe(null);
     setRole(null);
-    await (devSignIn ? api.signOut() : auth.signOut()).catch(() => undefined);
+    await ended;
   }, [devSignIn]);
 
   return (

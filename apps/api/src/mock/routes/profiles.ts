@@ -1,17 +1,16 @@
 import { z } from 'zod';
 import {
-  canBeOpenToRecruiting,
   ChildProfile,
   ConsentHistory,
   consentFlags,
   type ContactSharing,
-  hasImpactCard,
   IdParams,
   MySettings,
   Profile,
   UpdateChildRequest,
   UpdateMySettingsRequest,
 } from '@team-impact/contracts';
+import { settingsChangeProblem } from '../../policy';
 import type { ZodApp } from '../../zod';
 import { cardOf, childProfile, profileFor, settingsFor } from '../profiles';
 import type { MockWorld } from '../world';
@@ -70,24 +69,16 @@ export const registerProfileRoutes = (
       const { contact, familiesSee, recruitersSee, openToRecruiting, searchable } = request.body;
       const touchesCard =
         contact !== undefined || familiesSee !== undefined || recruitersSee !== undefined;
-      if (openToRecruiting !== undefined && !canBeOpenToRecruiting(u.role)) {
-        throw httpError(
-          403,
-          u.role === 'teen'
-            ? 'Teens can’t be open to recruiting'
-            : 'Only athletes can be open to recruiting',
-        );
-      }
-      if ((touchesCard || searchable?.length) && !hasImpactCard(u.role)) {
-        throw httpError(403, 'Only athletes share contacts through an Impact Card');
-      }
       const card = cardOf(world, u.id);
-      if ((touchesCard || openToRecruiting !== undefined) && !card) {
-        throw httpError(400, 'Create your Impact Card first');
-      }
-      if (openToRecruiting && !card?.visibility.published) {
-        throw httpError(400, 'Publish your Impact Card first');
-      }
+      const refused = settingsChangeProblem({
+        role: u.role,
+        touchesCard,
+        openToRecruiting,
+        searchableCount: searchable?.length ?? 0,
+        hasCard: !!card,
+        published: !!card?.visibility.published,
+      });
+      if (refused) throw httpError(refused.status, refused.error);
       // Check every opt-in before applying any, so a refused request changes and records nothing.
       const findable = (searchable ?? []).map((s) => {
         const c = world.communities.find((x) => x.id === s.communityId);

@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
-import { HexColor, type Team } from '@team-impact/contracts';
+import { HexColor, sportLine, type Team } from '@team-impact/contracts';
 import {
   isReadableTeamColor,
   layout,
@@ -74,8 +74,7 @@ function EditForm({ team }: { team: Team }) {
     >
       <Gutter>
         <Info label="College and sport" icon="lock">
-          {team.college.name} · {team.sport} · Division {team.division}. Ask Team Impact to change
-          these.
+          {team.college.name} · {sportLine(team)}. Ask Team Impact to change these.
         </Info>
         <Input
           label="Team name"

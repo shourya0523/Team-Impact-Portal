@@ -128,6 +128,8 @@ const addUser = (
     dob: faker.date.birthdate({ mode: 'age', min, max }).toISOString().slice(0, 10),
     emailVerified: true,
     emailVerifiedAt: createdAt,
+    // Recruiters always have two-factor sign-in (users_recruiter_two_factor_check).
+    twoFactorEnabled: userType === 'recruiter',
     createdAt,
     ...overrides,
   };
@@ -1018,6 +1020,17 @@ for (let i = 0; i < 400; i++) {
     });
   }
 }
+
+// The counters the API keeps in step with rallies and RSVPs (migration 0009).
+const tally = (keys: string[]) => {
+  const counts = new Map<string, number>();
+  for (const k of keys) counts.set(k, (counts.get(k) ?? 0) + 1);
+  return counts;
+};
+const likes = tally(rows.reactions.filter((r) => r.kind === 'like').map((r) => r.postId));
+for (const post of rows.posts) post.likeCount = likes.get(post.id!) ?? 0;
+const going = tally(rows.rsvps.filter((r) => r.state === 'going').map((r) => r.eventId));
+for (const event of rows.events) event.goingCount = going.get(event.id!) ?? 0;
 
 // ---------------------------------------------------------------------------------------------
 // Safety: awful posts for TI-42, reports, moderation history, blocks

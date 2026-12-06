@@ -1,7 +1,7 @@
 // Creates a Team Impact staff account, or promotes an existing one (staff.ts says how).
 //
 //   DATABASE_URL=… pnpm --filter @team-impact/api staff:create \
-//     --email maya@teamimpact.org --first Maya --last Chen --birth-date 1990-05-01
+//     --email maya@teamimpact.org --first Maya --last Chen
 //
 // The password is never a flag (it would land in shell history): it is asked for on the
 // terminal without echo, or read from the first line of stdin when piped. Only DATABASE_URL is
@@ -13,8 +13,9 @@ import { createDb } from '../db/client';
 import { staffNeeds, upsertStaff } from './staff';
 
 const USAGE = `Usage: pnpm --filter @team-impact/api staff:create --email <address>
-  [--first <name> --last <name> --birth-date YYYY-MM-DD]   needed for a new account
-  [--set-password]                                         replace an existing account's password`;
+  [--first <name> --last <name>]   needed for a new account
+  [--birth-date YYYY-MM-DD]        optional (staff are adults by role); must be 18 or over
+  [--set-password]                 replace an existing account's password`;
 
 const { values } = parseArgs({
   args: process.argv.slice(2).filter((a) => a !== '--'),
@@ -71,7 +72,7 @@ const askPassword = async () => {
 const { db, close } = createDb(databaseUrl);
 try {
   const needs = await staffNeeds(db, values.email);
-  if (needs.details && !(values.first && values.last && values['birth-date'])) {
+  if (needs.details && !(values.first && values.last)) {
     console.error(`No account uses that address yet, so a new one needs its details.\n${USAGE}`);
     process.exit(1);
   }

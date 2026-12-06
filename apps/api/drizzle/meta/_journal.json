@@ -43,6 +43,76 @@
       "when": 1794600153070,
       "tag": "0005_media_uploads",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796448966057,
+      "tag": "0006_schema_gaps",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796450132576,
+      "tag": "0007_coach_invite_accounts",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796450300000,
+      "tag": "0008_card_versions",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796450400000,
+      "tag": "0009_feed_counters",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796450715942,
+      "tag": "0010_list_name_unique",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796512114815,
+      "tag": "0011_team_logos",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796513031688,
+      "tag": "0012_push_outbox",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796513195599,
+      "tag": "0013_two_factor",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796513570816,
+      "tag": "0014_recruiter_no_dob",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796516760892,
+      "tag": "0015_recruiter_two_factor_on",
+      "breakpoints": true
     }
   ]
 }

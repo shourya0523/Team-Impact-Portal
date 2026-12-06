@@ -46,6 +46,7 @@ export const mediaPurpose = pgEnum('media_purpose', [
   'child_photo',
   'post_image',
   'resume',
+  'team_logo',
 ]);
 // `pending` until the client confirms the upload landed; `taken_down` by staff, file deleted.
 export const mediaStatus = pgEnum('media_status', ['pending', 'ready', 'taken_down']);
@@ -77,6 +78,10 @@ export const notificationKind = pgEnum('notification_kind', [
   'warning',
 ]);
 export const notificationTarget = pgEnum('notification_target', ['post', 'event', 'community']);
+// Where a notification's push is (src/push/outbox.ts): `pending` until the worker sends it
+// (`sent`), decides not to (`skipped`: push switched off, nobody's phone, too old) or gives up
+// after repeated provider failures (`failed`).
+export const pushState = pgEnum('push_state', ['pending', 'sent', 'skipped', 'failed']);
 
 // Employer side
 export const orgTier = pgEnum('org_tier', ['standard', 'premium']);
@@ -93,7 +98,11 @@ export const targetType = pgEnum('target_type', [
   'community',
 ]);
 export const reportState = pgEnum('report_state', ['open', 'actioned', 'dismissed']);
+// A staff moderation ticket (PRD §9): reports on one item, or an item the screen held or blocked.
+export const ticketStatus = pgEnum('ticket_status', ['open', 'resolved']);
+export const ticketResolution = pgEnum('ticket_resolution', ['remove', 'dismiss']);
 export const reportSeverity = pgEnum('report_severity', ['low', 'medium', 'high']);
+// The staff log (contracts `ModerationAction`) writes `dismiss` for its `keep`, and `unsuspend`.
 export const moderationAction = pgEnum('moderation_action', [
   'dismiss',
   'remove',
@@ -102,4 +111,5 @@ export const moderationAction = pgEnum('moderation_action', [
   'appeal',
   'uphold',
   'overturn',
+  'unsuspend',
 ]);

@@ -1,0 +1,2 @@
+UPDATE "users" SET "two_factor_enabled" = true WHERE "user_type" = 'recruiter' AND NOT "two_factor_enabled";--> statement-breakpoint
+ALTER TABLE "users" ADD CONSTRAINT "users_recruiter_two_factor_check" CHECK ("users"."user_type" <> 'recruiter' or "users"."two_factor_enabled");

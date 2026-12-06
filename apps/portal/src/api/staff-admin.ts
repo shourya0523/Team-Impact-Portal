@@ -14,8 +14,25 @@ import type {
   StaffUpdateTeamRequest,
   Team,
   TeamCoaches,
+  UploadResponse,
 } from '@team-impact/contracts';
 import { post, request } from './client';
+
+/** The upload flow every file uses: ask for a signed URL, PUT the file to it, confirm. */
+const uploadFile = async (target: object, file: File) => {
+  const signed = await post<UploadResponse>('/uploads', {
+    ...target,
+    mimeType: file.type,
+    sizeBytes: file.size,
+  });
+  const put = await fetch(signed.url, {
+    method: signed.method,
+    headers: signed.headers,
+    body: file,
+  });
+  if (!put.ok) throw new Error('The file didn’t upload. Try again.');
+  await post<void>(`/uploads/${signed.mediaId}/complete`);
+};
 
 /**
  * Staff writes: colleges, teams and coaches, companies, communities, and Team Impact's
@@ -32,6 +49,10 @@ export const staffAdmin = {
   createTeam: (body: CreateTeamRequest) => post<Team>('/staff/teams', body),
   updateTeam: (id: string, body: StaffUpdateTeamRequest) =>
     post<Team>(`/staff/teams/${id}`, body, 'PATCH'),
+  /** Sets or replaces the team's logo (png, jpeg or webp, up to 2 MB). */
+  uploadTeamLogo: (teamId: string, file: File) =>
+    uploadFile({ purpose: 'team_logo', teamId }, file),
+  removeTeamLogo: (teamId: string) => request<void>(`/teams/${teamId}/logo`, { method: 'DELETE' }),
   archiveTeam: (id: string) => post<Team>(`/staff/teams/${id}/archive`),
   coaches: (teamId: string) => request<TeamCoaches>(`/staff/teams/${teamId}/coaches`),
   inviteCoach: (teamId: string, email: string) =>

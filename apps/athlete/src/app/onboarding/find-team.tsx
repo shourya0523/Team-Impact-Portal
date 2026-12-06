@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Linking, TextInput, View } from 'react-native';
-import type { College, TeamSummary } from '@team-impact/contracts';
+import { type College, sportLine, type TeamSummary } from '@team-impact/contracts';
 import { layout, radius, spacing, typography } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { Panel, PanelLabel } from '@/components/start/controls';
@@ -120,13 +120,14 @@ function CollegeCard({ college }: { college: College }) {
                     decorative
                     name={t.name}
                     initials={monogram(`${t.college.name.split(' ')[0]} ${t.name}`)}
+                    uri={t.logoUrl}
                     size={CREST}
                     lead
                   />
                   <View style={styles.grow}>
                     <Text weight="semibold">{t.name}</Text>
                     <Text variant="small" weight="medium" color="muted">
-                      {t.sport} · Division {t.division}
+                      {sportLine(t)}
                     </Text>
                   </View>
                   <Button
@@ -139,8 +140,9 @@ function CollegeCard({ college }: { college: College }) {
                         params: {
                           teamId: t.id,
                           teamName: `${t.college.name.split(' ')[0]} ${t.name}`,
-                          division: t.division,
+                          division: t.division ?? '',
                           teamColor: t.color ?? '',
+                          teamLogo: t.logoUrl ?? '',
                         },
                       })
                     }

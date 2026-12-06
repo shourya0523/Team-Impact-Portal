@@ -1,0 +1,213 @@
+// The push outbox on the real API (PGlite, real migrations, real sessions), with a fake sender.
+// The mock's push log has its own tests in mock/activity.test.ts and mock/team.test.ts.
+import { and, eq } from 'drizzle-orm';
+import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { blocks, deviceTokens, notifications, users } from '../db/schema';
+import { USERS, id } from '../mock/fixtures';
+import { notify } from '../notify';
+import { DISCREET_PUSH_TEXT } from '../policy';
+import { type Agent, backendHarness, type BackendApp } from '../test/backends';
+import { DB_TIMEOUT_MS } from '../test/db';
+import { drainPushes, MAX_PUSH_ATTEMPTS, PUSH_TITLE } from './outbox';
+import type { PushMessage, PushSender, PushTicket } from './sender';
+
+const JORDAN_PHONE = 'ExponentPushToken[jordan-phone]';
+const TEAM_IMPACT = id(302);
+const MEDICAL = id(303);
+const POST = id(401);
+const ALL_ON = { identitySearch: true, medicalCommunities: true };
+const quiet = { warn: () => {}, error: () => {} };
+
+/** Records every message; answers with `answer` (ok by default) or throws when told to. */
+const fakeSender = () => {
+  const sent: PushMessage[] = [];
+  let answer: (m: PushMessage) => PushTicket = () => ({ status: 'ok', id: 'ticket' });
+  let fail = false;
+  const sender: PushSender = {
+    send: async (messages) => {
+      if (fail) throw new Error('Expo is down');
+      sent.push(...messages);
+      return messages.map(answer);
+    },
+  };
+  return {
+    sender,
+    sent,
+    answerWith: (fn: typeof answer) => void (answer = fn),
+    failWith: (on: boolean) => void (fail = on),
+  };
+};
+
+const h = backendHarness('real', ['notifications']);
+afterEach(h.closeAll);
+afterAll(h.dispose, DB_TIMEOUT_MS);
+
+describe('push outbox [real]', { timeout: DB_TIMEOUT_MS }, () => {
+  /** Staff and Jordan in one fresh world, Jordan's phone registered through the route. */
+  const setUp = async () => {
+    const fake = fakeSender();
+    const staff = await h.signInAs('staff', { push: fake.sender });
+    const app: BackendApp = staff.app;
+    const jordan = await app.signInAs(USERS.jordan);
+    expect(
+      (await jordan.post('/me/devices', { token: JORDAN_PHONE, platform: 'ios' })).status,
+    ).toBe(204);
+    const db = app.db!.db;
+    const drain = () => drainPushes(db, { sender: fake.sender, flags: ALL_ON, log: quiet });
+    return { fake, staff, jordan, db, drain };
+  };
+
+  const announce = (staff: Agent) =>
+    staff.post('/staff/announcements', { text: 'Gala tickets are on sale', sendPush: true });
+
+  const forJordan = (fake: ReturnType<typeof fakeSender>) =>
+    fake.sent.filter((m) => m.to === JORDAN_PHONE);
+
+  it('pushes an enabled kind to the reader’s phone once the row is stored, and only once', async () => {
+    const { fake, staff, db, drain } = await setUp();
+    expect((await announce(staff)).status).toBe(201);
+    // Nothing goes out from the request itself.
+    expect(fake.sent).toEqual([]);
+
+    await drain();
+    const mine = forJordan(fake);
+    expect(mine).toHaveLength(1);
+    expect(mine[0]).toMatchObject({
+      title: PUSH_TITLE,
+      body: 'Team Impact: Gala tickets are on sale',
+      data: { target: { kind: 'post' } },
+    });
+    const [row] = await db
+      .select({ state: notifications.pushState })
+      .from(notifications)
+      .where(eq(notifications.id, mine[0]!.data.notificationId));
+    expect(row!.state).toBe('sent');
+
+    await drain();
+    expect(forJordan(fake)).toHaveLength(1);
+  });
+
+  it('does not push a kind the reader switched off', async () => {
+    const { fake, staff, jordan, drain } = await setUp();
+    expect((await jordan.put('/me/notification-prefs', { announcements: false })).status).toBe(200);
+    expect((await announce(staff)).status).toBe(201);
+    await drain();
+    expect(forJordan(fake)).toEqual([]);
+  });
+
+  it('does not push staff’s announcement when they untick push, though it is listed', async () => {
+    const { fake, staff, jordan, drain } = await setUp();
+    const res = await staff.post('/staff/announcements', {
+      text: 'A quiet announcement',
+      sendPush: false,
+    });
+    expect(res.status).toBe(201);
+    await drain();
+    expect(forJordan(fake)).toEqual([]);
+    const list = await jordan.get('/notifications');
+    expect(list.body.items.map((n: { text: string }) => n.text)).toContain(
+      'Team Impact: A quiet announcement',
+    );
+  });
+
+  it('does not push across a block', async () => {
+    const { fake, db, drain } = await setUp();
+    await db.insert(blocks).values({ blockerId: USERS.jordan.id, blockedId: USERS.lisa.id });
+    await notify(db, {
+      userId: USERS.jordan.id,
+      kind: 'reply',
+      actorId: USERS.lisa.id,
+      text: 'Lisa replied to your post',
+      target: { kind: 'post', id: POST },
+      communityId: TEAM_IMPACT,
+    });
+    await drain();
+    expect(forJordan(fake)).toEqual([]);
+  });
+
+  it('does not push to someone who chose email', async () => {
+    const { fake, staff, db, drain } = await setUp();
+    await db.update(users).set({ channelPreference: 'email' }).where(eq(users.id, USERS.jordan.id));
+    expect((await announce(staff)).status).toBe(201);
+    const result = await drain();
+    expect(forJordan(fake)).toEqual([]);
+    expect(result.skipped).toBeGreaterThan(0);
+  });
+
+  it('never names a medical community on the lock screen', async () => {
+    const { fake, db, drain } = await setUp();
+    await notify(db, {
+      userId: USERS.jordan.id,
+      kind: 'event',
+      actorId: USERS.lisa.id,
+      text: 'Lisa added Meal train in Heart warriors families',
+      target: { kind: 'event', id: id(9999) },
+      communityId: MEDICAL,
+    });
+    await drain();
+    const mine = forJordan(fake);
+    expect(mine).toHaveLength(1);
+    expect(mine[0]!.body).toBe(DISCREET_PUSH_TEXT);
+    expect(JSON.stringify(mine[0])).not.toContain('Heart');
+  });
+
+  it('forgets a phone Expo says is gone', async () => {
+    const { fake, staff, db, drain } = await setUp();
+    fake.answerWith(() => ({
+      status: 'error',
+      message: 'not registered',
+      details: { error: 'DeviceNotRegistered' },
+    }));
+    expect((await announce(staff)).status).toBe(201);
+    const result = await drain();
+    expect(result.removedTokens).toBe(1);
+    expect(
+      await db.select().from(deviceTokens).where(eq(deviceTokens.token, JORDAN_PHONE)),
+    ).toEqual([]);
+  });
+
+  it('never fails the request when the sender fails, and tries again later', async () => {
+    const { fake, staff, db, drain } = await setUp();
+    fake.failWith(true);
+    expect((await announce(staff)).status).toBe(201);
+    const result = await drain();
+    expect(result.retrying).toBeGreaterThan(0);
+
+    const pending = () =>
+      db
+        .select({ state: notifications.pushState, attempts: notifications.pushAttempts })
+        .from(notifications)
+        .where(
+          and(eq(notifications.userId, USERS.jordan.id), eq(notifications.kind, 'announcement')),
+        );
+    expect(await pending()).toEqual([{ state: 'pending', attempts: 1 }]);
+
+    // Due again (as after the back-off): it goes out once Expo is back.
+    fake.failWith(false);
+    await db
+      .update(notifications)
+      .set({ pushNextAt: new Date(Date.now() - 1000) })
+      .where(eq(notifications.userId, USERS.jordan.id));
+    await drain();
+    expect(forJordan(fake)).toHaveLength(1);
+    expect((await pending())[0]!.state).toBe('sent');
+  });
+
+  it('gives up after repeated failures', async () => {
+    const { fake, staff, db, drain } = await setUp();
+    fake.failWith(true);
+    expect((await announce(staff)).status).toBe(201);
+    for (let i = 0; i < MAX_PUSH_ATTEMPTS; i++) {
+      await db
+        .update(notifications)
+        .set({ pushNextAt: new Date(Date.now() - 1000) })
+        .where(eq(notifications.userId, USERS.jordan.id));
+      await drain();
+    }
+    const [row] = await db
+      .select({ state: notifications.pushState })
+      .from(notifications)
+      .where(eq(notifications.userId, USERS.jordan.id));
+    expect(row!.state).toBe('failed');
+  });
+});

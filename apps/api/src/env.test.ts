@@ -99,6 +99,15 @@ describe('env', () => {
     ]);
   });
 
+  it('sends pushes through Expo in production and only logs them elsewhere, unless told', () => {
+    const prod = { MOCK_API: '1', NODE_ENV: 'production', SESSION_SECRET: 'x'.repeat(32) };
+    expect(loadEnv({ MOCK_API: '1' }).PUSH_SENDER).toBe('log');
+    expect(loadEnv(prod).PUSH_SENDER).toBe('expo');
+    expect(loadEnv({ ...prod, PUSH_SENDER: 'log' }).PUSH_SENDER).toBe('log');
+    expect(loadEnv({ MOCK_API: '1', PUSH_SENDER: 'expo' }).PUSH_SENDER).toBe('expo');
+    expect(loadEnv({ MOCK_API: '1' }).EXPO_ACCESS_TOKEN).toBeUndefined();
+  });
+
   it('turns the flags off from the environment', () => {
     const env = loadEnv({ MOCK_API: '1', FLAG_MEDICAL_COMMUNITIES: 'false' });
     expect(env.FLAG_MEDICAL_COMMUNITIES).toBe(false);
@@ -112,5 +121,21 @@ describe('env', () => {
     expect(() =>
       loadEnv({ MOCK_API: '1', MODERATION_HOLD_AT: '0.9', MODERATION_BLOCK_AT: '0.5' }),
     ).toThrow(/MODERATION_HOLD_AT/);
+  });
+
+  it('serves Google and Apple only when each is fully set', () => {
+    const env = loadEnv({ MOCK_API: '1' });
+    expect(env.GOOGLE_CLIENT_ID).toBeUndefined();
+    expect(env.APPLE_CLIENT_ID).toBeUndefined();
+    expect(() => loadEnv({ MOCK_API: '1', GOOGLE_CLIENT_ID: 'id' })).toThrow(
+      /GOOGLE_CLIENT_SECRET/,
+    );
+    expect(() => loadEnv({ MOCK_API: '1', APPLE_CLIENT_ID: 'id', APPLE_TEAM_ID: 't' })).toThrow(
+      /APPLE_KEY_ID/,
+    );
+    expect(
+      loadEnv({ MOCK_API: '1', GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'secret' })
+        .GOOGLE_CLIENT_SECRET,
+    ).toBe('secret');
   });
 });

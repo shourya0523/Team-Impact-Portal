@@ -1,11 +1,22 @@
 import { sql } from 'drizzle-orm';
-import { boolean, index, jsonb, pgTable, text, unique, uuid } from 'drizzle-orm/pg-core';
+import {
+  boolean,
+  check,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  unique,
+  uuid,
+} from 'drizzle-orm/pg-core';
 import { at, createdAt, id } from './columns';
 import {
   moderationStatus,
   notificationKind,
   notificationTarget,
   postType,
+  pushState,
   reactionKind,
   rsvpState,
 } from './enums';
@@ -25,11 +36,15 @@ export const posts = pgTable(
     type: postType('type').notNull().default('text'),
     payload: jsonb('payload').notNull(),
     status: moderationStatus('status').notNull().default('pending'),
+    // Rallies (`reactions` of kind 'like'), kept in step with them in the same transaction, so the
+    // feed can rank a window of posts without counting reactions per post.
+    likeCount: integer('like_count').notNull().default(0),
     createdAt: createdAt(),
   },
   (t) => [
     index('posts_community_created_idx').on(t.communityId, t.createdAt),
     index('posts_author_id_idx').on(t.authorId),
+    check('posts_like_count_check', sql`${t.likeCount} >= 0`),
   ],
 );
 
@@ -85,11 +100,14 @@ export const events = pgTable(
     endsAt: at('ends_at'),
     location: text('location'),
     status: moderationStatus('status').notNull().default('pending'),
+    // RSVPs that are `going`, kept in step with `rsvps` in the same transaction.
+    goingCount: integer('going_count').notNull().default(0),
     createdAt: createdAt(),
   },
   (t) => [
     index('events_community_starts_idx').on(t.communityId, t.startsAt),
     index('events_host_id_idx').on(t.hostId),
+    check('events_going_count_check', sql`${t.goingCount} >= 0`),
   ],
 );
 
@@ -106,6 +124,8 @@ export const rsvps = pgTable(
     state: rsvpState('state').notNull(),
     // Check-in is descoped for the pilot (PRD v2 §5); the column stays unused for now.
     checkedInAt: at('checked_in_at'),
+    // When they last answered; the organizer's list is in this order.
+    respondedAt: at('responded_at').notNull().defaultNow(),
   },
   (t) => [
     unique('rsvps_event_user_key').on(t.eventId, t.userId),
@@ -134,9 +154,19 @@ export const notifications = pgTable(
     communityId: uuid('community_id').references(() => communities.id, { onDelete: 'cascade' }),
     read: boolean('read').notNull().default(false),
     createdAt: createdAt(),
+    // The push outbox (src/push/outbox.ts): every stored row is pushed after its transaction
+    // commits, unless `notify` was told not to (`skipped`). `push_next_at` is when the worker may
+    // next try it: it claims a row by pushing this into the future, so a crashed worker's rows come
+    // back on their own and two instances never send the same row.
+    pushState: pushState('push_state').notNull().default('pending'),
+    pushAttempts: integer('push_attempts').notNull().default(0),
+    pushNextAt: at('push_next_at').notNull().defaultNow(),
   },
   (t) => [
     index('notifications_user_created_idx').on(t.userId, t.createdAt),
+    index('notifications_push_pending_idx')
+      .on(t.pushNextAt)
+      .where(sql`${t.pushState} = 'pending'`),
     index('notifications_unread_idx')
       .on(t.userId)
       .where(sql`not ${t.read}`),

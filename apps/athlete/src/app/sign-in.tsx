@@ -2,21 +2,21 @@ import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { spacing } from '@team-impact/ui-tokens';
-import { api } from '@/api';
-import { auth, authMessage } from '@/api/auth';
+import { signInWithPassword } from '@/api/auth';
+import { TopBar } from '@/components/stage';
 import { Field } from '@/components/start/controls';
 import { Col, FlowTitle } from '@/components/start/kit';
 import { ErrorText, Screen } from '@/components/ui';
-import { TopBar } from '@/components/stage';
-import { useRole } from '@/navigation/role';
 import { safeNext } from '@/navigation/next';
+import { useRole } from '@/navigation/role';
 import { firstTab } from '@/navigation/tabs';
 import { Button, Text, makeStyles } from '@/ui';
 
 /**
  * "/sign-in": email and password (Better Auth, docs/auth.md). `?next=` returns to where they came
- * from (a scanned team code, a coach invite). An unverified address is refused and sent a fresh
- * link; a wrong password and an unknown address read the same. On the mock API the role picker
+ * from (a scanned team code, a coach invite). Unverified accounts are told a fresh link was sent;
+ * suspended ones are refused; a wrong password and an unknown address read the same (the API's
+ * codes, worded in `api/auth.ts`). On the mock API (`flags.devSignIn`) the role picker
  * (`/dev-sign-in`) takes its place.
  */
 export default function SignIn() {
@@ -25,26 +25,35 @@ export default function SignIn() {
   const { devSignIn, setMe, setRole } = useRole();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
 
   if (devSignIn) return <Redirect href="/dev-sign-in" />;
 
-  const submit = async () => {
-    if (!email.includes('@') || !password) return;
-    setBusy(true);
+  const ready = email.includes('@') && password.length > 0;
+
+  const submit = () => {
+    if (!ready) return;
+    setSending(true);
     setError(null);
-    try {
-      await auth.signIn(email.trim(), password);
-      const me = await api.me();
-      setMe(me);
-      setRole(me.role);
-      router.replace(safeNext(next) ?? firstTab(me.role));
-    } catch (e) {
-      setPassword('');
-      setError(authMessage(e));
-      setBusy(false);
-    }
+    signInWithPassword(email.trim(), password).then(
+      (me) => {
+        setMe(me);
+        setRole(me.role);
+        // Athletes, parents and teens with no team yet pick one first, as after a fresh sign-up,
+        // unless they came here from a team code or an invite.
+        const needsTeam = me.role === 'athlete' || me.role === 'parent' || me.role === 'teen';
+        router.replace(
+          safeNext(next) ??
+            (needsTeam && me.teamIds.length === 0 ? '/onboarding/find-team' : firstTab(me.role)),
+        );
+      },
+      (e: Error) => {
+        setPassword('');
+        setError(e.message);
+        setSending(false);
+      },
+    );
   };
 
   return (
@@ -55,8 +64,8 @@ export default function SignIn() {
       footer={
         <>
           <Button
-            label={busy ? 'Signing in…' : 'Sign in'}
-            disabled={!email.includes('@') || !password || busy}
+            label={sending ? 'Signing in…' : 'Sign in'}
+            disabled={!ready || sending}
             onPress={submit}
           />
           <Button

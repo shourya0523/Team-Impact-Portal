@@ -25,23 +25,42 @@ export const NotificationPrefs = z.object({
 });
 export type NotificationPrefs = z.infer<typeof NotificationPrefs>;
 
-/** What an account starts with until it changes them: everything but the email digest. */
-export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = {
-  approvals: true,
-  replies: true,
-  events: true,
-  announcements: true,
-  emailDigest: false,
-};
-
 /** The signed-in account. Birth date is collected only to check age and is never returned. */
 export const Me = UserSummary.extend({
   email: z.string(),
   teamIds: z.array(Id),
   notificationPrefs: NotificationPrefs,
   createdAt: Timestamp,
+  /**
+   * Whether sign-in asks for a second step after the password: a code emailed to the account's
+   * own address, or one from an authenticator app when `authenticatorEnabled`. Always on for
+   * recruiters, from the moment their account is made.
+   */
+  twoFactorEnabled: z.boolean(),
+  /**
+   * Whether this account must have two-factor sign-in (recruiters). They always do; if it is ever
+   * found off, every route but `GET /me` answers 403 `two_factor_required` (a safety net).
+   */
+  twoFactorRequired: z.boolean(),
+  /**
+   * Whether an authenticator app is set up: an optional extra to emailed codes, which also gives
+   * backup codes. Removing it falls back to emailed codes.
+   */
+  authenticatorEnabled: z.boolean(),
 });
 export type Me = z.infer<typeof Me>;
+
+/**
+ * Who must have two-factor sign-in: recruiters, who are let in on a verified partner-domain email
+ * with no staff approval. Staff aren't here yet: they also use the athlete app, which has no
+ * two-factor screens (docs/real-api-migration.md).
+ */
+export const TWO_FACTOR_ROLES: readonly Role[] = ['recruiter'];
+export const requiresTwoFactor = (role: Role) => TWO_FACTOR_ROLES.includes(role);
+
+/** True if two-factor sign-in is required but off: the API refuses everything but `GET /me`. */
+export const mustSetUpTwoFactor = (me: Pick<Me, 'twoFactorEnabled' | 'twoFactorRequired'>) =>
+  me.twoFactorRequired && !me.twoFactorEnabled;
 
 export const UpdateMeRequest = z.object({
   firstName: PersonName.optional(),

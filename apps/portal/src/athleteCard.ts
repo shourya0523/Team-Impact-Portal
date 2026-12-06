@@ -27,7 +27,7 @@ export const toCardData = (card: CardFace, contact?: SharedContact): AthleteCard
     teamColor: card.team?.color,
     classYear: card.classYear,
     major: card.major,
-    division: card.team?.division,
+    division: card.team?.division ?? undefined,
     season: card.season,
     resume: {
       stats: [],

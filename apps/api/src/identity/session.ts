@@ -16,11 +16,25 @@ import type { Db } from '../db/client';
 import * as schema from '../db/schema';
 import { type Auth, signInBlock } from './auth';
 import type { AccountType } from './signup-rules';
+import { requiresTwoFactor } from './two-factor';
 
 export interface SessionUser {
   id: string;
   userType: AccountType;
+  /**
+   * A recruiter found with two-factor sign-in off. Recruiters always have it (two-factor.ts, and
+   * the database's users_recruiter_two_factor_check), so this is a safety net: they may read
+   * `GET /me` and nothing else. Routes refuse them with 403 `two_factor_required`.
+   */
+  twoFactorPending: boolean;
 }
+
+/** The refusal for `SessionUser.twoFactorPending`; the guards (routes/context.ts) use it too. */
+export const TWO_FACTOR_REQUIRED = {
+  status: 403,
+  code: 'two_factor_required',
+  message: 'Two-factor sign-in is off for this account. Contact Team Impact to turn it back on.',
+} as const;
 
 export type Authenticate = (request: FastifyRequest) => Promise<SessionUser | null>;
 
@@ -36,6 +50,7 @@ export const sessionAuth =
         deletedAt: schema.users.deletedAt,
         userType: schema.users.userType,
         orgStatus: schema.orgs.status,
+        twoFactorEnabled: schema.users.twoFactorEnabled,
       })
       .from(schema.users)
       .leftJoin(schema.orgs, eq(schema.orgs.id, schema.users.orgId))
@@ -45,5 +60,9 @@ export const sessionAuth =
       return null;
     }
 
-    return { id: session.user.id, userType: row!.userType };
+    return {
+      id: session.user.id,
+      userType: row!.userType,
+      twoFactorPending: requiresTwoFactor(row!.userType) && !row!.twoFactorEnabled,
+    };
   };

@@ -92,6 +92,26 @@ const member = async (email = 'maya@tufts.edu', overrides: Record<string, unknow
   return cookieOf(res);
 };
 
+/**
+ * A recruiter: signs up, verifies, signs in with the password and then the emailed code (every
+ * recruiter has two-factor sign-in, two-factor.ts). The session cookie.
+ */
+const recruiter = async (email: string) => {
+  expect((await signUp(email, { accountType: 'recruiter', birthDate: undefined })).statusCode).toBe(
+    200,
+  );
+  await verify(email);
+  const first = await signIn(email);
+  expect(first.json()).toMatchObject({ twoFactorRedirect: true });
+  const challenge = cookieOf(first);
+  expect((await post('/api/auth/two-factor/send-otp', {}, challenge)).statusCode).toBe(200);
+  const mail = mailer.sent.findLast((m) => m.to === email && /sign-in code/.test(m.subject))!;
+  const code = /\b(\d{6})\b/.exec(mail.text)![1]!;
+  const done = await post('/api/auth/two-factor/verify-otp', { code }, challenge);
+  expect(done.statusCode).toBe(200);
+  return cookieOf(done);
+};
+
 const userId = async (email: string) =>
   (await db.select().from(schema.users).where(eq(schema.users.email, email)))[0]!.id;
 
@@ -140,23 +160,32 @@ describe('GET /me', () => {
     expect(res.json()).not.toHaveProperty('dob');
   });
 
-  it('signs out a suspended account on its next request', async () => {
+  it('refuses a suspended account on its next request', async () => {
     const cookie = await member();
     await db
       .update(schema.users)
       .set({ status: 'suspended' })
       .where(eq(schema.users.email, 'maya@tufts.edu'));
-    expect((await get('/me', cookie)).statusCode).toBe(401);
+    // The mock's refusal, word for word (routes/context.ts).
+    const res = await get('/me', cookie);
+    expect(res.statusCode).toBe(403);
+    expect(res.json().error.message).toMatch(/account is suspended/);
   });
 
-  it('signs out a recruiter once their company is suspended', async () => {
+  it('refuses a recruiter once their company is suspended', async () => {
     const [org] = await db.insert(schema.orgs).values({ name: 'Northbeam' }).returning();
     await db.insert(schema.orgDomains).values({ orgId: org!.id, domain: 'northbeam.com' });
-    const cookie = await member('elena@northbeam.com', { accountType: 'recruiter' });
-    expect((await get('/me', cookie)).json()).toMatchObject({ role: 'recruiter' });
+    const cookie = await recruiter('elena@northbeam.com');
+    expect((await get('/me', cookie)).json()).toMatchObject({
+      role: 'recruiter',
+      twoFactorEnabled: true,
+      twoFactorRequired: true,
+    });
 
     await db.update(schema.orgs).set({ status: 'suspended' }).where(eq(schema.orgs.id, org!.id));
-    expect((await get('/me', cookie)).statusCode).toBe(401);
+    const res = await get('/me', cookie);
+    expect(res.statusCode).toBe(403);
+    expect(res.json().error.message).toMatch(/company’s access is suspended/);
   });
 });
 
@@ -315,6 +344,23 @@ describe('staff accounts', () => {
     const again = await signIn('dana@tufts.edu');
     expect(again.statusCode).toBe(200);
     expect((await get('/me', cookieOf(again))).json()).toMatchObject({ role: 'staff' });
+  });
+
+  it('drops a promoted recruiter’s two-factor sign-in, which staff don’t use yet', async () => {
+    const [org] = await db.insert(schema.orgs).values({ name: 'Northbeam' }).returning();
+    await db.insert(schema.orgDomains).values({ orgId: org!.id, domain: 'northbeam.com' });
+    await recruiter('elena@northbeam.com');
+    expect(await upsertStaff(db, { email: 'elena@northbeam.com' })).toMatchObject({
+      outcome: 'promoted',
+    });
+
+    const res = await signIn('elena@northbeam.com');
+    expect(res.json()).not.toHaveProperty('twoFactorRedirect');
+    expect((await get('/me', cookieOf(res))).json()).toMatchObject({
+      role: 'staff',
+      twoFactorEnabled: false,
+      twoFactorRequired: false,
+    });
   });
 
   it('only takes over an unverified address with a new password', async () => {

@@ -19,6 +19,9 @@ export const DEV_PASSWORD_HASH =
 
 const date = (iso: string) => new Date(iso);
 
+/** When the mock's published cards were published (`createProfileState`). */
+const CARDS_SEEDED = '2026-10-05T12:00:00.000Z';
+
 type DbEnum<E extends { enumValues: readonly string[] }> = E['enumValues'][number];
 
 // Mock moderation is the contract's; the database also has `rejected`, which the mock never uses.
@@ -57,6 +60,8 @@ export const fixtureRows = (now = Date.now()) => {
       dob: DOB[u.role] ?? '1998-03-01',
       emailVerified: true,
       emailVerifiedAt: date(u.createdAt),
+      // Recruiters always have two-factor sign-in (users_recruiter_two_factor_check).
+      twoFactorEnabled: u.role === 'recruiter',
       createdAt: date(u.createdAt),
       openToRecruiting: card?.visibility.openToRecruiting ?? false,
       collegeId: ATHLETE_ROLES.has(u.role) ? COLLEGE_OF_ATHLETES : null,
@@ -64,6 +69,7 @@ export const fixtureRows = (now = Date.now()) => {
       // Recruiter `title` has no column yet.
       jobTitle: 'title' in u ? u.title : null,
       phone: card?.contact.phone ?? PARENT_PHONES[u.id] ?? null,
+      contactEmail: card ? card.contact.email : null,
       linkedinUrl: card?.contact.linkedinUrl ?? null,
       hometown: card?.face.hometown ?? null,
       major: card?.face.major ?? null,
@@ -181,12 +187,15 @@ export const fixtureRows = (now = Date.now()) => {
         : [],
   );
 
-  // The join request's role and class year have no columns yet.
+  // The role is the requester's own account type, so it has no column.
   const joinRequests: Row<typeof schema.joinRequests>[] = fx.JOIN_REQUESTS.map((r) => ({
     id: r.id,
     userId: r.requester.id,
     teamId: r.teamId,
     status: r.status,
+    classYear: r.role === 'athlete' ? r.classYear : null,
+    relationship: r.role === 'parent' ? r.relationship : null,
+    decisionNote: r.decisionNote ?? null,
     requestedAt: date(r.createdAt),
     decidedAt: r.decidedAt ? date(r.decidedAt) : null,
   }));
@@ -226,11 +235,17 @@ export const fixtureRows = (now = Date.now()) => {
     bio: c.bio,
   }));
 
-  const cards: Row<typeof schema.cards>[] = fx.CARDS.map(({ face, visibility }) => ({
+  const cardRow = (
+    { face, visibility }: fx.MockCard,
+    overrides: Partial<Row<typeof schema.cards>> = {},
+  ): Row<typeof schema.cards> => ({
     id: face.id,
     athleteId: face.athleteId,
     season: String(face.season),
-    status: visibility.published ? 'published' : 'draft',
+    // The one live row is `published`; a card that isn't published is `archived` (a `draft` row
+    // is only the athlete's unsaved edits).
+    status: visibility.published ? 'published' : 'archived',
+    publishedAt: visibility.published ? date(CARDS_SEEDED) : null,
     sport: face.teamId ? fx.TEAMS.find((t) => t.id === face.teamId)?.sport : null,
     position: face.position,
     gradYear: face.classYear,
@@ -240,13 +255,39 @@ export const fixtureRows = (now = Date.now()) => {
     division: face.teamId ? fx.TEAMS.find((t) => t.id === face.teamId)?.division : null,
     payload: {
       teamId: face.teamId,
+      photoUrl: face.photoUrl,
       jerseyNumber: face.jerseyNumber,
       hometown: face.hometown,
       experience: face.experience,
       skills: face.skills,
       lookingFor: face.lookingFor,
+      // Each version keeps the name it was published with (routes/cards.ts publish).
+      firstName: face.firstName,
+      lastName: face.lastName,
     },
-  }));
+    ...overrides,
+  });
+
+  const cards: Row<typeof schema.cards>[] = fx.CARDS.map((c) => cardRow(c));
+  // Jordan also has last season's card, to look back at (the mock's `createProfileState`).
+  const jordanCard = fx.CARDS.find((c) => c.face.athleteId === fx.USERS.jordan.id);
+  if (jordanCard) {
+    const face = {
+      ...jordanCard.face,
+      id: fx.id(611),
+      season: jordanCard.face.season - 1,
+      experience: [
+        { role: 'Member', organization: 'Tufts Investment Club', period: '2024 – 2025' },
+      ],
+      lookingFor: null,
+    };
+    cards.push(
+      cardRow(
+        { ...jordanCard, face, visibility: { ...jordanCard.visibility, published: false } },
+        { status: 'archived', publishedAt: date('2025-10-01T12:00:00.000Z') },
+      ),
+    );
+  }
 
   const contactVisibility: Row<typeof schema.contactVisibility>[] = fx.CARDS.flatMap(
     ({ face, visibility }) =>
@@ -279,6 +320,7 @@ export const fixtureRows = (now = Date.now()) => {
       ...(p.opportunity ? { opportunity: p.opportunity } : {}),
     },
     status: moderation(p.moderation),
+    likeCount: p.likeCount,
     createdAt: date(p.createdAt),
   }));
 
@@ -291,7 +333,8 @@ export const fixtureRows = (now = Date.now()) => {
     createdAt: date(c.createdAt),
   }));
 
-  // `goingCount` is a fixture number, not real RSVPs, so no rsvps rows.
+  // `goingCount` and `likeCount` are fixture numbers, not real RSVPs or rallies, so they seed the
+  // counters and no rsvps or reactions rows.
   const events: Row<typeof schema.events>[] = fx.EVENTS.map((e) => ({
     id: e.id,
     communityId: e.communityId,
@@ -302,18 +345,23 @@ export const fixtureRows = (now = Date.now()) => {
     endsAt: e.endsAt ? date(e.endsAt) : null,
     location: e.location,
     status: moderation(e.moderation),
+    goingCount: e.goingCount,
     createdAt: date(e.createdAt),
   }));
 
-  // List colour, note and sharing have no columns yet.
   const shortlists: Row<typeof schema.shortlists>[] = fx.LISTS.map((l) => ({
     id: l.id,
     orgId: l.companyId,
     name: l.name,
+    color: l.color,
+    note: l.note,
     createdBy: l.ownerId,
+    createdAt: date(l.createdAt),
+    updatedAt: date(l.updatedAt),
   }));
   const shortlistEntries: Row<typeof schema.shortlistEntries>[] = fx.LISTS.flatMap((l) =>
     l.entries.map((e) => ({
+      id: e.id,
       shortlistId: l.id,
       athleteId: e.athleteId,
       addedBy: e.addedById,
@@ -321,10 +369,34 @@ export const fixtureRows = (now = Date.now()) => {
     })),
   );
 
-  // One report row per report a ticket counts. Profile tickets target the user.
+  // Company-wide recruiter notes on athletes.
+  const recruiterNotes: Row<typeof schema.recruiterNotes>[] = fx.NOTES.map((n) => ({
+    id: n.id,
+    orgId: n.companyId,
+    athleteId: n.athleteId,
+    authorId: n.author.id,
+    body: n.text,
+    createdAt: date(n.createdAt),
+  }));
+
+  // Staff tickets, and one report row per report a ticket counts. Profiles are user targets.
+  const targetType = (t: (typeof fx.TICKETS)[number]) =>
+    t.target.kind === 'profile' ? ('user' as const) : t.target.kind;
+  const moderationTickets: Row<typeof schema.moderationTickets>[] = fx.TICKETS.map((t) => ({
+    id: t.id,
+    targetType: targetType(t),
+    targetId: t.target.id,
+    preview: t.preview,
+    flags: t.flags,
+    status: t.status,
+    resolution: t.resolution,
+    resolvedAt: t.status === 'resolved' ? date(t.createdAt) : null,
+    createdAt: date(t.createdAt),
+  }));
   const reports: Row<typeof schema.reports>[] = fx.TICKETS.flatMap((t) =>
     Array.from({ length: t.reportCount }, (_, i) => ({
-      targetType: t.target.kind === 'profile' ? ('user' as const) : t.target.kind,
+      ticketId: t.id,
+      targetType: targetType(t),
       targetId: t.target.id,
       reason: t.reasons[i % t.reasons.length] ?? 'other',
       state:
@@ -360,6 +432,8 @@ export const fixtureRows = (now = Date.now()) => {
     [schema.events, events],
     [schema.shortlists, shortlists],
     [schema.shortlistEntries, shortlistEntries],
+    [schema.recruiterNotes, recruiterNotes],
+    [schema.moderationTickets, moderationTickets],
     [schema.reports, reports],
   ] as [PgTable, object[]][];
 };

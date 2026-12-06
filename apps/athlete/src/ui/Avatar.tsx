@@ -80,15 +80,20 @@ export function Avatar({ role, ...props }: AvatarProps) {
   return <NeutralDisc {...props} />;
 }
 
-export type TeamAvatarProps = Omit<AvatarProps, 'role'> & {
+export type TeamAvatarProps = Omit<AvatarProps, 'role' | 'uri'> & {
   /** Per-team colour supplied at runtime; falls back to brand. */
   teamColor?: string | null;
+  /** The team's logo (`TeamSummary.logoUrl`). Null or absent: the colour and initials. */
+  logoUrl?: string | null;
 };
 
-/** Team avatar on the team's colour. Initials flip between white and ink to stay AA-legible. */
-export function TeamAvatar({ teamColor, ...props }: TeamAvatarProps) {
+/**
+ * Team avatar: the team's logo when it has one, otherwise its colour with initials (which flip
+ * between white and ink to stay AA-legible).
+ */
+export function TeamAvatar({ teamColor, logoUrl, ...props }: TeamAvatarProps) {
   const bg = resolveTeamColor(teamColor);
-  return <Disc {...props} background={bg} color={onTeamColor(bg)} />;
+  return <Disc {...props} uri={logoUrl ?? undefined} background={bg} color={onTeamColor(bg)} />;
 }
 
 const styles = StyleSheet.create({

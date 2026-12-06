@@ -9,6 +9,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { buildApp } from '../app';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
+import { DB_TIMEOUT_MS } from '../test/db';
 import { freshTestDatabase } from '../test/database';
 import { createMemoryMailer } from './mailer';
 
@@ -42,7 +43,7 @@ beforeAll(async () => {
     const user = await app.authenticate(request);
     return user ?? reply.status(401).send({ error: 'unauthenticated' });
   });
-});
+}, DB_TIMEOUT_MS);
 afterAll(async () => {
   await app.close();
   await closeDb();
@@ -206,15 +207,21 @@ describe('recruiter sign-up', () => {
   const recruiter = (email: string) => ({
     email,
     accountType: 'recruiter',
-    birthDate: '1990-02-02',
   });
 
   it('admits an address on a registered domain, or a subdomain, and links the company', async () => {
     const org = await addCompany(['northbeam.com']);
     for (const email of ['sam@northbeam.com', 'jo@nyc.northbeam.com']) {
       expect((await signUp(recruiter(email))).statusCode, email).toBe(200);
-      expect((await userByEmail(email))!.orgId, email).toBe(org.id);
+      // Two-factor sign-in (an emailed code) from the start: nothing to set up.
+      expect(await userByEmail(email), email).toMatchObject({
+        orgId: org.id,
+        twoFactorEnabled: true,
+      });
     }
+    // Nobody else gets it.
+    expect((await signUp()).statusCode).toBe(200);
+    expect((await userByEmail('maya@tufts.edu'))!.twoFactorEnabled).toBe(false);
     expect(linkTo('sam@northbeam.com').searchParams.get('callbackURL')).toBe(
       'http://portal.test/verified',
     );
@@ -230,10 +237,14 @@ describe('recruiter sign-up', () => {
     expect(await db.select().from(schema.users)).toHaveLength(0);
   });
 
-  it('must be an adult', async () => {
+  it('asks no birth date, and keeps none even when one is sent', async () => {
     await addCompany(['northbeam.com']);
-    const res = await signUp({ ...recruiter('sam@northbeam.com'), birthDate: '2010-01-01' });
-    expect(res.statusCode).toBe(400);
+    expect((await signUp(recruiter('sam@northbeam.com'))).statusCode).toBe(200);
+    expect((await userByEmail('sam@northbeam.com'))!.dob).toBeNull();
+    // Recruiters are adults by role: a birth date is ignored, not age-checked or stored.
+    const sent = await signUp({ ...recruiter('jo@northbeam.com'), birthDate: '2015-01-01' });
+    expect(sent.statusCode).toBe(200);
+    expect((await userByEmail('jo@northbeam.com'))!.dob).toBeNull();
   });
 });
 
@@ -257,7 +268,11 @@ describe('email verification and sign-in', () => {
     expect(res.statusCode).toBe(200);
     const [cookie] = res.cookies;
     expect(cookie).toMatchObject({ name: 'ti.session_token', httpOnly: true, sameSite: 'Lax' });
-    expect((await whoami(cookieOf(res))).json()).toEqual({ id: user!.id, userType: 'athlete' });
+    expect((await whoami(cookieOf(res))).json()).toEqual({
+      id: user!.id,
+      userType: 'athlete',
+      twoFactorPending: false,
+    });
   });
 
   it('gives the same answer for a wrong password and an unknown email', async () => {
@@ -341,10 +356,19 @@ describe('suspension and deletion', () => {
 
   it('suspending a company locks out its recruiters', async () => {
     const org = await addCompany(['northbeam.com']);
-    const cookie = await verifiedSignIn('sam@northbeam.com', {
-      accountType: 'recruiter',
-      birthDate: '1990-02-02',
-    });
+    expect(
+      (await signUp({ email: 'sam@northbeam.com', accountType: 'recruiter' })).statusCode,
+    ).toBe(200);
+    expect((await open(linkTo('sam@northbeam.com'))).statusCode).toBe(302);
+    // The second step: the code emailed after the password (identity/two-factor.ts).
+    const challenge = await signIn('sam@northbeam.com');
+    expect(challenge.json()).toEqual({ twoFactorRedirect: true, twoFactorMethods: ['otp'] });
+    const step = { cookie: cookieOf(challenge) };
+    expect((await post('/api/auth/two-factor/send-otp', {}, step)).statusCode).toBe(200);
+    const code = /\b(\d{6})\b/.exec(mailer.sent.at(-1)!.text)![1];
+    const verified = await post('/api/auth/two-factor/verify-otp', { code }, step);
+    expect(verified.statusCode).toBe(200);
+    const cookie = cookieOf(verified);
     expect((await whoami(cookie)).json().userType).toBe('recruiter');
     await db.update(schema.orgs).set({ status: 'suspended' }).where(eq(schema.orgs.id, org.id));
     expect((await whoami(cookie)).statusCode).toBe(401);

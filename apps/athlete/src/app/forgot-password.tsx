@@ -1,45 +1,41 @@
+import { createURL } from 'expo-linking';
+import { Redirect, router } from 'expo-router';
 import { useState } from 'react';
-import { Platform, View } from 'react-native';
+import { View } from 'react-native';
 import { spacing } from '@team-impact/ui-tokens';
-import { auth, authMessage } from '@/api/auth';
+import { requestPasswordReset } from '@/api/auth';
+import { StatusNote, TopBar } from '@/components/stage';
 import { Field } from '@/components/start/controls';
 import { Col, FlowTitle } from '@/components/start/kit';
 import { ErrorText, Screen } from '@/components/ui';
-import { StatusNote, TopBar } from '@/components/stage';
+import { useRole } from '@/navigation/role';
 import { Button, makeStyles } from '@/ui';
 
 /**
- * Where the API may send the browser back to after a reset link. It must be ours (the API refuses
- * anything else); the emailed link itself always opens the app's `/reset-password`.
- */
-const resetLanding = () =>
-  Platform.OS === 'web' && typeof window !== 'undefined'
-    ? `${window.location.origin}/reset-password`
-    : 'teamimpact://reset-password';
-
-/**
- * "/forgot-password": emails a link to choose a new password. The answer is the same whether or
- * not the address has an account, so this screen never says which.
+ * "/forgot-password": asks the API to email a reset link that opens `/reset-password`. The answer
+ * is the same whether or not the address has an account, so this screen never says which. The mock
+ * API (`flags.devSignIn`) has no passwords, so it sends you to its role picker.
  */
 export default function ForgotPassword() {
   const styles = useStyles();
+  const { devSignIn } = useRole();
   const [email, setEmail] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [sentTo, setSentTo] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
 
-  const submit = async () => {
+  if (devSignIn) return <Redirect href="/dev-sign-in" />;
+
+  const submit = () => {
     if (!email.includes('@')) return;
-    setBusy(true);
+    setSending(true);
     setError(null);
-    try {
-      await auth.requestPasswordReset(email.trim(), resetLanding());
-      setSentTo(email.trim());
-    } catch (e) {
-      setError(authMessage(e));
-    } finally {
-      setBusy(false);
-    }
+    requestPasswordReset(email.trim(), createURL('/reset-password'))
+      .then(
+        () => setSentTo(email.trim()),
+        (e: Error) => setError(e.message),
+      )
+      .finally(() => setSending(false));
   };
 
   return (
@@ -48,10 +44,12 @@ export default function ForgotPassword() {
       title="Reset your password"
       bar={<TopBar back="Sign in" logo fallback="/sign-in" />}
       footer={
-        sentTo ? undefined : (
+        sentTo ? (
+          <Button label="Back to sign in" onPress={() => router.replace('/sign-in')} />
+        ) : (
           <Button
-            label={busy ? 'Sending…' : 'Email me a link'}
-            disabled={!email.includes('@') || busy}
+            label={sending ? 'Sending…' : 'Email me a link'}
+            disabled={!email.includes('@') || sending}
             onPress={submit}
           />
         )

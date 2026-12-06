@@ -13,7 +13,7 @@ import {
 } from '@team-impact/contracts';
 import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
-import { auth, AuthError, authMessage } from '@/api/auth';
+import { AuthProblem } from '@/api/auth';
 import {
   CheckRow,
   errorMessage,
@@ -39,6 +39,16 @@ const ADULT_ROLES: { id: Exclude<SelfSignupRole, 'teen'>; label: string; note: s
 
 type Step = 'birth' | 'role' | 'teen' | 'account';
 
+/** Which step shows each input the API can refuse (`SIGNUP_REFUSED`'s `field`, docs/auth.md). */
+const STEP_OF_FIELD: Record<string, Step> = {
+  birthDate: 'birth',
+  accountType: 'role',
+  parentAgreed: 'teen',
+  email: 'account',
+  password: 'account',
+  acceptTerms: 'account',
+};
+
 /**
  * "/sign-up": birth date first, because it decides everything else. Under 13 never gets an
  * account (a parent signs up and adds them); 13–17 signs up as a teammate and confirms a parent or
@@ -63,6 +73,8 @@ export default function SignUp() {
   const [acceptTerms, setAcceptTerms] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  /** Real sign-up: the API's refusal and the input it is about, shown next to that input. */
+  const [refusal, setRefusal] = useState<{ field: string; message: string } | null>(null);
   /** "13 to 17?" under the birthday: a line on how teens join (the age still comes from the date). */
   const [teenHint, setTeenHint] = useState(false);
 
@@ -107,33 +119,40 @@ export default function SignUp() {
     };
     setSending(true);
     setError(null);
+    setRefusal(null);
     if (!devSignIn) {
       // The real API: nobody is signed in until the emailed link is opened (docs/auth.md). The
       // API checks the age and role again and records the terms it serves (TI-107).
-      auth
-        .signUp({
+      api
+        .realSignUp({
           email: email.trim(),
           password,
-          firstName,
-          lastName,
+          firstName: firstName.trim(),
+          lastName: lastName.trim(),
           birthDate,
           role,
           ...(isTeen ? { parentAgreed: true as const } : {}),
         })
         .then(
+          // Same words whether or not the address already had an account; a scanned team code
+          // carries on through sign-in.
           () =>
             router.replace({
               pathname: '/check-email',
               params: { email: email.trim(), ...(qr ? { next: `/scan?code=${qr}` } : {}) },
             }),
           (e: unknown) => {
-            // A refusal about the birth date or role belongs on those steps.
-            if (e instanceof AuthError && e.field === 'birthDate') setStep('birth');
-            if (e instanceof AuthError && e.field === 'accountType') setStep('role');
-            setError(authMessage(e));
-            setSending(false);
+            if (e instanceof AuthProblem && e.field) {
+              setRefusal({ field: e.field, message: e.message });
+              // Show the step the refused input is on.
+              const step = STEP_OF_FIELD[e.field];
+              if (step && (step !== 'role' || !isTeen)) setStep(step);
+            } else {
+              setError(e instanceof Error ? e.message : errorMessage(e));
+            }
           },
-        );
+        )
+        .finally(() => setSending(false));
       return;
     }
     api.signUp(body).then(
@@ -156,6 +175,7 @@ export default function SignUp() {
 
   const back = () => {
     setError(null);
+    setRefusal(null);
     const i = steps.indexOf(step);
     if (i > 0) setStep(steps[i - 1]!);
     else router.back();
@@ -170,6 +190,8 @@ export default function SignUp() {
     teen: { text: 'Joining as a teammate', accent: 'teammate' },
     account: { text: 'Your account', accent: 'account' },
   }[step];
+
+  const refusedAt = (field: string) => (refusal?.field === field ? refusal.message : null);
 
   const footer =
     step === 'birth' ? (
@@ -231,9 +253,11 @@ export default function SignUp() {
                 keyboardType="number-pad"
                 autoComplete="birthdate-full"
                 maxLength={10}
+                state={refusedAt('birthDate') ? 'error' : undefined}
                 right="calendar"
                 onSubmitEditing={() => isCompleteDate(birthDate) && afterBirth()}
               />
+              {refusedAt('birthDate') && <ErrorText>{refusedAt('birthDate')}</ErrorText>}
               {teenHint && (
                 <StatusNote icon="info" tone="ink">
                   13 to 17? Put in your birthday and you’ll join as a teammate, with a parent or
@@ -261,6 +285,11 @@ export default function SignUp() {
                 />
               ))}
             </View>
+            {refusedAt('accountType') && (
+              <View style={styles.below}>
+                <ErrorText>{refusedAt('accountType')}</ErrorText>
+              </View>
+            )}
             <View style={styles.below}>
               <Info label="Good to know">
                 Coaches join from the invite Team IMPACT emails them. Recruiters sign up on the Team
@@ -293,6 +322,7 @@ export default function SignUp() {
                 checked={parentAgreed}
                 onToggle={() => setParentAgreed((v) => !v)}
               />
+              {refusedAt('parentAgreed') && <ErrorText>{refusedAt('parentAgreed')}</ErrorText>}
               <Info label="What they agree to">
                 A parent or guardian needs to know you’re joining and agree to the Team IMPACT{' '}
                 {LEGAL_DOCUMENT_NAMES} with you.
@@ -327,14 +357,18 @@ export default function SignUp() {
                 autoComplete="email"
                 keyboardType="email-address"
                 autoCapitalize="none"
+                state={refusedAt('email') ? 'error' : undefined}
               />
+              {refusedAt('email') && <ErrorText>{refusedAt('email')}</ErrorText>}
               <Field
                 label="Password (12 characters or more)"
                 value={password}
                 onChangeText={setPassword}
                 autoComplete="new-password"
                 secureTextEntry
+                state={refusedAt('password') ? 'error' : undefined}
               />
+              {refusedAt('password') && <ErrorText>{refusedAt('password')}</ErrorText>}
             </Col>
             <Panel style={styles.below}>
               <PanelLabel color={stage.accent}>Before you join</PanelLabel>
@@ -350,7 +384,10 @@ export default function SignUp() {
                 checked={acceptTerms}
                 onToggle={() => setAcceptTerms((v) => !v)}
               />
+              {refusedAt('acceptTerms') && <ErrorText>{refusedAt('acceptTerms')}</ErrorText>}
             </Panel>
+            {/* TODO(google): "Continue with Google" goes here, next to email and password. It is
+                separate work (docs/real-api-migration.md, phase 1b): do not add it in this change. */}
           </>
         )}
 
