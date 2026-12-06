@@ -27,6 +27,9 @@ const recruiter = (authenticatorEnabled: boolean): Me => ({
   createdAt: '2026-10-01T12:00:00.000Z',
   twoFactorEnabled: true,
   twoFactorRequired: true,
+  openToMentoring: false,
+  openToHiring: false,
+  teamImpactAlum: false,
   authenticatorEnabled,
 });
 
@@ -117,7 +120,7 @@ const fakeApi = ({
           : json(401, { error: { code: 'unauthenticated', message: 'Sign in first' } });
       }
       if (api === '/config/flags') {
-        return json(200, { identitySearch: false, medicalCommunities: false, devSignIn: false });
+        return json(200, { identitySearch: false, devSignIn: false });
       }
       if (api === '/me/terms') return json(200, { current: 'v', accepted: 'v', mustAccept: false });
       if (api === '/search/athletes') return json(200, { items: [], nextCursor: null });

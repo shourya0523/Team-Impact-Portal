@@ -13,6 +13,7 @@ export * from './health-text';
 export * from './join-requests';
 export * from './lists';
 export * from './moderation';
+export * from './people';
 export * from './posts';
 export * from './qr-codes';
 export * from './roles';

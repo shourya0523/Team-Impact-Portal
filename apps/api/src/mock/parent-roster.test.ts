@@ -28,7 +28,7 @@ type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
  * people act on the same world.
  */
 const world = async () => {
-  const mock = new MockWorld({ identitySearch: true, medicalCommunities: true });
+  const mock = new MockWorld({ identitySearch: true });
   const app = useZodContracts(Fastify());
   await app.register(cookie, { secret: 'x'.repeat(32) });
   registerMockRoutes(app, mock);
@@ -72,12 +72,13 @@ describe('parent roster: athletes’ family contacts (F4)', () => {
   it('shows a parent exactly the channels each athlete shares with families', async () => {
     const { as } = await world();
     const athletes = await (await as('parent')).athletes();
-    // Every athlete on the team is listed, and nobody else (no parents, coaches or teens).
+    // Every athlete on the team is listed, alumni included (Priya), and nobody else (no parents,
+    // coaches or teens).
     expect([...athletes.keys()].sort()).toEqual(
-      [USERS.jordan.id, USERS.sam.id, USERS.riley.id, USERS.ava.id].sort(),
+      [USERS.jordan.id, USERS.sam.id, USERS.riley.id, USERS.ava.id, USERS.priya.id].sort(),
     );
     // Every published fixture card shares email only with families.
-    for (const athlete of [USERS.jordan, USERS.sam, USERS.riley]) {
+    for (const athlete of [USERS.jordan, USERS.sam, USERS.riley, USERS.priya]) {
       expect(athletes.get(athlete.id), athlete.firstName).toEqual({ email: athlete.email });
     }
   });
@@ -207,7 +208,7 @@ describe('parent roster: athletes’ family contacts (F4)', () => {
     const { as } = await world();
     const newcomer = await as('parent', true); // Rosa, on no team yet
     expect((await newcomer.get(`/teams/${TEAM}/athlete-contacts`)).status).toBe(404);
-    for (const role of ['recruiter', 'alumni_athlete'] as const) {
+    for (const role of ['recruiter', 'member'] as const) {
       expect((await (await as(role)).get(`/teams/${TEAM}/athlete-contacts`)).status, role).toBe(
         404,
       );
@@ -219,8 +220,11 @@ describe('parent roster: athletes’ family contacts (F4)', () => {
       200,
     );
     expect((await lisa.get(`/teams/${TEAM}/athlete-contacts`)).status).toBe(404);
-    // Off the team, the athlete's profile (and its family contacts) is out of reach too.
-    expect((await lisa.get(`/profiles/${USERS.jordan.id}`)).status).toBe(404);
+    // Off the team, the athlete's profile is still open to her (every adult is, open community
+    // §4), but its family contacts aren't.
+    const profile = await lisa.get(`/profiles/${USERS.jordan.id}`);
+    expect(profile.status).toBe(200);
+    expect(profile.body.contact).toEqual({});
   });
 });
 
@@ -258,7 +262,7 @@ describe('teens stay inside their team (T2, T3)', () => {
 
     expect(await feedIds('athlete')).toContain(postId); // Jordan, on the team
     expect(await feedIds('parent')).toContain(postId); // Lisa, on the team
-    for (const role of ['recruiter', 'alumni_athlete', 'alumni_mentor'] as const) {
+    for (const role of ['recruiter', 'member'] as const) {
       expect(await feedIds(role), role).not.toContain(postId);
       expect((await (await as(role)).get(`/posts/${postId}`)).status, role).toBe(404);
     }
@@ -275,8 +279,7 @@ describe('teens stay inside their team (T2, T3)', () => {
     const { as } = await world();
     for (const [role, newcomer] of [
       ['recruiter', false],
-      ['alumni_athlete', false],
-      ['alumni_mentor', false],
+      ['member', false],
       ['parent', true],
       ['athlete', true],
     ] as const) {
@@ -292,8 +295,7 @@ describe('children stay inside their team (F3)', () => {
     const screens = ['/feed', '/events', '/communities', `/communities/${TEAM_IMPACT}/members`];
     for (const [role, newcomer] of [
       ['recruiter', false],
-      ['alumni_athlete', false],
-      ['alumni_mentor', false],
+      ['member', false],
       ['parent', true],
     ] as const) {
       const viewer = await as(role, newcomer);

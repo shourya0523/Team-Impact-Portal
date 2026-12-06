@@ -14,8 +14,9 @@ export const LoginRequest = z.object({
 export type LoginRequest = z.infer<typeof LoginRequest>;
 
 /**
- * Open sign-up in the athlete app. Birth date is used only to check age: the minimum is 13,
- * 13–17 year olds sign up as teens, and adults can't pick the teen role. `termsVersion` is the
+ * Open sign-up in the athlete app. Never needs a team: joining one is a separate, optional step.
+ * Birth date is used only to check age: the minimum is 13, 13–17 year olds sign up as teens, and
+ * adults can't pick the teen role (`member` is the general adult account). `termsVersion` is the
  * legal text the user was shown (`./legal.ts`); it must be one the API still accepts and is
  * stored with the acceptance (TI-107).
  */
@@ -34,6 +35,8 @@ export const SignupRequest = z
      * the pilot; if counsel says otherwise, a parent email and one-tap confirmation get added.
      */
     parentAgreed: z.literal(true).optional(),
+    /** A former Team IMPACT kid (open community, §4). Shown as a badge; editable later in Me. */
+    teamImpactAlum: z.boolean().default(false),
   })
   .superRefine((signup, ctx) => {
     const band = ageBand(ageOn(signup.birthDate));

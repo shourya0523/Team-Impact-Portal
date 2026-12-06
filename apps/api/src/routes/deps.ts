@@ -19,7 +19,7 @@ export interface RealRouteDeps {
   authenticate: Authenticate;
   /** `viewer` / `requireRole` (routes/context.ts). */
   guards: Guards;
-  /** The feature flags `/config/flags` serves (identity search, medical communities). */
+  /** The feature flags `/config/flags` serves (identity search). */
   flags: FeatureFlags;
   /** Screens new posts, comments, events and communities (`src/moderation.ts`). */
   screen: Screen;

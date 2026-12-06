@@ -28,7 +28,6 @@ const fakeApi = (signUp: Answer, mode: 'real' | 'dev' = 'real') => {
       if (url.includes('/config/flags'))
         return json(200, {
           identitySearch: false,
-          medicalCommunities: false,
           devSignIn: mode === 'dev',
         });
       return json(404, { error: { code: 'not_found', message: url } });

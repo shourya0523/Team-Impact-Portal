@@ -52,7 +52,7 @@ export const sampleEvents = (
   'rsvp.set': { name: 'rsvp.set', properties: { calendarEventId: id, status: 'going' } },
   'search.run': {
     name: 'search.run',
-    properties: { searchId: id, surface: 'alumni', filters: ['college'], resultCount: 1 },
+    properties: { searchId: id, surface: 'people', filters: ['mentoring'], resultCount: 1 },
   },
   'search.identity_filter': {
     name: 'search.identity_filter',
@@ -72,6 +72,7 @@ export const sampleEvents = (
   'card.viewed': { name: 'card.viewed', subjectId, properties: { cardId: id } },
   'contact.viewed': { name: 'contact.viewed', subjectId, properties: { channel: 'email' } },
   'list.athlete_saved': { name: 'list.athlete_saved', subjectId, properties: { listId: id } },
+  'list.athlete_passed': { name: 'list.athlete_passed', subjectId, properties: { listId: id } },
 });
 
 /**

@@ -122,7 +122,7 @@ describeBackends(['staff', 'staff-tools', 'safety'], 'staff tools: moderation ac
     'warns the author with a notification that no switch can turn off',
     async () => {
       const staff = await h.signInAs('staff');
-      const chris = await staff.app.signInAs('alumni_mentor');
+      const chris = await staff.app.signInAs('member');
       await chris.put('/me/notification-prefs', {
         approvals: false,
         replies: false,
@@ -167,7 +167,7 @@ describeBackends(['staff', 'staff-tools', 'safety'], 'staff tools: moderation ac
 
   it('acts on the author once when the same decision is sent again', async () => {
     const staff = await h.signInAs('staff');
-    const chris = await staff.app.signInAs('alumni_mentor');
+    const chris = await staff.app.signInAs('member');
     expect((await decide(staff, 'warn')).status).toBe(200);
     // A retry (double click, network retry) is answered but warns nobody again.
     expect((await decide(staff, 'warn')).status).toBe(200);
@@ -183,7 +183,7 @@ describeBackends(['staff', 'staff-tools', 'safety'], 'staff tools: moderation ac
 
   it('suspends the author: refused at once, listed, and let back in once unsuspended', async () => {
     const staff = await h.signInAs('staff');
-    const chris = await staff.app.signInAs('alumni_mentor');
+    const chris = await staff.app.signInAs('member');
     expect((await chris.get(PROBE)).status).toBe(200);
 
     expect((await decide(staff, 'suspend')).status).toBe(200);
@@ -201,7 +201,7 @@ describeBackends(['staff', 'staff-tools', 'safety'], 'staff tools: moderation ac
     const after = await staff.post(`/staff/users/${USERS.chris.id}/unsuspend`);
     expect(after.status).toBe(200);
     expect(after.body).toHaveLength(0);
-    expect((await (await staff.app.signInAs('alumni_mentor')).get(PROBE)).status).toBe(200);
+    expect((await (await staff.app.signInAs('member')).get(PROBE)).status).toBe(200);
     expect((await staff.post(`/staff/users/${USERS.chris.id}/unsuspend`)).status).toBe(404);
   });
 
@@ -317,15 +317,7 @@ describeBackends(['staff', 'staff-tools', 'safety'], 'staff tools: moderation ac
 
   it('refuses every staff route to everyone but staff', async () => {
     const first = await h.signInAs('coach');
-    const roles: Role[] = [
-      'coach',
-      'athlete',
-      'parent',
-      'teen',
-      'recruiter',
-      'alumni_athlete',
-      'alumni_mentor',
-    ];
+    const roles: Role[] = ['coach', 'athlete', 'parent', 'teen', 'recruiter', 'member'];
     for (const role of roles) {
       const u = role === 'coach' ? first : await first.app.signInAs(role);
       const calls = [
@@ -354,7 +346,7 @@ describeBackends(['staff', 'staff-tools', 'safety'], 'staff tools: moderation ac
 });
 
 describe('suspension rules on the world', () => {
-  const fresh = () => new MockWorld({ identitySearch: true, medicalCommunities: true });
+  const fresh = () => new MockWorld({ identitySearch: true });
 
   it('keeps a suspended parent’s children', () => {
     const w = fresh();

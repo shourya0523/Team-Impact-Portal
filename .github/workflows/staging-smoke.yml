@@ -53,7 +53,7 @@ jobs:
           [ "$(echo "$health" | jq -r .status)" = ok ] || fail "/api/health is not ok: $health"
 
           flags=$(curl -fsS "$STAGING_URL/api/config/flags")
-          echo "$flags" | jq -e '(.identitySearch | type == "boolean") and (.medicalCommunities | type == "boolean")' >/dev/null \
+          echo "$flags" | jq -e '.identitySearch | type == "boolean"' >/dev/null \
             || fail "/api/config/flags is missing a flag: $flags"
 
           # Better Auth answers a signed-out caller with 200 and null (the API is under /api, so /api/api/auth).

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router';
-import type { Role } from '@team-impact/contracts';
+import { mustSetUpTwoFactor, type Role } from '@team-impact/contracts';
 import { Layout } from './Layout';
 import { AthletePage } from './pages/recruiter/Athlete';
 import { ListPage } from './pages/recruiter/List';

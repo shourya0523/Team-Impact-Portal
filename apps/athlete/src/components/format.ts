@@ -1,8 +1,9 @@
 import {
   can,
+  type Community,
+  type CommunityCategory,
   type CommunityKind,
   CREATABLE_COMMUNITY_KINDS,
-  type FeatureFlags,
   type Me,
   type Role,
 } from '@team-impact/contracts';
@@ -14,26 +15,30 @@ export const ROLE_LABEL: Record<Role, string> = {
   parent: 'Parent',
   teen: 'Teammate',
   recruiter: 'Recruiter',
-  alumni_athlete: 'Alumni',
-  alumni_mentor: 'Alumni mentor',
+  member: 'Member',
 };
 
 export const KIND_LABEL: Record<CommunityKind, string> = {
   team: 'Team',
   team_impact: 'Team Impact',
-  medical: 'Medical',
   interest: 'Interest',
 };
 
-/**
- * The kinds `me` may create now, by the shared `community.create` rule (PRD §5, §11). Flags not
- * loaded count as off, so a failed load never offers a hidden kind.
- */
-export const creatableKinds = (me: Me | null, flags: FeatureFlags | undefined) =>
-  CREATABLE_COMMUNITY_KINDS.filter(
-    (kind) =>
-      !!me && can(me, 'community.create', { kind, medicalEnabled: !!flags?.medicalCommunities }),
-  );
+/** What an interest community is about. A label for finding it; the rules are the same. */
+export const CATEGORY_LABEL: Record<CommunityCategory, string> = {
+  general: 'General',
+  care_resources: 'Care & resources',
+};
+
+/** "Team", "Team Impact", "Care & resources", "Interest": the label a community's rows carry. */
+export const communityLabel = (x: Community) =>
+  x.kind === 'interest' && x.category === 'care_resources'
+    ? CATEGORY_LABEL.care_resources
+    : KIND_LABEL[x.kind];
+
+/** The kinds `me` may create now, by the shared `community.create` rule (PRD §5). */
+export const creatableKinds = (me: Me | null) =>
+  CREATABLE_COMMUNITY_KINDS.filter((kind) => !!me && can(me, 'community.create', { kind }));
 
 /** A calendar date (`2026-11-30`) is read at local noon, so it never shifts a day by zone. */
 const toDate = (iso: string) => new Date(iso.length === 10 ? `${iso}T12:00:00` : iso);

@@ -52,21 +52,17 @@ describe('ticket decisions', () => {
 });
 
 describe('communities', () => {
-  const open = { kind: 'interest', private: false, moderation: 'approved' } as const;
-  it('never makes a private, unapproved or non-interest community official', () => {
+  const open = { kind: 'interest', moderation: 'approved' } as const;
+  it('never makes an unapproved or non-interest community official', () => {
     expect(officialRefusal(open, true)).toBeNull();
-    expect(officialRefusal({ ...open, private: true }, true)).toMatch(/Private/);
-    expect(officialRefusal({ ...open, private: true }, false)).toBeNull();
     expect(officialRefusal({ ...open, moderation: 'in_review' }, true)).toMatch(/Approve/);
-    expect(officialRefusal({ ...open, kind: 'medical' }, true)).toMatch(/Only interest/);
+    expect(officialRefusal({ ...open, moderation: 'in_review' }, false)).toBeNull();
+    expect(officialRefusal({ ...open, kind: 'team' }, true)).toMatch(/Only interest/);
   });
   it('merges only like with like, and never team communities', () => {
     expect(mergeRefusal(open, open, true)).toMatch(/different/);
-    expect(mergeRefusal(open, { ...open, kind: 'medical' }, false)).toMatch(/same kind/);
-    expect(
-      mergeRefusal({ kind: 'team', private: false }, { kind: 'team', private: false }, false),
-    ).toMatch(/can’t be merged/);
-    expect(mergeRefusal({ ...open, private: true }, open, false)).toMatch(/private/);
+    expect(mergeRefusal(open, { kind: 'team_impact' }, false)).toMatch(/same kind/);
+    expect(mergeRefusal({ kind: 'team' }, { kind: 'team' }, false)).toMatch(/can’t be merged/);
     expect(mergeRefusal(open, open, false)).toBeNull();
   });
   it('never removes team or Team Impact communities', () => {

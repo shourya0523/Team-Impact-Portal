@@ -42,13 +42,10 @@ const EMPTY: Record<FeedScope, { title: string; body: string; find: boolean }> =
     find: true,
   },
 };
-const isPrivate = (x: Community) =>
-  x.kind === 'team' || ((x.kind === 'interest' || x.kind === 'medical') && x.private);
-
 /**
- * A row of shortcuts to the communities you're in, medical ones included (PRD v2.3): only you see
- * this row, so it shows your own memberships. Private communities carry a small lock. Your team
- * and Team Impact get the lit ring.
+ * A row of shortcuts to the communities you're in: only you see this row, so it shows your own
+ * memberships. Your team's community (members only) carries a small lock. Your team and Team
+ * Impact get the lit ring.
  */
 function useCommunityTiles(communities: Community[]): Tile[] {
   const open = (id: string) => router.push({ pathname: '/me/communities/[id]', params: { id } });
@@ -65,7 +62,7 @@ function useCommunityTiles(communities: Community[]): Tile[] {
               : x.name.split(' ')[0]!,
         mono: x.kind === 'team_impact' ? 'TI' : monogram(x.name, x.kind === 'team'),
         lit: x.kind === 'team' || x.kind === 'team_impact',
-        locked: isPrivate(x),
+        locked: x.kind === 'team',
         onPress: () => open(x.id),
       })),
     {
@@ -108,8 +105,8 @@ function NextUp({ events }: { events: CalendarEvent[] }) {
 }
 
 /**
- * "/home": posts from your communities, team first, then your other communities (medical and
- * private ones included), then Team Impact. Parents and recruiters don't post,
+ * "/home": posts from your communities, team first, then your other communities, then Team
+ * Impact. Parents and recruiters don't post,
  * so they get no compose button (F5).
  */
 export default function Home() {

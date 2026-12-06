@@ -20,15 +20,31 @@ import {
   InfoPill,
   Input,
   PageHeader,
+  Pill,
   Table,
+  Text,
 } from '../../ui';
 import { useApi } from '../../useApi';
+import { AlumPill } from './AlumPill';
+import {
+  describeFilters,
+  type FilterValues,
+  SearchFilterFields,
+  toFilterValues,
+  toSearchFilters,
+  useOfficialCommunities,
+} from './SearchFilters';
 
 type Available = Extract<RecruiterListEntry, { available: true }>;
 
-type Open = { kind: 'rename' } | { kind: 'delete' } | { kind: 'note'; entry: Available } | null;
+type Open =
+  | { kind: 'rename' }
+  | { kind: 'filters' }
+  | { kind: 'delete' }
+  | { kind: 'note'; entry: Available }
+  | null;
 
-/** The owner renames and deletes a list; once they've left, anyone at the company can. */
+/** The owner renames, refilters and deletes a list; once they've left, anyone at the company can. */
 export const canManage = (list: RecruiterList, meId: string | undefined) =>
   list.owner === null || list.owner.id === meId;
 
@@ -55,6 +71,54 @@ const ListSettings = ({ list, onDone }: { list: RecruiterListDetail; onDone: () 
       <FormError>{error}</FormError>
       <Button type="submit" label="Save" disabled={busy} />
     </Form>
+  );
+};
+
+/** Change what the list screens for. Saving replaces its filters as a whole. */
+const ListFilters = ({ list, onDone }: { list: RecruiterListDetail; onDone: () => void }) => {
+  const { busy, error, setError, run } = useAction();
+  const [values, setValues] = useState<FilterValues>(() => toFilterValues(list.filters));
+  const submit = () => {
+    const parsed = toSearchFilters(values);
+    if ('problem' in parsed) return setError(parsed.problem);
+    return run(() => api.updateList(list.id, { filters: parsed.filters }), onDone);
+  };
+  return (
+    <Form onSubmit={submit}>
+      <InfoPill label="What filters do">
+        Quick review only shows athletes who match them. Athletes already on the list stay on it.
+      </InfoPill>
+      <SearchFilterFields
+        values={values}
+        onChange={(k, v) => setValues((f) => ({ ...f, [k]: v }))}
+      />
+      <FormError>{error}</FormError>
+      <Actions end>
+        <Button label="Clear all" variant="ghost" onClick={() => setValues({})} />
+        <Button type="submit" label="Save filters" disabled={busy} />
+      </Actions>
+    </Form>
+  );
+};
+
+/** The list's saved filters, one pill each. */
+const FilterSummary = ({ list }: { list: RecruiterListDetail }) => {
+  const communities = useOfficialCommunities();
+  const known = communities.state.status === 'ready' ? communities.state.data : [];
+  const lines = describeFilters(list.filters, known);
+  return (
+    <section className="ti-row" aria-label="List filters">
+      <Text as="span" weight="semibold" color="secondary">
+        Filters
+      </Text>
+      {lines.length === 0 ? (
+        <Text as="span" color="muted">
+          None: every athlete open to recruiting.
+        </Text>
+      ) : (
+        lines.map((l) => <Pill key={l.key} label={`${l.label}: ${l.value}`} />)
+      )}
+    </section>
   );
 };
 
@@ -118,7 +182,7 @@ export const DeleteList = ({
 );
 
 /**
- * R6: one list's athletes, who added them, and the company's latest note on each. Athletes who've
+ * R6: one list's filters and athletes, who added them, and the company's latest note on each. Athletes who've
  * left the employer portal show as "no longer available", with nothing about who they were.
  */
 export const ListPage = () => {
@@ -157,6 +221,12 @@ export const ListPage = () => {
                   manage && (
                     <Actions>
                       <Button
+                        label="Edit filters"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setOpen({ kind: 'filters' })}
+                      />
+                      <Button
                         label="Rename"
                         variant="ghost"
                         size="sm"
@@ -176,6 +246,7 @@ export const ListPage = () => {
                   )
                 }
               />
+              <FilterSummary list={list} />
               <FormError>{action.error}</FormError>
               <Table
                 rows={list.entries}
@@ -199,6 +270,7 @@ export const ListPage = () => {
                           >
                             {fullName(e.card)}
                           </Link>
+                          {e.card.alumni && <AlumPill />}
                         </span>
                       ) : (
                         <span className="ti-color--secondary">No longer available</span>
@@ -207,12 +279,12 @@ export const ListPage = () => {
                   {
                     header: 'Team',
                     width: 140,
-                    cell: (e) => (e.available ? (e.card.team?.name ?? 'Alumni') : '—'),
+                    cell: (e) => (e.available ? (e.card.team?.name ?? '—') : '—'),
                   },
                   {
                     header: 'Major',
                     width: 120,
-                    cell: (e) => (e.available ? e.card.major : '—'),
+                    cell: (e) => (e.available ? (e.card.major ?? '—') : '—'),
                   },
                   {
                     header: 'Added',
@@ -259,6 +331,13 @@ export const ListPage = () => {
                 onClose={() => setOpen(null)}
               >
                 {open?.kind === 'rename' && <ListSettings list={list} onDone={done} />}
+              </Drawer>
+              <Drawer
+                open={open?.kind === 'filters'}
+                title="Edit filters"
+                onClose={() => setOpen(null)}
+              >
+                {open?.kind === 'filters' && <ListFilters list={list} onDone={done} />}
               </Drawer>
               <DeleteList
                 list={open?.kind === 'delete' ? list : null}

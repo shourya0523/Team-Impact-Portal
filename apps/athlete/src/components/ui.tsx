@@ -417,7 +417,7 @@ export function IconButton({
 
 /**
  * A chip (mock-up `chip`): a filter, a choice or a small action. Selected chips invert. `icon`
- * leads the label (a lock on a private community, a check on "Requested"); `radio` makes it one
+ * leads the label (a lock on a team community, a check when saved); `radio` makes it one
  * choice of a radio group; `disabled` makes it inert.
  */
 export function Chip({

@@ -7,8 +7,6 @@ import { z } from 'zod';
 export const FeatureFlags = z.object({
   /** Recruiters filtering by official community (PRD §7). Off hides the filter; search still works. */
   identitySearch: z.boolean(),
-  /** The medical community kind, everywhere: lists, feed, search, creation (PRD §5). */
-  medicalCommunities: z.boolean(),
   /**
    * Set by the API, not by a switch: true only on the mock API (`MOCK_API=1`), which signs in
    * without passwords (`/auth/dev-sign-in`). The clients show their dev sign-in only then, and real

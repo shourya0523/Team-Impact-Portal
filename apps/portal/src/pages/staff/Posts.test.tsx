@@ -18,7 +18,7 @@ const maya: UserSummary = {
   role: 'staff',
   avatarUrl: null,
 };
-const userMade = { createdBy: maya, private: false, myJoinRequest: null };
+const userMade = { createdBy: maya, category: 'general' } as const;
 
 const finance = {
   ...base,

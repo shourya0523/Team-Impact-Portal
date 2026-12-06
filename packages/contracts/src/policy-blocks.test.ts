@@ -16,6 +16,7 @@ const card = (blocked: boolean): CardFacts => ({
   athleteId: 'jordan',
   ownerRole: 'athlete',
   teamId: 't1',
+  ownerTeamIds: ['t1'],
   published: true,
   openToRecruiting: true,
   ownerSuspended: false,
@@ -27,7 +28,6 @@ const person = (blocked: boolean) => ({
   role: 'athlete' as const,
   teamIds: ['t1'],
   card: card(blocked),
-  sharesOpenCommunity: false,
   blocked,
 });
 

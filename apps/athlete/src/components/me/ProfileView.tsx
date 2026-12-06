@@ -41,8 +41,14 @@ const TEAM_CREST = layout.avatar.md;
 /** The profile's card as wide as the mock-up draws it. */
 const HERO_WIDTH = 290;
 
-/** Eyebrow over an alumni profile's name: "ALUMNI ATHLETE", "ALUMNI MENTOR". */
-const ALUMNI_EYEBROW = { alumni_athlete: 'Alumni athlete', alumni_mentor: 'Alumni mentor' };
+/** A profile's badges: alumni (a status of athletes), mentoring, hiring, Team IMPACT alum. */
+const personBadges = (p: PersonProfile) =>
+  [
+    p.alumni ? 'Alum' : null,
+    p.teamImpactAlum ? 'Team IMPACT alum' : null,
+    p.openToMentoring ? 'Open to mentoring' : null,
+    p.openToHiring ? 'Open to hiring' : null,
+  ].filter((b): b is string => b !== null);
 
 function Section({ label, children }: { label: string; children: ReactNode }) {
   const styles = useStyles();
@@ -87,12 +93,15 @@ function Head({
   last,
   eyebrow,
   pill,
+  badges = [],
   photoUrl,
 }: {
   first: string;
   last: string;
   eyebrow: string;
   pill: string;
+  /** Extra pills after the first: "Alum", "Team IMPACT alum", "Open to mentoring". */
+  badges?: string[];
   photoUrl?: string | null;
 }) {
   const styles = useStyles();
@@ -105,7 +114,12 @@ function Head({
           {eyebrow}
         </Text>
         <AccentTitle title={`${first} ${last}`} accent={last} />
-        <Pill label={pill} />
+        <View style={styles.pills}>
+          <Pill label={pill} />
+          {badges.map((b) => (
+            <Pill key={b} label={b} caps={false} />
+          ))}
+        </View>
       </View>
     </View>
   );
@@ -129,7 +143,7 @@ function ProfileCard({ face, contact }: { face: CardFace; contact?: CardContact 
   );
 }
 
-function Person({ p, alumni }: { p: PersonProfile; alumni?: boolean }) {
+function Person({ p }: { p: PersonProfile }) {
   const styles = useStyles();
   // The profile has loaded by the time this renders, so this logs once per card shown.
   useEffect(() => {
@@ -138,10 +152,9 @@ function Person({ p, alumni }: { p: PersonProfile; alumni?: boolean }) {
     }
   }, [p.card?.id, p.user.id]);
   const role = p.user.role;
-  const isAlumni = role === 'alumni_athlete' || role === 'alumni_mentor';
-  // An alumni athlete's pill says when and where they are: "CLASS OF 2019 · BOSTON".
+  // An alum's pill says when and where they are: "CLASS OF 2019 · BOSTON".
   const pill =
-    alumni && p.card
+    p.alumni && p.card?.classYear
       ? [`Class of ${p.card.classYear}`, p.card.city].filter(Boolean).join(' · ')
       : ROLE_LABEL[role];
   return (
@@ -149,8 +162,9 @@ function Person({ p, alumni }: { p: PersonProfile; alumni?: boolean }) {
       <Head
         first={p.user.firstName}
         last={p.user.lastName}
-        eyebrow={alumni && isAlumni ? ALUMNI_EYEBROW[role] : 'Profile'}
+        eyebrow={p.alumni ? 'Alum' : 'Profile'}
         pill={pill}
+        badges={personBadges(p)}
         photoUrl={p.user.avatarUrl}
       />
       {/* A recruiter's profile sits under their company (PRD §2). */}
@@ -276,18 +290,10 @@ function ProfileReport({ p }: { p: Profile }) {
 
 /**
  * Someone's profile, or a child's, shaped by the API for the viewer (mock-ups HfProfile,
- * HfProfileChild, HfAlumniProfile). `back` names where the back chevron returns; `alumni` gives an
- * alumni profile its "Alumni athlete" eyebrow and class pill.
+ * HfProfileChild, HfAlumniProfile). `back` names where the back chevron returns. Alumni (a status
+ * of athletes) get an "Alum" eyebrow and their class in the pill.
  */
-export function ProfileScreen({
-  id,
-  back,
-  alumni,
-}: {
-  id: string;
-  back: string;
-  alumni?: boolean;
-}) {
+export function ProfileScreen({ id, back }: { id: string; back: string }) {
   const { state } = useApi(() => api.profile(id), [id]);
   const { me } = useRole();
   // Your own profile lists your team with its colour; someone else's never changes your light.
@@ -314,7 +320,7 @@ export function ProfileScreen({
           ) : p.kind === 'teen' ? (
             <Teen p={p} />
           ) : (
-            <Person p={p} alumni={alumni} />
+            <Person p={p} />
           )
         }
       </Async>
@@ -332,6 +338,7 @@ const useStyles = makeStyles(() => ({
     paddingTop: spacing.snug,
   },
   headText: { flex: 1, alignItems: 'flex-start', gap: spacing.xs },
+  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
   chips: {
     flexDirection: 'row',
     flexWrap: 'wrap',

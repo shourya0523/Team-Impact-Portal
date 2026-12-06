@@ -134,12 +134,12 @@ export const extractionFromReading = (
 });
 
 /**
- * A resume's class year that the athlete couldn't save (an old graduation year on a current
- * athlete's resume, say) is left out of the reading rather than offered and then refused.
+ * A resume's class year that the athlete couldn't save (a year more than six ahead, say) is left
+ * out of the reading rather than offered and then refused. Past years are alumni's and stay.
  */
 export const withoutBadClassYear = (x: ResumeExtraction, role: Role): ResumeExtraction => {
   const year = x.fields.classYear;
-  if (year === undefined || !classYearProblem(role, year)) return x;
+  if (year === undefined || year === null || !classYearProblem(role, year)) return x;
   const fields = { ...x.fields };
   delete fields.classYear;
   const keep = (k: string) => k !== 'classYear';

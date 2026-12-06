@@ -40,7 +40,7 @@ afterEach(async () => {
 
 /** The mock API on a world the test can read. Each client keeps its own session cookie. */
 const setup = async () => {
-  const world = new MockWorld({ identitySearch: true, medicalCommunities: true });
+  const world = new MockWorld({ identitySearch: true });
   const app = useZodContracts(Fastify());
   await app.register(cookie, { secret: 'x'.repeat(32) });
   registerMockRoutes(app, world);
@@ -871,7 +871,9 @@ describe.each(archiveWays)('archiving a team %s', (_way, archive) => {
       expect(
         roster.body.athletes.map((m: { user: { id: string } }) => m.user.id).sort(),
         role,
-      ).toEqual([USERS.jordan.id, USERS.sam.id, USERS.riley.id, USERS.ava.id].sort());
+      ).toEqual(
+        [USERS.jordan.id, USERS.sam.id, USERS.riley.id, USERS.ava.id, USERS.priya.id].sort(),
+      );
       expect((await member.get('/me')).body.teamIds, role).toContain(SOCCER);
       expect((await member.get(`/communities/${SOCCER_COMMUNITY}`)).status, role).toBe(200);
       expect((await member.get(`/communities/${SOCCER_COMMUNITY}/posts`)).status, role).toBe(200);

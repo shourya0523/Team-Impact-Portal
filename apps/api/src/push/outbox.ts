@@ -15,8 +15,8 @@
 //     that was never stored is never pushed.
 // At send time the worker checks again what may have changed in between, like the mock does once
 // when it pushes: the reader's channel (`channel_preference` push or both), that the account is
-// active, and that the reader can still see the community. Medical and private communities get a
-// generic text (`pushTextFor`, src/policy).
+// active, and that the reader can still see the community. A community the worker can't find gets
+// a generic text (`pushTextFor`, src/policy).
 // =============================================================================================
 import { and, asc, eq, inArray, lte, sql } from 'drizzle-orm';
 import type { FastifyBaseLogger } from 'fastify';
@@ -128,7 +128,7 @@ export const drainPushes = async (
       .where(inArray(users.id, userIds)),
     communityIds.length
       ? db
-          .select({ id: communities.id, kind: communities.kind, private: communities.private })
+          .select({ id: communities.id, kind: communities.kind })
           .from(communities)
           .where(inArray(communities.id, communityIds))
       : Promise.resolve([]),

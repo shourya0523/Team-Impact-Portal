@@ -3,10 +3,9 @@ import { eventsLog } from '../db/schema';
 import { id, USERS } from '../mock/fixtures';
 import { type BackendApp, describeBackends } from './backends';
 
-const MEDICAL = id(303);
+const CARE = id(303); // care & resources, Lisa's
 const FIRST_GEN = id(304); // official interest
 const FINANCE = id(305); // open interest
-const CAPTAINS = id(307); // private interest
 const SPAM_TICKET = id(1001); // open, on Chris's held post
 const SPAM_POST = id(407);
 const NORTHBEAM = id(801);
@@ -79,22 +78,47 @@ describeBackends('staff', 'staff overview', (h) => {
       community: { kind: 'interest', official: true },
       recruiterSearchOptInCount: expect.any(Number),
     });
-    // Medical communities show to staff without naming their creator.
-    expect(byId.get(MEDICAL)).toMatchObject({
-      community: { kind: 'medical', createdBy: null },
-      recruiterSearchOptInCount: null,
+    // Care & resources is an interest community like any other, creator and all.
+    expect(byId.get(CARE)).toMatchObject({
+      community: {
+        kind: 'interest',
+        category: 'care_resources',
+        createdBy: { id: USERS.lisa.id },
+      },
+      recruiterSearchOptInCount: expect.any(Number),
     });
   });
 
-  it('hides medical communities from staff too while the switch is off', async () => {
-    const staff = await h.signInAs('staff', {
-      flags: { identitySearch: true, medicalCommunities: false },
+  it('moves an interest community between categories, and nothing else', async () => {
+    const staff = await h.signInAs('staff');
+    const moved = await staff.put(`/staff/communities/${FINANCE}/category`, {
+      category: 'care_resources',
     });
-    const res = await staff.get('/staff/communities');
-    expect(res.status).toBe(200);
-    expect(res.body.map((c: { community: { id: string } }) => c.community.id)).not.toContain(
-      MEDICAL,
-    );
+    expect(moved.status).toBe(200);
+    expect(moved.body).toMatchObject({
+      community: { id: FINANCE, kind: 'interest', category: 'care_resources' },
+      recruiterSearchOptInCount: expect.any(Number),
+    });
+    const back = await staff.put(`/staff/communities/${FINANCE}/category`, {
+      category: 'general',
+    });
+    expect(back.body.community.category).toBe('general');
+    for (const target of [id(301), id(302)]) {
+      const res = await staff.put(`/staff/communities/${target}/category`, {
+        category: 'care_resources',
+      });
+      expect(res.status, target).toBe(400);
+    }
+    const missing = await staff.put(`/staff/communities/${id(9999)}/category`, {
+      category: 'general',
+    });
+    expect(missing.status).toBe(404);
+    const bad = await staff.put(`/staff/communities/${FINANCE}/category`, { category: 'medical' });
+    expect(bad.status).toBe(400);
+    const coach = await h.signInAs('coach');
+    expect(
+      (await coach.put(`/staff/communities/${FINANCE}/category`, { category: 'general' })).status,
+    ).toBe(403);
   });
 
   it('marks an open interest community official, and back', async () => {
@@ -107,13 +131,11 @@ describeBackends('staff', 'staff overview', (h) => {
     expect(off.body.community.official).toBe(false);
   });
 
-  it('never marks a private, medical or team community official', async () => {
+  it('marks any approved interest community official, but never a team one', async () => {
     const staff = await h.signInAs('staff');
-    const priv = await staff.put(`/staff/communities/${CAPTAINS}/official`, { official: true });
-    expect(priv.status).toBe(400);
-    expect(priv.body.error.message).toMatch(/Private communities/);
-    const medical = await staff.put(`/staff/communities/${MEDICAL}/official`, { official: true });
-    expect(medical.status).toBe(400);
+    const care = await staff.put(`/staff/communities/${CARE}/official`, { official: true });
+    expect(care.status).toBe(200);
+    expect(care.body.community).toMatchObject({ category: 'care_resources', official: true });
     const team = await staff.put(`/staff/communities/${id(301)}/official`, { official: true });
     expect(team.status).toBe(400);
     const missing = await staff.put(`/staff/communities/${id(9999)}/official`, { official: true });
@@ -122,7 +144,7 @@ describeBackends('staff', 'staff overview', (h) => {
     const list = (await staff.get('/staff/communities')).body as {
       community: { id: string; official?: boolean };
     }[];
-    expect(list.find((c) => c.community.id === CAPTAINS)!.community.official).toBe(false);
+    expect(list.find((c) => c.community.id === id(301))!.community.official).toBeUndefined();
   });
 
   const logIdentitySearch = async (app: BackendApp) => {

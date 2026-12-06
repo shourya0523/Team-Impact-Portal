@@ -6,15 +6,15 @@ import { canJoinCommunity, canPostIn, type Community } from '@team-impact/contra
 import { alpha, layout, spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { describeError } from '@/api/errors';
-import { KIND_LABEL, ROLE_LABEL, shortDate } from '@/components/format';
+import { CATEGORY_LABEL, communityLabel, shortDate } from '@/components/format';
 import { HeldNote } from '@/components/activity';
 import { ReportButton } from '@/components/Report';
 import { SwitchRow } from '@/components/SwitchRow';
 import { CommunityEvents, CommunityMembers } from '@/components/community-tabs';
 import { PostCard } from '@/components/post-card';
 import { FeedSkeleton } from '@/components/post-skeleton';
-import { StatusNote, TopBar } from '@/components/stage';
-import { PersonLine, UnderlineTabs } from '@/components/team/kit';
+import { TopBar } from '@/components/stage';
+import { UnderlineTabs } from '@/components/team/kit';
 import { Async, BottomChrome, ErrorText, Info, PageFooter, RefreshError } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { useRefreshOnPostsChanged } from '@/hooks/postsChanged';
@@ -72,65 +72,6 @@ function Findable({
       />
       {error && <ErrorText>{error}</ErrorText>}
     </LitBorder>
-  );
-}
-
-/** The creator's queue for a private community: approve or decline each request. */
-function JoinRequests({ communityId, onChange }: { communityId: string; onChange: () => void }) {
-  const styles = useStyles();
-  const { state, reload } = useApi(() => api.communityJoinRequests(communityId), [communityId]);
-  const decide = (userId: string, decision: 'approve' | 'decline') =>
-    api.decideCommunityJoin(communityId, userId, decision).then(() => {
-      reload();
-      onChange();
-    });
-  return (
-    <Async state={state}>
-      {(requests) =>
-        requests.length > 0 && (
-          <LitBorder contentStyle={styles.panel}>
-            <View style={styles.between}>
-              <Text variant="display" size="sm" accessibilityRole="header">
-                Asking to join
-              </Text>
-              <Pill label={`${requests.length} waiting`} tone="attention" caps={false} />
-            </View>
-            {requests.map((r) => {
-              const name = `${r.user.firstName} ${r.user.lastName}`;
-              return (
-                <View key={r.user.id} style={[styles.request, styles.ruled]}>
-                  <PersonLine
-                    name={name}
-                    uri={r.user.avatarUrl}
-                    detail={`${ROLE_LABEL[r.user.role]} · asked ${shortDate(r.requestedAt)}`}
-                    top={false}
-                    gutter={false}
-                  />
-                  <View style={styles.buttons}>
-                    <Button
-                      label="Decline"
-                      variant="secondary"
-                      size="sm"
-                      stretch
-                      accessibilityLabel={`Decline ${name}`}
-                      onPress={() => decide(r.user.id, 'decline')}
-                    />
-                    <Button
-                      label="Approve"
-                      icon="check"
-                      size="sm"
-                      stretch
-                      accessibilityLabel={`Approve ${name}`}
-                      onPress={() => decide(r.user.id, 'approve')}
-                    />
-                  </View>
-                </View>
-              );
-            })}
-          </LitBorder>
-        )
-      }
-    </Async>
   );
 }
 
@@ -194,10 +135,7 @@ export default function CommunityDetail() {
   };
 
   const loaded = community.state.status === 'ready' ? (override ?? community.state.data) : null;
-  const reportable =
-    loaded &&
-    (loaded.kind === 'interest' || loaded.kind === 'medical') &&
-    loaded.createdBy?.id !== me?.id;
+  const reportable = loaded && loaded.kind === 'interest' && loaded.createdBy?.id !== me?.id;
 
   return (
     <View style={styles.screen}>
@@ -207,31 +145,26 @@ export default function CommunityDetail() {
         {(fetched) => {
           const x = override ?? fetched;
           const official = x.kind === 'interest' && x.official;
-          const userMade = x.kind === 'interest' || x.kind === 'medical' ? x : null;
-          const isPrivate = userMade?.private ?? false;
+          const userMade = x.kind === 'interest' ? x : null;
+          const care = userMade?.category === 'care_resources';
           const isCreator = !!me && userMade?.createdBy?.id === me.id;
-          // A medical community's creator is named to nobody but themselves (PRD §5).
-          const approver = userMade?.createdBy?.firstName;
           // A new community waits for Team Impact to check its name and description; until then
           // only its creator (and staff) can see it, so there's no one to post to or join with.
           const held = x.moderation !== 'approved';
           const canPost = !!role && canPostIn(role, x);
           const canJoin = !x.myMembership && !held && !!role && canJoinCommunity(role, x.kind);
-          const kindTone: PillTone = official ? 'attention' : isPrivate ? 'warn' : 'neutral';
-          const kindLabel = official
-            ? 'Official'
-            : isPrivate
-              ? `Private ${KIND_LABEL[x.kind].toLowerCase()}`
-              : KIND_LABEL[x.kind];
+          const kindTone: PillTone = official ? 'attention' : 'neutral';
+          // "Official · Care & resources", "Interest", "Team".
+          const kindLabel = official ? `Official · ${communityLabel(x)}` : communityLabel(x);
           // Passed as an element, not a component made here, so a re-render doesn't remount it
           // (and reset the Events tab).
           const header = (
             <View style={styles.header}>
               <View style={[styles.cover, { paddingTop: barRoom, minHeight: COVER + barRoom }]}>
                 <View style={[styles.coverArt, { top: barRoom }]} pointerEvents="none">
-                  {isPrivate ? (
+                  {care ? (
                     <Icon
-                      name="lock"
+                      name="heart"
                       size={COVER * 0.6}
                       strokeWidth={1.2}
                       color={alpha(theme.text.primary, 0.14)}
@@ -294,52 +227,20 @@ export default function CommunityDetail() {
                     )}
                   </View>
                 )}
-                {!canPost &&
-                  canJoin &&
-                  (userMade?.myJoinRequest ? (
-                    <Button
-                      label="Requested"
-                      icon="clock"
-                      variant="secondary"
-                      disabled
-                      onPress={() => undefined}
-                    />
-                  ) : (
-                    <Button label={isPrivate ? 'Ask to join' : 'Join'} onPress={join} />
-                  ))}
+                {!canPost && canJoin && <Button label="Join" onPress={join} />}
                 {error && <ErrorText>{error}</ErrorText>}
 
-                {x.kind === 'medical' && x.myMembership && (
-                  <Info label="Who can see this" icon="lock">
-                    Your membership is private. It never shows on your profile, in search or to
-                    recruiters.
+                {care && (
+                  <Info label={CATEGORY_LABEL.care_resources}>
+                    For talking about caring for someone and finding resources. Being a member never
+                    means you have a condition. Anything you share here is your choice, and members
+                    see it.
                   </Info>
                 )}
 
-                {isPrivate && !x.myMembership && (
-                  <>
-                    <Info label="Who can see this" icon="lock">
-                      Private community. Posts and members are for members only;{' '}
-                      {approver ?? 'the organiser'} approves new members.
-                    </Info>
-                    {userMade?.myJoinRequest && (
-                      <StatusNote icon="clock" tone="warn">
-                        You asked to join. {approver ?? 'The organiser'} will let you in.
-                      </StatusNote>
-                    )}
-                  </>
+                {x.kind === 'interest' && x.official && x.myMembership && role === 'athlete' && (
+                  <Findable community={x} onChange={setOverride} />
                 )}
-
-                {isPrivate && isCreator && (
-                  <JoinRequests communityId={x.id} onChange={() => community.reload()} />
-                )}
-
-                {x.kind === 'interest' &&
-                  x.official &&
-                  x.myMembership &&
-                  (role === 'athlete' || role === 'alumni_athlete') && (
-                    <Findable community={x} onChange={setOverride} />
-                  )}
               </View>
 
               <UnderlineTabs
@@ -373,7 +274,7 @@ export default function CommunityDetail() {
                     {() => (
                       <View style={styles.empty}>
                         <Icon
-                          name={x.myMembership ? 'bubble' : isPrivate ? 'lock' : 'people'}
+                          name={x.myMembership ? 'bubble' : 'people'}
                           size={44}
                           strokeWidth={1.5}
                           color={theme.text.muted}
@@ -386,9 +287,7 @@ export default function CommunityDetail() {
                             ? canPost
                               ? 'Start the conversation.'
                               : ''
-                            : isPrivate
-                              ? 'Posts show once you’re a member.'
-                              : 'Join to see posts here.'}
+                            : 'Join to see posts here.'}
                         </Text>
                       </View>
                     )}
@@ -454,14 +353,6 @@ const useStyles = makeStyles((t) => ({
   body: { paddingHorizontal: spacing.md, gap: spacing.snug },
   intro: { gap: spacing.tight },
   panel: { padding: spacing.md, gap: spacing.snug },
-  between: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-  },
-  ruled: { borderTopWidth: 1, borderTopColor: t.hairline, paddingTop: spacing.snug },
-  request: { gap: spacing.snug },
   buttons: { flexDirection: 'row', gap: spacing.snug },
   wide: { flex: 1.3, flexDirection: 'row' },
   empty: {

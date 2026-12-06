@@ -129,23 +129,30 @@ describe('smoke: database', () => {
   });
 
   it('holds the PRD privacy invariants in the seeded rows', async () => {
-    // Recruiters are in no community; teens are in no medical community.
+    // Recruiters are on no team, so in no team community (they may join interest ones).
     expect(
       await testDb.rows(sql`
         select u.user_type, c.kind from memberships m
         join users u on u.id = m.user_id join communities c on c.id = m.community_id
-        where u.user_type = 'recruiter' or (u.user_type = 'teen' and c.kind = 'medical')`),
+        where u.user_type = 'recruiter' and c.kind = 'team'`),
     ).toEqual([]);
-    // Recruiter search opt-ins exist only in official, open interest communities.
+    // Recruiter search opt-ins exist only in official interest communities (either category).
     expect(
       await testDb.rows(sql`
         select c.name from memberships m join communities c on c.id = m.community_id
-        where m.recruiter_search_opt_in and not (c.kind = 'interest' and c.official and not c.private)`),
+        where m.recruiter_search_opt_in and not (c.kind = 'interest' and c.official)`),
     ).toEqual([]);
-    // Team, medical and private communities are never official.
+    // Team and Team Impact communities are never official, and only interest ones have a category.
     expect(
       await testDb.rows(sql`
-        select name from communities where official and (kind <> 'interest' or private)`),
+        select name from communities
+        where (official or category <> 'general') and kind <> 'interest'`),
+    ).toEqual([]);
+    // Teens and staff never offer mentoring or hiring.
+    expect(
+      await testDb.rows(sql`
+        select id from users
+        where (open_to_mentoring or open_to_hiring) and user_type in ('teen', 'staff')`),
     ).toEqual([]);
     // Children are never accounts, and no child keeps a birth date (the table has no column).
     expect(await testDb.rows(sql`select c.id from children c join users u on u.id = c.id`)).toEqual(

@@ -119,14 +119,14 @@ describeBackends(['team'], 'team: join approvals', (h) => {
   });
 
   h.itMockOnly('approval notifies the requester, unless they turned approvals off', () => {
-    const world = new MockWorld({ identitySearch: true, medicalCommunities: true });
+    const world = new MockWorld({ identitySearch: true });
     const coach = world.user(USERS.coach.id)!;
     decideJoinRequest(world, coach, KAI_REQUEST, 'approve');
     const sent = world.notifications.filter((n) => n.userId === USERS.kai.id);
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ kind: 'join_approved', actorId: coach.id });
 
-    const quiet = new MockWorld({ identitySearch: true, medicalCommunities: true });
+    const quiet = new MockWorld({ identitySearch: true });
     quiet.notificationPrefs.set(USERS.kai.id, {
       approvals: false,
       replies: true,
@@ -139,14 +139,14 @@ describeBackends(['team'], 'team: join approvals', (h) => {
   });
 
   h.itMockOnly('declining sends no notification', () => {
-    const world = new MockWorld({ identitySearch: true, medicalCommunities: true });
+    const world = new MockWorld({ identitySearch: true });
     decideJoinRequest(world, world.user(USERS.coach.id)!, KAI_REQUEST, 'decline');
     expect(world.notifications.filter((n) => n.userId === USERS.kai.id)).toEqual([]);
   });
 
   /** A world where Kai has two phones and someone else has one. */
   const withPhones = () => {
-    const world = new MockWorld({ identitySearch: true, medicalCommunities: true });
+    const world = new MockWorld({ identitySearch: true });
     const at = new Date().toISOString();
     world.devices.push(
       { userId: USERS.kai.id, token: 'kai-phone', platform: 'ios', createdAt: at },
@@ -193,7 +193,7 @@ describeBackends(['team'], 'team: join approvals', (h) => {
   });
 
   h.itMockOnly('a coach can’t decide for a team they don’t coach', () => {
-    const world = new MockWorld({ identitySearch: true, medicalCommunities: true });
+    const world = new MockWorld({ identitySearch: true });
     world.joinRequests.push({
       ...world.joinRequests[0]!,
       id: id(1199),
@@ -212,7 +212,7 @@ describeBackends(['team'], 'team: the team community follows the team', (h) => {
     world.communities.find((c) => c.kind === 'team' && c.teamId === TEAM)!;
 
   h.itMockOnly('coach approval brings the team community and its posts with it', () => {
-    const world = new MockWorld({ identitySearch: true, medicalCommunities: true });
+    const world = new MockWorld({ identitySearch: true });
     const kai = world.user(USERS.kai.id)!;
     expect(world.canSeeCommunity(teamCommunity(world), kai)).toBe(false);
     decideJoinRequest(world, world.user(USERS.coach.id)!, KAI_REQUEST, 'approve');
@@ -221,7 +221,7 @@ describeBackends(['team'], 'team: the team community follows the team', (h) => {
   });
 
   h.itMockOnly('a QR join does the same, with no approval', () => {
-    const world = new MockWorld({ identitySearch: true, medicalCommunities: true });
+    const world = new MockWorld({ identitySearch: true });
     const leo = world.user(USERS.leo.id)!;
     expect(world.canSeeCommunity(teamCommunity(world), leo)).toBe(false);
     const live = world.qrCodes.find((c) => c.id === LIVE_CODE)!;
@@ -238,7 +238,7 @@ describeBackends(['team'], 'team: roster', (h) => {
     expect(res.status).toBe(200);
     expect(userIds(res.body.coaches)).toEqual([USERS.coach.id]);
     expect(userIds(res.body.athletes).sort()).toEqual(
-      [USERS.jordan.id, USERS.sam.id, USERS.riley.id, USERS.ava.id].sort(),
+      [USERS.jordan.id, USERS.sam.id, USERS.riley.id, USERS.ava.id, USERS.priya.id].sort(),
     );
     expect(userIds(res.body.teens)).toEqual([USERS.noah.id]);
     const lisa = res.body.parents.find(
@@ -280,7 +280,7 @@ describeBackends(['team'], 'team: roster', (h) => {
   });
 
   it('hides the roster from anyone off the team', async () => {
-    for (const role of ['recruiter', 'alumni_athlete'] as const) {
+    for (const role of ['recruiter', 'member'] as const) {
       const { call } = await signIn(role);
       expect((await call('GET', `/teams/${TEAM}/members`)).status, role).toBe(404);
     }
@@ -434,7 +434,7 @@ describeBackends(['team'], 'team: QR codes', (h) => {
   });
 
   h.itMockOnly('a revoked or expired code can’t be used to join', () => {
-    const world = new MockWorld({ identitySearch: true, medicalCommunities: true });
+    const world = new MockWorld({ identitySearch: true });
     const coach = world.user(USERS.coach.id)!;
     const leo = world.user(USERS.leo.id)!;
     const revoked = world.qrCodes.find((c) => c.id === REVOKED_CODE)!;
@@ -458,7 +458,7 @@ describeBackends(['team'], 'team: QR codes', (h) => {
   });
 
   h.itMockOnly('a live code joins the team and lands on the code’s join list', () => {
-    const world = new MockWorld({ identitySearch: true, medicalCommunities: true });
+    const world = new MockWorld({ identitySearch: true });
     const leo = world.user(USERS.leo.id)!;
     const live = world.qrCodes.find((c) => c.id === LIVE_CODE)!;
     // Typed by hand, in lower case with a dash.
@@ -468,10 +468,10 @@ describeBackends(['team'], 'team: QR codes', (h) => {
     expect(live.joins.map((j) => j.userId)).toContain(leo.id);
   });
 
-  h.itMockOnly('recruiters and alumni can’t join with a code', () => {
-    const world = new MockWorld({ identitySearch: true, medicalCommunities: true });
+  h.itMockOnly('recruiters and members can’t join with a code', () => {
+    const world = new MockWorld({ identitySearch: true });
     const live = world.qrCodes.find((c) => c.id === LIVE_CODE)!;
-    for (const u of [USERS.elena, USERS.priya]) {
+    for (const u of [USERS.elena, USERS.chris]) {
       expect(redeemQrCode(world, world.user(u.id)!, live.token)).toMatchObject({ status: 403 });
       expect(world.teamIdsOf(u.id)).not.toContain(TEAM);
     }
@@ -502,7 +502,7 @@ describeBackends(
 
     h.itMockOnly('an invite a coach sends is the one `/invites/:token` accepts', () => {
       // The token is only ever emailed, so this goes through the shared helpers directly.
-      const w = new MockWorld({ identitySearch: true, medicalCommunities: true });
+      const w = new MockWorld({ identitySearch: true });
       const coach = w.user(USERS.coach.id)!;
       const made = createCoachInvite(w, coach, TEAM, 'assistant@tufts.edu');
       if ('error' in made) throw new Error(made.error);
@@ -517,7 +517,7 @@ describeBackends(
     });
 
     h.itMockOnly('stores only a hash of each invite token', () => {
-      const w = new MockWorld({ identitySearch: true, medicalCommunities: true });
+      const w = new MockWorld({ identitySearch: true });
       const made = createCoachInvite(w, w.user(USERS.coach.id)!, TEAM, 'assistant@tufts.edu');
       if ('error' in made) throw new Error(made.error);
 
@@ -531,7 +531,7 @@ describeBackends(
     });
 
     h.itMockOnly('records who added each coach, and nobody for QR and request joins', () => {
-      const w = new MockWorld({ identitySearch: true, medicalCommunities: true });
+      const w = new MockWorld({ identitySearch: true });
       const coach = w.user(USERS.coach.id)!;
       const made = createCoachInvite(w, coach, TEAM, 'assistant@tufts.edu');
       if ('error' in made) throw new Error(made.error);
@@ -554,7 +554,7 @@ describeBackends(
     });
 
     h.itMockOnly('accepting the first coach’s invite makes the team live', () => {
-      const w = new MockWorld({ identitySearch: true, medicalCommunities: true });
+      const w = new MockWorld({ identitySearch: true });
       const invite = w.coachInvites.find((i) => i.teamId === OTHER_TEAM)!;
       const pat = { ...w.user(USERS.coach.id)!, id: id(5998), email: invite.email };
       w.users.push(pat);
@@ -620,7 +620,7 @@ describeBackends(['team'], 'team: coach invites and edits', (h) => {
   });
 
   h.itMockOnly('an invite token is findable until it is revoked', () => {
-    const world = new MockWorld({ identitySearch: true, medicalCommunities: true });
+    const world = new MockWorld({ identitySearch: true });
     world.coachInvites.push({
       id: id(1301),
       teamId: TEAM,

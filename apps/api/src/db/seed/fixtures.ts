@@ -1,6 +1,7 @@
 // Rows for the mock fixtures (`src/mock`), so Postgres starts with the same world the mock serves:
-// one Tufts team, two parents with a child each, a teen, Northbeam recruiters, alumni and one
-// community of each kind. Ids are the fixtures' own, so tests and screens can point at either.
+// one Tufts team (an alumni athlete still on it), two parents with a child each, a teen, Northbeam
+// recruiters, a member who is a former Team IMPACT kid, one community of each kind (a care &
+// resources one among them) and lists with filters. Ids are the fixtures' own, so tests and screens can point at either.
 //
 // Fields the schema has no column for yet are noted where they're dropped; the real route layer
 // adds them as it needs them.
@@ -39,7 +40,6 @@ const MEMBERSHIP_SOURCE: Record<
 
 // Birth dates are only collected to check age. Teens are 15, everyone else an adult.
 const DOB: Partial<Record<fx.MockUser['role'], string>> = { teen: '2011-05-01' };
-const ATHLETE_ROLES = new Set(['athlete', 'alumni_athlete']);
 const COLLEGE_OF_ATHLETES = fx.COLLEGES[0]!.id;
 
 const cardOf = (userId: string) => fx.CARDS.find((c) => c.face.athleteId === userId);
@@ -64,7 +64,10 @@ export const fixtureRows = (now = Date.now()) => {
       twoFactorEnabled: u.role === 'recruiter',
       createdAt: date(u.createdAt),
       openToRecruiting: card?.visibility.openToRecruiting ?? false,
-      collegeId: ATHLETE_ROLES.has(u.role) ? COLLEGE_OF_ATHLETES : null,
+      openToMentoring: u.openToMentoring ?? false,
+      openToHiring: u.openToHiring ?? false,
+      teamImpactAlum: u.teamImpactAlum ?? false,
+      collegeId: u.role === 'athlete' ? COLLEGE_OF_ATHLETES : null,
       orgId: 'companyId' in u ? u.companyId : null,
       // Recruiter `title` has no column yet.
       jobTitle: 'title' in u ? u.title : null,
@@ -142,10 +145,10 @@ export const fixtureRows = (now = Date.now()) => {
     name: c.name,
     about: c.about,
     teamId: c.kind === 'team' ? c.teamId : null,
-    private: c.kind === 'medical' || c.kind === 'interest' ? c.private : false,
+    category: c.kind === 'interest' ? c.category : 'general',
     official: c.kind === 'interest' ? c.official : false,
     status: moderation(c.moderation),
-    createdBy: c.kind === 'medical' || c.kind === 'interest' ? c.createdById : null,
+    createdBy: c.kind === 'interest' ? c.createdById : null,
     createdAt: date(c.createdAt),
   }));
 
@@ -175,17 +178,6 @@ export const fixtureRows = (now = Date.now()) => {
       })),
     ),
   ];
-
-  const communityJoinRequests: Row<typeof schema.communityJoinRequests>[] = fx.COMMUNITIES.flatMap(
-    (c) =>
-      c.kind === 'medical' || c.kind === 'interest'
-        ? c.requests.map((r) => ({
-            userId: r.userId,
-            communityId: c.id,
-            requestedAt: date(r.requestedAt),
-          }))
-        : [],
-  );
 
   // The role is the requester's own account type, so it has no column.
   const joinRequests: Row<typeof schema.joinRequests>[] = fx.JOIN_REQUESTS.map((r) => ({
@@ -261,6 +253,9 @@ export const fixtureRows = (now = Date.now()) => {
       experience: face.experience,
       skills: face.skills,
       lookingFor: face.lookingFor,
+      story: face.story,
+      offers: face.offers,
+      hiringFor: face.hiringFor,
       // Each version keeps the name it was published with (routes/cards.ts publish).
       firstName: face.firstName,
       lastName: face.lastName,
@@ -355,6 +350,7 @@ export const fixtureRows = (now = Date.now()) => {
     name: l.name,
     color: l.color,
     note: l.note,
+    filterJson: l.filters,
     createdBy: l.ownerId,
     createdAt: date(l.createdAt),
     updatedAt: date(l.updatedAt),
@@ -366,6 +362,15 @@ export const fixtureRows = (now = Date.now()) => {
       athleteId: e.athleteId,
       addedBy: e.addedById,
       addedAt: date(e.addedAt),
+    })),
+  );
+
+  const shortlistPasses: Row<typeof schema.shortlistPasses>[] = fx.LISTS.flatMap((l) =>
+    l.passes.map((p) => ({
+      shortlistId: l.id,
+      athleteId: p.athleteId,
+      recruiterId: p.recruiterId,
+      createdAt: date(p.createdAt),
     })),
   );
 
@@ -423,7 +428,6 @@ export const fixtureRows = (now = Date.now()) => {
     [schema.joinCodes, joinCodes],
     [schema.memberships, memberships],
     [schema.joinRequests, joinRequests],
-    [schema.communityJoinRequests, communityJoinRequests],
     [schema.children, children],
     [schema.contactVisibility, contactVisibility],
     [schema.cards, cards],
@@ -432,6 +436,7 @@ export const fixtureRows = (now = Date.now()) => {
     [schema.events, events],
     [schema.shortlists, shortlists],
     [schema.shortlistEntries, shortlistEntries],
+    [schema.shortlistPasses, shortlistPasses],
     [schema.recruiterNotes, recruiterNotes],
     [schema.moderationTickets, moderationTickets],
     [schema.reports, reports],

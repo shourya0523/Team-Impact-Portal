@@ -34,14 +34,13 @@ export const registerRecruiterRoutes = (
 
       if (q.communityId) {
         const found = world.communities.find((x) => x.id === q.communityId);
-        // Only official interest communities are filters; team, medical and private ones never are.
+        // Only official interest communities (either category) are filters; team ones never are.
         const refusal = identityFilterRefusal(
           world.flags.identitySearch,
           found
             ? {
                 kind: found.kind,
                 official: found.kind === 'interest' && found.official,
-                private: (found.kind === 'interest' || found.kind === 'medical') && found.private,
                 moderation: found.moderation,
               }
             : null,

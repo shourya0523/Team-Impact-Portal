@@ -11,6 +11,7 @@ import { registerEventRoutes } from './events';
 import { registerJoinRoutes } from './join';
 import { registerListRoutes } from './lists';
 import { registerNotificationRoutes } from './notifications';
+import { registerPeopleRoutes } from './people';
 import { registerPostRoutes } from './posts';
 import { registerProfileRoutes } from './profiles';
 import { registerRecruiterRoutes } from './recruiter';
@@ -58,6 +59,7 @@ export const registerMockRoutes = (
     registerProfileRoutes,
     (a: ZodApp, w: MockWorld, gg: typeof g) => registerCardRoutes(a, w, gg, options.resume),
     registerCommunityMemberRoutes,
+    registerPeopleRoutes,
     registerStaffToolsRoutes,
     registerTrackingRoutes,
     registerUploadRoutes,

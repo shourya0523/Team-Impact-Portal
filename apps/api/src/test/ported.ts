@@ -15,6 +15,7 @@ export const PORTED: Record<Area, boolean> = {
   join: true,
   team: true,
   profiles: true,
+  people: true,
   cards: true,
   uploads: true,
   communities: true,

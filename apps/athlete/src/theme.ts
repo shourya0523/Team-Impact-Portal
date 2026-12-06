@@ -21,11 +21,6 @@ export const KIND_STYLE: Record<
     monogram: alpha(colors.white, 0.14),
     onBand: 'onFill',
   },
-  medical: {
-    band: colors.card.art.navyDeep,
-    monogram: alpha(colors.white, 0.14),
-    onBand: 'onFill',
-  },
 };
 
 export const initials = (first: string, last = '') =>

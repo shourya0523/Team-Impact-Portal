@@ -26,7 +26,6 @@ import {
   coachInvites,
   colleges,
   communities,
-  communityJoinRequests,
   consentRecords,
   events,
   joinCodes,
@@ -84,7 +83,7 @@ const unreadableTeamColor = (color: string | null | undefined) =>
  * an invite belongs to the sign-up area, which reads it with `findCoachInvite` (`src/coach-invites.ts`).
  */
 export const registerStaffAdminRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
-  const { db, flags } = deps;
+  const { db } = deps;
   const { requireRole } = deps.guards;
   const staffOnly = (request: Parameters<typeof requireRole>[0]) => requireRole(request, 'staff');
 
@@ -423,6 +422,7 @@ export const registerStaffAdminRoutes = (app: ZodApp, deps: RealRouteDeps): void
                   joinedVia: JOINED_VIA[m.source],
                   joinedAt: m.joinedAt.toISOString(),
                   addedBy: m.addedBy ? (who.get(m.addedBy) ?? null) : null,
+                  alumni: false,
                   suspended: m.status === 'suspended',
                 },
               ]
@@ -772,14 +772,10 @@ export const registerStaffAdminRoutes = (app: ZodApp, deps: RealRouteDeps): void
     async (request) => {
       const u = await staffOnly(request);
       const actor = await actorOf(db, u);
-      const find = (id: string) => staffCommunityOr404(db, u, actor, flags.medicalCommunities, id);
+      const find = (id: string) => staffCommunityOr404(db, u, actor, id);
       const from = (await find(request.params.id)).community;
       const into = (await find(request.body.intoId)).community;
-      const refused = mergeRefusal(
-        { kind: from.kind, private: 'private' in from && from.private },
-        { kind: into.kind, private: 'private' in into && into.private },
-        from.id === into.id,
-      );
+      const refused = mergeRefusal({ kind: from.kind }, { kind: into.kind }, from.id === into.id);
       if (refused) throw httpError(400, refused);
 
       await db.transaction(async (tx) => {
@@ -820,34 +816,6 @@ export const registerStaffAdminRoutes = (app: ZodApp, deps: RealRouteDeps): void
             recruiterSearchOptIn: false,
           });
         }
-        const asked = await tx
-          .select()
-          .from(communityJoinRequests)
-          .where(eq(communityJoinRequests.communityId, from.id));
-        const pendingInto = new Set(
-          (
-            await tx
-              .select({ u: communityJoinRequests.userId })
-              .from(communityJoinRequests)
-              .where(
-                and(
-                  eq(communityJoinRequests.communityId, into.id),
-                  eq(communityJoinRequests.status, 'pending'),
-                ),
-              )
-          ).map((r) => r.u),
-        );
-        for (const r of asked) {
-          if (r.status !== 'pending') continue;
-          const known = intoMembers.has(r.userId) || pendingInto.has(r.userId);
-          if (!known) {
-            await tx.insert(communityJoinRequests).values({
-              userId: r.userId,
-              communityId: into.id,
-              requestedAt: r.requestedAt,
-            });
-          }
-        }
         await tx.update(posts).set({ communityId: into.id }).where(eq(posts.communityId, from.id));
         await tx
           .update(events)
@@ -876,13 +844,7 @@ export const registerStaffAdminRoutes = (app: ZodApp, deps: RealRouteDeps): void
   app.delete('/staff/communities/:id', { schema: { params: IdParams } }, async (request, reply) => {
     const u = await staffOnly(request);
     const actor = await actorOf(db, u);
-    const { community: c } = await staffCommunityOr404(
-      db,
-      u,
-      actor,
-      flags.medicalCommunities,
-      request.params.id,
-    );
+    const { community: c } = await staffCommunityOr404(db, u, actor, request.params.id);
     const refused = removalRefusal(c.kind);
     if (refused) throw httpError(400, refused);
     await db.update(communities).set({ status: 'removed' }).where(eq(communities.id, c.id));
@@ -920,11 +882,11 @@ export const registerStaffAdminRoutes = (app: ZodApp, deps: RealRouteDeps): void
         ? p.status === 'approved'
         : p.status === 'approved' || (p.status === 'pending' && p.authorId === u.id),
     );
-    // Approved, in a community `u` reads: being staff isn't enough, or private and medical content
-    // would reach staff who aren't members.
+    // Approved, in a community `u` reads: being staff isn't enough, or team content would reach
+    // staff who aren't on the team.
     const inReadable = approvedOnly
       ? new Set(
-          (await loadCommunities(db, u, actor, flags.medicalCommunities, [...places.keys()]))
+          (await loadCommunities(db, u, actor, [...places.keys()]))
             .filter((c) => c.readable)
             .map((c) => c.id),
         )
@@ -995,7 +957,7 @@ export const registerStaffAdminRoutes = (app: ZodApp, deps: RealRouteDeps): void
       const mine = rows.map((r) => r.event);
       const places = await placesOf(mine.map((e) => e.communityId));
       const readable = new Set(
-        (await loadCommunities(db, u, actor, flags.medicalCommunities, [...places.keys()]))
+        (await loadCommunities(db, u, actor, [...places.keys()]))
           .filter((c) => c.readable)
           .map((c) => c.id),
       );

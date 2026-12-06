@@ -5,25 +5,26 @@ with them; the Expo app and the portal import their types. Change a schema and e
 relies on the old shape stops compiling, so breaking changes surface in CI the same day instead of
 in production.
 
-| File               | What                                                        |
-| ------------------ | ----------------------------------------------------------- |
-| `common.ts`        | Ids, timestamps, colours, audiences, pagination, `ApiError` |
-| `roles.ts`         | Roles, sign-up roles, age bands                             |
-| `auth.ts`          | Login, sign-up, coach invite acceptance, recruiter sign-up  |
-| `users.ts`         | `UserSummary`, `Me`, notification prefs, alumni profiles    |
-| `colleges.ts`      | The managed college list                                    |
-| `teams.ts`         | Teams, coach invites, members                               |
-| `join-requests.ts` | Team join requests (athlete, parent, teen)                  |
-| `qr-codes.ts`      | Team join QR codes                                          |
-| `cards.ts`         | Impact Card fields, audience views, resume ingest           |
-| `contacts.ts`      | Contact details and who they're shared with                 |
-| `posts.ts`         | Posts, announcements, sponsor opportunities, comments       |
-| `events.ts`        | Events and RSVPs                                            |
-| `groups.ts`        | Affinity groups and recruiter-search opt-in                 |
-| `companies.ts`     | Partner companies, email domains, recruiters                |
-| `lists.ts`         | Recruiter lists and notes                                   |
-| `moderation.ts`    | Moderation status and reports                               |
-| `analytics.ts`     | Tracked event names and properties (`events_log`)           |
+| File               | What                                                                                 |
+| ------------------ | ------------------------------------------------------------------------------------ |
+| `common.ts`        | Ids, timestamps, colours, audiences, pagination, `ApiError`                          |
+| `roles.ts`         | Roles, sign-up roles, age bands, `hasImpactCard`, `isAlumni`                         |
+| `auth.ts`          | Login, sign-up, coach invite acceptance, recruiter sign-up                           |
+| `users.ts`         | `UserSummary`, `Me`, notification prefs, mentoring / hiring / Team IMPACT alum flags |
+| `colleges.ts`      | The managed college list                                                             |
+| `teams.ts`         | Teams, coach invites, members                                                        |
+| `join-requests.ts` | Team join requests (athlete, parent, teen)                                           |
+| `qr-codes.ts`      | Team join QR codes                                                                   |
+| `cards.ts`         | Impact Card fields, audience views, resume ingest                                    |
+| `contacts.ts`      | Contact details and who they're shared with                                          |
+| `posts.ts`         | Posts, announcements, sponsor opportunities, comments                                |
+| `events.ts`        | Events and RSVPs                                                                     |
+| `communities.ts`   | Communities (team, Team Impact, interest), categories, recruiter-search opt-in       |
+| `people.ts`        | People directory query and listing (`GET /people`)                                   |
+| `companies.ts`     | Partner companies, email domains, recruiters                                         |
+| `lists.ts`         | Recruiter lists with their filters, notes, the per-list deck                         |
+| `moderation.ts`    | Moderation status and reports                                                        |
+| `analytics.ts`     | Tracked event names and properties (`events_log`)                                    |
 
 ## Conventions
 

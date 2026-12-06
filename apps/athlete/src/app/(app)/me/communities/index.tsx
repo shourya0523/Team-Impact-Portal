@@ -4,7 +4,7 @@ import { Pressable, TextInput, View } from 'react-native';
 import { canJoinCommunity, type Community } from '@team-impact/contracts';
 import { alpha, layout, radius, spacing, typography } from '@team-impact/ui-tokens';
 import { api } from '@/api';
-import { creatableKinds, KIND_LABEL } from '@/components/format';
+import { CATEGORY_LABEL, communityLabel, creatableKinds } from '@/components/format';
 import { Async, Chip, ErrorText, Gutter, Screen, SectionLabel } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
@@ -32,23 +32,21 @@ const KIND_ICON: Record<Community['kind'], IconName> = {
   team: 'people',
   team_impact: 'horn',
   interest: 'star',
-  medical: 'heart',
 };
 
 const iconFor = (x: Community): IconName =>
-  x.kind === 'interest' && x.official ? 'check-circle' : KIND_ICON[x.kind];
+  x.kind === 'interest' && x.official
+    ? 'check-circle'
+    : x.kind === 'interest' && x.category === 'care_resources'
+      ? 'heart'
+      : KIND_ICON[x.kind];
 
-/** Interest and medical communities set to private at creation (PRD v2.3). */
-const isPrivate = (x: Community) => (x.kind === 'interest' || x.kind === 'medical') && x.private;
-
+/** "Care & resources · Official · 12 members", "Interest · 4 members". */
 const subtitle = (x: Community) => {
   const members = `${x.memberCount} members`;
   if (x.kind === 'team_impact') return 'Everyone · news';
   if (x.kind === 'team') return `Team · ${members}`;
-  if (x.kind === 'medical' && x.myMembership) return 'Medical · only you see you’re in it';
-  if (x.kind === 'interest' && x.official) return `Official · ${members}`;
-  const kind = x.kind === 'medical' ? 'Medical' : 'Interest';
-  return `${kind}${isPrivate(x) ? ' · private' : ''} · ${members}`;
+  return [communityLabel(x), x.official ? 'Official' : null, members].filter(Boolean).join(' · ');
 };
 
 const mono = (x: Community) => (x.kind === 'team_impact' ? 'TI' : monogram(x.name));
@@ -57,7 +55,7 @@ const open = (id: string) => router.push({ pathname: '/me/communities/[id]', par
 
 /**
  * One of your communities (mock-up `tile`): a glass card with a monogram band, the kind's badge, a
- * Private pill when it is one, and your team's tile lit on its edge.
+ * category pill on care & resources ones, and your team's tile lit on its edge.
  */
 function Tile({ x }: { x: Community }) {
   const styles = useStyles();
@@ -75,9 +73,9 @@ function Tile({ x }: { x: Community }) {
         >
           {mono(x)}
         </Text>
-        {isPrivate(x) && (
-          <View style={styles.private}>
-            <Pill label="Private" tone="warn" caps={false} />
+        {x.kind === 'interest' && x.category === 'care_resources' && (
+          <View style={styles.category}>
+            <Pill label={CATEGORY_LABEL.care_resources} caps={false} />
           </View>
         )}
         <View style={styles.badge}>
@@ -94,7 +92,7 @@ function Tile({ x }: { x: Community }) {
       </View>
     </>
   );
-  const label = isPrivate(x) ? `${x.name}, private` : x.name;
+  const label = `${x.name}, ${subtitle(x)}`;
   if (x.kind === 'team') {
     return (
       <LitBorder
@@ -120,18 +118,16 @@ function Tile({ x }: { x: Community }) {
 }
 
 /**
- * "/me/communities": yours first, then ones to join; private ones take a request the creator
- * approves. Teens and recruiters never get medical communities from the API; parents can create
- * medical ones only (PRD §5). With the medical switch off, the kind is offered to no one (PRD §11).
+ * "/me/communities": yours first, then ones to join. Every interest community is open, so joining
+ * is one tap for everyone, recruiters and teens included (open community §5). Care & resources is
+ * a category of interest community, labelled on its row.
  */
 export default function Communities() {
   const styles = useStyles();
   const theme = useTheme();
   const { role, me } = useRole();
   const { state, reload } = useApi(() => api.communities());
-  const flags = useApi(() => api.flags());
-  // Until the flags load (or if they fail), medical counts as off.
-  const kinds = creatableKinds(me, flags.state.status === 'ready' ? flags.state.data : undefined);
+  const kinds = creatableKinds(me);
   const [query, setQuery] = useState('');
   const [joining, setJoining] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -162,7 +158,7 @@ export default function Communities() {
       </Gutter>
       <Async state={state}>
         {(all) => {
-          // Name or description, so a private community is findable by what it's for (PRD v2.3).
+          // Name or description, so a community is findable by what it's for (PRD v2.3).
           const q = query.trim().toLowerCase();
           const match = (x: Community) =>
             x.name.toLowerCase().includes(q) || x.about.toLowerCase().includes(q);
@@ -212,25 +208,15 @@ export default function Communities() {
                             </Text>
                           </View>
                         </Pressable>
-                        {role &&
-                          canJoinCommunity(role, x.kind) &&
-                          ((x.kind === 'interest' || x.kind === 'medical') && x.myJoinRequest ? (
-                            <Chip label="Requested" icon="check" selected disabled />
-                          ) : (
-                            <Chip
-                              selected={false}
-                              label={
-                                joining === x.id
-                                  ? 'Sending…'
-                                  : isPrivate(x)
-                                    ? 'Ask to join'
-                                    : 'Join'
-                              }
-                              accessibilityLabel={`${isPrivate(x) ? 'Ask to join' : 'Join'} ${x.name}`}
-                              disabled={joining === x.id}
-                              onPress={() => join(x.id)}
-                            />
-                          ))}
+                        {role && canJoinCommunity(role, x.kind) && (
+                          <Chip
+                            selected={false}
+                            label={joining === x.id ? 'Joining…' : 'Join'}
+                            accessibilityLabel={`Join ${x.name}`}
+                            disabled={joining === x.id}
+                            onPress={() => join(x.id)}
+                          />
+                        )}
                       </View>
                     ))}
                   </View>
@@ -243,8 +229,7 @@ export default function Communities() {
                       Start a community
                     </Text>
                     <Text variant="small" color="muted">
-                      {kinds.length > 1 ? 'Interest or medical.' : `${KIND_LABEL[kinds[0]!]}.`}{' '}
-                      Names are checked first.
+                      General or care & resources, open to everyone. Names are checked first.
                     </Text>
                     <Button
                       label="Create community"
@@ -293,7 +278,7 @@ const useStyles = makeStyles((t) => ({
     overflow: 'hidden',
   },
   monogram: { position: 'absolute', right: spacing.tight, bottom: -spacing.lg },
-  private: { position: 'absolute', left: spacing.sm, top: spacing.sm },
+  category: { position: 'absolute', left: spacing.sm, top: spacing.sm },
   badge: {
     position: 'absolute',
     right: spacing.sm,

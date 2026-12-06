@@ -23,17 +23,16 @@ const base = (n: number, name: string) => ({
   createdAt: '2026-10-01T12:00:00.000Z',
   myMembership: null,
 });
-const userMade = { createdBy: jordan, private: false, myJoinRequest: null };
-
 const team: Community = { ...base(301, 'Tufts Women’s Soccer'), kind: 'team', teamId: id(201) };
-const medical: Community = { ...base(303, 'Heart warriors'), ...userMade, kind: 'medical' };
+const network: Community = { ...base(302, 'Team IMPACT'), kind: 'team_impact' };
 const open: Community = {
   ...base(305, 'Athletes in Finance'),
-  ...userMade,
+  createdBy: jordan,
   kind: 'interest',
+  category: 'general',
   official: false,
 };
-const captains: Community = { ...open, ...base(307, 'Team captains'), private: true };
+const care: Community = { ...open, ...base(303, 'Heart families'), category: 'care_resources' };
 const held: Community = { ...open, ...base(308, 'Pre-med athletes'), moderation: 'in_review' };
 
 afterEach(() => {
@@ -41,18 +40,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/**
- * A fake staff API that records writes and applies the official switch. With the medical switch
- * off it leaves medical communities out, as the real one does.
- */
-const fakeApi = (medicalCommunities = true) => {
-  const all = [team, medical, open, captains, held];
-  let rows: StaffCommunity[] = all
-    .filter((c) => medicalCommunities || c.kind !== 'medical')
-    .map((community) => ({
-      community,
-      recruiterSearchOptInCount: community.kind === 'interest' ? 0 : null,
-    }));
+/** A fake staff API that records writes and applies the official and category switches. */
+const fakeApi = () => {
+  const all = [team, network, care, open, held];
+  let rows: StaffCommunity[] = all.map((community) => ({
+    community,
+    recruiterSearchOptInCount: community.kind === 'interest' ? 0 : null,
+  }));
   const writes: { method: string; path: string; body: unknown }[] = [];
   vi.stubGlobal(
     'fetch',
@@ -63,7 +57,7 @@ const fakeApi = (medicalCommunities = true) => {
           status,
           headers: { 'content-type': 'application/json' },
         });
-      if (path === '/config/flags') return json({ identitySearch: false, medicalCommunities });
+      if (path === '/config/flags') return json({ identitySearch: false });
       if (path === '/staff/communities') return json(rows);
       const official = path.match(/^\/staff\/communities\/(.+)\/official$/);
       if (official && init?.method === 'PUT') {
@@ -76,6 +70,17 @@ const fakeApi = (medicalCommunities = true) => {
         );
         return json(rows.find((r) => r.community.id === official[1]));
       }
+      const category = path.match(/^\/staff\/communities\/(.+)\/category$/);
+      if (category && init?.method === 'PUT') {
+        const body = JSON.parse(String(init.body)) as { category: 'general' | 'care_resources' };
+        writes.push({ method: 'PUT', path, body });
+        rows = rows.map((r) =>
+          r.community.id === category[1] && r.community.kind === 'interest'
+            ? { ...r, community: { ...r.community, category: body.category } }
+            : r,
+        );
+        return json(rows.find((r) => r.community.id === category[1]));
+      }
       return json({ error: { code: 'not_found', message: path } }, 404);
     }),
   );
@@ -85,7 +90,7 @@ const fakeApi = (medicalCommunities = true) => {
 const row = async (name: string) => within((await screen.findByText(name)).closest('tr')!);
 
 describe('staff communities page', () => {
-  it('offers the official switch on open, approved interest communities only', async () => {
+  it('offers the official switch on approved interest communities of either category', async () => {
     fakeApi();
     render(
       <SessionProvider>
@@ -94,26 +99,66 @@ describe('staff communities page', () => {
     );
 
     expect((await row(open.name)).getByRole('button', { name: 'Mark official' })).toBeTruthy();
-    expect((await row(captains.name)).getByText('Private: can’t be official')).toBeTruthy();
+    expect((await row(care.name)).getByRole('button', { name: 'Mark official' })).toBeTruthy();
     expect((await row(held.name)).getByText('Approve it first')).toBeTruthy();
-    for (const never of [team, medical]) {
+    for (const never of [team, network]) {
       expect((await row(never.name)).getByText('Can’t be official'), never.name).toBeTruthy();
     }
-    expect(screen.getAllByRole('button', { name: 'Mark official' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Mark official' })).toHaveLength(2);
+    expect(screen.queryByText(/private/i)).toBeNull();
+    expect(screen.queryByText(/medical/i)).toBeNull();
   });
 
-  it('lists the rest as usual while the medical switch is off', async () => {
-    fakeApi(false);
+  it('shows each interest community’s category', async () => {
+    fakeApi();
     render(
       <SessionProvider>
         <CommunitiesPage />
       </SessionProvider>,
     );
 
-    expect((await row(open.name)).getByRole('button', { name: 'Mark official' })).toBeTruthy();
-    expect((await row(team.name)).getByText('Can’t be official')).toBeTruthy();
-    expect(screen.queryByText(medical.name)).toBeNull();
-    expect(screen.queryByText('Medical')).toBeNull();
+    expect((await row(care.name)).getByText('Care & resources')).toBeTruthy();
+    expect((await row(open.name)).getByText('Interest')).toBeTruthy();
+    expect((await row(team.name)).getByText('Team')).toBeTruthy();
+  });
+
+  it('moves a community to Care & resources and back from its row menu', async () => {
+    const writes = fakeApi();
+    render(
+      <SessionProvider>
+        <CommunitiesPage />
+      </SessionProvider>,
+    );
+    const finance = await row(open.name);
+
+    fireEvent.click(finance.getByRole('button', { name: `More actions for ${open.name}` }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Move to Care & resources' }));
+    expect(await finance.findByText('Care & resources')).toBeTruthy();
+
+    fireEvent.click(finance.getByRole('button', { name: `More actions for ${open.name}` }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Move to General' }));
+    expect(await finance.findByText('Interest')).toBeTruthy();
+
+    const path = `/staff/communities/${open.id}/category`;
+    expect(writes).toEqual([
+      { method: 'PUT', path, body: { category: 'care_resources' } },
+      { method: 'PUT', path, body: { category: 'general' } },
+    ]);
+  });
+
+  it('lets a Care & resources community be made official', async () => {
+    const writes = fakeApi();
+    render(
+      <SessionProvider>
+        <CommunitiesPage />
+      </SessionProvider>,
+    );
+    const heart = await row(care.name);
+    fireEvent.click(heart.getByRole('button', { name: 'Mark official' }));
+    expect(await heart.findByRole('button', { name: 'Official' })).toBeTruthy();
+    expect(writes).toEqual([
+      { method: 'PUT', path: `/staff/communities/${care.id}/official`, body: { official: true } },
+    ]);
   });
 
   it('marks a community official, then takes it back', async () => {

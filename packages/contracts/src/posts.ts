@@ -6,7 +6,7 @@ import type { Role } from './roles';
 import { UserSummary } from './users';
 
 /**
- * Every post lives in one community (PRD v2.2 §5). Staff, coaches, athletes and alumni post in any
+ * Every post lives in one community (PRD v2.2 §5). Staff, coaches, athletes and members post in any
  * community they belong to; teens only in their team's. Parents and recruiters don't post
  * (recruiters only put opportunities into official communities). The API enforces this from the
  * author's role and the community's kind.
@@ -72,7 +72,7 @@ export type FeedQuery = z.input<typeof FeedQuery>;
 
 /**
  * Whether `role` may post into a community it sees (PRD §5 "Who can do what"): staff, coaches,
- * athletes and alumni post in any community they belong to (staff get no bypass, so not in a team's
+ * athletes and members post in any community they belong to (staff get no bypass, so not in a team's
  * community); teens only in their team's; parents and recruiters never (parents comment only).
  * Posting here never makes an announcement: staff announce from the portal
  * (`CreateAnnouncementRequest`). Nobody posts in a community still waiting for review: only its

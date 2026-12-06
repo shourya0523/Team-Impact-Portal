@@ -7,10 +7,9 @@ import { MockWorld } from './world';
 
 const TEAM_COMMUNITY = id(301);
 const TEAM_IMPACT = id(302);
-const MEDICAL = id(303);
+const CARE = id(303); // care-resources interest
 const FIRST_GEN = id(304); // official interest
 const FINANCE = id(305); // open interest
-const CAPTAINS = id(307); // private interest
 const COACH_POST = id(401);
 const SAM_POST = id(403); // in First-gen
 const NOAH_POST = id(406);
@@ -103,13 +102,6 @@ describe('reports', () => {
 
   it('only reports what the reporter can see', async () => {
     const w = await world();
-    const teen = await w.as('teen');
-    // Teens never see medical communities, so they can't even confirm one exists.
-    const medical = await teen.call('POST', '/reports', {
-      target: { kind: 'community', id: MEDICAL },
-      reason: 'spam',
-    });
-    expect(medical.status).toBe(404);
     const recruiter = await w.as('recruiter');
     const child = await recruiter.call('POST', '/reports', {
       target: { kind: 'profile', id: MATEO },
@@ -197,7 +189,7 @@ describe('account deletion', () => {
     const w = await world();
     const parent = await w.as('parent');
     const coach = await w.as('coach');
-    // Lisa's post in the medical community is visible to its members before.
+    // Lisa's post in the care community is visible to its members before.
     const athlete = await w.as('athlete');
     expect(postIds((await athlete.get('/feed')).body)).toContain(id(404));
 
@@ -218,15 +210,15 @@ describe('account deletion', () => {
       reason: 'other',
     });
     expect(ella.status).toBe(201);
-    // The medical community Lisa created passes to its longest-standing member.
-    const medical = (await athlete.get(`/communities/${MEDICAL}`)).body;
-    expect(medical.createdBy.id).toBe(USERS.jordan.id);
+    // The care community Lisa created passes to its longest-standing member.
+    const care = (await athlete.get(`/communities/${CARE}`)).body;
+    expect(care.createdBy.id).toBe(USERS.jordan.id);
   });
 
   it('unregisters their phones and drops their queued pushes, and no one else’s', () => {
-    const w = new MockWorld({ identitySearch: true, medicalCommunities: true });
+    const w = new MockWorld({ identitySearch: true });
     const at = new Date().toISOString();
-    const target = { kind: 'community' as const, id: MEDICAL };
+    const target = { kind: 'community' as const, id: CARE };
     for (const [userId, token] of [
       [USERS.lisa.id, 'lisa-phone'],
       [USERS.jordan.id, 'jordan-phone'],
@@ -282,14 +274,7 @@ describe('staff tools', () => {
       ['GET', '/staff/events'],
       ['POST', '/staff/announcements', { text: 'Hello everyone!', sendPush: false }],
     ];
-    for (const role of [
-      'coach',
-      'athlete',
-      'parent',
-      'teen',
-      'recruiter',
-      'alumni_athlete',
-    ] as const) {
+    for (const role of ['coach', 'athlete', 'parent', 'teen', 'recruiter', 'member'] as const) {
       const client = await w.as(role);
       for (const [method, url, body] of routes) {
         const res = await client.call(method, url, body);
@@ -351,17 +336,13 @@ describe('staff tools', () => {
     const w = await world();
     const staff = await w.as('staff');
     const acrossKinds = await staff.call('POST', `/staff/communities/${FINANCE}/merge`, {
-      intoId: MEDICAL,
+      intoId: TEAM_IMPACT,
     });
     expect(acrossKinds.status).toBe(400);
     const team = await staff.call('POST', `/staff/communities/${TEAM_COMMUNITY}/merge`, {
       intoId: TEAM_IMPACT,
     });
     expect(team.status).toBe(400);
-    const privateIntoOpen = await staff.call('POST', `/staff/communities/${CAPTAINS}/merge`, {
-      intoId: FINANCE,
-    });
-    expect(privateIntoOpen.status).toBe(400);
 
     const merged = await staff.call('POST', `/staff/communities/${FINANCE}/merge`, {
       intoId: FIRST_GEN,
@@ -411,7 +392,7 @@ describe('staff tools', () => {
   it('always announces into Team Impact, whatever community a caller names', async () => {
     const w = await world();
     const staff = await w.as('staff');
-    for (const communityId of [MEDICAL, TEAM_COMMUNITY]) {
+    for (const communityId of [CARE, TEAM_COMMUNITY]) {
       const res = await staff.call('POST', '/staff/announcements', {
         communityId,
         text: 'Not going anywhere else.',
@@ -425,7 +406,7 @@ describe('staff tools', () => {
 
 describe('recruiter lists', () => {
   it('shows colleagues the same list and notes, and never another company', () => {
-    const w = new MockWorld({ identitySearch: true, medicalCommunities: true });
+    const w = new MockWorld({ identitySearch: true });
     const tom = w.user(USERS.tom.id)!;
     const list = w.listsFor(tom).find((l) => l.id === FALL_INTERNS)!;
     const jordan = w.listDetail(list, tom).entries.find((e) => e.available)!;

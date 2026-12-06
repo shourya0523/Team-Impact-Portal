@@ -152,7 +152,7 @@ describe('child photos: uploading', () => {
   });
 
   it('a link stops working after five minutes', () => {
-    const w = new MockWorld({ identitySearch: true, medicalCommunities: true });
+    const w = new MockWorld({ identitySearch: true });
     const lisa = w.user(USERS.lisa.id)!;
     const now = Date.now();
     const upload = startUpload(
@@ -187,7 +187,7 @@ describe('child photos: who sees them', () => {
     for (const [role, newcomer] of [
       ['recruiter', false],
       ['staff', false],
-      ['alumni_athlete', false],
+      ['member', false],
       ['parent', true],
     ] as const) {
       const res = await (await w.as(role, newcomer)).get(`/media/${mediaId}`);

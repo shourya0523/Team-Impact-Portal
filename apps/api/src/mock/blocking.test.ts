@@ -231,7 +231,7 @@ describe('blocking: notifications', () => {
 
   it('a push is never sent across a block, while account notices still arrive', () => {
     // A push can't be taken back, so this is checked when it's sent, not only when the list is read.
-    const w = new MockWorld({ identitySearch: true, medicalCommunities: true });
+    const w = new MockWorld({ identitySearch: true });
     const at = new Date().toISOString();
     w.devices.push({ userId: USERS.lisa.id, token: 'lisa-phone', platform: 'ios', createdAt: at });
     w.blocks.push({ blockerId: USERS.lisa.id, blockedId: USERS.coach.id, createdAt: at });

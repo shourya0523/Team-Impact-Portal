@@ -3,7 +3,7 @@ import { id, USERS } from '../mock/fixtures';
 import { describeBackends } from './backends';
 
 const COACH_POST = id(401);
-const MEDICAL = id(303);
+const HELD = id(306); // in review: staff and its creator only
 const FINANCE = id(305); // open interest
 const MATEO = id(150); // Lisa's child
 const NOAH_POST = id(406);
@@ -82,12 +82,12 @@ describeBackends('safety', 'reports', (h) => {
 
   it('only reports what the reporter can see', async () => {
     const teen = await h.signInAs('teen');
-    // Teens never see medical communities, so they can't even confirm one exists.
-    const medical = await teen.post('/reports', {
-      target: { kind: 'community', id: MEDICAL },
+    // A held community shows only to staff and its creator, so a teen can't confirm it exists.
+    const held = await teen.post('/reports', {
+      target: { kind: 'community', id: HELD },
       reason: 'spam',
     });
-    expect(medical.status).toBe(404);
+    expect(held.status).toBe(404);
     const recruiter = await teen.app.signInAs('recruiter');
     const child = await recruiter.post('/reports', {
       target: { kind: 'profile', id: MATEO },

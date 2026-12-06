@@ -35,7 +35,8 @@ export default function LeaveTeam() {
       .then(
         (updated) => {
           setMe(updated);
-          router.replace('/onboarding/find-team');
+          // Back to the Team tab, which offers "Join a team" now there is none: joining is optional.
+          router.replace('/team');
         },
         (e: Error) => {
           setBusy(false);

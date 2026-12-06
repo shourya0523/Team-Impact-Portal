@@ -10,6 +10,7 @@ import {
   contactAudience,
   hasImpactCard,
   IdParams,
+  isAlumni,
   type ModerationStatus,
   MySettings,
   type PersonProfile,
@@ -60,24 +61,16 @@ const moderationOf = (status: string): ModerationStatus =>
 type CommunityRow = typeof communities.$inferSelect;
 
 /** The facts `can(..., 'community.see')` decides on, for a viewer who is or isn't a member. */
-const communityFacts = (
-  c: CommunityRow,
-  isMember: boolean,
-  medicalEnabled: boolean,
-): CommunityFacts => ({
+const communityFacts = (c: CommunityRow, isMember: boolean): CommunityFacts => ({
   kind: c.kind,
   moderation: moderationOf(c.status),
-  medicalEnabled,
   isMember,
-  ...(c.kind === 'interest' ? { official: c.official } : {}),
-  ...(c.kind === 'interest' || c.kind === 'medical'
-    ? { private: c.private, createdById: c.createdBy ?? undefined }
-    : {}),
+  ...(c.kind === 'interest' ? { official: c.official, createdById: c.createdBy ?? undefined } : {}),
 });
 
 /** Profiles (people and children) and the signed-in user's privacy settings. */
 export const registerProfileRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
-  const { db, guards, flags } = deps;
+  const { db, guards } = deps;
   const { viewer, requireRole } = guards;
 
   // Children -------------------------------------------------------------------------------------
@@ -117,37 +110,6 @@ export const registerProfileRoutes = (app: ZodApp, deps: RealRouteDeps): void =>
 
   // Profiles -------------------------------------------------------------------------------------
 
-  /** Whether the two are members of one open, approved interest community (never medical). */
-  const sharesOpenCommunity = async (a: string, b: string): Promise<boolean> => {
-    const mine = await db
-      .select({ communityId: memberships.communityId })
-      .from(memberships)
-      .innerJoin(communities, eq(communities.id, memberships.communityId))
-      .where(
-        and(
-          eq(memberships.userId, a),
-          eq(communities.kind, 'interest'),
-          eq(communities.private, false),
-          eq(communities.status, 'approved'),
-        ),
-      );
-    if (mine.length === 0) return false;
-    const [shared] = await db
-      .select({ id: memberships.id })
-      .from(memberships)
-      .where(
-        and(
-          eq(memberships.userId, b),
-          inArray(
-            memberships.communityId,
-            mine.map((m) => m.communityId),
-          ),
-        ),
-      )
-      .limit(1);
-    return !!shared;
-  };
-
   /** Communities a profile lists, for this viewer (policy/profiles.ts decides which show). */
   const listedCommunities = async (target: { id: string }, v: Viewer, viewerTeamIds: string[]) => {
     const rows = await db
@@ -179,12 +141,11 @@ export const registerProfileRoutes = (app: ZodApp, deps: RealRouteDeps): void =>
           id: c.id,
           name: c.name,
           kind: c.kind,
-          private: c.private,
           approved: c.status === 'approved',
           viewerCanSee: can(
             { id: v.id, role: v.role, teamIds: viewerTeamIds, companyId: v.companyId },
             'community.see',
-            communityFacts(c, viewerIsMember, flags.medicalCommunities),
+            communityFacts(c, viewerIsMember),
           ),
           ownerIsMember: true,
         };
@@ -219,10 +180,9 @@ export const registerProfileRoutes = (app: ZodApp, deps: RealRouteDeps): void =>
         .where(and(eq(users.id, id), isNull(users.deletedAt)));
       if (!t) throw notFound();
 
-      const [targetTeamIds, blocked, shares, liveMap] = await Promise.all([
+      const [targetTeamIds, blocked, liveMap] = await Promise.all([
         teamIdsOf(db, t.id),
         blockedBetween(db, u.id, t.id),
-        sharesOpenCommunity(u.id, t.id),
         liveCards(db, [t.id]),
       ]);
       const live = liveMap.get(t.id);
@@ -233,6 +193,7 @@ export const registerProfileRoutes = (app: ZodApp, deps: RealRouteDeps): void =>
               role: t.userType,
               openToRecruiting: t.openToRecruiting,
               suspended: t.status === 'suspended',
+              teamIds: targetTeamIds,
             },
             blocked,
           )
@@ -244,7 +205,6 @@ export const registerProfileRoutes = (app: ZodApp, deps: RealRouteDeps): void =>
         companyId: t.orgId,
         card: facts,
         blocked,
-        sharesOpenCommunity: shares,
       });
       if (!readable) throw notFound();
 
@@ -292,10 +252,6 @@ export const registerProfileRoutes = (app: ZodApp, deps: RealRouteDeps): void =>
         [...shownTeamIds, ...(cardTeamId ? [cardTeamId] : [])],
         deps.links.apiUrl,
       );
-      if (live && facts && hasImpactCard(t.userType) && can(actor, 'card.read', facts)) {
-        card = faceOf(live, t, cardTeamId ? (teamMap.get(cardTeamId) ?? null) : null, true);
-      }
-
       let company: PersonProfile['company'] = null;
       if (t.userType === 'recruiter' && t.orgId) {
         const [org] = await db
@@ -304,6 +260,10 @@ export const registerProfileRoutes = (app: ZodApp, deps: RealRouteDeps): void =>
           .where(eq(orgs.id, t.orgId));
         company = org ?? null;
       }
+      if (live && facts && hasImpactCard(t.userType) && can(actor, 'card.read', facts)) {
+        const team = cardTeamId ? (teamMap.get(cardTeamId) ?? null) : null;
+        card = faceOf(live, t, team, true, company);
+      }
       return {
         kind: 'person' as const,
         user: summary,
@@ -311,6 +271,11 @@ export const registerProfileRoutes = (app: ZodApp, deps: RealRouteDeps): void =>
         communities:
           u.role === 'recruiter' ? [] : await listedCommunities(t, u, actor.teamIds as string[]),
         card,
+        // Alumni is an athlete's status, from the class year on their live card (`isAlumni`).
+        alumni: t.userType === 'athlete' && live?.gradYear != null && isAlumni(live.gradYear),
+        openToMentoring: t.openToMentoring,
+        openToHiring: t.openToHiring,
+        teamImpactAlum: t.teamImpactAlum,
         contact,
         company,
       };
@@ -468,10 +433,7 @@ export const registerProfileRoutes = (app: ZodApp, deps: RealRouteDeps): void =>
               : c!.kind === 'team_impact'
                 ? u.role !== 'recruiter'
                 : r.memberId !== null);
-          if (
-            !c ||
-            !can(actor, 'community.see', communityFacts(c, isMember, flags.medicalCommunities))
-          ) {
+          if (!c || !can(actor, 'community.see', communityFacts(c, isMember))) {
             throw httpError(404, 'No such community');
           }
           const problem = findableProblem(

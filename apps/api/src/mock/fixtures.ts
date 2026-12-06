@@ -3,6 +3,7 @@ import type {
   CardFace,
   CardVisibility,
   College,
+  CommunityCategory,
   Company,
   ContactDetails,
   JoinRequest,
@@ -10,21 +11,23 @@ import type {
   ModerationTicket,
   Opportunity,
   RecruiterNote,
+  RecruiterSearchFilters,
   Role,
   Team,
 } from '@team-impact/contracts';
 
 /**
- * One small, hand-written world for the mock API: a Tufts team with a coach, athletes, two parents
- * with a child each and a teen; a recruiter company; alumni; one community of each kind. Names
+ * One small, hand-written world for the mock API: a Tufts team with a coach, athletes (one of them
+ * alumni, still on the team), two parents with a child each and a teen; a recruiter company; a
+ * member who is a former Team IMPACT kid; one community of each kind. Names
  * follow the seed's style (`src/db/seed`) but are fixed, so screens and tests can point at them.
  *
  * Fixtures are typed with the contracts, so a contract change fails the typecheck here, and every
  * response is parsed through its contract again before it is sent (`src/zod.ts`).
  *
- * Hard rules hold in the data too: no health or diagnosis data anywhere, children have no account
- * and no card, and medical membership lives only in `memberships`, which no response exposes
- * except to the member themselves.
+ * Hard rules hold in the data too: no health or diagnosis data anywhere (a care & resources
+ * community is about the care of people, and joining one says nothing about a member), and
+ * children have no account and no card.
  */
 
 /** Stable v4-shaped ids, grouped by hundreds: 1xx users, 2xx teams, 3xx communities, and so on. */
@@ -43,6 +46,11 @@ export interface MockUser {
   /** Recruiters only. */
   companyId?: string;
   title?: string;
+  /** Adults only (never teens or staff), off unless set: the people directory's filters. */
+  openToMentoring?: boolean;
+  openToHiring?: boolean;
+  /** A former Team IMPACT kid, self-declared at sign-up or in Me. */
+  teamImpactAlum?: boolean;
 }
 
 const user = (n: number, firstName: string, lastName: string, role: Role, email: string) => ({
@@ -62,7 +70,7 @@ export const USERS = {
   riley: user(105, 'Riley', 'Park', 'athlete', 'riley.park@tufts.edu'),
   ava: user(106, 'Ava', 'Brooks', 'athlete', 'ava.brooks@tufts.edu'),
   lisa: user(107, 'Lisa', 'Gomez', 'parent', 'lisa.gomez@example.org'),
-  mark: user(108, 'Mark', 'Hall', 'parent', 'mark.hall@example.org'),
+  mark: { ...user(108, 'Mark', 'Hall', 'parent', 'mark.hall@example.org'), openToHiring: true },
   noah: user(109, 'Noah', 'Kim', 'teen', 'noah.kim@example.org'),
   elena: {
     ...user(110, 'Elena', 'Ward', 'recruiter', 'elena.ward@northbeam.com'),
@@ -74,8 +82,18 @@ export const USERS = {
     companyId: id(801),
     title: 'Analyst Recruiter',
   },
-  priya: user(112, 'Priya', 'Shah', 'alumni_athlete', 'priya.shah@example.org'),
-  chris: user(113, 'Chris', 'Doyle', 'alumni_mentor', 'chris.doyle@example.org'),
+  /** Class of 2022: alumni (`isAlumni`), still on the soccer team. Mentoring and hiring. */
+  priya: {
+    ...user(112, 'Priya', 'Shah', 'athlete', 'priya.shah@example.org'),
+    openToMentoring: true,
+    openToHiring: true,
+  },
+  /** A former Team IMPACT kid, back as a mentor: the general `member` account, on no team. */
+  chris: {
+    ...user(113, 'Chris', 'Doyle', 'member', 'chris.doyle@example.org'),
+    openToMentoring: true,
+    teamImpactAlum: true,
+  },
   /** Asked to join the team; not on it yet. */
   kai: user(114, 'Kai', 'Brooks', 'athlete', 'kai.brooks@tufts.edu'),
   /** Just signed up: no team and no request, for walking the join flow. */
@@ -94,8 +112,7 @@ export const SIGN_IN_AS: Record<Role, MockUser> = {
   parent: USERS.lisa,
   teen: USERS.noah,
   recruiter: USERS.elena,
-  alumni_athlete: USERS.priya,
-  alumni_mentor: USERS.chris,
+  member: USERS.chris,
 };
 
 /** Who mock sign-in uses with `newcomer`: on no team yet. */
@@ -103,6 +120,8 @@ export const NEWCOMERS: Partial<Record<Role, MockUser>> = {
   athlete: USERS.leo,
   parent: USERS.rosa,
   teen: USERS.eli,
+  // Members never join a team, so the member account is already a newcomer.
+  member: USERS.chris,
 };
 
 /** Profiles a parent runs. No login, no card; visible only to the team and family (PRD §2). */
@@ -197,7 +216,8 @@ export const TEAM_MEMBERS: {
     joinedAt: at(1),
     addedById: USERS.staff.id,
   },
-  ...[USERS.jordan, USERS.sam, USERS.riley, USERS.ava].map((u) => ({
+  // Priya graduated (class of 2022) and stays on her team as an alum.
+  ...[USERS.jordan, USERS.sam, USERS.riley, USERS.ava, USERS.priya].map((u) => ({
     teamId: soccer.id,
     userId: u.id,
     joinedVia: 'qr_code' as const,
@@ -258,17 +278,14 @@ export type MockCommunity = {
 } & (
   | { kind: 'team'; teamId: string }
   | { kind: 'team_impact' }
-  | ({ kind: 'medical' } & UserMade)
-  | ({ kind: 'interest'; official: boolean } & UserMade)
+  | {
+      /** User-made and open: anyone joins in one tap (open community §5). */
+      kind: 'interest';
+      official: boolean;
+      category: CommunityCategory;
+      createdById: string;
+    }
 );
-
-/** Interest and medical communities: who made them, and whether they're private (PRD v2.3). */
-interface UserMade {
-  createdById: string;
-  private: boolean;
-  /** Waiting on the creator, for private communities. */
-  requests: { userId: string; requestedAt: string }[];
-}
 
 const member = (u: MockUser, recruiterSearchOptIn?: boolean) => ({
   userId: u.id,
@@ -298,10 +315,11 @@ export const COMMUNITIES: MockCommunity[] = [
   },
   {
     id: id(303),
-    kind: 'medical',
+    // Care & resources: an ordinary open interest community (once a private medical one).
+    kind: 'interest',
+    category: 'care_resources',
+    official: false,
     createdById: USERS.lisa.id,
-    private: true,
-    requests: [],
     name: 'Heart warriors families',
     about: 'Families and friends supporting kids through long hospital stays.',
     moderation: 'approved',
@@ -313,8 +331,7 @@ export const COMMUNITIES: MockCommunity[] = [
     kind: 'interest',
     createdById: USERS.jordan.id,
     official: true,
-    private: false,
-    requests: [],
+    category: 'general',
     name: 'First-gen athletes',
     about: 'First-generation college athletes helping each other out.',
     moderation: 'approved',
@@ -332,8 +349,7 @@ export const COMMUNITIES: MockCommunity[] = [
     kind: 'interest',
     createdById: USERS.priya.id,
     official: false,
-    private: false,
-    requests: [],
+    category: 'general',
     name: 'Athletes in Finance',
     about: 'Mock interviews, internships and careers in finance.',
     moderation: 'approved',
@@ -345,8 +361,7 @@ export const COMMUNITIES: MockCommunity[] = [
     kind: 'interest',
     createdById: USERS.chris.id,
     official: false,
-    private: false,
-    requests: [],
+    category: 'general',
     name: 'Crypto riches fast',
     about: 'DM me to double your money.',
     // Reported and held: only staff and its creator see it.
@@ -359,9 +374,7 @@ export const COMMUNITIES: MockCommunity[] = [
     kind: 'interest',
     createdById: USERS.coach.id,
     official: false,
-    // Private: findable by name, but posts and members are for members only.
-    private: true,
-    requests: [{ userId: USERS.sam.id, requestedAt: at(12) }],
+    category: 'general',
     name: 'Team captains',
     about: 'Captains and coaches planning the season.',
     moderation: 'approved',
@@ -496,8 +509,11 @@ export const EVENTS: MockEvent[] = [
   },
 ];
 
+/** Derived when the face is read (`MockWorld.cardFace`), so they never go stale. */
+type DerivedFace = 'team' | 'ownerRole' | 'alumni' | 'teamImpactAlum' | 'company';
+
 export interface MockCard {
-  face: Omit<CardFace, 'team'> & { teamId: string | null };
+  face: Omit<CardFace, DerivedFace> & { teamId: string | null };
   contact: ContactDetails;
   visibility: CardVisibility;
 }
@@ -526,6 +542,9 @@ const card = (
     experience: [],
     skills: [],
     lookingFor: null,
+    story: null,
+    offers: null,
+    hiringFor: null,
     ...fields,
   },
   contact: {
@@ -598,7 +617,6 @@ export const CARDS: MockCard[] = [
     605,
     USERS.priya,
     {
-      teamId: null,
       classYear: 2022,
       major: 'Economics',
       city: 'Boston',
@@ -609,6 +627,31 @@ export const CARDS: MockCard[] = [
       skills: ['Equity research'],
     },
     {},
+  ),
+  // Cards for everyone but staff (open community §3): a member's face is their story and offer.
+  card(
+    606,
+    USERS.chris,
+    {
+      teamId: null,
+      classYear: null,
+      major: null,
+      city: 'Somerville',
+      story: 'Team IMPACT kid from 2009, now back to help the next group.',
+      offers: 'Resume reviews and mock interviews.',
+    },
+    { openToRecruiting: false, recruitersSee: { email: false, phone: false, linkedin: false } },
+  ),
+  card(
+    607,
+    USERS.lisa,
+    {
+      classYear: null,
+      major: null,
+      story: 'Soccer family since 2025, cheering at every home game.',
+      offers: 'Carpools to home games.',
+    },
+    { openToRecruiting: false, recruitersSee: { email: false, phone: false, linkedin: false } },
   ),
 ];
 
@@ -634,7 +677,11 @@ export interface MockList {
   note: string | null;
   /** Null once the owner's account is gone; the list stays with the company. */
   ownerId: string | null;
+  /** What the list screens for: its deck shows only cards matching these (open community §6). */
+  filters: RecruiterSearchFilters;
   entries: { id: string; athleteId: string; addedById: string | null; addedAt: string }[];
+  /** Athletes passed in this list's deck: they don't come up in it again. */
+  passes: { athleteId: string; recruiterId: string | null; createdAt: string }[];
   createdAt: string;
   updatedAt: string;
 }
@@ -647,11 +694,13 @@ export const LISTS: MockList[] = [
     color: '#D0213C',
     note: 'Summer 2027 analyst class',
     ownerId: USERS.elena.id,
+    filters: { major: 'Economics' },
     entries: [
       { id: id(951), athleteId: USERS.jordan.id, addedById: USERS.elena.id, addedAt: at(9) },
       // Riley turned recruiting off after being saved: "no longer available" until it's back on.
       { id: id(952), athleteId: USERS.riley.id, addedById: USERS.elena.id, addedAt: at(6) },
     ],
+    passes: [],
     createdAt: at(5),
     updatedAt: at(9),
   },
@@ -662,9 +711,24 @@ export const LISTS: MockList[] = [
     color: '#1E3F7B',
     note: null,
     ownerId: USERS.tom.id,
+    filters: { sport: 'Soccer' },
     entries: [{ id: id(953), athleteId: USERS.sam.id, addedById: USERS.tom.id, addedAt: at(10) }],
+    passes: [],
     createdAt: at(10),
     updatedAt: at(10),
+  },
+  {
+    id: id(903),
+    companyId: id(801),
+    name: 'Class of 2027',
+    color: '#1E3F7B',
+    note: 'Seniors to screen this fall',
+    ownerId: USERS.elena.id,
+    filters: { classYear: 2027, region: 'northeast' },
+    entries: [],
+    passes: [],
+    createdAt: at(11),
+    updatedAt: at(11),
   },
 ];
 

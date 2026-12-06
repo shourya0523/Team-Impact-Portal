@@ -7,6 +7,7 @@ import {
   ModerationTicket,
   REPORT_REASONS,
   ResolveTicketRequest,
+  SetCommunityCategoryRequest,
   SetCommunityOfficialRequest,
   StaffCommunity,
   Team,
@@ -241,7 +242,7 @@ export const registerStaffRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
     async (request) => {
       const u = await requireRole(request, 'staff');
       const actor = await actorOf(db, u);
-      const all = await loadCommunities(db, u, actor, flags.medicalCommunities);
+      const all = await loadCommunities(db, u, actor);
       return all.map(({ community, recruiterSearchOptInCount }) => ({
         community,
         recruiterSearchOptInCount,
@@ -261,16 +262,10 @@ export const registerStaffRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
     async (request) => {
       const u = await requireRole(request, 'staff');
       const actor = await actorOf(db, u);
-      const found = await staffCommunityOr404(
-        db,
-        u,
-        actor,
-        flags.medicalCommunities,
-        request.params.id,
-      );
+      const found = await staffCommunityOr404(db, u, actor, request.params.id);
       const c = found.community;
       const refused = officialRefusal(
-        { kind: c.kind, private: 'private' in c && c.private, moderation: c.moderation },
+        { kind: c.kind, moderation: c.moderation },
         request.body.official,
       );
       if (refused) throw httpError(400, refused);
@@ -278,7 +273,38 @@ export const registerStaffRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
         .update(communities)
         .set({ official: request.body.official })
         .where(eq(communities.id, c.id));
-      const after = await staffCommunityOr404(db, u, actor, flags.medicalCommunities, c.id);
+      const after = await staffCommunityOr404(db, u, actor, c.id);
+      return {
+        community: after.community,
+        recruiterSearchOptInCount: after.recruiterSearchOptInCount,
+      };
+    },
+  );
+
+  /**
+   * Moves an interest community between categories (general, care & resources). Same shape and
+   * refusals as the official toggle: interest communities only (400), 404 for one staff can't see.
+   */
+  app.put(
+    '/staff/communities/:id/category',
+    {
+      schema: {
+        params: IdParams,
+        body: SetCommunityCategoryRequest,
+        response: { 200: StaffCommunity },
+      },
+    },
+    async (request) => {
+      const u = await requireRole(request, 'staff');
+      const actor = await actorOf(db, u);
+      const found = await staffCommunityOr404(db, u, actor, request.params.id);
+      const c = found.community;
+      if (c.kind !== 'interest') throw httpError(400, 'Only interest communities have a category');
+      await db
+        .update(communities)
+        .set({ category: request.body.category })
+        .where(and(eq(communities.id, c.id), eq(communities.kind, 'interest')));
+      const after = await staffCommunityOr404(db, u, actor, c.id);
       return {
         community: after.community,
         recruiterSearchOptInCount: after.recruiterSearchOptInCount,

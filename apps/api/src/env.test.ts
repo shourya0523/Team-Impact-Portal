@@ -109,9 +109,10 @@ describe('env', () => {
   });
 
   it('turns the flags off from the environment', () => {
-    const env = loadEnv({ MOCK_API: '1', FLAG_MEDICAL_COMMUNITIES: 'false' });
-    expect(env.FLAG_MEDICAL_COMMUNITIES).toBe(false);
-    expect(env.FLAG_IDENTITY_SEARCH).toBe(true);
+    expect(loadEnv({ MOCK_API: '1', FLAG_IDENTITY_SEARCH: 'false' }).FLAG_IDENTITY_SEARCH).toBe(
+      false,
+    );
+    expect(loadEnv({ MOCK_API: '1' }).FLAG_IDENTITY_SEARCH).toBe(true);
   });
 
   it('screens only with an OpenAI key, and keeps the hold threshold at or under the block one', () => {

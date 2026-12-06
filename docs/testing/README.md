@@ -45,9 +45,10 @@ and staff on the portal.
 
 **Automated**
 
-- API (`apps/api/src/mock/mock.test.ts`, `tracking.test.ts`): only published, open-to-recruiting
-  athletes are returned; the community filter is refused with the flag off and for team, medical
-  and private communities; only members who opted in match; every identity search is logged
+- API (`apps/api/src/test/hard-rules.test.ts`, `apps/api/src/mock/tracking.test.ts`): only published, open-to-recruiting
+  athletes are returned; the community filter is refused with the flag off and for team, Team
+  Impact's and unofficial communities (official ones of either category, general or care &
+  resources, work); only members who opted in match; every identity search is logged
   (staff log and `search.identity_filter` event).
 - Policy (`packages/contracts/src/policy.test.ts`): `recruiterVisible`.
 - Portal (`apps/portal/src/pages/recruiter/Search.test.tsx`): the filter offers official interest

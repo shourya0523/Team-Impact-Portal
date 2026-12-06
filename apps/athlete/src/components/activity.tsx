@@ -3,7 +3,6 @@ import { Pressable, View } from 'react-native';
 import type { Community, Post } from '@team-impact/contracts';
 import { layout, radius, spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
-import { KIND_LABEL } from '@/components/format';
 import { Chip } from '@/components/ui';
 import { Icon, Text, makeStyles, useTheme } from '@/ui';
 
@@ -124,7 +123,7 @@ export function CommunityPicker({
       {chosen && (
         <View style={styles.where}>
           <Icon
-            name={chosen.kind === 'team' || isPrivate(chosen) ? 'lock' : 'people'}
+            name={chosen.kind === 'team' ? 'lock' : 'people'}
             size={14}
             color={theme.text.secondary}
           />
@@ -137,14 +136,10 @@ export function CommunityPicker({
   );
 }
 
-const isPrivate = (x: Community) => (x.kind === 'interest' || x.kind === 'medical') && x.private;
-
 /** Who will see what's shared in `x`. */
 export const seenBy = (x: Community) => {
   if (x.kind === 'team') return 'Only your team and its families see this.';
   if (x.kind === 'team_impact') return 'Everyone on Team Impact sees this.';
-  if (isPrivate(x))
-    return `Only members of this private ${KIND_LABEL[x.kind].toLowerCase()} community see this.`;
   return `Members of ${x.name} see this.`;
 };
 

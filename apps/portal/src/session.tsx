@@ -55,10 +55,8 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
   useEffect(() => {
     // A 401 means signed out; any other failure also shows sign-in, with the API's error there.
     api.me().then(setMe, () => setMe(null));
-    // If flags can't load, keep both gated features hidden rather than guessing they're on.
-    api
-      .flags()
-      .then(setFlags, () => setFlags({ identitySearch: false, medicalCommunities: false }));
+    // If flags can't load, keep identity search hidden rather than guessing it's on.
+    api.flags().then(setFlags, () => setFlags({ identitySearch: false }));
   }, []);
 
   // Asked again for each account that signs in. If the API can't say, the portal carries on: it

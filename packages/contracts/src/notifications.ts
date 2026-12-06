@@ -5,11 +5,10 @@ import { type NotificationPrefs, UserSummary } from './users';
 /**
  * In-app notifications (PRD §5, P1). Each kind maps to one switch in `Me.notificationPrefs`, and
  * nothing is generated while that switch is off. Nothing is generated for content until it has
- * passed moderation, and a notification about a community the reader can no longer see (removed,
- * or medical while the medical switch is off) is not listed.
+ * passed moderation, and a notification about a community the reader can no longer see (removed)
+ * is not listed.
  *
- * - `join_approved`: the creator of a private community let you in, or a coach approved your
- *   request to join their team.
+ * - `join_approved`: a coach approved your request to join their team.
  * - `reply`: an approved comment on your post.
  * - `event`: an approved event in a community you belong to.
  * - `announcement`: a Team Impact announcement.

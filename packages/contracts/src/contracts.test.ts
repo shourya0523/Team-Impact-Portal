@@ -25,7 +25,13 @@ import {
   Email,
   ExperienceEntry,
   emailOnDomain,
-  FindAlumniQuery,
+  DeckDecision,
+  isAlumni,
+  PeopleQuery,
+  cardFieldsProblem,
+  classYearProblem,
+  currentClassYearProblem,
+  canOfferMentoringOrHiring,
   hasImpactCard,
   LinkedInUrl,
   MergeCommunityRequest,
@@ -49,7 +55,6 @@ import {
   TRACKED_EVENT_NAMES,
   TRACKED_EVENTS,
   TrackEventRequest,
-  UpdateAlumniProfileRequest,
   UpdateCardVisibilityRequest,
   UpdateListRequest,
   UpdateTeamRequest,
@@ -85,11 +90,19 @@ const issuePaths = (result: { error?: { issues: { path: PropertyKey[] }[] } }) =
   result.error?.issues.map((issue) => issue.path.join('.'));
 
 describe('roles', () => {
-  it('only athletes have an Impact Card', () => {
-    expect(hasImpactCard('athlete')).toBe(true);
-    expect(hasImpactCard('alumni_athlete')).toBe(true);
-    expect(hasImpactCard('parent')).toBe(false);
-    expect(hasImpactCard('recruiter')).toBe(false);
+  it('gives every account but staff an Impact Card', () => {
+    for (const role of ['athlete', 'coach', 'parent', 'teen', 'recruiter', 'member'] as const) {
+      expect(hasImpactCard(role), role).toBe(true);
+    }
+    expect(hasImpactCard('staff')).toBe(false);
+  });
+
+  it('makes an athlete alumni from 1 July of their class year, in UTC', () => {
+    expect(isAlumni(2026, new Date('2026-06-30T23:59:59Z'))).toBe(false);
+    expect(isAlumni(2026, new Date('2026-07-01T00:00:00Z'))).toBe(true);
+    expect(isAlumni(2026, new Date('2026-12-05T12:00:00Z'))).toBe(true);
+    expect(isAlumni(2025, new Date('2026-01-01T00:00:00Z'))).toBe(true);
+    expect(isAlumni(2027, new Date('2026-12-31T23:59:59Z'))).toBe(false);
   });
 
   it('turns 13 on the birthday, not the day before', () => {
@@ -157,11 +170,19 @@ describe('sign-up', () => {
   });
 });
 
-describe('users', () => {
-  it('filters alumni by the mentoring and hiring flags only', () => {
-    expect(accepts(FindAlumniQuery, { flag: 'hiring' })).toBe(true);
-    expect(accepts(FindAlumniQuery, { flag: 'recruiting' })).toBe(false);
-    expect(UpdateAlumniProfileRequest.parse({ employer: null }).employer).toBeNull();
+describe('users and the people directory', () => {
+  it('reads directory switches from the query string', () => {
+    const q = PeopleQuery.parse({ mentoring: 'true', alumni: 'false', sport: 'Soccer' });
+    expect(q).toMatchObject({ mentoring: true, alumni: false, sport: 'Soccer', limit: 20 });
+    expect(accepts(PeopleQuery, { hiring: 'maybe' })).toBe(false);
+  });
+
+  it('lets adults but not teens or staff offer mentoring or hiring', () => {
+    for (const role of ['athlete', 'coach', 'parent', 'member', 'recruiter'] as const) {
+      expect(canOfferMentoringOrHiring(role), role).toBe(true);
+    }
+    expect(canOfferMentoringOrHiring('teen')).toBe(false);
+    expect(canOfferMentoringOrHiring('staff')).toBe(false);
   });
 });
 
@@ -185,9 +206,13 @@ describe('cards', () => {
   const myCard: MyCard = {
     id: ID,
     athleteId: ID,
+    ownerRole: 'athlete',
     season: 2026,
     team: null,
     photoUrl: null,
+    alumni: false,
+    teamImpactAlum: false,
+    company: null,
     firstName: 'Maya',
     lastName: 'Okafor',
     jerseyNumber: '07',
@@ -200,6 +225,9 @@ describe('cards', () => {
     experience: [{ role: 'Analyst intern', organization: 'Northbeam', period: 'Summer 2026' }],
     skills: ['Excel', 'SQL'],
     lookingFor: 'Finance internships',
+    story: null,
+    offers: null,
+    hiringFor: null,
     contact: { email: 'maya@tufts.edu', phone: '(401) 555-0119', linkedinUrl: null },
     visibility: {
       published: true,
@@ -222,6 +250,31 @@ describe('cards', () => {
     const card = CardWithContact.parse({ ...myCard, contact: { email: 'maya@tufts.edu' } });
     expect(card.contact).toEqual({ email: 'maya@tufts.edu' });
     expect(card).not.toHaveProperty('visibility');
+  });
+
+  it('needs a class year and major on athletes’ cards only, any past year included', () => {
+    const now = new Date('2026-12-05T12:00:00Z');
+    expect(cardFieldsProblem('athlete', { classYear: 2028, major: 'Economics' }, now)).toBeNull();
+    expect(cardFieldsProblem('athlete', { classYear: 2019, major: 'Economics' }, now)).toBeNull();
+    expect(cardFieldsProblem('athlete', { classYear: 2033, major: 'Economics' }, now)).toMatch(
+      /2032 or earlier/,
+    );
+    expect(cardFieldsProblem('athlete', { classYear: null, major: 'x' }, now)).toBe(
+      'Add your class year.',
+    );
+    expect(cardFieldsProblem('athlete', { classYear: 2028, major: null }, now)).toBe(
+      'Add your major.',
+    );
+    expect(cardFieldsProblem('member', {}, now)).toBeNull();
+    expect(classYearProblem('coach', 1990, now)).toBeNull();
+    expect(currentClassYearProblem(2019, now)).toMatch(/between 2026 and 2032/);
+    expect(currentClassYearProblem(2030, now)).toBeNull();
+  });
+
+  it('accepts a card with only names, for roles without athlete fields', () => {
+    expect(accepts(CreateCardRequest, { firstName: 'Ana', lastName: 'Ruiz', story: 'Hi' })).toBe(
+      true,
+    );
   });
 
   it('needs a published card before recruiting can be on', () => {
@@ -504,15 +557,21 @@ describe('communities', () => {
     );
   });
 
-  it('creates open communities unless asked to make them private', () => {
+  it('creates general communities unless asked for care & resources, never private ones', () => {
     const create = { kind: 'interest', name: 'Captains', about: 'Team captains only.' };
-    expect(CreateCommunityRequest.parse(create).private).toBe(false);
-    expect(CreateCommunityRequest.parse({ ...create, private: true }).private).toBe(true);
+    expect(CreateCommunityRequest.parse(create).category).toBe('general');
+    expect(CreateCommunityRequest.parse({ ...create, category: 'care_resources' }).category).toBe(
+      'care_resources',
+    );
+    expect(accepts(CreateCommunityRequest, { ...create, category: 'medical' })).toBe(false);
+    expect(CreateCommunityRequest.parse({ ...create, private: true })).not.toHaveProperty(
+      'private',
+    );
   });
 
-  it('lets users create only interest and medical communities', () => {
-    const create = { name: 'Cardiac families', about: 'Families of kids with heart conditions.' };
-    expect(accepts(CreateCommunityRequest, { ...create, kind: 'medical' })).toBe(true);
+  it('lets users create only interest communities', () => {
+    const create = { name: 'Cardiac families', about: 'Families caring for kids’ hearts.' };
+    expect(accepts(CreateCommunityRequest, { ...create, kind: 'medical' })).toBe(false);
     expect(accepts(CreateCommunityRequest, { ...create, kind: 'interest' })).toBe(true);
     expect(accepts(CreateCommunityRequest, { ...create, kind: 'team' })).toBe(false);
     expect(accepts(CreateCommunityRequest, { ...create, kind: 'team_impact' })).toBe(false);
@@ -522,26 +581,26 @@ describe('communities', () => {
     const interest = Community.parse({
       ...base,
       kind: 'interest',
+      category: 'care_resources',
       createdBy: coach,
-      private: false,
-      myJoinRequest: null,
       official: true,
       myMembership: { joinedAt: NOW, recruiterSearchOptIn: true },
     });
     expect(interest).toHaveProperty('official', true);
+    expect(interest).toHaveProperty('category', 'care_resources');
 
-    for (const kind of ['team', 'team_impact', 'medical'] as const) {
+    for (const kind of ['team', 'team_impact'] as const) {
       const other = Community.parse({
         ...base,
         kind,
         teamId: ID,
         createdBy: coach,
-        private: false,
-        myJoinRequest: null,
+        category: 'general',
         official: true,
         myMembership: { joinedAt: NOW, recruiterSearchOptIn: true },
       });
       expect(other, kind).not.toHaveProperty('official');
+      expect(other, kind).not.toHaveProperty('category');
       expect(other.myMembership, kind).not.toHaveProperty('recruiterSearchOptIn');
     }
   });
@@ -550,9 +609,8 @@ describe('communities', () => {
     const interest = {
       ...base,
       kind: 'interest',
+      category: 'general',
       createdBy: coach,
-      private: false,
-      myJoinRequest: null,
       myMembership: null,
     };
     expect(issuePaths(Community.safeParse(interest))).toEqual(['official']);
@@ -562,26 +620,21 @@ describe('communities', () => {
   });
 
   it('follows the PRD §5 table for who creates which kind', () => {
-    for (const role of ['staff', 'coach', 'athlete', 'alumni_athlete', 'alumni_mentor'] as const) {
+    for (const role of ['staff', 'coach', 'athlete', 'member'] as const) {
       expect(canCreateCommunity(role, 'interest'), role).toBe(true);
-      expect(canCreateCommunity(role, 'medical'), role).toBe(true);
     }
-    expect(canCreateCommunity('parent', 'medical')).toBe(true);
-    expect(canCreateCommunity('parent', 'interest')).toBe(false);
-    for (const role of ['teen', 'recruiter'] as const) {
+    for (const role of ['parent', 'teen', 'recruiter'] as const) {
       expect(canCreateCommunity(role, 'interest'), role).toBe(false);
-      expect(canCreateCommunity(role, 'medical'), role).toBe(false);
     }
   });
 
-  it('keeps teens and recruiters out of medical communities, and recruiters out of all', () => {
-    expect(canJoinCommunity('teen', 'medical')).toBe(false);
-    expect(canJoinCommunity('teen', 'interest')).toBe(true);
-    expect(canJoinCommunity('parent', 'medical')).toBe(true);
-    for (const kind of ['team_impact', 'medical', 'interest'] as const) {
-      expect(canJoinCommunity('recruiter', kind), kind).toBe(false);
+  it('opens every interest community to every role; recruiters only read Team Impact', () => {
+    for (const role of ['teen', 'recruiter', 'parent', 'member', 'athlete'] as const) {
+      expect(canJoinCommunity(role, 'interest'), role).toBe(true);
+      expect(canJoinCommunity(role, 'team'), role).toBe(false);
     }
-    expect(canJoinCommunity('staff', 'team')).toBe(false);
+    expect(canJoinCommunity('recruiter', 'team_impact')).toBe(false);
+    expect(canJoinCommunity('teen', 'team_impact')).toBe(true);
   });
 
   it('merges into another community by id', () => {
@@ -601,6 +654,24 @@ describe('lists', () => {
 
   it('lets the owner clear a list’s note', () => {
     expect(UpdateListRequest.parse({ note: null }).note).toBeNull();
+  });
+
+  it('saves the search filters with a list, empty by default', () => {
+    const list = { name: 'Fall interns', color: '#D0213C' };
+    expect(CreateListRequest.parse(list).filters).toEqual({});
+    const filtered = CreateListRequest.parse({
+      ...list,
+      filters: { classYear: 2027, sport: 'Soccer', division: 'I', region: 'west' },
+    });
+    expect(filtered.filters).toMatchObject({ classYear: 2027, sport: 'Soccer' });
+    expect(accepts(CreateListRequest, { ...list, filters: { region: 'mars' } })).toBe(false);
+    expect(UpdateListRequest.parse({ filters: {} }).filters).toEqual({});
+  });
+
+  it('takes a save or a pass for one deck card', () => {
+    expect(accepts(DeckDecision, { decision: 'save' })).toBe(true);
+    expect(accepts(DeckDecision, { decision: 'pass' })).toBe(true);
+    expect(accepts(DeckDecision, { decision: 'maybe' })).toBe(false);
   });
 });
 

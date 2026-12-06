@@ -3,10 +3,12 @@
 The schema TI-14 implements: the TI-4 v2 model (PRD v2, see the TI-4 v2 validation doc) plus PRD
 v2.1 team onboarding (TI-148/TI-149), PRD v2.3 communities (migration `0003_communities`),
 Better Auth's tables (TI-101, migration `0004_better_auth`) and the real API's phase 0 gaps
-(migration `0006_schema_gaps`, see docs/real-api-migration.md). **37 tables.** Source of truth is
+(migration `0006_schema_gaps`, see docs/real-api-migration.md), two-factor sign-in (migration
+`0013_two_factor`) and the open community (migration `0016_open_community`,
+docs/open-community.md). **38 tables.** Source of truth is
 `apps/api/src/db/schema/`; this page explains it. If you change the schema, update the diagrams here.
 
-## How the count gets to 35
+## How the count gets to 38
 
 | Step                                                                                                 | Tables |
 | ---------------------------------------------------------------------------------------------------- | ------ |
@@ -17,7 +19,9 @@ Better Auth's tables (TI-101, migration `0004_better_auth`) and the real API's p
 | + `coach_invites` (PRD v2.1); `schools` renamed `colleges`                                           | 30     |
 | + `community_join_requests`, `notifications` (PRD v2.3); `groups` renamed `communities`              | 32     |
 | + `auth_sessions`, `auth_accounts`, `auth_verifications` (TI-101, Better Auth)                       | 35     |
-| + `moderation_tickets`, `recruiter_notes` (real API phase 0, migration `0006_schema_gaps`)           | **37** |
+| + `moderation_tickets`, `recruiter_notes` (real API phase 0, migration `0006_schema_gaps`)           | 37     |
+| + `auth_two_factors` (migration `0013_two_factor`)                                                   | 38     |
+| − `community_join_requests`, + `shortlist_passes` (open community, `0016_open_community`)            | **38** |
 
 Identity-search auditing is an `events_log` event (`search.identity_filter`), not its own table.
 Event names and properties are defined once, in `packages/contracts/src/analytics.ts`.
@@ -25,7 +29,14 @@ Event names and properties are defined once, in `packages/contracts/src/analytic
 ## Rules the schema enforces
 
 - **No health data, no minor flag.** No column stores a condition, diagnosis, injury or `is_minor`.
-  Minor status is derived from `users.dob`.
+  Minor status is derived from `users.dob`. There is no medical community kind: a care & resources
+  community is an ordinary open `interest` community with `category = care_resources`.
+- **Roles.** `user_type` is athlete, member, recruiter, staff, coach, parent or teen. There is no
+  alumni role: an athlete is an alum from 1 July of their class year (`isAlumni` in contracts).
+  `member` is the general adult account (supporters, volunteers, former Team IMPACT kids).
+- **People directory switches.** `open_to_mentoring` and `open_to_hiring` are never true for teens or
+  staff (`users_open_to_check`); `team_impact_alum` is never true for staff
+  (`users_team_impact_alum_check`).
 - **Children never log in and have no birthdate.** They are rows in `children` (age only), owned
   by a parent user, never rows in `users`.
 - **Consent is history, not a boolean.** `consent_records` is append-only; a flag's current value is
@@ -37,9 +48,10 @@ Event names and properties are defined once, in `packages/contracts/src/analytic
   written approved (no pre-publication review). Everyone else's is screened by OpenAI first: not
   flagged is approved, flagged with lower confidence stays pending for staff, flagged with high
   confidence is blocked and never approved; a failed screen leaves it pending (CLAUDE.md).
-- **Community shape.** Check constraints: a `team` community has a `team_id` and no other kind
-  does; only `interest` and `medical` can be `private`; only an open `interest` community can be
-  `official`. Interest and medical names are unique per kind, ignoring case.
+- **Community shape.** Every community is open: there are no private communities and no join
+  requests. Check constraints: a `team` community has a `team_id` and no other kind does; only an
+  `interest` community can be `official` or have a `category` other than `general`. Interest names
+  are unique ignoring case (across both categories) among communities not removed.
 - **Uploads (TI-111).** A client PUTs to `media.storage_key` through a signed URL that stays valid
   for 5 minutes. On `POST /uploads/:id/complete` the API copies that object server side to a fresh
   `final_key` no signed URL ever pointed at, checks the copy (content type, size, magic bytes) and,
@@ -57,9 +69,8 @@ Event names and properties are defined once, in `packages/contracts/src/analytic
 Rules that live in the access layer, not the schema: child and teen profiles never appear in search,
 recruiter views, card exports or any community outside their team; teens never see athletes'
 contacts; `open_to_recruiting` requires a published card; only official interest communities with
-a member's `recruiter_search_opt_in` can be a recruiter filter, behind the feature flag; medical
-membership is never shown or searchable; teens and recruiters never join medical communities and
-recruiters join none.
+a member's `recruiter_search_opt_in` can be a recruiter filter, behind the feature flag; recruiters
+join no community; teens and recruiters never appear in the people directory.
 
 ## Identity, teams and communities
 
@@ -75,7 +86,6 @@ erDiagram
     USERS ||--o{ CHILDREN : "parents"
     USERS ||--o{ MEMBERSHIPS : "holds"
     COMMUNITIES ||--o{ MEMBERSHIPS : "contains"
-    COMMUNITIES ||--o{ COMMUNITY_JOIN_REQUESTS : "private: creator decides"
     JOIN_CODES ||--o{ MEMBERSHIPS : "resulted in"
     USERS ||--o{ JOIN_REQUESTS : "submits"
     USERS ||--o{ CONSENT_RECORDS : "writes"
@@ -85,16 +95,19 @@ erDiagram
 
     USERS {
         uuid id PK
-        enum user_type "athlete, alumni_athlete, alumni_mentor, recruiter, staff, coach, parent, teen"
+        enum user_type "athlete, member, recruiter, staff, coach, parent, teen"
         text email UK
         date dob "minor status derived from this"
         enum status "active, suspended"
         bool open_to_recruiting
+        bool open_to_mentoring "never teen or staff"
+        bool open_to_hiring "never teen or staff"
+        bool team_impact_alum "badge; never staff"
         enum channel_preference
         timestamptz deleted_at "hidden; erased after 30 days"
         uuid college_id FK
         uuid org_id FK "verified recruiting org"
-        text current_employer "alumni"
+        text current_employer
         text phone
         text linkedin_url
     }
@@ -149,21 +162,14 @@ erDiagram
     }
     COMMUNITIES {
         uuid id PK
-        enum kind "team, team_impact, medical, interest"
+        enum kind "team, team_impact, interest"
+        enum category "general, care_resources (interest only)"
         text name
         text about
         uuid team_id FK "team kind only"
-        bool private "interest or medical, set at creation"
-        bool official "staff-set, open interest only"
+        bool official "staff-set, interest only"
         enum status "pending until moderated"
         uuid created_by FK
-    }
-    COMMUNITY_JOIN_REQUESTS {
-        uuid id PK
-        uuid user_id FK
-        uuid community_id FK
-        enum status "pending, approved, declined"
-        uuid decided_by FK "the creator"
     }
     MEMBERSHIPS {
         uuid id PK
@@ -336,8 +342,10 @@ erDiagram
     ORGS ||--o{ SAVED_SEARCHES : "owns"
     ORGS ||--o{ SHORTLISTS : "shares"
     SHORTLISTS ||--o{ SHORTLIST_ENTRIES : "contains"
+    SHORTLISTS ||--o{ SHORTLIST_PASSES : "deck passes"
     SHORTLIST_ENTRIES ||--o{ SHORTLIST_NOTES : "has"
     USERS ||--o{ SHORTLIST_ENTRIES : "listed as"
+    USERS ||--o{ SHORTLIST_PASSES : "passed"
 
     ORGS {
         uuid id PK
@@ -357,12 +365,17 @@ erDiagram
     SHORTLISTS {
         uuid id PK
         uuid org_id FK
-        bool is_default "swipe target"
+        jsonb filter_json "the list's search filters; its deck"
     }
     SHORTLIST_ENTRIES {
         uuid shortlist_id FK
         uuid athlete_id FK "null = profile withdrawn"
         enum status "active, withdrawn"
+    }
+    SHORTLIST_PASSES {
+        uuid shortlist_id FK "unique with athlete"
+        uuid athlete_id FK "cascade"
+        uuid recruiter_id FK "null once the recruiter is gone"
     }
     SHORTLIST_NOTES {
         uuid shortlist_entry_id FK
@@ -403,6 +416,14 @@ Small calls made while implementing, flagged for review:
 - `cards` gains `ingested_record_id`, and `athlete_id` is nullable, so an alumni card can exist
   before it is claimed.
 - `ingested_records.claim_proof` is `claim_token_hash`: the hash of the single-use claim token.
+- Open community (`0016_open_community`, docs/open-community.md): `alumni_athlete` users became
+  `athlete`, `alumni_mentor` users became `member` with `team_impact_alum`; the nullable
+  `mentoring` / `hiring` columns became `open_to_mentoring` / `open_to_hiring` (kept for adults);
+  medical communities became interest communities in the care & resources category (one whose name
+  clashes with a live interest community is renamed "<name> (2)", "(3)", ...); pending community
+  join requests became memberships and the table and `private` went; `shortlists.is_default` gave
+  way to `filter_json`, and `shortlist_passes` records athletes passed in a list's deck. The down
+  migration is lossy (members come back as `alumni_mentor`; see its header).
 - Enum values TI-4 left open ( membership role/source, org tier, reaction kinds,
   report severity) are first guesses; change them in `schema/enums.ts`.
 

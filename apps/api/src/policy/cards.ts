@@ -2,7 +2,7 @@ import {
   CARD_HEALTH_TEXT_MESSAGE,
   CardFieldsInput,
   canBeOpenToRecruiting,
-  classYearProblem,
+  cardFieldsProblem,
   hasImpactCard,
   type ContactDetails,
   type ContactSharing,
@@ -31,25 +31,30 @@ export const shareContact = (contact: ContactDetails, sharing: ContactSharing): 
 export type PublishableCard = z.infer<typeof CardFieldsInput>;
 
 /**
- * Whether the athlete's card can publish: the live card's fields (or a blank start) with the
- * draft over them must pass the input schema, so a card never publishes health details even from
- * an older draft, and the class year must be one the athlete could save. Returns the fields to
- * publish, or the message to show.
+ * Whether the owner's card can publish: the live card's fields (or a blank start) with the draft
+ * over them must pass the input schema, so a card never publishes health details even from an
+ * older draft, and must suit the owner's role (athletes need a class year they could save and a
+ * major; other roles don't). Returns the fields to publish, or the message to show.
  */
 export const checkPublish = (
   role: Role,
   base: Record<string, unknown>,
   draft: UpdateCardRequest,
 ): { data: PublishableCard } | { error: string } => {
-  if (!hasImpactCard(role)) return { error: 'Only athletes have an Impact Card.' };
+  if (!hasImpactCard(role)) return { error: 'Staff don’t have an Impact Card.' };
   const parsed = CardFieldsInput.safeParse({
     jerseyNumber: null,
     position: null,
+    classYear: null,
+    major: null,
     hometown: null,
     city: null,
     region: null,
     experience: [],
     lookingFor: null,
+    story: null,
+    offers: null,
+    hiringFor: null,
     ...base,
     ...draft,
   });
@@ -62,11 +67,14 @@ export const checkPublish = (
           : `Check ${String(missing?.path[0] ?? 'your card')} before publishing.`,
     };
   }
-  const yearProblem = classYearProblem(role, parsed.data.classYear);
-  return yearProblem ? { error: yearProblem } : { data: parsed.data };
+  const roleProblem = cardFieldsProblem(role, parsed.data);
+  return roleProblem ? { error: roleProblem } : { data: parsed.data };
 };
 
-/** Why `role` can't turn open-to-recruiting on, or null: teens, children and non-athletes never. */
+/**
+ * Why `role` can't turn open-to-recruiting on, or null: athletes only (current or alumni); never
+ * teens, children or any other role, though they have cards too.
+ */
 export const recruitingReason = (role: Role, published: boolean): string | null =>
   !canBeOpenToRecruiting(role)
     ? role === 'teen'
@@ -81,7 +89,7 @@ export interface SettingsChange {
   /** Contact details or either sharing set is being changed. */
   touchesCard: boolean;
   openToRecruiting: boolean | undefined;
-  /** How many "findable through this community" switches are being set. */
+  /** How many "findable through this community" switches are being set (athletes only). */
   searchableCount: number;
   hasCard: boolean;
   published: boolean;
@@ -100,8 +108,11 @@ export const settingsChangeProblem = (
           : 'Only athletes can be open to recruiting',
     };
   }
-  if ((c.touchesCard || c.searchableCount > 0) && !hasImpactCard(c.role)) {
-    return { status: 403, error: 'Only athletes share contacts through an Impact Card' };
+  if (c.touchesCard && !hasImpactCard(c.role)) {
+    return { status: 403, error: 'Staff don’t share contacts through an Impact Card' };
+  }
+  if (c.searchableCount > 0 && !canBeOpenToRecruiting(c.role)) {
+    return { status: 403, error: 'Only athletes can be found by recruiters' };
   }
   if ((c.touchesCard || c.openToRecruiting !== undefined) && !c.hasCard) {
     return { status: 400, error: 'Create your Impact Card first' };

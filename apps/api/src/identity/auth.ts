@@ -18,7 +18,7 @@
 // our Postgres.
 // =============================================================================================
 import { expo } from '@better-auth/expo';
-import { CURRENT_TERMS_VERSION } from '@team-impact/contracts';
+import { canBeTeamImpactAlum, CURRENT_TERMS_VERSION } from '@team-impact/contracts';
 import argon2 from 'argon2';
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
@@ -247,6 +247,11 @@ export const createAuth = (config: AuthConfig) => {
         dob: { type: 'string', required: false, input: false, returned: false },
         status: { type: ['active', 'suspended'], required: false, input: false },
         orgId: { type: 'string', required: false, input: false },
+        // Self-declared at sign-up (contracts `SignupRequest.teamImpactAlum`): the body may carry
+        // it, but Better Auth never writes it directly (with a default, a server-owned field sent
+        // in the body is replaced rather than refused); the create hook reads the answer and sets
+        // it, per `canBeTeamImpactAlum`. Changed later through `PATCH /me`.
+        teamImpactAlum: { type: 'boolean', required: false, input: false, defaultValue: false },
       },
     },
 
@@ -409,8 +414,12 @@ export const createAuth = (config: AuthConfig) => {
             // Recruiters give no birth date (adults by role); everyone else's was checked above.
             const dob = userType === 'recruiter' ? null : (answers.birthDate as string);
             const profile = viaSocial ? namesFrom(user) : {};
+            // Never needs a team (open community §2); the alum badge is the person's own say.
+            const teamImpactAlum = answers.teamImpactAlum === true && canBeTeamImpactAlum(userType);
 
-            if (userType !== 'recruiter') return { data: { ...user, ...profile, userType, dob } };
+            if (userType !== 'recruiter') {
+              return { data: { ...user, ...profile, userType, dob, teamImpactAlum } };
+            }
             // Belt and braces: the request hook already turns recruiters away from social sign-up.
             if (viaSocial) throw refuse('accountType', RECRUITERS_USE_PASSWORD);
 
@@ -422,7 +431,17 @@ export const createAuth = (config: AuthConfig) => {
               );
             }
             // Two-factor sign-in from the start: an emailed code at every sign-in (two-factor.ts).
-            return { data: { ...user, ...profile, userType, dob, orgId, twoFactorEnabled: true } };
+            return {
+              data: {
+                ...user,
+                ...profile,
+                userType,
+                dob,
+                orgId,
+                teamImpactAlum,
+                twoFactorEnabled: true,
+              },
+            };
           },
           /** What a self-sign-up agreed to, kept as consent history (PRD §6). */
           after: async (user, ctx) => {

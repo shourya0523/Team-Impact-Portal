@@ -26,7 +26,6 @@ import {
   colleges,
   comments,
   communities,
-  communityJoinRequests,
   events,
   memberships,
   moderationActions,
@@ -480,7 +479,6 @@ export const loadCommunities = async (
   db: Db,
   viewer: Viewer,
   actor: Actor,
-  medicalEnabled: boolean,
   ids?: readonly string[],
 ): Promise<(StaffCommunity & { id: string; readable: boolean })[]> => {
   if (ids && ids.length === 0) return [];
@@ -492,7 +490,7 @@ export const loadCommunities = async (
   if (rows.length === 0) return [];
   const communityIds = rows.map((c) => c.id);
 
-  const [counts, mine, optIns, requests, makers, nonRecruiters] = await Promise.all([
+  const [counts, mine, optIns, makers, nonRecruiters] = await Promise.all([
     db
       .select({
         communityId: memberships.communityId,
@@ -523,19 +521,6 @@ export const loadCommunities = async (
         ),
       )
       .groupBy(memberships.communityId),
-    db
-      .select({
-        communityId: communityJoinRequests.communityId,
-        requestedAt: communityJoinRequests.requestedAt,
-      })
-      .from(communityJoinRequests)
-      .where(
-        and(
-          eq(communityJoinRequests.userId, viewer.id),
-          eq(communityJoinRequests.status, 'pending'),
-          inArray(communityJoinRequests.communityId, communityIds),
-        ),
-      ),
     summaries(
       db,
       rows.map((c) => c.createdBy),
@@ -550,7 +535,6 @@ export const loadCommunities = async (
   const count = new Map(counts.map((c) => [c.communityId, c.n]));
   const joined = new Map(mine.map((m) => [m.communityId, m]));
   const optInCount = new Map(optIns.map((c) => [c.communityId, c.n]));
-  const requested = new Map(requests.map((r) => [r.communityId, r.requestedAt]));
 
   const out: (StaffCommunity & { id: string; readable: boolean })[] = [];
   for (const c of rows) {
@@ -565,11 +549,9 @@ export const loadCommunities = async (
     const facts: ContractCommunityFacts = {
       kind: c.kind,
       moderation,
-      medicalEnabled,
       isMember,
-      ...(c.kind === 'interest' ? { official: c.official } : {}),
-      ...(c.kind === 'interest' || c.kind === 'medical'
-        ? { private: c.private, ...(c.createdBy ? { createdById: c.createdBy } : {}) }
+      ...(c.kind === 'interest'
+        ? { official: c.official, ...(c.createdBy ? { createdById: c.createdBy } : {}) }
         : {}),
     };
     if (!can(actor, 'community.see', facts)) continue;
@@ -590,12 +572,6 @@ export const loadCommunities = async (
           ? { joinedAt: m.joinedAt.toISOString() }
           : null;
     const maker = c.createdBy ? makers.get(c.createdBy) : undefined;
-    const asked = requested.get(c.id);
-    const userMade = {
-      createdBy: maker!,
-      private: c.private,
-      myJoinRequest: asked ? { requestedAt: asked.toISOString() } : null,
-    };
     let community: Community;
     switch (c.kind) {
       case 'team':
@@ -604,21 +580,15 @@ export const loadCommunities = async (
       case 'team_impact':
         community = { ...base, kind: 'team_impact', myMembership: joinedAt };
         break;
-      case 'medical':
-        // Only the creator is told it's theirs: the creator is always a member (PRD §5).
-        community = {
-          ...base,
-          kind: 'medical',
-          ...userMade,
-          createdBy: c.createdBy === viewer.id ? maker! : null,
-          myMembership: joinedAt,
-        };
-        break;
       case 'interest':
+        // An interest community always names its creator; one whose creator's account is gone
+        // (and not yet handed on, account-deletion.ts) can't be shown in that shape.
+        if (!maker) continue;
         community = {
           ...base,
           kind: 'interest',
-          ...userMade,
+          category: c.category,
+          createdBy: maker,
           official: c.official,
           myMembership: joinedAt && { ...joinedAt, recruiterSearchOptIn: m?.optIn ?? false },
         };
@@ -635,14 +605,8 @@ export const loadCommunities = async (
 };
 
 /** One community as staff see it, or 404 "No such community". */
-export const staffCommunityOr404 = async (
-  db: Db,
-  viewer: Viewer,
-  actor: Actor,
-  medicalEnabled: boolean,
-  id: string,
-) => {
-  const [found] = await loadCommunities(db, viewer, actor, medicalEnabled, [id]);
+export const staffCommunityOr404 = async (db: Db, viewer: Viewer, actor: Actor, id: string) => {
+  const [found] = await loadCommunities(db, viewer, actor, [id]);
   if (!found) throw httpError(404, 'No such community');
   return found;
 };

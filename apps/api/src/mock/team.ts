@@ -439,11 +439,16 @@ export const memberView = (
   const u = world.user(m.userId);
   if (!u) return null;
   const adder = m.addedById ? world.user(m.addedById) : undefined;
+  // An athlete whose card's class year has passed is an alum (open community §2). Spread in, so
+  // this compiles before and after `TeamMember.alumni` lands in the contract.
+  const classYear = world.cards.find((c) => c.face.athleteId === u.id)?.face.classYear ?? null;
+  const status = { alumni: policy.personIsAlumni({ role: u.role, classYear }) };
   return {
     user: summaryOf(u),
     joinedVia: m.joinedVia,
     joinedAt: m.joinedAt,
     addedBy: adder ? summaryOf(adder) : null,
+    ...status,
   };
 };
 

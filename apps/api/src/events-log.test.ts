@@ -341,13 +341,13 @@ describe('pilot completion query', () => {
       addUser(),
       addUser(),
       addUser(),
-      addUser('alumni_athlete'),
+      addUser('athlete'),
     ]);
     const parent = await addUser('parent');
     for (const athlete of [fast!, slow!, unfinished!]) {
       await logAt(athlete, signedUp('athlete'), at(0));
     }
-    await logAt(alumna!, signedUp('alumni_athlete'), at(24));
+    await logAt(alumna!, signedUp('athlete'), at(24));
     await logAt(parent, signedUp('parent'), at(0));
     await logAt(fast!, published(), at(2));
     await logAt(fast!, published(), at(50)); // A re-publish doesn't move the first card.

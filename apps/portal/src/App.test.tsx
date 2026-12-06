@@ -24,12 +24,19 @@ const meFor = (role: Role): Me => ({
   createdAt: '2026-10-01T12:00:00.000Z',
   twoFactorEnabled: role === 'recruiter',
   twoFactorRequired: role === 'recruiter',
+  openToMentoring: false,
+  openToHiring: false,
+  teamImpactAlum: false,
   authenticatorEnabled: false,
 });
 
 const card: CardWithContact = {
   id: ID,
   athleteId: ID,
+  ownerRole: 'athlete',
+  alumni: false,
+  teamImpactAlum: false,
+  company: null,
   season: 2026,
   team: null,
   photoUrl: null,
@@ -45,6 +52,9 @@ const card: CardWithContact = {
   experience: [{ role: 'Treasurer', organization: 'Investment Club', period: '2025 – Now' }],
   skills: [],
   lookingFor: null,
+  story: null,
+  offers: null,
+  hiringFor: null,
   contact: { email: 'jordan.lee@tufts.edu' },
 };
 
@@ -89,8 +99,7 @@ const fakeApi = (
         if (init?.method === 'POST') mustAccept = false;
         return json(200, { current: 'now', accepted: mustAccept ? 'before' : 'now', mustAccept });
       }
-      if (path === '/config/flags')
-        return json(200, { identitySearch: true, medicalCommunities: true, devSignIn: mock });
+      if (path === '/config/flags') return json(200, { identitySearch: true, devSignIn: mock });
       // The real API: Better Auth under /api/auth, with its own error shape.
       if (path.startsWith('/api/auth/')) {
         if (mock) return json(404, { error: { code: 'not_found', message: path } });

@@ -5,7 +5,6 @@ import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { blocks, deviceTokens, notifications, users } from '../db/schema';
 import { USERS, id } from '../mock/fixtures';
 import { notify } from '../notify';
-import { DISCREET_PUSH_TEXT } from '../policy';
 import { type Agent, backendHarness, type BackendApp } from '../test/backends';
 import { DB_TIMEOUT_MS } from '../test/db';
 import { drainPushes, MAX_PUSH_ATTEMPTS, PUSH_TITLE } from './outbox';
@@ -13,9 +12,9 @@ import type { PushMessage, PushSender, PushTicket } from './sender';
 
 const JORDAN_PHONE = 'ExponentPushToken[jordan-phone]';
 const TEAM_IMPACT = id(302);
-const MEDICAL = id(303);
+const CARE = id(303); // care & resources; Jordan is a member
 const POST = id(401);
-const ALL_ON = { identitySearch: true, medicalCommunities: true };
+const ALL_ON = { identitySearch: true };
 const quiet = { warn: () => {}, error: () => {} };
 
 /** Records every message; answers with `answer` (ok by default) or throws when told to. */
@@ -134,7 +133,7 @@ describe('push outbox [real]', { timeout: DB_TIMEOUT_MS }, () => {
     expect(result.skipped).toBeGreaterThan(0);
   });
 
-  it('never names a medical community on the lock screen', async () => {
+  it('names a care & resources community on the lock screen like any other', async () => {
     const { fake, db, drain } = await setUp();
     await notify(db, {
       userId: USERS.jordan.id,
@@ -142,13 +141,12 @@ describe('push outbox [real]', { timeout: DB_TIMEOUT_MS }, () => {
       actorId: USERS.lisa.id,
       text: 'Lisa added Meal train in Heart warriors families',
       target: { kind: 'event', id: id(9999) },
-      communityId: MEDICAL,
+      communityId: CARE,
     });
     await drain();
     const mine = forJordan(fake);
     expect(mine).toHaveLength(1);
-    expect(mine[0]!.body).toBe(DISCREET_PUSH_TEXT);
-    expect(JSON.stringify(mine[0])).not.toContain('Heart');
+    expect(mine[0]!.body).toBe('Lisa added Meal train in Heart warriors families');
   });
 
   it('forgets a phone Expo says is gone', async () => {

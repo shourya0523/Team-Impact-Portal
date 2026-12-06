@@ -15,8 +15,7 @@ const MEMBERS: { role: Role; first: string; last: string; who: string }[] = [
   { role: 'parent', first: 'Lisa', last: 'Gomez', who: 'Parent of Mateo, 9' },
   { role: 'teen', first: 'Noah', last: 'Kim', who: 'Teammate, 14' },
   { role: 'coach', first: 'Dana', last: 'Rivera', who: 'Head coach' },
-  { role: 'alumni_athlete', first: 'Priya', last: 'Shah', who: 'Alumni athlete' },
-  { role: 'alumni_mentor', first: 'Chris', last: 'Doyle', who: 'Alumni mentor' },
+  { role: 'member', first: 'Chris', last: 'Doyle', who: 'Team IMPACT alum · no team' },
   { role: 'recruiter', first: 'Elena', last: 'Ward', who: 'Northbeam Capital' },
   { role: 'staff', first: 'Maya', last: 'Chen', who: 'Team Impact staff' },
 ];

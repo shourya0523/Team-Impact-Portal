@@ -2,6 +2,8 @@
 
 Written 13 Oct 2026 for a fresh Claude Code session. Read `CLAUDE.md` and `apps/athlete/AGENTS.md` first, then the Notion PRD (v2.2) and Stack decisions before any major change.
 
+> **Since then (Dec 2026):** the open community (docs/open-community.md) replaced parts of this: the alumni roles became `athlete` (alumni is a status) and `member`, the `medical` kind became the interest category `care_resources`, private communities, community join requests and `FLAG_MEDICAL_COMMUNITIES` are gone, and `GET /people` and the list deck routes were added. Marked below where it matters; the rest is kept as written.
+
 ## Goal
 
 Both clients run end to end against mocked endpoints, so screen work can start before the real API exists:
@@ -30,8 +32,8 @@ Not merged on purpose:
 
 ## Known gaps to handle first
 
-1. **Communities.** Done in the contracts: `packages/contracts/src/communities.ts` replaces `groups.ts`, with kinds `team`, `team_impact`, `medical`, `interest`, and `official` on interest only. Posts, events, announcements and opportunities now carry a `communityId` / `community` instead of an `audience`, and reports can target a community. `canCreateCommunity` and `canJoinCommunity` encode the PRD §5 table. The database matches since migration `0003_communities`.
-2. **Alumni roles.** Contracts split alumni into `alumni_athlete` and `alumni_mentor` (matches PRD §2, §8). The database matches since `0003_communities`. Mock data follows the contracts.
+1. **Communities.** Done in the contracts: `packages/contracts/src/communities.ts` replaces `groups.ts`, with kinds `team`, `team_impact`, `medical`, `interest`, and `official` on interest only (open community: `medical` is now the interest category `care_resources`). Posts, events, announcements and opportunities now carry a `communityId` / `community` instead of an `audience`, and reports can target a community. `canCreateCommunity` and `canJoinCommunity` encode the PRD §5 table. The database matches since migration `0003_communities`.
+2. **Alumni roles.** Contracts split alumni into `alumni_athlete` and `alumni_mentor` (matches PRD §2, §8). Open community: both are gone; `athlete` (alumni derived from class year) and `member` replace them. The database matches since `0003_communities`. Mock data follows the contracts.
 3. ~~**Token conflict** noted above.~~ Resolved: Signing Day tokens (see CLAUDE.md, Design system).
 
 ## Mock API (done)
@@ -47,7 +49,7 @@ Not merged on purpose:
 | `GET /search/athletes`, `GET /cards/:athleteId`, `GET /lists`, `GET /lists/:id`                                                                                                                    | recruiters (cards: anyone allowed to see them)    |
 | `GET /staff/teams`, `/staff/companies`, `/staff/moderation/tickets`, `POST …/tickets/:id/resolve`, `GET /staff/communities`, `PUT /staff/communities/:id/official`, `GET /staff/identity-searches` | staff                                             |
 
-Flags: `FLAG_IDENTITY_SEARCH` and `FLAG_MEDICAL_COMMUNITIES` (both default on). The dev sign-in route only exists with `MOCK_API=1`.
+Flags: `FLAG_IDENTITY_SEARCH` and `FLAG_MEDICAL_COMMUNITIES` (both default on; the open community removed `FLAG_MEDICAL_COMMUNITIES`). The dev sign-in route only exists with `MOCK_API=1`.
 
 ## Suggested approach
 
@@ -76,6 +78,6 @@ Flags: `FLAG_IDENTITY_SEARCH` and `FLAG_MEDICAL_COMMUNITIES` (both default on). 
 
 ## Product context (PRD v2.2, 13 Oct)
 
-- Communities replace affinity groups and feed scopes. Kinds: team (private), Team Impact, medical (anyone who can join one can create one, private membership, not teens or recruiters), interest (staff can mark official).
+- Communities replace affinity groups and feed scopes. Kinds: team (private), Team Impact, medical (anyone who can join one can create one, private membership, not teens or recruiters), interest (staff can mark official). Open community (Dec 2026): every interest community is open, and medical became the care & resources category.
 - Only official interest communities are recruiter filters, behind one feature flag, with every search logged.
 - Week 4 tickets on the Sprint board: Access layer, Teams and join requests, Staff portal, Uploads, Impact Card editor, Join flow screens, Staff colleges and teams.

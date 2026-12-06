@@ -8,7 +8,7 @@ import type { MockWorld } from '../world';
 import { httpError, type Guards } from './context';
 import { seenCommunity } from './posts';
 
-/** Creating an interest or medical community (open or private), and leaving one. */
+/** Creating an interest community (general or care & resources, always open), and leaving one. */
 export const registerCommunityCreateRoutes = (
   app: ZodApp,
   world: MockWorld,
@@ -19,10 +19,8 @@ export const registerCommunityCreateRoutes = (
     { schema: { body: CreateCommunityRequest, response: { 201: Community } } },
     async (request, reply) => {
       const u = viewer(request);
-      const { kind, name, about } = request.body;
-      const medicalEnabled = world.flags.medicalCommunities;
-      // With the medical switch off the kind doesn't exist anywhere (PRD §11): a 400, not a 403.
-      const refused = createRefusal(actorOf(world, u), kind, medicalEnabled);
+      const { kind, category, name, about } = request.body;
+      const refused = createRefusal(actorOf(world, u), kind);
       if (refused) throw httpError(refused.status, refused.message);
       // Names are unique per kind, ignoring case; held names count, removed ones don't.
       const refuseTaken = () => {
@@ -37,8 +35,11 @@ export const registerCommunityCreateRoutes = (
       const verdict = await screenNew(world, u, { text: `${name}\n${about}` });
       refuseTaken();
       const now = new Date().toISOString();
-      const userMade = {
+      const created: MockCommunity = {
         id: world.newId(),
+        kind: 'interest',
+        category,
+        official: false,
         name,
         about,
         // Name and description are screened like posts; while held, only staff and the
@@ -46,14 +47,8 @@ export const registerCommunityCreateRoutes = (
         moderation: statusOf(verdict),
         createdAt: now,
         createdById: u.id,
-        private: request.body.private,
-        requests: [],
         members: [{ userId: u.id, joinedAt: now, recruiterSearchOptIn: false }],
       };
-      const created: MockCommunity =
-        kind === 'interest'
-          ? { ...userMade, kind: 'interest', official: false }
-          : { ...userMade, kind: 'medical' };
       world.communities.push(created);
       settleScreen(world, { kind: 'community', id: created.id }, `${name}: ${about}`, verdict);
       if (verdict.outcome === 'block') throw httpError(422, BLOCKED_MESSAGE);
@@ -72,7 +67,7 @@ export const registerCommunityCreateRoutes = (
         u.id,
       );
       if (problem) throw httpError(400, problem);
-      if (c.kind !== 'interest' && c.kind !== 'medical') return world.community(c, u);
+      if (c.kind !== 'interest') return world.community(c, u);
       // Dropping the membership drops the recruiter opt-in with it; rejoining starts it off.
       // Leaving ends any "findable through this community" opt-in, so record it going off.
       world.recordConsent(
@@ -82,7 +77,6 @@ export const registerCommunityCreateRoutes = (
         false,
       );
       c.members = c.members.filter((m) => m.userId !== u.id);
-      c.requests = c.requests.filter((r) => r.userId !== u.id);
       return world.community(c, u);
     },
   );

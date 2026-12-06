@@ -38,7 +38,7 @@ const DB_TYPE = {
  * already registered by the app, so it is not repeated here.
  */
 export const registerSafetyRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
-  const { db, flags } = deps;
+  const { db } = deps;
   const { viewer } = deps.guards;
 
   /**
@@ -48,7 +48,7 @@ export const registerSafetyRoutes = (app: ZodApp, deps: RealRouteDeps): void => 
   const reportTarget = async (u: Viewer, target: Target): Promise<{ preview: string } | null> => {
     const actor = await actorOf(db, u);
     const readableCommunity = async (communityId: string) => {
-      const [found] = await loadCommunities(db, u, actor, flags.medicalCommunities, [communityId]);
+      const [found] = await loadCommunities(db, u, actor, [communityId]);
       return found?.readable ? found : undefined;
     };
     const place = (c: NonNullable<Awaited<ReturnType<typeof readableCommunity>>>) =>
@@ -102,7 +102,7 @@ export const registerSafetyRoutes = (app: ZodApp, deps: RealRouteDeps): void => 
           : null;
       }
       case 'community': {
-        const [c] = await loadCommunities(db, u, actor, flags.medicalCommunities, [target.id]);
+        const [c] = await loadCommunities(db, u, actor, [target.id]);
         return c ? { preview: c.community.name } : null;
       }
       case 'comment': {

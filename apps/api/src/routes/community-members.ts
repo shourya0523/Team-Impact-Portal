@@ -42,8 +42,8 @@ export const registerCommunityMemberRoutes = (app: ZodApp, deps: RealRouteDeps):
   );
 
   /**
-   * Lists reach members only. Nobody is told who else is in a medical community; the Team Impact
-   * community is everyone, so only its count shows; recruiters see members of nothing. Children are
+   * Lists reach members only (every interest community lists its members, care & resources ones
+   * included: open community §5); the Team Impact community is everyone, so only its count shows; recruiters see members of nothing. Children are
    * never users, so never listed; a teen's name only appears in their own team's community. Blocks
    * cut both ways.
    */

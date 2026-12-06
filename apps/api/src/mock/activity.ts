@@ -10,7 +10,6 @@ import type {
 import { DEFAULT_PREFS } from '@team-impact/contracts';
 import { ALLOWED, type ScreenInput, type Verdict } from '../moderation';
 import {
-  joinApprovedNotice,
   prefersNotification,
   pushTextFor,
   seesModerated,
@@ -76,7 +75,7 @@ export interface MockPush {
   notificationId: string;
   userId: string;
   token: string;
-  /** The notification's text, or `DISCREET_PUSH_TEXT` for medical and private communities. */
+  /** The notification's text, or `DISCREET_PUSH_TEXT` when the community is unknown. */
   text: string;
   target: MockNotification['target'];
 }
@@ -162,7 +161,7 @@ export { DISCREET_PUSH_TEXT } from '../policy';
 /**
  * Whether `userId` may be told about something in `communityId`, by any channel. The in-app list
  * and push both ask this, so they can't drift apart: a suspended account, or a community the
- * reader can no longer see (removed, left, or medical with the switch off), gets nothing.
+ * reader can no longer see (removed, or a team they left), gets nothing.
  */
 export const canReceive = (world: MockWorld, userId: string, communityId: string) => {
   const u = world.user(userId);
@@ -208,10 +207,7 @@ export const notify = (
   // it's checked once, now.
   if (!push || !canReceive(world, n.userId, n.communityId)) return;
   const c = world.communities.find((x) => x.id === n.communityId);
-  const pushText = pushTextFor(
-    n.text,
-    c ? { kind: c.kind, private: 'private' in c && c.private } : null,
-  );
+  const pushText = pushTextFor(n.text, c ? { kind: c.kind } : null);
   for (const d of world.devices.filter((x) => x.userId === n.userId)) {
     world.pushOutbox.push({
       notificationId: stored.id,
@@ -222,22 +218,6 @@ export const notify = (
     });
   }
 };
-
-/** The creator of a private community let `userId` in. */
-export const notifyJoinApproved = (
-  world: MockWorld,
-  c: MockCommunity,
-  userId: string,
-  approver: MockUser,
-) =>
-  notify(world, {
-    userId,
-    kind: 'join_approved',
-    // A medical community's creator stays unnamed, even to the member they let in (PRD §5).
-    ...joinApprovedNotice(c, approver),
-    target: { kind: 'community', id: c.id },
-    communityId: c.id,
-  });
 
 /** Everyone who belongs to `c` (not recruiters reading it), except `exceptId`. */
 const membersOf = (world: MockWorld, c: MockCommunity, exceptId: string) =>

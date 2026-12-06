@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { ClassYear, Id, PersonName, Timestamp } from './common';
 import { ContactDetails, ContactSharing, SharedContact } from './contacts';
 import { CARD_HEALTH_TEXT_MESSAGE, mentionsCondition } from './health-text';
-import type { Role } from './roles';
+import { Role } from './roles';
 import { TeamSummary } from './teams';
 
 export const REGIONS = ['northeast', 'midwest', 'south', 'west'] as const;
@@ -16,11 +16,23 @@ export const MAX_EXPERIENCE_ENTRIES = 3;
 export const CURRENT_CLASS_YEARS_AHEAD = 6;
 
 /**
- * Why `year` can't be `role`'s class year, or null. Checked wherever a class year reaches the card
- * (saving, a resume reading, confirming it, publishing) and in the app before it's sent.
+ * Why `year` can't be `role`'s class year on a card, or null. Athletes include alumni (a status,
+ * `isAlumni`), so any past year is fine; only years more than six ahead are refused. Checked
+ * wherever a class year reaches the card (saving, a resume reading, confirming it, publishing)
+ * and in the app before it's sent.
  */
 export const classYearProblem = (role: Role, year: number, now = new Date()): string | null => {
   if (role !== 'athlete') return null;
+  const last = now.getFullYear() + CURRENT_CLASS_YEARS_AHEAD;
+  return year > last ? `Class year should be ${last} or earlier.` : null;
+};
+
+/**
+ * Why `year` can't be the class year of an athlete asking to join a team, or null: joining is for
+ * current athletes, so this year through this year + 6 (smoke test B7). Graduates keep the team
+ * they were on.
+ */
+export const currentClassYearProblem = (year: number, now = new Date()): string | null => {
   const first = now.getFullYear();
   const last = first + CURRENT_CLASS_YEARS_AHEAD;
   return year < first || year > last ? `Class year should be between ${first} and ${last}.` : null;
@@ -39,8 +51,11 @@ export const ExperienceEntry = z.strictObject({
 export type ExperienceEntry = z.infer<typeof ExperienceEntry>;
 
 /**
- * What the athlete writes on their Impact Card, which replaces the resume. Only athletes,
- * current or alumni, have one. No health details, addresses or birthdates.
+ * What the owner writes on their Impact Card. Every account but staff has one, and the face
+ * depends on the owner's role: athletes (current and alumni) show sport, class year and division;
+ * coaches their team(s) and coaching history (`experience`); parents and members their story and
+ * what they offer; recruiters their company and what they hire for. Athlete-only fields (class
+ * year, major) are null for other roles. No health details, addresses or birthdates.
  */
 const cardFieldShape = {
   firstName: PersonName,
@@ -51,8 +66,10 @@ const cardFieldShape = {
     .regex(/^\d{1,2}$/, 'Use 0 to 99.')
     .nullable(),
   position: z.string().trim().max(40).nullable(),
-  classYear: ClassYear,
-  major: z.string().trim().min(1, 'Add your major.').max(80),
+  /** Athletes only (required for them, `cardFieldsProblem`); null for other roles. */
+  classYear: ClassYear.nullable(),
+  /** Athletes only (required for them, `cardFieldsProblem`); null for other roles. */
+  major: z.string().trim().min(1, 'Add your major.').max(80).nullable(),
   hometown: z.string().trim().max(80).nullable(),
   city: z.string().trim().max(80).nullable(),
   region: Region.nullable(),
@@ -62,6 +79,12 @@ const cardFieldShape = {
     .max(MAX_EXPERIENCE_ENTRIES, `Up to ${MAX_EXPERIENCE_ENTRIES} experience entries.`),
   skills: z.array(z.string().trim().min(1).max(40)).max(20),
   lookingFor: z.string().trim().max(300).nullable(),
+  /** Parents and members: their story. */
+  story: z.string().trim().max(500).nullable(),
+  /** Parents and members (and anyone mentoring): what they offer the community. */
+  offers: z.string().trim().max(300).nullable(),
+  /** Recruiters: what they hire for. */
+  hiringFor: z.string().trim().max(300).nullable(),
 };
 export const CardFields = z.object(cardFieldShape);
 export type CardFields = z.infer<typeof CardFields>;
@@ -71,28 +94,53 @@ const noCondition = <T extends z.ZodString>(text: T) =>
   text.refine((t) => !mentionsCondition(t), CARD_HEALTH_TEXT_MESSAGE);
 
 /**
- * The card's fields as the athlete sends them (draft, publish, resume confirm, resume reading).
- * The athlete's own words (position, skills, what they're looking for) can't name a condition.
- * Major and experience aren't checked: they name studies and jobs, which can be medical.
+ * The card's fields as the owner sends them (draft, publish, resume confirm, resume reading).
+ * The owner's own words (position, skills, what they're looking for, story, offers, hiring for)
+ * can't name a condition. Major and experience aren't checked: they name studies and jobs, which
+ * can be medical.
  */
 export const CardFieldsInput = z.object({
   ...cardFieldShape,
   position: noCondition(z.string().trim().max(40)).nullable(),
   skills: z.array(noCondition(z.string().trim().min(1).max(40))).max(20),
   lookingFor: noCondition(z.string().trim().max(300)).nullable(),
+  story: noCondition(z.string().trim().max(500)).nullable(),
+  offers: noCondition(z.string().trim().max(300)).nullable(),
+  hiringFor: noCondition(z.string().trim().max(300)).nullable(),
 });
 
+/** Names are always required; everything else depends on the role (`cardFieldsProblem`). */
 export const CreateCardRequest = CardFieldsInput.partial({
   jerseyNumber: true,
   position: true,
+  classYear: true,
+  major: true,
   hometown: true,
   city: true,
   region: true,
   experience: true,
   skills: true,
   lookingFor: true,
+  story: true,
+  offers: true,
+  hiringFor: true,
 });
 export type CreateCardRequest = z.infer<typeof CreateCardRequest>;
+
+/**
+ * Why a card's fields don't suit its owner's role, or null: athletes need a class year (one
+ * `classYearProblem` accepts) and a major; other roles have neither requirement.
+ */
+export const cardFieldsProblem = (
+  role: Role,
+  fields: { classYear?: number | null; major?: string | null },
+  now = new Date(),
+): string | null => {
+  if (role !== 'athlete') return null;
+  if (fields.classYear === undefined || fields.classYear === null) return 'Add your class year.';
+  if (!fields.major) return 'Add your major.';
+  return classYearProblem(role, fields.classYear, now);
+};
 
 /** Longest card photo accepted as text: a square JPEG of a few hundred pixels fits easily. */
 export const MAX_CARD_PHOTO_CHARS = 400_000;
@@ -141,13 +189,22 @@ export type UpdateCardVisibilityRequest = z.infer<typeof UpdateCardVisibilityReq
 /**
  * The card as anyone allowed to see it sees it: no contact details, no settings. Teens get this
  * shape for their team's athletes, so contact details can't reach them even by mistake.
+ * `athleteId` is the card's owner, whatever their role (the name predates cards for everyone).
  */
 export const CardFace = z.object({
   id: Id,
   athleteId: Id,
+  /** Decides which face the card shows. */
+  ownerRole: Role,
   season: z.number().int(),
   team: TeamSummary.nullable(),
   photoUrl: z.url().nullable(),
+  /** Athletes whose class year is over (`isAlumni`): the "Alum" badge. False for other roles. */
+  alumni: z.boolean(),
+  /** A former Team IMPACT kid: the Team IMPACT alum badge. */
+  teamImpactAlum: z.boolean(),
+  /** Recruiters only: the company they hire for. */
+  company: z.object({ id: Id, name: z.string() }).nullable(),
   ...cardFieldShape,
 });
 export type CardFace = z.infer<typeof CardFace>;

@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { MEMBERS_PRIVATE_MEDICAL, type FeatureFlags, type Role } from '@team-impact/contracts';
+import { type FeatureFlags, type Role } from '@team-impact/contracts';
 import type { Area } from '../routes';
 import { describeBackends, type Harness } from '../test/backends';
 import { communityEvents, communityMembers } from './community-members';
@@ -8,12 +8,12 @@ import { MockWorld } from './world';
 
 const TEAM = id(301);
 const TEAM_IMPACT = id(302);
-const MEDICAL = id(303);
+const CARE = id(303); // care & resources interest community: Lisa made it, Jordan is in it
 const FIRST_GEN = id(304); // official interest community; Noah (a teen) is a member
 const FINANCE = id(305); // open interest community, Jordan isn't in it
-const CAPTAINS = id(307); // private interest community: Coach Rivera and Jordan
+const CAPTAINS = id(307); // open interest community: Coach Rivera and Jordan
 
-const FLAGS: FeatureFlags = { identitySearch: true, medicalCommunities: true };
+const FLAGS: FeatureFlags = { identitySearch: true };
 
 const AREAS = ['communities', 'community-members'] as const satisfies readonly Area[];
 
@@ -69,44 +69,31 @@ describeBackends(AREAS, 'community members', (harness) => {
     harness.itMockOnly('never shows a team’s members to anyone outside it', () => {
       const world = new MockWorld(FLAGS);
       const team = world.communities.find((c) => c.id === TEAM)!;
-      expect(communityMembers(world, team, world.user(USERS.priya.id)!)).toMatchObject({
+      expect(communityMembers(world, team, world.user(USERS.chris.id)!)).toMatchObject({
         status: 403,
       });
     });
 
-    it('never lists a medical community’s members, to anyone', async () => {
-      for (const role of ['parent', 'athlete', 'staff', 'coach'] as const) {
+    it('lists a care & resources community’s members to its members, like any other', async () => {
+      const jordan = await signIn('athlete');
+      const res = await jordan.get(`/communities/${CARE}/members`);
+      expect(res.status).toBe(200);
+      expect(memberIds(res.body).sort()).toEqual([USERS.jordan.id, USERS.lisa.id].sort());
+      // Non-members (teens included: they can see it and join) are asked to join first.
+      for (const role of ['coach', 'teen'] as const) {
         const { get } = await signIn(role);
-        const res = await get(`/communities/${MEDICAL}/members`);
-        expect(res.status, role).toBe(403);
-        expect(res.body.error.message, role).toBe(MEMBERS_PRIVATE_MEDICAL);
+        expect((await get(`/communities/${CARE}/members`)).status, role).toBe(403);
       }
-      // Teens can't even learn it exists.
-      const teen = await signIn('teen');
-      expect((await teen.get(`/communities/${MEDICAL}/members`)).status).toBe(404);
     });
 
-    it('never names a medical community’s creator to anyone but the creator', async () => {
-      // Lisa created it; Jordan is a member; Priya and the coach aren't; staff run the platform.
-      for (const role of ['athlete', 'alumni_athlete', 'coach', 'staff'] as const) {
+    it('names a care & resources community’s creator like any other', async () => {
+      for (const role of ['athlete', 'member', 'coach', 'staff', 'teen'] as const) {
         const { get } = await signIn(role);
-        const one = await get(`/communities/${MEDICAL}`);
+        const one = await get(`/communities/${CARE}`);
         expect(one.status, role).toBe(200);
-        expect(one.body.createdBy, role).toBeNull();
-        const listed = (await get('/communities')).body.find(
-          (c: { id: string }) => c.id === MEDICAL,
-        );
-        expect(listed?.createdBy ?? null, role).toBeNull();
-        expect(JSON.stringify(one.body), role).not.toContain(USERS.lisa.id);
+        expect(one.body).toMatchObject({ kind: 'interest', category: 'care_resources' });
+        expect(one.body.createdBy.id, role).toBe(USERS.lisa.id);
       }
-      const lisa = await signIn('parent');
-      expect((await lisa.get(`/communities/${MEDICAL}`)).body.createdBy.id).toBe(USERS.lisa.id);
-    });
-
-    it('hides medical communities entirely when the switch is off', async () => {
-      const { get } = await signIn('parent', { ...FLAGS, medicalCommunities: false });
-      expect((await get(`/communities/${MEDICAL}/members`)).status).toBe(404);
-      expect((await get(`/communities/${MEDICAL}/events`)).status).toBe(404);
     });
 
     it('shows only a count for the Team Impact community', async () => {
@@ -125,7 +112,7 @@ describeBackends(AREAS, 'community members', (harness) => {
       expect((await get(`/communities/${TEAM}/members`)).status).toBe(404);
     });
 
-    it('keeps a private community’s members to its members', async () => {
+    it('keeps an interest community’s members to its members, until they join', async () => {
       const { get } = await signIn('athlete');
       const mine = await get(`/communities/${CAPTAINS}/members`);
       expect(mine.status).toBe(200);
@@ -133,9 +120,12 @@ describeBackends(AREAS, 'community members', (harness) => {
 
       const world = new MockWorld(FLAGS);
       const captains = world.communities.find((c) => c.id === CAPTAINS)!;
-      const asker = world.user(USERS.sam.id)!; // asked to join, not yet approved
-      expect(communityMembers(world, captains, asker)).toMatchObject({ status: 403 });
-      expect(communityEvents(world, captains, asker)).toEqual([]);
+      const sam = world.user(USERS.sam.id)!; // not in it
+      expect(communityMembers(world, captains, sam)).toMatchObject({ status: 403 });
+      expect(communityEvents(world, captains, sam)).toEqual([]);
+      expect(world.join(captains, sam)).toBeNull();
+      const seen = communityMembers(world, captains, sam);
+      expect('members' in seen && memberIds(seen.members)).toContain(USERS.sam.id);
     });
 
     it('shows open communities’ members to members only', async () => {
@@ -187,9 +177,10 @@ describeBackends(AREAS, 'community members', (harness) => {
       expect((await get(`/communities/${FINANCE}/events`)).body).toEqual([]);
     });
 
-    it('never reveals a medical community to teens', async () => {
-      const { get } = await signIn('teen');
-      expect((await get(`/communities/${MEDICAL}/events`)).status).toBe(404);
+    it('shows a teen a care & resources community, with its events once they join', async () => {
+      const teen = await signIn('teen');
+      expect((await teen.get(`/communities/${CARE}/events`)).status).toBe(200);
+      expect((await teen.get(`/communities/${CARE}`)).body.myMembership).toBeNull();
     });
   });
 });

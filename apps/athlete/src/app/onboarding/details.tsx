@@ -8,7 +8,7 @@ export default function Details() {
   const next: PlaceholderLink =
     role === 'coach'
       ? { label: 'Join as coach', href: '/team', replace: true } // A-12 → coach team
-      : role === 'alumni_athlete' || role === 'alumni_mentor'
+      : role === 'member'
         ? { label: 'Finish', href: '/home', replace: true } // A-47 → home
         : role === 'recruiter'
           ? { label: 'Verify company', href: '/review', replace: true } // recruiter → quick review

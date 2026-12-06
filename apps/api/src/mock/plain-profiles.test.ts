@@ -115,32 +115,36 @@ describeBackends(['profiles'], 'plain profiles: recruiters sit under their compa
   });
 });
 
-describeBackends(
-  ['profiles'],
-  'plain profiles: only athletes and alumni athletes show an Impact Card',
-  (h) => {
-    it('every other profile is plain, even to staff, who may see every card', async () => {
-      const { as } = await world(h);
-      const staff = await as('staff');
-      for (const [who, hasCard] of [
-        [USERS.jordan, true], // athlete
-        [USERS.priya, true], // alumni athlete
-        [USERS.coach, false],
-        [USERS.lisa, false], // parent
-        [USERS.elena, false], // recruiter
-        [USERS.chris, false], // alumni mentor
-        [USERS.staff, false],
-      ] as const) {
-        const res = await staff.get(`/profiles/${who.id}`);
-        expect(res.status, who.firstName).toBe(200);
-        expect(res.body.kind, who.firstName).toBe('person');
-        expect(res.body.card != null, who.firstName).toBe(hasCard);
-      }
-      // A teen's profile is plain by its very shape: it has no card at all. (Only the teen's team
-      // opens it, so their coach looks.)
-      const noah = await (await as('coach')).get(`/profiles/${USERS.noah.id}`);
-      expect(noah.body.kind).toBe('teen');
-      expect(noah.body).not.toHaveProperty('card');
-    });
-  },
-);
+describeBackends(['profiles'], 'profiles: every account but staff can show an Impact Card', (h) => {
+  it('shows each published card on its owner’s profile, with the owner’s badges', async () => {
+    const { as } = await world(h);
+    const staff = await as('staff');
+    for (const [who, hasCard] of [
+      [USERS.jordan, true], // athlete
+      [USERS.priya, true], // athlete, alumni (class of 2022)
+      [USERS.lisa, true], // parent with a published card
+      [USERS.chris, true], // member with a published card
+      [USERS.coach, false], // could have one, hasn't made it
+      [USERS.elena, false], // recruiter, no card yet
+      [USERS.staff, false], // staff never have one
+    ] as const) {
+      const res = await staff.get(`/profiles/${who.id}`);
+      expect(res.status, who.firstName).toBe(200);
+      expect(res.body.kind, who.firstName).toBe('person');
+      expect(res.body.card != null, who.firstName).toBe(hasCard);
+      if (hasCard) expect(res.body.card.ownerRole, who.firstName).toBe(who.role);
+    }
+    const priya = (await staff.get(`/profiles/${USERS.priya.id}`)).body;
+    expect(priya).toMatchObject({ alumni: true, openToMentoring: true, openToHiring: true });
+    expect(priya.card).toMatchObject({ alumni: true, ownerRole: 'athlete' });
+    const chris = (await staff.get(`/profiles/${USERS.chris.id}`)).body;
+    expect(chris).toMatchObject({ alumni: false, teamImpactAlum: true });
+    expect(chris.card).toMatchObject({ teamImpactAlum: true, story: expect.any(String) });
+    expect((await staff.get(`/profiles/${USERS.jordan.id}`)).body.alumni).toBe(false);
+    // A teen's profile is plain by its very shape: it has no card at all. (Only the teen's team
+    // opens it, so their coach looks.)
+    const noah = await (await as('coach')).get(`/profiles/${USERS.noah.id}`);
+    expect(noah.body.kind).toBe('teen');
+    expect(noah.body).not.toHaveProperty('card');
+  });
+});

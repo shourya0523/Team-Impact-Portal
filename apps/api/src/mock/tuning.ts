@@ -24,7 +24,7 @@ export const TUNING_NOW = '2026-10-20T12:00:00.000Z';
 export const TUNING = {
   /** First Gen, 5 days old, 80 rallies: does a popular old post stay on top too long? */
   VIRAL: id(70001),
-  /** Captains (private), 2 hours old, no rallies: does a quiet community's new post surface? */
+  /** Captains, 2 hours old, no rallies: does a quiet community's new post surface? */
   QUIET: id(70002),
   /** Six soccer posts within 3 hours, two days ago: does one burst crowd out the rest? */
   GAME_DAY: [70010, 70011, 70012, 70013, 70014, 70015].map(id),
@@ -38,7 +38,7 @@ export const TEAM_LULL_DAYS = 4;
 const community = (n: number) => COMMUNITIES.find((c) => c.id === id(n))!;
 const SOCCER = community(301);
 const TEAM_IMPACT = community(302);
-const MEDICAL = community(303);
+const CARE = community(303);
 const FIRST_GEN = community(304);
 const FINANCE = community(305);
 const CAPTAINS = community(307);
@@ -91,7 +91,7 @@ const PLAN: { c: MockCommunity; authors: MockUser[]; count: number; text: string
     text: ['Captains agenda', 'Lineup ideas', 'Team dinner plan', 'Leadership reading'],
   },
   {
-    c: MEDICAL,
+    c: CARE,
     authors: [USERS.jordan],
     count: 6,
     text: ['Hospital visit', 'Fundraiser update', 'Thinking of you all', 'Meal train signup'],
@@ -107,7 +107,7 @@ const seeded = (seed: number) => () => {
 };
 
 export const tuningWorld = (now = TUNING_NOW, seed = 20261020): MockWorld => {
-  const w = new MockWorld({ identitySearch: true, medicalCommunities: true });
+  const w = new MockWorld({ identitySearch: true });
   const random = seeded(seed);
   const pick = <T>(items: T[]) => items[Math.floor(random() * items.length)]!;
   const hoursAgo = (hours: number) =>

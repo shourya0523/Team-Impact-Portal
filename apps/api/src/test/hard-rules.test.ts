@@ -6,17 +6,25 @@ import { buildApp } from '../app';
 import { id, USERS } from '../mock/fixtures';
 import { type Agent, describeBackends } from './backends';
 
-const MEDICAL = id(303);
+const CARE = id(303); // care & resources interest community (once medical); Jordan and Lisa
 const FIRST_GEN = id(304); // official interest community
 const FINANCE = id(305); // interest, not official
 const TEAM = id(301);
-const CAPTAINS = id(307); // private interest community
+const CAPTAINS = id(307); // open interest community (once private)
 
 const ids = (items: { id: string }[]) => items.map((i) => i.id);
 
 describeBackends('session', 'session', (h) => {
   it('signs every role in as its fixture user', async () => {
-    for (const role of ['staff', 'coach', 'athlete', 'parent', 'teen', 'recruiter'] as const) {
+    for (const role of [
+      'staff',
+      'coach',
+      'athlete',
+      'parent',
+      'teen',
+      'recruiter',
+      'member',
+    ] as const) {
       const me = await (await h.signInAs(role)).get('/me');
       expect(me.status, role).toBe(200);
       expect(me.body.role, role).toBe(role);
@@ -42,7 +50,7 @@ describe('mock API switch', () => {
   });
 
   it('tells the clients to show dev sign-in only on the mock API, whatever the flags say', async () => {
-    const flags = { identitySearch: true, medicalCommunities: true, devSignIn: true };
+    const flags = { identitySearch: true, devSignIn: true };
     for (const mock of [true, false]) {
       const app = await buildApp({ sessionSecret: 'x'.repeat(32), corsOrigins: [], mock, flags });
       try {
@@ -95,18 +103,19 @@ describeBackends('recruiter', 'recruiter search', (h) => {
     });
   });
 
-  it('never filters by a medical, team or unofficial community', async () => {
+  it('never filters by a team or unofficial community, care & resources or not', async () => {
     const recruiter = await h.signInAs('recruiter');
-    for (const communityId of [MEDICAL, TEAM, FINANCE]) {
+    for (const communityId of [CARE, TEAM, FINANCE]) {
       expect((await recruiter.get(`/search/athletes?communityId=${communityId}`)).status).toBe(400);
     }
   });
 
   it('turns the community filter off with the flag, and nothing else', async () => {
-    const flags = { identitySearch: false, medicalCommunities: true };
+    const flags = { identitySearch: false };
     const recruiter = await h.signInAs('recruiter', { flags });
     expect((await recruiter.get(`/search/athletes?communityId=${FIRST_GEN}`)).status).toBe(400);
-    expect((await recruiter.get('/search/athletes?sport=soccer')).body.items).toHaveLength(2);
+    // Jordan, Sam and Priya (an alum, still on the soccer team).
+    expect((await recruiter.get('/search/athletes?sport=soccer')).body.items).toHaveLength(3);
   });
 
   it('is for recruiters only', async () => {
@@ -141,93 +150,83 @@ describeBackends('recruiter', 'cards and contacts', (h) => {
 });
 
 describeBackends('communities', 'communities', (h) => {
-  it('lets teens and recruiters never see a medical community', async () => {
-    for (const role of ['teen', 'recruiter'] as const) {
+  it('shows everyone, teens and recruiters included, a care & resources community', async () => {
+    for (const role of ['teen', 'recruiter', 'coach'] as const) {
       const u = await h.signInAs(role);
-      expect(ids((await u.get('/communities')).body), role).not.toContain(MEDICAL);
-      expect((await u.get(`/communities/${MEDICAL}`)).status, role).toBe(404);
-      expect((await u.get('/feed')).text, role).not.toContain(MEDICAL);
+      expect(ids((await u.get('/communities')).body), role).toContain(CARE);
+      const care = await u.get(`/communities/${CARE}`);
+      expect(care.status, role).toBe(200);
+      expect(care.body).toMatchObject({ kind: 'interest', category: 'care_resources' });
     }
   });
 
-  h.itNeeds(['session', 'recruiter'])(
-    'never puts medical membership on a profile, card or search result',
-    async () => {
-      // Jordan is a member.
-      const athlete = await h.signInAs('athlete');
-      expect((await athlete.get('/me')).text).not.toContain(MEDICAL);
-      const recruiter = await h.signInAs('recruiter');
-      expect((await recruiter.get(`/cards/${USERS.jordan.id}`)).text).not.toContain(MEDICAL);
-      expect((await recruiter.get('/search/athletes')).text).not.toContain(MEDICAL);
-    },
-  );
-
-  h.itNeeds(['staff'])('hides the medical kind everywhere with one switch', async () => {
-    const flags = { identitySearch: true, medicalCommunities: false };
-    const parent = await h.signInAs('parent', { flags });
-    const kinds = (await parent.get('/communities')).body.map((c: { kind: string }) => c.kind);
-    expect(kinds).not.toContain('medical');
-    expect((await parent.get('/feed')).text).not.toContain(MEDICAL);
-    // Lisa made it, but while the switch is off there's nothing to join.
-    expect((await parent.post(`/communities/${MEDICAL}/join`, {})).status).toBe(404);
-    // Staff, who see every other community, don't see it either.
-    const staff = await h.signInAs('staff', { flags });
-    const listed = (await staff.get('/staff/communities')).body.map(
-      (r: { community: { kind: string } }) => r.community.kind,
-    );
-    expect(listed).not.toContain('medical');
+  it('lets anyone join a care & resources community in one tap, teens and recruiters too', async () => {
+    for (const role of ['teen', 'recruiter'] as const) {
+      const u = await h.signInAs(role);
+      const joined = await u.post(`/communities/${CARE}/join`, {});
+      expect(joined.status, role).toBe(200);
+      expect(joined.body.myMembership, role).not.toBeNull();
+      expect(joined.body).not.toHaveProperty('myJoinRequest');
+      expect(joined.body).not.toHaveProperty('private');
+    }
   });
 
-  it('shows recruiters only Team Impact and official interest communities', async () => {
+  h.itNeeds(['community-members'])('lists the members of every interest community', async () => {
+    // Lists are for members; every interest community has them, care & resources included.
+    const jordan = await h.signInAs('athlete');
+    for (const c of [CARE, CAPTAINS]) {
+      const res = await jordan.get(`/communities/${c}/members`);
+      expect(res.status).toBe(200);
+      expect(res.body.map((m: { user: { id: string } }) => m.user.id)).toContain(USERS.jordan.id);
+    }
+  });
+
+  it('shows recruiters every visible interest community, but never a team’s', async () => {
     const recruiter = await h.signInAs('recruiter');
-    expect(ids((await recruiter.get('/communities')).body).sort()).toEqual(
-      [id(302), FIRST_GEN].sort(),
-    );
+    const listed = ids((await recruiter.get('/communities')).body);
+    expect(listed).toEqual(expect.arrayContaining([id(302), FIRST_GEN, FINANCE, CARE, CAPTAINS]));
+    expect(listed).not.toContain(TEAM);
+  });
+
+  it('never lets a recruiter post, comment or rally, even in a community they joined', async () => {
+    const recruiter = await h.signInAs('recruiter');
+    expect((await recruiter.post(`/communities/${FIRST_GEN}/join`, {})).status).toBe(200);
+    expect(
+      (await recruiter.post(`/communities/${FIRST_GEN}/posts`, { text: 'Hiring!' })).status,
+    ).toBe(403);
+    expect((await recruiter.post(`/posts/${id(403)}/comments`, { text: 'Hi' })).status).toBe(403);
+    expect((await recruiter.post(`/posts/${id(403)}/rally`, {})).status).toBe(403);
   });
 
   it('keeps the team community to its members and families', async () => {
-    const alum = await h.signInAs('alumni_mentor');
-    expect(ids((await alum.get('/communities')).body)).not.toContain(TEAM);
+    const member = await h.signInAs('member');
+    expect(ids((await member.get('/communities')).body)).not.toContain(TEAM);
     const parent = await h.signInAs('parent');
     expect(ids((await parent.get('/communities')).body)).toContain(TEAM);
   });
 
-  it('shows members their medical community’s posts in the home feed (PRD v2.3)', async () => {
-    // Lisa started the medical community and posted in it.
+  it('shows members their care & resources community’s posts in the home feed', async () => {
+    // Lisa started the community and posted in it.
     const member = await h.signInAs('parent');
     expect((await member.get('/feed')).text).toContain('sent meals');
-    // The coach can see the community exists, but isn't a member.
+    // The coach isn't a member, so it isn't in their home feed.
     const coach = await h.signInAs('coach');
     expect((await coach.get('/feed')).text).not.toContain('sent meals');
   });
 
-  it('keeps a private community’s posts to members, and makes joining a request', async () => {
+  it('lets anyone find an interest community and join it in one tap to read it', async () => {
     const outsider = await h.signInAs('teen');
-    // Findable by name...
     expect(ids((await outsider.get('/communities')).body)).toContain(CAPTAINS);
-    // ...but nothing inside it.
     expect((await outsider.get(`/communities/${CAPTAINS}/posts`)).body.items).toEqual([]);
-    expect((await outsider.get('/feed')).text).not.toContain('leadership meeting');
-    const asked = await outsider.post(`/communities/${CAPTAINS}/join`, {});
-    expect(asked.status).toBe(200);
-    expect(asked.body.myMembership).toBeNull();
-    expect(asked.body.myJoinRequest).not.toBeNull();
-
-    const member = await h.signInAs('athlete');
-    expect((await member.get('/feed')).text).toContain('leadership meeting');
+    const joined = await outsider.post(`/communities/${CAPTAINS}/join`, {});
+    expect(joined.status).toBe(200);
+    expect(joined.body.myMembership).not.toBeNull();
+    expect((await outsider.get('/feed')).text).toContain('leadership meeting');
   });
 
-  it('lets only the creator approve requests to a private community', async () => {
-    const athlete = await h.signInAs('athlete');
-    expect((await athlete.get(`/communities/${CAPTAINS}/requests`)).status).toBe(403);
+  it('has no join requests for communities', async () => {
     const coach = await h.signInAs('coach');
-    const waiting = await coach.get(`/communities/${CAPTAINS}/requests`);
-    expect(waiting.body.map((r: { user: { id: string } }) => r.user.id)).toEqual([USERS.sam.id]);
-    const left = await coach.post(`/communities/${CAPTAINS}/requests/${USERS.sam.id}`, {
-      decision: 'approve',
-    });
-    expect(left.body).toEqual([]);
-    expect((await coach.get(`/communities/${CAPTAINS}`)).body.memberCount).toBe(3);
+    expect((await coach.get(`/communities/${CAPTAINS}/requests`)).status).toBe(404);
   });
 
   it('puts the team first and shows only approved posts', async () => {
@@ -243,13 +242,12 @@ describeBackends('communities', 'communities', (h) => {
     // Team Impact's 402 is a day older and weighted 1, but its 48 rallies lift it above the
     // other communities' 3-rally posts (weight 1.5), which then follow newest first.
     const expected: Record<string, number[]> = {
-      athlete: [406, 401, 402, 408, 403, 404, 405], // medical ranks like any other community
+      athlete: [406, 401, 402, 408, 403, 404, 405], // care & resources ranks like any other
       parent: [406, 401, 402, 404],
       teen: [406, 401, 402, 403, 405],
       coach: [406, 401, 402, 408, 403, 405],
-      recruiter: [402, 403, 405], // Team Impact and official First Gen only
-      alumni_athlete: [402, 403, 405],
-      alumni_mentor: [402, 407], // their own held post shows, but has no rallies yet
+      recruiter: [402, 403, 405], // Team Impact and official First Gen
+      member: [402, 407], // their own held post shows, but has no rallies yet
       staff: [402],
     };
     for (const [role, posts] of Object.entries(expected)) {
@@ -265,21 +263,23 @@ describeBackends('communities', 'communities', (h) => {
     );
   });
 
-  it('shows a medical community’s posts in its own feed, to members only', async () => {
+  it('shows a care & resources community’s posts in its own feed, like any other', async () => {
     const member = await h.signInAs('parent');
-    expect((await member.get(`/communities/${MEDICAL}/posts`)).text).toContain('sent meals');
-    const coach = await h.signInAs('coach'); // can see it exists, isn't a member
-    expect((await coach.get(`/communities/${MEDICAL}/posts`)).body.items).toEqual([]);
+    expect((await member.get(`/communities/${CARE}/posts`)).text).toContain('sent meals');
+    const coach = await h.signInAs('coach'); // not a member yet
+    expect((await coach.get(`/communities/${CARE}/posts`)).body.items).toEqual([]);
+    expect((await coach.post(`/communities/${CARE}/join`, {})).status).toBe(200);
+    expect((await coach.get(`/communities/${CARE}/posts`)).text).toContain('sent meals');
   });
 
-  it('lets people join interest communities, but never teens into medical ones', async () => {
+  it('lets people join interest communities, but never a team they aren’t on', async () => {
     const coach = await h.signInAs('coach');
     const joined = await coach.post(`/communities/${FINANCE}/join`, {});
     expect(joined.status).toBe(200);
     expect(joined.body.myMembership).toMatchObject({ recruiterSearchOptIn: false });
     expect((await coach.post(`/communities/${TEAM}/join`, {})).status).toBe(403);
-    const teen = await h.signInAs('teen');
-    expect((await teen.post(`/communities/${MEDICAL}/join`, {})).status).toBe(404);
+    const member = await h.signInAs('member');
+    expect((await member.post(`/communities/${TEAM}/join`, {})).status).not.toBe(200);
   });
 
   h.itNeeds(['recruiter'])(
@@ -309,14 +309,14 @@ describeBackends('communities', 'communities', (h) => {
       const ok = await staff.put(`/staff/communities/${FINANCE}/official`, { official: true });
       expect(ok.status).toBe(200);
       expect(ok.body.community.official).toBe(true);
-      const privateOne = await staff.put(`/staff/communities/${CAPTAINS}/official`, {
-        official: true,
-      });
-      expect(privateOne.status).toBe(400);
+      // Care & resources is a category like any other: it can be official too.
+      const care = await staff.put(`/staff/communities/${CARE}/official`, { official: true });
+      expect(care.status).toBe(200);
+      expect(care.body.community).toMatchObject({ category: 'care_resources', official: true });
       // Held for review: can't become a recruiter filter yet.
       const held = await staff.put(`/staff/communities/${id(306)}/official`, { official: true });
       expect(held.status).toBe(400);
-      for (const target of [MEDICAL, TEAM]) {
+      for (const target of [TEAM, id(302)]) {
         const res = await staff.put(`/staff/communities/${target}/official`, { official: true });
         expect(res.status).toBe(400);
       }
@@ -386,7 +386,7 @@ describeBackends('communities', 'feed pages', (h) => {
 
   it('answers 404, not 400, when the reader can’t see the community at all', async () => {
     const teen = await h.signInAs('teen');
-    expect((await teen.get(`/communities/${MEDICAL}/posts?cursor=nope`)).status).toBe(404);
+    expect((await teen.get(`/communities/${id(306)}/posts?cursor=nope`)).status).toBe(404);
     const recruiter = await h.signInAs('recruiter');
     expect((await recruiter.get(`/communities/${TEAM}/posts?cursor=nope`)).status).toBe(404);
   });
@@ -440,15 +440,20 @@ describeBackends(['profiles', 'cards'], 'profiles and cards', (h) => {
       expect(res.status, role).toBe(200);
       expect(res.body.kind).toBe('child');
     }
-    for (const role of ['recruiter', 'staff', 'alumni_mentor', 'alumni_athlete'] as const) {
+    for (const role of ['recruiter', 'staff', 'member'] as const) {
       const res = await (await h.signInAs(role)).get(`/profiles/${MATEO}`);
       expect(res.status, role).toBe(404);
       expect(res.text).not.toContain('Mateo');
     }
+    // A parent's card is their own (open community §3): nothing on it is the child's.
     const lisa = await h.signInAs('parent');
-    expect((await lisa.put('/cards/me', { major: 'Kindergarten' })).status).toBe(403);
-    expect((await lisa.post('/cards/me/publish')).status).toBe(403);
-    expect((await lisa.post('/cards/me/export')).status).toBe(403);
+    const card = await lisa.get('/cards/me');
+    expect(card.status).toBe(200);
+    expect(card.text).not.toContain('Mateo');
+    // Staff hold no card at all.
+    const staff = await h.signInAs('staff');
+    expect((await staff.get('/cards/me')).status).toBe(403);
+    expect((await staff.post('/cards/me/export')).status).toBe(403);
   });
 
   it('never shows teens an athlete’s contact details, and shows teens only to their team', async () => {
@@ -463,7 +468,7 @@ describeBackends(['profiles', 'cards'], 'profiles and cards', (h) => {
     const teen = await jordan.get(`/profiles/${USERS.noah.id}`);
     expect(teen.status).toBe(200);
     expect(teen.body).not.toHaveProperty('contact');
-    for (const who of ['recruiter', 'alumni_mentor'] as const) {
+    for (const who of ['recruiter', 'member'] as const) {
       expect((await (await noah.app.signInAs(who)).get(`/profiles/${USERS.noah.id}`)).status).toBe(
         404,
       );
@@ -471,15 +476,18 @@ describeBackends(['profiles', 'cards'], 'profiles and cards', (h) => {
     expect((await noah.put('/me/settings', { openToRecruiting: true })).status).toBe(403);
   });
 
-  it('never puts a medical community on any profile, for any viewer', async () => {
-    for (const role of ['athlete', 'parent', 'coach', 'staff', 'teen', 'recruiter'] as const) {
-      const viewer = await h.signInAs(role);
-      for (const target of [USERS.jordan, USERS.lisa]) {
-        const res = await viewer.get(`/profiles/${target.id}`);
-        expect([200, 404], `${role} → ${target.firstName}`).toContain(res.status);
-        expect(res.text).not.toContain(MEDICAL);
-        expect(res.text).not.toContain('Heart warriors');
-      }
+  it('shows a teen’s card to their own team only, and never exports it', async () => {
+    const noah = await h.signInAs('teen');
+    expect((await noah.put('/cards/me', { lookingFor: 'Game-day buddies' })).status).toBe(200);
+    expect((await noah.post('/cards/me/publish')).status).toBe(200);
+    expect((await noah.post('/cards/me/export')).status).toBe(403);
+    // Sam is on Noah's team; Chris (a member) and Elena (a recruiter) aren't.
+    const sam = await noah.app.signInAs(USERS.sam);
+    expect((await sam.get(`/cards/${USERS.noah.id}`)).status).toBe(200);
+    for (const who of ['recruiter', 'member'] as const) {
+      const viewer = await noah.app.signInAs(who);
+      expect((await viewer.get(`/cards/${USERS.noah.id}`)).status, who).toBe(404);
+      expect((await viewer.get(`/profiles/${USERS.noah.id}`)).text, who).not.toContain('Game-day');
     }
   });
 

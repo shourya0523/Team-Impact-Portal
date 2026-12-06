@@ -1,5 +1,7 @@
 import {
   AcceptTermsRequest,
+  canBeTeamImpactAlum,
+  canOfferMentoringOrHiring,
   CONSENT_FLAGS,
   CURRENT_TERMS_VERSION,
   DevSignInRequest,
@@ -29,7 +31,7 @@ export const registerSessionRoutes = (app: ZodApp, world: MockWorld, { viewer }:
     async (request, reply) => {
       const { role, newcomer } = request.body;
       const u = newcomer ? NEWCOMERS[role] : SIGN_IN_AS[role];
-      if (!u) throw httpError(400, 'Only athletes, parents and teens can join as newcomers');
+      if (!u) throw httpError(400, 'Only athletes, parents, teens and members can be newcomers');
       reply.setCookie(SESSION_COOKIE, u.id, {
         signed: true,
         httpOnly: true,
@@ -89,8 +91,9 @@ export const registerSessionRoutes = (app: ZodApp, world: MockWorld, { viewer }:
   );
 
   /**
-   * The owner edits their plain profile (name; the photo comes with uploads). Role, team and
-   * company aren't editable here: the contract doesn't accept them, so they can't be changed.
+   * The owner edits their plain profile (name; the photo comes with uploads) and their community
+   * flags: open to mentoring and hiring (adults but staff), Team IMPACT alum (everyone but staff).
+   * Role, team and company aren't editable here: the contract doesn't accept them.
    */
   app.patch(
     '/me',
@@ -98,6 +101,18 @@ export const registerSessionRoutes = (app: ZodApp, world: MockWorld, { viewer }:
     async (request) => {
       const u = viewer(request);
       const { firstName, lastName, notificationPrefs } = request.body;
+      const { openToMentoring, openToHiring, teamImpactAlum } = request.body;
+      // Checked before anything changes, so a refused request changes nothing.
+      const offers = openToMentoring !== undefined || openToHiring !== undefined;
+      if (offers && !canOfferMentoringOrHiring(u.role)) {
+        throw httpError(403, 'Only adults can offer mentoring or hiring');
+      }
+      if (teamImpactAlum !== undefined && !canBeTeamImpactAlum(u.role)) {
+        throw httpError(403, 'Staff accounts can’t be marked as Team IMPACT alumni');
+      }
+      if (openToMentoring !== undefined) u.openToMentoring = openToMentoring;
+      if (openToHiring !== undefined) u.openToHiring = openToHiring;
+      if (teamImpactAlum !== undefined) u.teamImpactAlum = teamImpactAlum;
       if (firstName !== undefined) u.firstName = firstName;
       if (lastName !== undefined) u.lastName = lastName;
       if (firstName !== undefined || lastName !== undefined) renameCard(world, u);

@@ -18,14 +18,8 @@ const check = (overrides: Partial<SignupInput>) =>
   checkSelfSignup({ ...adult, ...overrides }, TODAY);
 
 describe('sign-up rules: age gate', () => {
-  it('lets adults sign up as athlete, parent, alumni or recruiter', () => {
-    for (const accountType of [
-      'athlete',
-      'parent',
-      'alumni_athlete',
-      'alumni_mentor',
-      'recruiter',
-    ]) {
+  it('lets adults sign up as athlete, parent, member or recruiter', () => {
+    for (const accountType of ['athlete', 'parent', 'member', 'recruiter']) {
       expect(check({ accountType, email: 'sam@northbeam.com' }), accountType).toBeNull();
     }
   });

@@ -40,13 +40,9 @@ export default function SignIn() {
       (me) => {
         setMe(me);
         setRole(me.role);
-        // Athletes, parents and teens with no team yet pick one first, as after a fresh sign-up,
-        // unless they came here from a team code or an invite.
-        const needsTeam = me.role === 'athlete' || me.role === 'parent' || me.role === 'teen';
-        router.replace(
-          safeNext(next) ??
-            (needsTeam && me.teamIds.length === 0 ? '/onboarding/find-team' : firstTab(me.role)),
-        );
+        // Everyone lands in the app (or where a team code or invite sent them); joining a team is
+        // optional, from the Team tab or Me.
+        router.replace(safeNext(next) ?? firstTab(me.role));
       },
       (e: Error) => {
         setPassword('');

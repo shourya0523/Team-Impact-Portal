@@ -22,8 +22,8 @@ const ROLE_BG: Record<Role, string> = {
   parent: colors.role.parent,
   teen: colors.role.teen,
   recruiter: colors.role.recruiter,
-  alumni_athlete: colors.role.alumni,
-  alumni_mentor: colors.role.alumni,
+  // Members (supporters, friends, former Team IMPACT kids) take the old alumni swatch.
+  member: colors.role.alumni,
 };
 
 const initials = (name: string) =>

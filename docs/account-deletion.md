@@ -6,7 +6,7 @@ Apple rejects apps without in-app deletion. In the app: Me › Safety › Delete
 
 | When                     | What                                                                                                                                                                                                                                                                                                   | Where                                                                    |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
-| At once (`DELETE /me`)   | `users.deleted_at` is set. Every session and push token is deleted, so the person is signed out on every device and gets no more pushes. Interest and medical communities they created pass to their longest-standing member. Sign-in answers as if there were no account.                             | `src/account-deletion.ts` `deleteAccount`                                |
+| At once (`DELETE /me`)   | `users.deleted_at` is set. Every session and push token is deleted, so the person is signed out on every device and gets no more pushes. Interest communities they created (care & resources ones included) pass to their longest-standing member. Sign-in answers as if there were no account.        | `src/account-deletion.ts` `deleteAccount`                                |
 | After 30 days            | A daily job erases the `users` row. Foreign keys cascade to everything they owned: card, media rows, posts (with the comments and reactions on them), comments, reactions, RSVPs, a parent's children's profiles, consent records, memberships, blocks, notifications, events-log rows, auth accounts. | `eraseDeletedAccounts`, run by `scheduleAccountErasure` from `server.ts` |
 | Within 7 days after that | The erased rows leave the database backups.                                                                                                                                                                                                                                                            | DigitalOcean, see below                                                  |
 
@@ -22,7 +22,7 @@ someone to a team, a recruiter's lists and notes (they belong to the company, an
 company-wide), events they hosted.
 
 An erased athlete's entries on recruiters' lists become "profile withdrawn" (`status = withdrawn`,
-`athlete_id` null), and the notes recruiters wrote about them are erased: they are about the person.
+`athlete_id` null), and the notes recruiters wrote about them are erased: they are about the person. Passes on them in a list's deck (`shortlist_passes`) are deleted with them; a recruiter's own passes stay with the list, with `recruiter_id` null.
 
 ## Files
 

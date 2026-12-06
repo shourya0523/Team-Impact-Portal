@@ -1,15 +1,15 @@
 import { pgEnum } from 'drizzle-orm/pg-core';
 
-// Identity
+// Identity. Alumni is a status of an athlete (contracts `isAlumni`), not a type; `member` is the
+// general adult account (open community, docs/open-community.md §1).
 export const userType = pgEnum('user_type', [
   'athlete',
-  'alumni_athlete',
-  'alumni_mentor',
   'recruiter',
   'staff',
   'coach',
   'parent',
   'teen',
+  'member',
 ]);
 export const userStatus = pgEnum('user_status', ['active', 'suspended']);
 export const channelPreference = pgEnum('channel_preference', ['push', 'email', 'both', 'none']);
@@ -21,12 +21,9 @@ export const devicePlatform = pgEnum('device_platform', ['ios', 'android', 'web'
 export const teamGender = pgEnum('team_gender', ['men', 'women', 'coed']);
 // `invited`: made by staff, waiting on its first coach to accept (TI-148).
 export const teamStatus = pgEnum('team_status', ['invited', 'live', 'archived']);
-export const communityKind = pgEnum('community_kind', [
-  'team',
-  'team_impact',
-  'medical',
-  'interest',
-]);
+export const communityKind = pgEnum('community_kind', ['team', 'team_impact', 'interest']);
+// What an interest community is about; a label only, the rules are the same (open community §5).
+export const communityCategory = pgEnum('community_category', ['general', 'care_resources']);
 export const membershipRole = pgEnum('membership_role', ['member', 'coach', 'admin']);
 export const membershipSource = pgEnum('membership_source', [
   'signup',

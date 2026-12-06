@@ -2,7 +2,7 @@
 // Account deletion (PRD §9, P3; TI-79). Apple requires it in the app. It happens in two steps:
 //
 //   1. DELETE /me hides the account at once: `users.deleted_at` is set, every session and push
-//      token is removed, and the interest or medical communities the person created pass to their
+//      token is removed, and the interest communities the person created pass to their
 //      longest-standing member. Sign-in then answers as if there were no account (auth.ts).
 //   2. After 30 days a daily job erases the row. Foreign keys cascade to everything the person
 //      owned (card, media, posts, comments, a parent's children's profiles, consents, memberships,
@@ -63,8 +63,8 @@ const isLastCoach = async (db: Db, userId: string) => {
 };
 
 /**
- * Communities `userIds` created pass to their longest-standing remaining member, so a private
- * community's join requests still have someone to approve them. Only an active account can inherit:
+ * Communities `userIds` created pass to their longest-standing remaining member, so an interest
+ * community always names a creator who can act for it. Only an active account can inherit:
  * a suspended or deleted member can't act for it. With nobody left, the community stays with its
  * creator: hidden now, erased with them (`eraseDeletedAccounts`).
  */
@@ -73,10 +73,7 @@ const handOverCommunities = async (db: Db, userIds: string[]) => {
     .select({ id: schema.communities.id })
     .from(schema.communities)
     .where(
-      and(
-        inArray(schema.communities.createdBy, userIds),
-        inArray(schema.communities.kind, ['interest', 'medical']),
-      ),
+      and(inArray(schema.communities.createdBy, userIds), eq(schema.communities.kind, 'interest')),
     );
   for (const { id } of created) {
     const [heir] = await db
@@ -208,10 +205,7 @@ export const eraseDeletedAccounts = async (
     await tx
       .delete(schema.communities)
       .where(
-        and(
-          inArray(schema.communities.createdBy, ids),
-          inArray(schema.communities.kind, ['interest', 'medical']),
-        ),
+        and(inArray(schema.communities.createdBy, ids), eq(schema.communities.kind, 'interest')),
       );
 
     await tx.delete(schema.users).where(inArray(schema.users.id, ids));

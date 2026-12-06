@@ -6,7 +6,9 @@ import {
   CardExport,
   CardFields,
   CardVersion,
+  canExportCard,
   classYearProblem,
+  hasImpactCard,
   ConfirmResumeRequest,
   consentFlags,
   MyCardState,
@@ -33,6 +35,7 @@ import type { ZodApp } from '../zod';
 import { httpError, teamIdsOf, type Viewer } from './context';
 import type { RealRouteDeps } from './deps';
 import {
+  companyOfOwner,
   contactSharing,
   faceOf,
   liveCards,
@@ -47,8 +50,8 @@ import {
 export const RESUME_READS_PER_HOUR = 10;
 
 /** Refuses a class year the athlete can't have (smoke test B7), wherever it's sent. */
-const checkClassYear = (role: Viewer['role'], year: number | undefined) => {
-  const problem = year === undefined ? null : classYearProblem(role, year);
+const checkClassYear = (role: Viewer['role'], year: number | null | undefined) => {
+  const problem = year === undefined || year === null ? null : classYearProblem(role, year);
   if (problem) throw httpError(400, problem);
 };
 
@@ -120,9 +123,10 @@ export const renameCardDraft = async (
 };
 
 /**
- * The athlete's own Impact Card: draft, resume upload and review, publish, history, export.
- * Only card holders (current and alumni athletes) reach these, so parents can't make a card for
- * a child and teens never have one. Twin of `src/mock/routes/cards.ts`.
+ * The owner's own Impact Card: draft, resume upload and review, publish, history, export. Every
+ * account but staff holds one (`hasImpactCard`, open community §3); its face depends on the
+ * owner's role. Children have no account, so a parent can't make a card for a child. A teen's card
+ * stays with their team and is never exported. Twin of `src/mock/routes/cards.ts`.
  *
  * Versions: each publish is a new `cards` row (the live one is `published`, the one it replaces
  * becomes `archived`); the athlete's unsaved edits are one `draft` row; the pending resume reading
@@ -131,8 +135,12 @@ export const renameCardDraft = async (
  */
 export const registerCardRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
   const { db, guards, resume } = deps;
-  const athlete = (request: FastifyRequest) =>
-    guards.requireRole(request, 'athlete', 'alumni_athlete');
+  /** The signed-in card holder: everyone but staff. */
+  const athlete = async (request: FastifyRequest) => {
+    const u = await guards.viewer(request);
+    if (!hasImpactCard(u.role)) throw httpError(403, 'Not available for your role');
+    return u;
+  };
 
   /** Each real read runs pdf.js (or OCR), the expensive part, so an athlete gets a few an hour. */
   const reads = new Map<string, number[]>();
@@ -164,7 +172,7 @@ export const registerCardRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
         : null;
       const published = live.status === 'published';
       card = {
-        ...faceOf(live, owner, team, true),
+        ...faceOf(live, owner, team, true, await companyOfOwner(db, owner)),
         contact: {
           email: owner.contactEmail,
           phone: owner.phone,
@@ -269,6 +277,9 @@ export const registerCardRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
             experience: data.experience,
             skills: data.skills,
             lookingFor: data.lookingFor,
+            story: data.story,
+            offers: data.offers,
+            hiringFor: data.hiringFor,
             firstName: data.firstName,
             lastName: data.lastName,
           },
@@ -345,12 +356,13 @@ export const registerCardRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
       ]);
       const teamIds = rows.flatMap((r) => payloadOf(r).teamId ?? []);
       const summaries = await teamSummaries(db, teamIds, deps.links.apiUrl);
+      const company = await companyOfOwner(db, owner!);
       return rows.map((r) => ({
         version: r.version,
         season: Number(r.season),
         publishedAt: r.publishedAt!.toISOString(),
         // As it was published: its own name, never today's.
-        face: faceOf(r, owner!, summaries.get(payloadOf(r).teamId ?? '') ?? null, false),
+        face: faceOf(r, owner!, summaries.get(payloadOf(r).teamId ?? '') ?? null, false, company),
       }));
     },
   );
@@ -463,18 +475,20 @@ export const registerCardRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
   );
 
   /**
-   * The face a PNG export may draw. Published cards of athletes only: children and teens have no
-   * card, so their profiles never end up in an export. No contact details.
+   * The face a PNG export may draw: published cards of every holder but teens (their card stays
+   * with their team), and children have none, so neither ends up in an export. No contact details.
    */
   app.post('/cards/me/export', { schema: { response: { 200: CardExport } } }, async (request) => {
     const u = await athlete(request);
+    if (!canExportCard(u.role)) throw httpError(403, 'Teen cards stay with your team');
     const live = (await liveCards(db, [u.id])).get(u.id);
     if (live?.status !== 'published') throw httpError(400, 'Publish your Impact Card first');
     const teamId = payloadOf(live).teamId;
     const team = teamId
       ? ((await teamSummaries(db, [teamId], deps.links.apiUrl)).get(teamId) ?? null)
       : null;
-    const face = faceOf(live, (await userRow(db, u.id))!, team, true);
+    const owner = (await userRow(db, u.id))!;
+    const face = faceOf(live, owner, team, true, await companyOfOwner(db, owner));
     return { face, fileName: cardExportFileName(face) };
   });
 };

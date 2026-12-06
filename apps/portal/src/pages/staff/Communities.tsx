@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Community, CommunityKind, StaffCommunity } from '@team-impact/contracts';
+import type { Community, CommunityCategory, StaffCommunity } from '@team-impact/contracts';
 import { api } from '../../api';
 import { Actions, Form, FormError, useAction } from '../../forms';
 import { useSession } from '../../session';
@@ -22,17 +22,26 @@ import {
 } from '../../ui';
 import { useApi } from '../../useApi';
 
-const KIND: Record<CommunityKind, { label: string; tone: PillProps['tone'] }> = {
-  team: { label: 'Team', tone: 'act' },
-  team_impact: { label: 'Team Impact', tone: 'act' },
-  medical: { label: 'Medical', tone: 'neutral' },
-  interest: { label: 'Interest', tone: 'neutral' },
+export const CATEGORY_LABEL: Record<CommunityCategory, string> = {
+  general: 'General',
+  care_resources: 'Care & resources',
 };
 
+/** One pill per community: team kinds by name, interest communities by their category. */
+const kindPill = (c: Community): { label: string; tone: PillProps['tone'] } =>
+  c.kind === 'team'
+    ? { label: 'Team', tone: 'act' }
+    : c.kind === 'team_impact'
+      ? { label: 'Team Impact', tone: 'act' }
+      : c.category === 'care_resources'
+        ? { label: CATEGORY_LABEL.care_resources, tone: 'neutral' }
+        : { label: 'Interest', tone: 'neutral' };
+
 /**
- * S4, S10: every community. Only open interest communities can be marked official, which makes them a
- * recruiter filter. Medical ones show a member count but never who's in them. The identity search
- * log sits underneath while the flag is on.
+ * S4, S10: every community. Every interest community is open; approved ones of either category
+ * (General or Care & resources) can be marked official, which makes them a recruiter filter.
+ * Staff move an interest community between the two categories from its row menu. The identity
+ * search log sits underneath while the flag is on.
  */
 export const CommunitiesPage = () => {
   const { flags } = useSession();
@@ -41,6 +50,7 @@ export const CommunitiesPage = () => {
 
   const toggle = (row: StaffCommunity, official: boolean) =>
     api.staff.setOfficial(row.community.id, official).then(communities.reload);
+  const recategorize = useAction();
 
   // S10: merge duplicates of the same kind, or remove one that breaks the rules.
   const [merging, setMerging] = useState<Community | null>(null);
@@ -48,8 +58,6 @@ export const CommunitiesPage = () => {
   const merge = useAction();
   const remove = useAction();
   const [removing, setRemoving] = useState<Community | null>(null);
-  const userMade = (c: Community) => c.kind === 'interest' || c.kind === 'medical';
-  const isPrivate = (c: Community) => (c.kind === 'interest' || c.kind === 'medical') && c.private;
 
   return (
     <>
@@ -57,10 +65,11 @@ export const CommunitiesPage = () => {
         title="Communities"
         info={
           <InfoPill label="Official communities">
-            Mark interest communities official to make them recruiter filters.
+            Mark interest communities official (either category) to make them recruiter filters.
           </InfoPill>
         }
       />
+      <FormError>{recategorize.error}</FormError>
       <Async state={communities.state}>
         {(rows) => (
           <Table
@@ -74,14 +83,7 @@ export const CommunitiesPage = () => {
               {
                 header: 'Kind',
                 width: 180,
-                cell: ({ community: c }) => (
-                  <span className="ti-row ti-row--nowrap">
-                    <Pill tone={KIND[c.kind].tone} label={KIND[c.kind].label} />
-                    {(c.kind === 'interest' || c.kind === 'medical') && c.private && (
-                      <Pill label="Private" />
-                    )}
-                  </span>
-                ),
+                cell: ({ community: c }) => <Pill {...kindPill(c)} />,
               },
               {
                 header: 'Members',
@@ -112,11 +114,7 @@ export const CommunitiesPage = () => {
                 align: 'right',
                 width: 190,
                 cell: (r) =>
-                  r.community.kind === 'interest' && r.community.private ? (
-                    <Text as="span" variant="caption" color="muted">
-                      Private: can’t be official
-                    </Text>
-                  ) : r.community.kind === 'interest' && r.community.moderation !== 'approved' ? (
+                  r.community.kind === 'interest' && r.community.moderation !== 'approved' ? (
                     <Text as="span" variant="caption" color="muted">
                       Approve it first
                     </Text>
@@ -141,10 +139,26 @@ export const CommunitiesPage = () => {
                 align: 'right',
                 width: 88,
                 cell: ({ community: c }) =>
-                  userMade(c) && c.moderation !== 'removed' ? (
+                  c.kind === 'interest' && c.moderation !== 'removed' ? (
                     <RowMenu
                       label={`More actions for ${c.name}`}
                       items={[
+                        {
+                          label:
+                            c.category === 'care_resources'
+                              ? `Move to ${CATEGORY_LABEL.general}`
+                              : `Move to ${CATEGORY_LABEL.care_resources}`,
+                          disabled: recategorize.busy,
+                          onSelect: () =>
+                            recategorize.run(
+                              () =>
+                                api.staff.setCategory(
+                                  c.id,
+                                  c.category === 'care_resources' ? 'general' : 'care_resources',
+                                ),
+                              communities.reload,
+                            ),
+                        },
                         {
                           label: 'Merge…',
                           onSelect: () => {
@@ -204,9 +218,8 @@ export const CommunitiesPage = () => {
           >
             <InfoPill label="What a merge does">
               {merging.name}’s members, posts and events move into the community you pick, then{' '}
-              {merging.name} is removed. Only the same kind can merge; a private community only
-              merges into another private one. Nobody becomes findable by recruiters through a
-              merge.
+              {merging.name} is removed. Only the same kind can merge. Nobody becomes findable by
+              recruiters through a merge.
             </InfoPill>
             <Select
               label="Keep this community"
@@ -219,10 +232,7 @@ export const CommunitiesPage = () => {
                 .map((r) => r.community)
                 .filter(
                   (c) =>
-                    c.id !== merging.id &&
-                    c.kind === merging.kind &&
-                    c.moderation !== 'removed' &&
-                    (!isPrivate(merging) || isPrivate(c)),
+                    c.id !== merging.id && c.kind === merging.kind && c.moderation !== 'removed',
                 )
                 .map((c) => (
                   <option key={c.id} value={c.id}>

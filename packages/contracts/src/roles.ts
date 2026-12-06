@@ -1,8 +1,10 @@
 import { z } from 'zod';
 
 /**
- * Account roles from PRD §2. Children under 13 have no login, so they are not a role:
- * they exist only as a profile run by a parent.
+ * Account roles (PRD §2, open community Dec 2026). Children under 13 have no login, so they are
+ * not a role: they exist only as a profile run by a parent. Alumni is a status of an athlete
+ * (`isAlumni`), not a role; `member` is the general adult account for everyone else in the
+ * community (supporters, friends, former Team IMPACT kids, volunteers).
  */
 export const ROLES = [
   'staff',
@@ -11,24 +13,27 @@ export const ROLES = [
   'parent',
   'teen',
   'recruiter',
-  'alumni_athlete',
-  'alumni_mentor',
+  'member',
 ] as const;
 
 export const Role = z.enum(ROLES);
 export type Role = z.infer<typeof Role>;
 
-/** Only athletes (current or alumni) have an Impact Card; everyone else has a plain profile. */
-export const hasImpactCard = (role: Role): boolean =>
-  role === 'athlete' || role === 'alumni_athlete';
+/**
+ * Every account but staff has an Impact Card; its face depends on the owner's role. Teen cards
+ * stay with their own team (`can(..., 'card.read')`).
+ */
+export const hasImpactCard = (role: Role): boolean => role !== 'staff';
 
-/** Roles anyone can sign up as. Coaches and staff are invited; recruiters sign up on the portal. */
+/**
+ * Roles anyone can sign up as in the app. Coaches are invited, staff are made by script, and
+ * recruiters sign up on the portal with a verified work email.
+ */
 export const SELF_SIGNUP_ROLES = [
   'athlete',
   'parent',
   'teen',
-  'alumni_athlete',
-  'alumni_mentor',
+  'member',
 ] as const satisfies readonly Role[];
 export const SelfSignupRole = z.enum(SELF_SIGNUP_ROLES);
 export type SelfSignupRole = z.infer<typeof SelfSignupRole>;
@@ -46,3 +51,15 @@ export const ageOn = (birthDate: string, today: Date = new Date()): number => {
 };
 
 export const ageBand = (age: number): AgeBand => (age < 13 ? 'child' : age < 18 ? 'teen' : 'adult');
+
+/** The month (1-12) a class year ends: an athlete is alumni from 1 July of their class year. */
+export const ALUMNI_FROM_MONTH = 7;
+
+/**
+ * Whether an athlete of `classYear` is alumni on `today`: true from 1 July of the class year
+ * onward, in UTC. Alumni keep their team membership and show with an "Alum" badge.
+ */
+export const isAlumni = (classYear: number, today: Date = new Date()): boolean => {
+  const year = today.getUTCFullYear();
+  return year > classYear || (year === classYear && today.getUTCMonth() + 1 >= ALUMNI_FROM_MONTH);
+};

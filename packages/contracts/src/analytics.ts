@@ -6,7 +6,7 @@ import type { Post } from './posts';
 import { Role } from './roles';
 import { AthleteSearchQuery } from './search';
 import { FindTeamsQuery, StaffUpdateTeamRequest } from './teams';
-import { FindAlumniQuery } from './users';
+import { PeopleQuery } from './people';
 
 /**
  * Product analytics and the audit trail, kept in the `events_log` table in our own Postgres rather
@@ -24,9 +24,8 @@ import { FindAlumniQuery } from './users';
  *   transaction when there is one; clients can't send them. `client` events are things only the
  *   app sees, sent through `POST /events`.
  *
- * Nothing here records which communities someone posts in or joins: a medical community's
- * membership must not leak beyond the community (PRD §5). Check-in and interest events were
- * dropped with those features in PRD v2.
+ * Nothing here records which communities someone posts in or joins. Check-in and interest events
+ * were dropped with those features in PRD v2.
  */
 interface EventDefinition {
   source: 'api' | 'client';
@@ -40,15 +39,15 @@ const POST_KINDS = [
   'opportunity',
 ] as const satisfies readonly Post['kind'][];
 
-/** Recruiters search athletes; athletes search alumni; joiners search teams. */
-export const SEARCH_SURFACES = ['athletes', 'alumni', 'teams'] as const;
+/** Recruiters search athletes; members search the people directory; joiners search teams. */
+export const SEARCH_SURFACES = ['athletes', 'people', 'teams'] as const;
 
 /** Which query keys a search set, never their values. The identity filter is its own event. */
 const SearchFilter = z.enum([
   ...new Set([
     ...AthleteSearchQuery.omit({ cursor: true, limit: true, communityId: true }).keyof().options,
     ...FindTeamsQuery.keyof().options,
-    ...FindAlumniQuery.keyof().options,
+    ...PeopleQuery.omit({ cursor: true, limit: true, q: true }).keyof().options,
   ]),
 ]);
 export type SearchFilter = z.infer<typeof SearchFilter>;
@@ -229,8 +228,14 @@ export const TRACKED_EVENTS = {
     subject: true,
     properties: z.strictObject({ channel: ContactSharing.keyof() }),
   },
-  /** A recruiter added an athlete to a list. */
+  /** A recruiter added an athlete to a list, from the list, search or its deck. */
   'list.athlete_saved': {
+    source: 'api',
+    subject: true,
+    properties: z.strictObject({ listId: Id }),
+  },
+  /** A recruiter passed an athlete in a list's deck: they won't come up in that deck again. */
+  'list.athlete_passed': {
     source: 'api',
     subject: true,
     properties: z.strictObject({ listId: Id }),

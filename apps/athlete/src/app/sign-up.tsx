@@ -33,8 +33,11 @@ import { StatusNote, TopBar } from '@/components/stage';
 const ADULT_ROLES: { id: Exclude<SelfSignupRole, 'teen'>; label: string; note: string }[] = [
   { id: 'athlete', label: 'Athlete', note: 'On a college team' },
   { id: 'parent', label: 'Parent or guardian', note: 'Your child is on a team' },
-  { id: 'alumni_athlete', label: 'Alumni athlete', note: 'You played in college' },
-  { id: 'alumni_mentor', label: 'Alumni mentor', note: 'A Team IMPACT kid, back to mentor' },
+  {
+    id: 'member',
+    label: 'Part of the Team IMPACT community',
+    note: 'A supporter, friend, volunteer or former Team IMPACT kid',
+  },
 ];
 
 type Step = 'birth' | 'role' | 'teen' | 'account';
@@ -52,8 +55,10 @@ const STEP_OF_FIELD: Record<string, Step> = {
 /**
  * "/sign-up": birth date first, because it decides everything else. Under 13 never gets an
  * account (a parent signs up and adds them); 13–17 signs up as a teammate and confirms a parent or
- * guardian agreed; adults pick their role. Coaches join from their invite email and recruiters on
- * the portal. `?qr=<code>` returns to the scanned team afterwards. The request names the version
+ * guardian agreed; adults pick their role (athlete, parent or member) and can say they were a
+ * Team IMPACT kid. Sign-up never needs a team: everyone lands in the app, and joining a team is a
+ * separate, optional step from the Team tab or Me (open community §2). Coaches join from their
+ * invite email and recruiters on the portal. `?qr=<code>` returns to the scanned team afterwards. The request names the version
  * of the Terms, Privacy Policy and Acceptable Use Policy shown here, and the API stores it with the
  * acceptance (TI-107).
  */
@@ -66,6 +71,8 @@ export default function SignUp() {
   const [birthDate, setBirthDate] = useState('');
   const [role, setChosen] = useState<SelfSignupRole | null>(null);
   const [parentAgreed, setParentAgreed] = useState(false);
+  /** "I was a Team IMPACT kid" (adults): a badge, editable later in Me. */
+  const [teamImpactAlum, setTeamImpactAlum] = useState(false);
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
@@ -115,6 +122,7 @@ export default function SignUp() {
       role,
       acceptTerms: acceptTerms as true,
       termsVersion: CURRENT_TERMS_VERSION,
+      teamImpactAlum: !isTeen && teamImpactAlum,
       ...(isTeen ? { parentAgreed: true as const } : {}),
     };
     setSending(true);
@@ -131,6 +139,7 @@ export default function SignUp() {
           lastName: lastName.trim(),
           birthDate,
           role,
+          teamImpactAlum: !isTeen && teamImpactAlum,
           ...(isTeen ? { parentAgreed: true as const } : {}),
         })
         .then(
@@ -159,11 +168,8 @@ export default function SignUp() {
       (me) => {
         setMe(me);
         setRole(me.role);
-        const next: Href = qr
-          ? { pathname: '/scan', params: { code: qr } }
-          : me.role === 'athlete' || me.role === 'parent' || me.role === 'teen'
-            ? '/onboarding/find-team'
-            : firstTab(me.role);
+        // A scanned team code still finishes joining; otherwise straight into the app.
+        const next: Href = qr ? { pathname: '/scan', params: { code: qr } } : firstTab(me.role);
         router.replace(next);
       },
       (e: unknown) => {
@@ -285,6 +291,13 @@ export default function SignUp() {
                 />
               ))}
             </View>
+            <View style={styles.below}>
+              <CheckRow
+                label="I was a Team IMPACT kid"
+                checked={teamImpactAlum}
+                onToggle={() => setTeamImpactAlum((v) => !v)}
+              />
+            </View>
             {refusedAt('accountType') && (
               <View style={styles.below}>
                 <ErrorText>{refusedAt('accountType')}</ErrorText>
@@ -293,7 +306,9 @@ export default function SignUp() {
             <View style={styles.below}>
               <Info label="Good to know">
                 Coaches join from the invite Team IMPACT emails them. Recruiters sign up on the Team
-                IMPACT portal with their work email.
+                IMPACT portal with their work email. You don’t need a team to join: you can ask to
+                join one later from the Team tab or Me. Saying you were a Team IMPACT kid shows a
+                badge on your profile; change it anytime in Me.
               </Info>
             </View>
           </Col>

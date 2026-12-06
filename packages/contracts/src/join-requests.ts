@@ -3,7 +3,10 @@ import { ClassYear, Id, Timestamp } from './common';
 import { MAX_CHILDREN_PER_REQUEST, NewChild, PendingChild } from './signup';
 import { ParentRelationship, UserSummary } from './users';
 
-/** Only athletes, parents and teens ask to join. Coaches are invited; alumni and recruiters never join. */
+/**
+ * Only athletes, parents and teens ask to join a team. Coaches are invited; members, recruiters and
+ * staff never join one. Joining is optional: nobody needs a team to use the app.
+ */
 export const JOIN_REQUEST_STATUSES = ['pending', 'approved', 'declined'] as const;
 export const JoinRequestStatus = z.enum(JOIN_REQUEST_STATUSES);
 export type JoinRequestStatus = z.infer<typeof JoinRequestStatus>;

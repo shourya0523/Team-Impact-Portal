@@ -21,7 +21,6 @@ import {
   blocks,
   comments,
   communities,
-  communityJoinRequests,
   events,
   memberships,
   posts,
@@ -30,7 +29,7 @@ import {
   rsvps,
   users,
 } from '../db/schema';
-import { inTeamImpact, isUserMade, namesCreator, seesModerated, teenOutsideTeam } from '../policy';
+import { inTeamImpact, isUserMade, seesModerated, teenOutsideTeam } from '../policy';
 import { actorOf, type Viewer } from '../routes/context';
 import { httpError } from '../zod';
 
@@ -198,15 +197,12 @@ export interface Seen {
   mine: { joinedAt: Date; recruiterSearchOptIn: boolean } | null;
 }
 
-export const factsOf = (ctx: Ctx, s: Seen): CommunityFacts => ({
+export const factsOf = (_ctx: Ctx, s: Seen): CommunityFacts => ({
   kind: s.row.kind,
   moderation: moderationOf(s.row.status),
-  medicalEnabled: ctx.flags.medicalCommunities,
   isMember: !!s.mine,
   ...(s.row.kind === 'interest' ? { official: s.row.official } : {}),
-  ...(isUserMade(s.row.kind)
-    ? { private: s.row.private, createdById: s.row.createdBy ?? undefined }
-    : {}),
+  ...(isUserMade(s.row.kind) ? { createdById: s.row.createdBy ?? undefined } : {}),
 });
 
 export const seesCommunity = (ctx: Ctx, s: Seen) =>
@@ -262,7 +258,7 @@ export const seenCommunity = async (ctx: Ctx, id: string) => {
 
 /**
  * Communities whose posts and events reach the viewer's home feed and events list: every one they
- * read, medical and private ones included (PRD v2.3). Only candidates are loaded: theirs, Team
+ * read (PRD v2.3). Only candidates are loaded: theirs, Team
  * Impact's, and official interest ones (what recruiters read); `can()` decides on each.
  */
 export const homeCommunities = async (ctx: Ctx) => {
@@ -287,7 +283,7 @@ export const shapeCommunities = async (ctx: Ctx, list: readonly Seen[]): Promise
   const ids = list.map((s) => s.row.id);
   const userMade = list.filter((s) => isUserMade(s.row.kind));
   const needsTeamImpact = list.some((s) => s.row.kind === 'team_impact');
-  const [counts, teamImpactCount, creators, requests] = await Promise.all([
+  const [counts, teamImpactCount, creators] = await Promise.all([
     ctx.db
       .select({
         communityId: memberships.communityId,
@@ -307,27 +303,8 @@ export const shapeCommunities = async (ctx: Ctx, list: readonly Seen[]): Promise
       ctx.db,
       userMade.map((s) => s.row.createdBy),
     ),
-    userMade.length
-      ? ctx.db
-          .select({
-            communityId: communityJoinRequests.communityId,
-            requestedAt: communityJoinRequests.requestedAt,
-          })
-          .from(communityJoinRequests)
-          .where(
-            and(
-              eq(communityJoinRequests.userId, ctx.viewer.id),
-              eq(communityJoinRequests.status, 'pending'),
-              inArray(
-                communityJoinRequests.communityId,
-                userMade.map((s) => s.row.id),
-              ),
-            ),
-          )
-      : Promise.resolve([]),
   ]);
   const countOf = new Map(counts.map((c) => [c.communityId, c.n]));
-  const requestOf = new Map(requests.map((r) => [r.communityId, r.requestedAt]));
 
   return list.flatMap((s): Community[] => {
     const { row } = s;
@@ -345,27 +322,8 @@ export const shapeCommunities = async (ctx: Ctx, list: readonly Seen[]): Promise
         return [{ ...base, kind: 'team', teamId: row.teamId!, myMembership: joined }];
       case 'team_impact':
         return [{ ...base, kind: 'team_impact', myMembership: joined }];
-      case 'medical':
       case 'interest': {
         const creator = row.createdBy ? creators.get(row.createdBy) : undefined;
-        const requestedAt = requestOf.get(row.id);
-        const made = {
-          private: row.private,
-          myJoinRequest: requestedAt ? { requestedAt: requestedAt.toISOString() } : null,
-        };
-        if (row.kind === 'medical') {
-          const named =
-            creator && namesCreator({ kind: row.kind, createdById: row.createdBy }, ctx.viewer.id);
-          return [
-            {
-              ...base,
-              kind: 'medical',
-              ...made,
-              createdBy: named ? creator : null,
-              myMembership: joined,
-            },
-          ];
-        }
         // An interest community always names its creator; one whose creator's account is gone
         // (and not yet handed on, account-deletion.ts) can't be shown in that shape.
         if (!creator) return [];
@@ -373,7 +331,7 @@ export const shapeCommunities = async (ctx: Ctx, list: readonly Seen[]): Promise
           {
             ...base,
             kind: 'interest',
-            ...made,
+            category: row.category,
             createdBy: creator,
             official: row.official,
             myMembership: s.mine && {

@@ -18,6 +18,7 @@ import {
   extractionFromFields,
   extractionFromReading as readingToExtraction,
   fieldsFromLabelledText,
+  personIsAlumni,
   profileCommunities as listProfileCommunities,
   profileContact,
   recruitingReason,
@@ -37,9 +38,9 @@ import type { MockChild } from './team';
  * Hard rules enforced here (CLAUDE.md, PRD §2, §4, §6):
  * - child profiles (under 13 or teen) are visible only to their team and family;
  * - teens never get contact details;
- * - medical community membership is never on a profile;
  * - extracted resume text reaches nothing until the athlete confirms it;
- * - only athletes have a card, so children and teens never get one, published or exported.
+ * - every account but staff has a card; a teen's stays with their own team and is never exported,
+ *   and children never get one.
  */
 
 interface StoredVersion {
@@ -124,9 +125,9 @@ export const childProfile = (world: MockWorld, child: MockChild): ChildProfile =
 });
 
 /**
- * Communities a profile lists: the target's team communities and open, approved interest
- * communities the viewer can see. Never medical (PRD §5), never private, and none for recruiters,
- * so a membership the athlete didn't make searchable can't reach the employer side.
+ * Communities a profile lists: the target's team communities and approved interest communities
+ * (either category) the viewer can see. None for recruiters, so a membership the athlete didn't
+ * make searchable can't reach the employer side.
  */
 const profileCommunities = (world: MockWorld, t: MockUser, u: MockUser) => {
   const teamIds = new Set(world.teamIdsOf(t.id));
@@ -136,7 +137,6 @@ const profileCommunities = (world: MockWorld, t: MockUser, u: MockUser) => {
       id: c.id,
       name: c.name,
       kind: c.kind,
-      private: c.kind === 'interest' || c.kind === 'medical' ? c.private : false,
       approved: c.moderation === 'approved',
       viewerCanSee: world.canSeeCommunity(c, u),
       ownerIsMember:
@@ -159,15 +159,6 @@ const canSeePerson = (world: MockWorld, t: MockUser, u: MockUser) => {
     companyId: t.companyId ?? null,
     card: card ? cardFacts(world, card, u) : null,
     blocked: blockedBetween(world, u.id, t.id),
-    // Fellow members of an open interest community (never medical or private ones).
-    sharesOpenCommunity: world.communities.some(
-      (c) =>
-        c.kind === 'interest' &&
-        !c.private &&
-        c.moderation === 'approved' &&
-        c.members.some((m) => m.userId === t.id) &&
-        c.members.some((m) => m.userId === u.id),
-    ),
   });
 };
 
@@ -207,6 +198,13 @@ export const profileFor = (world: MockWorld, id: string, u: MockUser): Profile |
     teams,
     communities: profileCommunities(world, t, u),
     card,
+    alumni: personIsAlumni({
+      role: t.role,
+      classYear: cardOf(world, t.id)?.face.classYear ?? null,
+    }),
+    openToMentoring: t.openToMentoring ?? false,
+    openToHiring: t.openToHiring ?? false,
+    teamImpactAlum: t.teamImpactAlum ?? false,
     contact,
     company: companyOf(world, t),
   };

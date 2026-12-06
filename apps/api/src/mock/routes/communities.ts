@@ -3,10 +3,7 @@ import { z } from 'zod';
 import {
   CalendarEvent,
   Community,
-  CommunityJoinRequest,
-  DecideJoinRequest,
   FeedQuery,
-  Id,
   IdParams,
   page,
   PageQuery,
@@ -15,7 +12,6 @@ import {
 } from '@team-impact/contracts';
 import type { ZodApp } from '../../zod';
 import type { MockWorld } from '../world';
-import { notifyJoinApproved } from '../activity';
 import { httpError, type Guards } from './context';
 
 /** Communities, the home feed and events. */
@@ -62,6 +58,7 @@ export const registerCommunityRoutes = (app: ZodApp, world: MockWorld, { viewer 
     },
   );
 
+  /** Every interest community is open: one tap, no request (open community §5). */
   app.post(
     '/communities/:id/join',
     { schema: { params: IdParams, response: { 200: Community } } },
@@ -70,36 +67,6 @@ export const registerCommunityRoutes = (app: ZodApp, world: MockWorld, { viewer 
       const problem = world.join(c, u);
       if (problem) throw httpError(403, problem);
       return world.community(c, u);
-    },
-  );
-
-  app.get(
-    '/communities/:id/requests',
-    { schema: { params: IdParams, response: { 200: z.array(CommunityJoinRequest) } } },
-    async (request) => {
-      const { u, c } = visibleCommunity(request, request.params.id);
-      const requests = world.communityJoinRequests(c, u);
-      if (!requests) throw httpError(403, 'Only the creator sees join requests');
-      return requests;
-    },
-  );
-
-  app.post(
-    '/communities/:id/requests/:userId',
-    {
-      schema: {
-        params: z.object({ id: Id, userId: Id }),
-        body: DecideJoinRequest,
-        response: { 200: z.array(CommunityJoinRequest) },
-      },
-    },
-    async (request) => {
-      const { u, c } = visibleCommunity(request, request.params.id);
-      const problem = world.decideJoin(c, u, request.params.userId, request.body.decision);
-      if (problem) throw httpError(problem === 'No such request' ? 404 : 403, problem);
-      if (request.body.decision === 'approve')
-        notifyJoinApproved(world, c, request.params.userId, u);
-      return world.communityJoinRequests(c, u) ?? [];
     },
   );
 

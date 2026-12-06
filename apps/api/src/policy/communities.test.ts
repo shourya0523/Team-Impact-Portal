@@ -2,15 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_PREFS } from '../mock/activity';
 import {
   createRefusal,
-  decidesJoins,
   findableProblem,
   inFeedScope,
-  joinApprovedNotice,
   joinOutcome,
   leaveProblem,
   listsAttendee,
-  namesCreator,
   prefersNotification,
+  pushTextFor,
+  DISCREET_PUSH_TEXT,
   seesModerated,
   silencedByBlock,
   skipsScreening,
@@ -36,34 +35,30 @@ describe('community rules', () => {
     expect(skipsScreening('coach')).toBe(false);
   });
 
-  it('hides the medical kind (400) when switched off, and refuses teens and recruiters (403)', () => {
-    expect(createRefusal(actor('parent'), 'medical', false)?.status).toBe(400);
-    expect(createRefusal(actor('parent'), 'medical', true)).toBeNull();
-    expect(createRefusal(actor('teen'), 'medical', true)?.status).toBe(403);
-    expect(createRefusal(actor('recruiter'), 'interest', true)?.status).toBe(403);
+  it('refuses parents, teens and recruiters starting a community (403)', () => {
+    expect(createRefusal(actor('athlete'), 'interest')).toBeNull();
+    for (const role of ['parent', 'teen', 'recruiter'] as const) {
+      expect(createRefusal(actor(role), 'interest')?.status, role).toBe(403);
+    }
   });
 
-  it('makes joining a private community a request, and refuses teens medical ones', () => {
-    const open = { kind: 'interest' as const, moderation: 'approved' as const, private: false };
-    expect(joinOutcome(open, 'athlete', false)).toEqual({ action: 'join' });
-    expect(joinOutcome({ ...open, private: true }, 'athlete', false)).toEqual({
-      action: 'request',
-    });
+  it('joins any approved interest community in one tap, teens and recruiters included', () => {
+    const open = { kind: 'interest' as const, moderation: 'approved' as const };
+    for (const role of ['athlete', 'teen', 'recruiter', 'parent'] as const) {
+      expect(joinOutcome(open, role, false), role).toEqual({ action: 'join' });
+    }
     expect(joinOutcome(open, 'athlete', true)).toEqual({ action: 'none' });
-    expect(joinOutcome({ ...open, kind: 'medical' }, 'teen', false)).toHaveProperty('error');
     expect(joinOutcome({ ...open, kind: 'team' }, 'athlete', false)).toHaveProperty('error');
+    expect(joinOutcome({ ...open, kind: 'team_impact' }, 'athlete', false)).toHaveProperty('error');
     expect(joinOutcome({ ...open, moderation: 'in_review' }, 'athlete', false)).toHaveProperty(
       'error',
     );
-    expect(joinOutcome(open, 'recruiter', false)).toHaveProperty('error');
   });
 
-  it('lets only the creator decide joins, and keeps them in', () => {
-    expect(decidesJoins({ kind: 'interest', createdById: ME }, ME)).toBe(true);
-    expect(decidesJoins({ kind: 'interest', createdById: 'x' }, ME)).toBe(false);
+  it('keeps the creator in, and lets anyone else leave', () => {
     expect(leaveProblem({ kind: 'interest', createdById: ME }, ME)).not.toBeNull();
     expect(leaveProblem({ kind: 'team', createdById: null }, ME)).not.toBeNull();
-    expect(leaveProblem({ kind: 'medical', createdById: 'x' }, ME)).toBeNull();
+    expect(leaveProblem({ kind: 'interest', createdById: 'x' }, ME)).toBeNull();
   });
 
   it('makes people findable only in official communities they belong to, with a published card', () => {
@@ -76,16 +71,9 @@ describe('community rules', () => {
     expect(findableProblem(official, { ...ok, cardPublished: false }, false)).toBeNull();
   });
 
-  it('never names a medical community’s creator to anyone but the creator', () => {
-    expect(namesCreator({ kind: 'medical', createdById: 'x' }, ME)).toBe(false);
-    expect(namesCreator({ kind: 'medical', createdById: ME }, ME)).toBe(true);
-    expect(namesCreator({ kind: 'interest', createdById: 'x' }, ME)).toBe(true);
-    const approver = { id: 'x', firstName: 'Lisa', lastName: 'Gomez' };
-    expect(joinApprovedNotice({ kind: 'medical', name: 'Heart' }, approver)).toEqual({
-      actorId: null,
-      text: 'Your request to join Heart was approved',
-    });
-    expect(joinApprovedNotice({ kind: 'interest', name: 'Law' }, approver).actorId).toBe('x');
+  it('names the community in a push, unless it is unknown', () => {
+    expect(pushTextFor('New post in Law', { kind: 'interest' })).toBe('New post in Law');
+    expect(pushTextFor('New post in Law', null)).toBe(DISCREET_PUSH_TEXT);
   });
 
   it('lists a teen’s RSVP by name only in a team community', () => {
@@ -95,7 +83,7 @@ describe('community rules', () => {
   });
 
   it('splits the home feed into team and everything else', () => {
-    expect(inFeedScope('all', 'medical')).toBe(true);
+    expect(inFeedScope('all', 'interest')).toBe(true);
     expect(inFeedScope('team', 'team')).toBe(true);
     expect(inFeedScope('team', 'team_impact')).toBe(false);
     expect(inFeedScope('communities', 'team')).toBe(false);

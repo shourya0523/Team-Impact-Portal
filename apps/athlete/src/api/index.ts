@@ -2,6 +2,8 @@ import { activity } from './activity';
 import { communities } from './communities';
 import { communityMembers } from './community-members';
 import { join } from './join';
+import { lists } from './lists';
+import { people } from './people';
 import { safety } from './safety';
 import { profiles } from './profiles';
 import { session } from './session';
@@ -24,4 +26,6 @@ export const api = {
   ...profiles,
   ...communityMembers,
   ...uploads,
+  ...people,
+  ...lists,
 };

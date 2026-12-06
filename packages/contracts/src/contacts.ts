@@ -4,7 +4,7 @@ import { Email } from './common';
 /**
  * No in-app messaging: people reach each other through details the owner chose to share (PRD §6).
  * Athletes pick one set for approved parents on their team and a separate set for recruiters;
- * alumni share theirs with athletes while mentoring or hiring. Teens never see athletes' details.
+ * recruiters see only the recruiter set. Teens never see athletes' details.
  */
 export const Phone = z
   .string()

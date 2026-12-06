@@ -10,7 +10,7 @@ import { z } from 'zod';
  * which text, and anyone whose latest acceptance isn't the current version is asked to accept the
  * new text the next time they open the app or portal (`TermsStatus`).
  */
-export const CURRENT_TERMS_VERSION = '2026-11-draft.1';
+export const CURRENT_TERMS_VERSION = '2026-12-draft.1';
 export type CurrentTermsVersion = typeof CURRENT_TERMS_VERSION;
 
 /**

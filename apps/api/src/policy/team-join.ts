@@ -1,6 +1,6 @@
 import {
   ageOn,
-  classYearProblem,
+  currentClassYearProblem,
   type NewChild,
   type PendingChild,
   type Role,
@@ -25,7 +25,10 @@ const problem = (status: Problem['status'], message: string): Problem => ({ stat
 
 // Join requests ----------------------------------------------------------------------------------
 
-/** Roles that join teams. Coaches are invited; alumni, recruiters and staff never join. */
+/**
+ * Roles that join teams. Coaches are invited; members, recruiters and staff never join. Joining is
+ * optional: nobody needs a team to use the app.
+ */
 export const JOINING_ROLES: readonly Role[] = ['athlete', 'parent', 'teen'];
 
 export interface JoinRequestFacts {
@@ -46,13 +49,14 @@ export interface JoinRequestFacts {
 }
 
 /**
- * Why a join request can't be made, or null. A current athlete's class year is held to this year
- * through this year + 6, like the card (smoke test B7).
+ * Why a join request can't be made, or null. An athlete asking to join is a current athlete, so
+ * their class year is held to this year through this year + 6 (smoke test B7). Alumni keep the
+ * team they were on; their card takes any past year.
  */
 export const joinRequestProblem = (f: JoinRequestFacts, now = new Date()): Problem | null => {
   if (f.requestRole !== f.accountRole) return problem(400, 'Request as the role on your account');
-  if (f.classYear !== undefined) {
-    const year = classYearProblem(f.accountRole, f.classYear, now);
+  if (f.classYear !== undefined && f.accountRole === 'athlete') {
+    const year = currentClassYearProblem(f.classYear, now);
     if (year) return problem(400, year);
   }
   if (!f.teamLive) return problem(404, 'No such team');

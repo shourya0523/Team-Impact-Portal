@@ -27,6 +27,8 @@ export type RealSignup = Pick<SignupRequest, 'email' | 'password' | 'firstName' 
   birthDate: string;
   role: SignupRequest['role'];
   parentAgreed?: true;
+  /** "I was a Team IMPACT kid" (open community §4). */
+  teamImpactAlum?: boolean;
 };
 
 /**
@@ -47,6 +49,7 @@ const realSignUp = async (body: RealSignup): Promise<void> => {
         birthDate: body.birthDate,
         acceptTerms: true,
         ...(body.parentAgreed ? { parentAgreed: true } : {}),
+        ...(body.teamImpactAlum ? { teamImpactAlum: true } : {}),
       },
     }),
   );

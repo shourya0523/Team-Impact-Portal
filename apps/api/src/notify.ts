@@ -44,7 +44,7 @@ export interface NewNotification {
   /** The reader. */
   userId: string;
   kind: NotificationKind;
-  /** Who caused it; null for announcements and for a medical community's creator, who stays unnamed. */
+  /** Who caused it; null for announcements. */
   actorId?: string | null;
   /** One line, ready to show. */
   text: string;
@@ -115,7 +115,6 @@ export const visibleCommunities = async (
       id: communities.id,
       kind: communities.kind,
       status: communities.status,
-      private: communities.private,
       official: communities.official,
       createdBy: communities.createdBy,
       teamId: communities.teamId,
@@ -130,7 +129,6 @@ export const visibleCommunities = async (
         // The table says pending / rejected where the contract says in_review / removed.
         moderation:
           c.status === 'pending' ? 'in_review' : c.status === 'rejected' ? 'removed' : c.status,
-        medicalEnabled: flags.medicalCommunities,
         isMember:
           c.kind === 'team'
             ? !!c.teamId && actor.teamIds.includes(c.teamId)
@@ -138,9 +136,7 @@ export const visibleCommunities = async (
               ? actor.role !== 'recruiter'
               : c.member,
         ...(c.kind === 'interest' ? { official: c.official } : {}),
-        ...(c.kind === 'interest' || c.kind === 'medical'
-          ? { private: c.private, createdById: c.createdBy ?? undefined }
-          : {}),
+        ...(c.kind === 'interest' ? { createdById: c.createdBy ?? undefined } : {}),
       }),
     )
     .map((c) => c.id);

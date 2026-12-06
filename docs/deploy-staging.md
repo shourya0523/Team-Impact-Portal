@@ -12,13 +12,13 @@ One hostname, `https://<app>.ondigitalocean.app`:
 - `/api/*` is the API, with `/api` stripped before it reaches Fastify (the same shape as the Vite
   proxy in development). So health is `/api/health` and sign-in is `/api/api/auth/sign-in/email`.
 
-The real API serves today: `/health`, `/config/flags`, Better Auth under `/api/auth` (sign-up,
-email verification, sign-in, password reset, sign-out), `GET /me`, `GET`/`POST /me/terms`,
-`DELETE /me`, uploads (`routes/media.ts`) and `POST /events`. The portal and the athlete app sign in
-with email and password against it (docs/auth.md); the passwordless dev sign-in exists only on the
-mock API and is never shown here. **Feed, communities, search, cards, join requests and the staff
-tools are still mock-only** (`apps/api/src/mock`), so after signing in those pages show an error
-until they are ported. Keep using `pnpm dev:mock` for screen work.
+The real API serves every area the clients use: Better Auth under `/api/auth` (sign-up, email
+verification, sign-in, two-factor, password reset, sign-out) plus the ported routes in
+`apps/api/src/routes` (session, sign-up, teams and joining, profiles, people directory, cards,
+uploads, communities, feed, posts, events, notifications, recruiter search and lists with their
+swipe deck, staff tools), `/health`, `/config/flags` and `POST /events`. The portal and the athlete
+app sign in with email and password against it (docs/auth.md); the passwordless dev sign-in exists
+only on the mock API and is never shown here. `pnpm dev:mock` is still there for screen work.
 
 Never turn `MOCK_API` on in a deployed environment: it serves fixture data and lets anyone sign in
 as any role without a password.
