@@ -23,6 +23,16 @@ pnpm demo:card          # opens straight into the athlete card demo
 Always start Expo **from `apps/athlete`**. From the repo root it can't find the app, and it
 creates a stray `tsconfig.json` and `.expo/` there.
 
+### Which sign-in
+
+The API decides, so the same build works against both: the mock API (`pnpm dev:mock`,
+`MOCK_API=1`) reports `devSignIn: true` in `/config/flags` and the app signs in through the
+`/dev-sign-in` picker. Against the real API it uses Better Auth email and password
+(`docs/auth.md`): `/sign-in`, `/check-email`, `/verified`, `/forgot-password`, `/reset-password`,
+and the sign-up account step calls `POST /api/auth/sign-up/email`. On iOS and Android the session cookie is kept in `expo-secure-store` and sent as a `cookie` header;
+on web the browser's HttpOnly cookie is used. Real mode needs the API running on the database,
+with `ATHLETE_APP_URL` set so emailed links open the app.
+
 ### On a physical phone
 
 The app calls the API at `EXPO_PUBLIC_API_URL`, default `http://localhost:3000`. That works on web

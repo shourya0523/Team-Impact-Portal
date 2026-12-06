@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
-import { codeFromScan, type QrCodePreview } from '@team-impact/contracts';
+import { codeFromScan, type QrCodePreview, sportLine } from '@team-impact/contracts';
 import { layout, radius, spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { shortDate } from '@/components/format';
@@ -44,13 +44,20 @@ function FoundCard({ preview }: { preview: QrCodePreview }) {
     <Panel lit>
       <PanelLabel color={theme.stage.good}>Code found</PanelLabel>
       <View style={styles.team}>
-        <RingAvatar decorative name={name} initials={monogram(name)} size={CREST} lead />
+        <RingAvatar
+          decorative
+          name={name}
+          initials={monogram(name)}
+          uri={preview.team.logoUrl}
+          size={CREST}
+          lead
+        />
         <View style={styles.grow}>
           <Text variant="display" size="md">
             {name}
           </Text>
           <Text variant="small" weight="medium" color="muted">
-            {preview.team.sport} · Division {preview.team.division}
+            {sportLine(preview.team)}
           </Text>
         </View>
       </View>

@@ -5,7 +5,7 @@ import { DEFAULT_THRESHOLDS } from './moderation';
 const DEV_SESSION_SECRET = 'mock-api-session-secret-not-for-real-use';
 
 /** Where emailed links point in development. In production each must be set (see below). */
-const DEV_URLS = {
+export const DEV_URLS = {
   API_URL: 'http://localhost:3000',
   PORTAL_URL: 'http://localhost:5173',
   ATHLETE_APP_URL: 'http://localhost:8081',
@@ -43,6 +43,17 @@ const EnvSchema = z
     // IP, so it must come from our proxy, not from a header anyone can send. 0 when reached directly.
     // Required in production (see below).
     TRUST_PROXY: z.coerce.number().int().min(0).optional(),
+    // Google sign-in (OAuth client from Google Cloud). Served only when both are set.
+    GOOGLE_CLIENT_ID: z.string().min(1).optional(),
+    GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
+    // Sign in with Apple. Served only when the four are set. The Services ID is the web client; the
+    // bundle id (optional) is the audience of the iOS app's own ID tokens. The client secret Apple
+    // wants is a JWT the API signs with the .p8 key itself, so there is nothing to rotate.
+    APPLE_CLIENT_ID: z.string().min(1).optional(),
+    APPLE_TEAM_ID: z.string().min(1).optional(),
+    APPLE_KEY_ID: z.string().min(1).optional(),
+    APPLE_PRIVATE_KEY: z.string().min(1).optional(),
+    APPLE_APP_BUNDLE_ID: z.string().min(1).optional(),
     FLAG_IDENTITY_SEARCH: z.stringbool().default(true),
     FLAG_MEDICAL_COMMUNITIES: z.stringbool().default(true),
     // Private bucket for uploads (TI-111): DigitalOcean Spaces in staging and production.
@@ -72,6 +83,13 @@ const EnvSchema = z
     /** docling-serve sidecar for photos and scans; without it they fall back to typing the card in. */
     DOCLING_URL: z.url().optional(),
     DOCLING_API_KEY: z.string().min(1).optional(),
+    /**
+     * Push notifications (src/push). `expo` sends through Expo's push service; `log` only logs
+     * (nothing leaves the machine). Defaults to `expo` in production and `log` everywhere else.
+     */
+    PUSH_SENDER: z.enum(['expo', 'log']).optional(),
+    /** Only needed when the Expo project turns on enhanced push security. */
+    EXPO_ACCESS_TOKEN: z.string().min(1).optional(),
   })
   .superRefine((env, ctx) => {
     if (!env.MOCK_API && !env.DATABASE_URL) {
@@ -96,6 +114,23 @@ const EnvSchema = z
     }
     if (!env.SESSION_SECRET && (!env.MOCK_API || env.NODE_ENV === 'production')) {
       ctx.addIssue({ code: 'custom', path: ['SESSION_SECRET'], message: 'Required' });
+    }
+    // Half a provider's settings is a mistake worth failing on, not a provider quietly left off.
+    for (const group of [
+      ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'],
+      ['APPLE_CLIENT_ID', 'APPLE_TEAM_ID', 'APPLE_KEY_ID', 'APPLE_PRIVATE_KEY'],
+    ] as const) {
+      if (group.some((key) => env[key]) && !group.every((key) => env[key])) {
+        for (const key of group) {
+          if (!env[key]) {
+            ctx.addIssue({
+              code: 'custom',
+              path: [key],
+              message: `Required when any of ${group.join(', ')} is set`,
+            });
+          }
+        }
+      }
     }
     if (env.MODERATION_HOLD_AT > env.MODERATION_BLOCK_AT) {
       ctx.addIssue({
@@ -136,6 +171,7 @@ const EnvSchema = z
     PORTAL_URL: env.PORTAL_URL ?? DEV_URLS.PORTAL_URL,
     ATHLETE_APP_URL: env.ATHLETE_APP_URL ?? DEV_URLS.ATHLETE_APP_URL,
     TRUST_PROXY: env.TRUST_PROXY ?? 0,
+    PUSH_SENDER: env.PUSH_SENDER ?? (env.NODE_ENV === 'production' ? 'expo' : 'log'),
   }));
 
 export type Env = z.infer<typeof EnvSchema>;

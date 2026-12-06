@@ -1,11 +1,8 @@
 import {
-  ageOn,
   CONSENT_FLAGS,
   CURRENT_TERMS_VERSION,
   type ConsentFlag,
   type TermsVersion,
-  type NewChild,
-  type PendingChild,
   type PendingRecruiter,
 } from '@team-impact/contracts';
 
@@ -57,10 +54,5 @@ export const latestTermsVersion = (state: SignupState, userId: string): string =
   return terms.at(-1)?.termsVersion ?? CURRENT_TERMS_VERSION;
 };
 
-/** What the coach sees about each child: first name, last initial and age, never the date. */
-export const pendingChildren = (children: NewChild[] | undefined): PendingChild[] =>
-  (children ?? []).map((c) => ({
-    firstName: c.firstName.trim(),
-    lastInitial: c.lastInitial.trim().toUpperCase(),
-    age: ageOn(c.birthDate),
-  }));
+/** What the coach sees about each child (shared with the real routes, `../policy`). */
+export { pendingChildren } from '../policy';

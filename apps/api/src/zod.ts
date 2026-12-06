@@ -34,9 +34,12 @@ const apiError = (code: ErrorCode, message: string, issues?: Issues): ApiError =
   error: { code, message, issues },
 });
 
-/** Throw from a handler to answer with the shared error shape: `throw httpError(404, 'No such team')`. */
-export const httpError = (statusCode: number, message: string) =>
-  Object.assign(new Error(message), { statusCode });
+/**
+ * Throw from a handler to answer with the shared error shape: `throw httpError(404, 'No such team')`.
+ * The code follows from the status unless one is given (`two_factor_required`).
+ */
+export const httpError = (statusCode: number, message: string, code?: ErrorCode) =>
+  Object.assign(new Error(message), { statusCode, ...(code ? { apiCode: code } : {}) });
 
 /**
  * Validates requests and serializes responses with the shared Zod contracts. Request parts are
@@ -69,9 +72,10 @@ export const useZodContracts = (app: FastifyInstance) => {
 
     const status = error.statusCode ?? 500;
     if (status < 500) {
+      const { apiCode } = error as { apiCode?: ErrorCode };
       return reply
         .status(status)
-        .send(apiError(CODE_BY_STATUS[status] ?? 'bad_request', error.message));
+        .send(apiError(apiCode ?? CODE_BY_STATUS[status] ?? 'bad_request', error.message));
     }
 
     request.log.error(error);

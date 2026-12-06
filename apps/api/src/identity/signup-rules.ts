@@ -5,9 +5,11 @@
 //
 //   - under 13: refused. Children exist only as a profile their parent runs.
 //   - 13 to 17: a teen account only, and the terms must confirm a parent or guardian agreed.
-//   - 18 and over: any self-sign-up type except teen.
-//   - recruiters: adults on a work email; the company check against org_domains is in auth.ts.
-//   - coaches and staff: never self-sign-up. Coaches come in by invite, staff by script.
+//   - 18 and over: athlete, parent or alumni (never teen).
+//   - recruiters: no birth date (adults by role); a work email, and the company check against
+//     org_domains in auth.ts.
+//   - coaches and staff: never self-sign-up and no birth date. Coaches come in by invite, staff
+//     by script.
 // =============================================================================================
 import {
   ageBand,
@@ -38,7 +40,12 @@ export interface SignupInput {
   accountType: unknown;
   /** `YYYY-MM-DD`. */
   birthDate: unknown;
-  email: string;
+  /**
+   * The address being signed up. Omitted when it isn't known yet (a social sign-in is checked
+   * when the request arrives, before the provider says whose address it is): the email-based
+   * rules are then skipped here and run again once the provider's email is known.
+   */
+  email?: string;
   acceptTerms: unknown;
   /** Teens only: the terms confirm a parent or guardian agreed (PRD §3, T1). */
   parentAgreed: unknown;
@@ -72,6 +79,16 @@ export const checkSelfSignup = (
   if (!SELF_SIGNUP_TYPES.includes(input.accountType as (typeof SELF_SIGNUP_TYPES)[number])) {
     return refuse('accountType', 'Choose who you are: athlete, parent, teen, alumni or recruiter.');
   }
+  // Recruiters are adults by role, like coaches and staff: no birth date is asked for or kept,
+  // so the age bands below never apply to them. Their gate is the work email (and, in auth.ts,
+  // a registered company domain).
+  if (input.accountType === 'recruiter') {
+    if (input.email !== undefined && isPersonalEmailDomain(emailDomain(input.email))) {
+      return refuse('email', 'Personal email addresses can’t be used. Use your work email.');
+    }
+    return null;
+  }
+
   const dob = CalendarDate.safeParse(input.birthDate);
   if (!dob.success) return refuse('birthDate', 'Enter your birth date.');
 
@@ -97,10 +114,6 @@ export const checkSelfSignup = (
     }
   } else if (input.accountType === 'teen') {
     return refuse('accountType', 'The teammate account is for 13 to 17 year olds.');
-  }
-
-  if (input.accountType === 'recruiter' && isPersonalEmailDomain(emailDomain(input.email))) {
-    return refuse('email', 'Personal email addresses can’t be used. Use your work email.');
   }
   return null;
 };

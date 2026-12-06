@@ -10,6 +10,7 @@ import {
 } from '@team-impact/contracts';
 import type { ZodApp } from '../../zod';
 import { summaryOf } from '../fixtures';
+import { joinRequestProblem } from '../../policy';
 import { pendingChildren } from '../signup';
 import { isTeamLive, withdrawJoinRequest } from '../team';
 import type { MockWorld } from '../world';
@@ -59,18 +60,21 @@ export const registerJoinRoutes = (
     async (request, reply) => {
       const u = requireRole(request, 'athlete', 'parent', 'teen');
       const body = request.body;
-      if (body.role !== u.role) throw httpError(400, 'Request as the role on your account');
       const team = world.teams.find((t) => t.id === body.teamId && isTeamLive(world, t.id));
-      if (!team) throw httpError(404, 'No such team');
-      // A parent already on the team can still ask the coach to add their children.
-      const addingChildren = body.role === 'parent' && (body.children?.length ?? 0) > 0;
-      if (world.teamIdsOf(u.id).includes(team.id) && !addingChildren) {
-        throw httpError(409, 'Already on this team');
-      }
-      const pending = world.joinRequests.some(
-        (r) => r.requester.id === u.id && r.teamId === team.id && r.status === 'pending',
-      );
-      if (pending) throw httpError(409, 'You already asked to join this team');
+      // The rules are shared with the real route (`src/policy/team-join.ts`).
+      const refused = joinRequestProblem({
+        accountRole: u.role,
+        requestRole: body.role,
+        teamLive: !!team,
+        onTeam: world.teamIdsOf(u.id).includes(body.teamId),
+        // A parent already on the team can still ask the coach to add their children.
+        addingChildren: body.role === 'parent' && (body.children?.length ?? 0) > 0,
+        pendingForTeam: world.joinRequests.some(
+          (r) => r.requester.id === u.id && r.teamId === body.teamId && r.status === 'pending',
+        ),
+        ...(body.role === 'athlete' ? { classYear: body.classYear } : {}),
+      });
+      if (refused || !team) throw httpError(refused!.status, refused!.message);
       const base = {
         id: world.newId(),
         teamId: team.id,

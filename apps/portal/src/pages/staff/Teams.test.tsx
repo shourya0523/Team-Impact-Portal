@@ -112,6 +112,7 @@ const fakeApi = ({
 } = {}) => {
   const list = teams.map((t) => ({ ...t }));
   const writes: Write[] = [];
+  let logoTarget = '';
   const json = (body: unknown, status = 200) =>
     new Response(status === 204 ? null : JSON.stringify(body), {
       status,
@@ -142,6 +143,30 @@ const fakeApi = ({
       }
       if (/^\/staff\/coach-invites\/[^/]+\/(resend|revoke)$/.test(path)) return json(pending);
       if (/^\/staff\/teams\/[^/]+\/coach-invites$/.test(path)) return json(pending, 201);
+      // The logo flow: signed URL, the PUT to the bucket, confirm, and remove.
+      if (method === 'POST' && path === '/uploads') {
+        logoTarget = (body as { teamId: string }).teamId;
+        return json(
+          {
+            mediaId: id(9001),
+            url: 'https://bucket.test/put',
+            method: 'PUT',
+            headers: { 'content-type': (body as { mimeType: string }).mimeType },
+            expiresAt: at(1),
+          },
+          201,
+        );
+      }
+      if (method === 'PUT' && path === 'https://bucket.test/put') return json({});
+      if (method === 'POST' && path === `/uploads/${id(9001)}/complete`) {
+        list.find((t) => t.id === logoTarget)!.logoUrl = 'http://api.test/api/media/new-logo';
+        return json(null, 204);
+      }
+      const logoRemoved = /^\/teams\/([^/]+)\/logo$/.exec(path);
+      if (method === 'DELETE' && logoRemoved) {
+        list.find((t) => t.id === logoRemoved[1])!.logoUrl = null;
+        return json(null, 204);
+      }
       if (method === 'DELETE' && path.startsWith('/teams/')) return json({});
       return json({ error: { code: 'not_found', message: path } }, 404);
     }),
@@ -165,7 +190,7 @@ const startNewTeam = async () => {
   const sheet = dialog('New team');
   fireEvent.change(await sheet.findByLabelText('College'), { target: { value: tufts.id } });
   fireEvent.change(sheet.getByLabelText('Sport'), { target: { value: 'Ice Hockey' } });
-  fireEvent.change(sheet.getByLabelText('Men’s or women’s'), { target: { value: 'men' } });
+  fireEvent.change(sheet.getByLabelText('Men’s, women’s or coed'), { target: { value: 'men' } });
   fireEvent.change(sheet.getByLabelText('Display name'), {
     target: { value: "Men's Ice Hockey" },
   });
@@ -244,7 +269,9 @@ describe('staff teams page: creating a team', () => {
     const writes = fakeApi();
     const sheet = await startNewTeam();
     fireEvent.change(sheet.getByLabelText('Sport'), { target: { value: 'Soccer' } });
-    fireEvent.change(sheet.getByLabelText('Men’s or women’s'), { target: { value: 'women' } });
+    fireEvent.change(sheet.getByLabelText('Men’s, women’s or coed'), {
+      target: { value: 'women' },
+    });
 
     expect(sheet.getByText(/already has this team/)).toBeTruthy();
     const create = button(sheet, 'Create team and invite coach');
@@ -300,7 +327,7 @@ describe('staff teams page: editing a team', () => {
     const sheet = await openEdit();
     expect(value(sheet, 'College')).toBe(tufts.id);
     expect(value(sheet, 'Sport')).toBe('Soccer');
-    expect(value(sheet, 'Men’s or women’s')).toBe('women');
+    expect(value(sheet, 'Men’s, women’s or coed')).toBe('women');
     expect(value(sheet, 'Display name')).toBe("Women's Soccer");
     expect(value(sheet, 'Division')).toBe('III');
     expect(value(sheet, 'Team colour (optional)')).toBe('#1E3F7B');
@@ -328,7 +355,7 @@ describe('staff teams page: editing a team', () => {
     const sheet = await openEdit();
     fireEvent.change(sheet.getByLabelText('College'), { target: { value: northeastern.id } });
     fireEvent.change(sheet.getByLabelText('Sport'), { target: { value: 'Rowing' } });
-    fireEvent.change(sheet.getByLabelText('Men’s or women’s'), { target: { value: 'men' } });
+    fireEvent.change(sheet.getByLabelText('Men’s, women’s or coed'), { target: { value: 'men' } });
     fireEvent.change(sheet.getByLabelText('Team colour (optional)'), { target: { value: '' } });
     fireEvent.click(button(sheet, 'Save'));
     await waitFor(() => expect(writes).toHaveLength(1));
@@ -567,5 +594,75 @@ describe('staff teams page: archiving and restoring', () => {
       path: `/staff/teams/${lacrosse.id}`,
       body: { archived: false },
     });
+  });
+});
+
+describe('staff teams page: the team logo', () => {
+  const png = (size = 64, type = 'image/png') =>
+    new File([new Uint8Array(size)], 'logo.png', { type });
+
+  const openEdit = async (name: string) => {
+    render(<TeamsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: `Edit ${name}` }));
+    return dialog(`Edit ${name}`);
+  };
+
+  it('shows the logo in the team list, and the colour and initials without one', async () => {
+    fakeApi({
+      teams: [{ ...soccer, logoUrl: 'http://api.test/api/media/logo-1' }, basketball],
+    });
+    const { container } = render(<TeamsPage />);
+    expect(await screen.findByText("Women's Basketball")).toBeTruthy();
+    const images = [...container.querySelectorAll('.ti-tile img')];
+    expect(images.map((i) => i.getAttribute('src'))).toEqual(['http://api.test/api/media/logo-1']);
+    expect(container.querySelectorAll('.ti-tile').length).toBe(2);
+  });
+
+  it('uploads a logo: signed URL, the file to the bucket, confirm, then shows it', async () => {
+    const writes = fakeApi();
+    const sheet = await openEdit("Women's Soccer");
+    expect(sheet.queryByRole('button', { name: 'Remove logo' })).toBeNull();
+    fireEvent.change(await sheet.findByLabelText('Logo file'), { target: { files: [png()] } });
+
+    expect(await sheet.findByRole('button', { name: 'Replace logo' })).toBeTruthy();
+    expect(writes.map((w) => `${w.method} ${w.path}`)).toEqual([
+      'POST /uploads',
+      'PUT https://bucket.test/put',
+      `POST /uploads/${id(9001)}/complete`,
+    ]);
+    expect(writes[0]!.body).toEqual({
+      purpose: 'team_logo',
+      teamId: soccer.id,
+      mimeType: 'image/png',
+      sizeBytes: 64,
+    });
+    expect(sheet.getByRole('button', { name: 'Remove logo' })).toBeTruthy();
+  });
+
+  it('refuses a file that is not a plain image, or too big, without calling the API', async () => {
+    const writes = fakeApi();
+    const sheet = await openEdit("Women's Soccer");
+    const field = await sheet.findByLabelText('Logo file');
+    fireEvent.change(field, { target: { files: [png(64, 'image/svg+xml')] } });
+    expect(await sheet.findByText('Use a PNG, JPEG or WebP image.')).toBeTruthy();
+    fireEvent.change(field, { target: { files: [png(3 * 1024 * 1024)] } });
+    expect(await sheet.findByText('Logos can be up to 2 MB.')).toBeTruthy();
+    expect(writes).toEqual([]);
+  });
+
+  it('asks before removing the logo, and removes it on confirm', async () => {
+    const writes = fakeApi({
+      teams: [{ ...soccer, logoUrl: 'http://api.test/api/media/logo-1' }, basketball],
+    });
+    const sheet = await openEdit("Women's Soccer");
+    fireEvent.click(await sheet.findByRole('button', { name: 'Remove logo' }));
+    // Nothing is deleted until the side panel is confirmed (never a browser confirm).
+    expect(writes).toEqual([]);
+    const confirm = dialog("Remove the Women's Soccer logo?");
+    fireEvent.click(confirm.getByRole('button', { name: 'Remove logo' }));
+    await waitFor(() =>
+      expect(writes).toEqual([{ method: 'DELETE', path: `/teams/${soccer.id}/logo` }]),
+    );
+    expect(await sheet.findByRole('button', { name: 'Upload logo' })).toBeTruthy();
   });
 });

@@ -7,9 +7,24 @@ export const DIVISIONS = ['I', 'II', 'III'] as const;
 export const Division = z.enum(DIVISIONS);
 export type Division = z.infer<typeof Division>;
 
-export const TEAM_GENDERS = ['men', 'women'] as const;
+/** `coed` covers mixed teams (sailing, rifle, some club sports). */
+export const TEAM_GENDERS = ['men', 'women', 'coed'] as const;
 export const TeamGender = z.enum(TEAM_GENDERS);
 export type TeamGender = z.infer<typeof TeamGender>;
+
+/** How each gender reads in a picker or a team line. */
+export const TEAM_GENDER_LABELS: Record<TeamGender, string> = {
+  men: "Men's",
+  women: "Women's",
+  coed: 'Coed',
+};
+
+/**
+ * A team's sport and division for one line under its name: "Soccer · Division III", or just
+ * "Soccer" when the team has no division.
+ */
+export const sportLine = (t: { sport: string; division: Division | null }): string =>
+  t.division ? `${t.sport} · Division ${t.division}` : t.sport;
 
 /**
  * `invited`: created by staff, waiting on the first coach. `live`: has a coach, and always keeps
@@ -27,7 +42,8 @@ export const TeamSummary = z.object({
   college: College,
   sport: z.string(),
   gender: TeamGender,
-  division: Division,
+  /** Null when the team has no NCAA division (club teams, or not entered yet). */
+  division: Division.nullable(),
   /** Avatar and card stripe. Null means Team Impact navy (`resolveTeamColor` in ui-tokens). */
   color: HexColor.nullable(),
   logoUrl: z.url().nullable(),
@@ -99,7 +115,7 @@ export const CreateTeamRequest = z.object({
   gender: TeamGender,
   /** Display name, like "Women's Soccer". */
   name: TeamName,
-  division: Division,
+  division: Division.nullable(),
   color: TeamColor.optional(),
   firstCoachEmail: Email,
 });
@@ -122,7 +138,7 @@ export const StaffUpdateTeamRequest = UpdateTeamRequest.extend({
   collegeId: Id.optional(),
   sport: Sport.optional(),
   gender: TeamGender.optional(),
-  division: Division.optional(),
+  division: Division.nullable().optional(),
   archived: z.boolean().optional(),
 });
 export type StaffUpdateTeamRequest = z.infer<typeof StaffUpdateTeamRequest>;

@@ -9,7 +9,9 @@
 //     so it is only promoted with a new password, which replaces theirs.
 //
 // Either way the account's sessions end, so the new role applies from the next sign-in, and a
-// recruiter's company link is dropped (staff belong to no company). Staff must be 18 or over.
+// recruiter's company link is dropped (staff belong to no company), as is any two-factor set-up
+// (only recruiters have it, and the athlete app staff also use has no screens for it). Staff are
+// adults by role, so no birth date is needed (users_dob_check); one given is still checked.
 // =============================================================================================
 import { ageBand, ageOn, CalendarDate, PersonName } from '@team-impact/contracts';
 import { and, eq } from 'drizzle-orm';
@@ -25,7 +27,7 @@ export const StaffInput = z.object({
     .transform((e) => e.toLowerCase()),
   firstName: PersonName.optional(),
   lastName: PersonName.optional(),
-  /** Only to check they're an adult, as at sign-up; never shown. Needed for a new account. */
+  /** Optional: staff are adults by role. If given, it must be 18 or over; never shown. */
   birthDate: CalendarDate.optional(),
   /** Needed for a new account or an unverified one; otherwise replaces theirs if given. */
   password: z.string().min(PASSWORD_LENGTH.min).max(PASSWORD_LENGTH.max).optional(),
@@ -61,10 +63,8 @@ export const upsertStaff = async (db: Db, raw: StaffInput): Promise<StaffResult>
     const passwordHash = password ? await hashPassword(password) : null;
 
     if (!existing) {
-      if (!firstName || !lastName || !birthDate || !passwordHash) {
-        return refused(
-          'A new staff account needs a first name, last name, birth date and password.',
-        );
+      if (!firstName || !lastName || !passwordHash) {
+        return refused('A new staff account needs a first name, last name and password.');
       }
       const [user] = await tx
         .insert(schema.users)
@@ -73,7 +73,7 @@ export const upsertStaff = async (db: Db, raw: StaffInput): Promise<StaffResult>
           email,
           firstName,
           lastName,
-          dob: birthDate,
+          dob: birthDate ?? null,
           emailVerified: true,
           emailVerifiedAt: new Date(),
         })
@@ -91,7 +91,7 @@ export const upsertStaff = async (db: Db, raw: StaffInput): Promise<StaffResult>
     if (existing.deletedAt) {
       return refused('That account is being deleted. Wait for erasure, then create it again.');
     }
-    if (!adult(existing.dob)) return refused('Staff must be 18 or over.');
+    if (existing.dob && !adult(existing.dob)) return refused('Staff must be 18 or over.');
     if (!existing.emailVerified && !passwordHash) {
       return refused(
         'That address was never verified, so it may not be theirs. Set a new password to take it over.',
@@ -104,6 +104,8 @@ export const upsertStaff = async (db: Db, raw: StaffInput): Promise<StaffResult>
         userType: 'staff',
         orgId: null,
         status: 'active',
+        // Staff don't use two-factor sign-in (TWO_FACTOR_ROLES): a promoted recruiter's goes.
+        twoFactorEnabled: false,
         ...(firstName ? { firstName } : {}),
         ...(lastName ? { lastName } : {}),
         ...(existing.emailVerified ? {} : { emailVerified: true, emailVerifiedAt: new Date() }),
@@ -131,6 +133,7 @@ export const upsertStaff = async (db: Db, raw: StaffInput): Promise<StaffResult>
       }
     }
 
+    await tx.delete(schema.authTwoFactors).where(eq(schema.authTwoFactors.userId, existing.id));
     // Signed out everywhere: the next sign-in carries the new role (and any new password).
     await tx.delete(schema.authSessions).where(eq(schema.authSessions.userId, existing.id));
     return {

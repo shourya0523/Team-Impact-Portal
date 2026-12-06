@@ -2,10 +2,9 @@ import {
   type CalendarEvent,
   can,
   type CommunityMember,
-  MEMBERS_PRIVATE_MEDICAL,
-  type MembersDenial,
   membersDenial,
 } from '@team-impact/contracts';
+import { compareMembers, MEMBERS_DENIALS } from '../policy';
 import { summaryOf, type MockCommunity, type MockUser } from './fixtures';
 import { actorOf, communityFacts } from './policy';
 import { blockedBetween } from './safety';
@@ -24,16 +23,6 @@ export const communityEvents = (
 ): CalendarEvent[] =>
   world.readsCommunity(c, u) ? world.eventsFor(u).filter((e) => e.community.id === c.id) : [];
 
-const ROLE_ORDER: Partial<Record<MockUser['role'], number>> = { coach: 0, athlete: 1 };
-
-const DENIALS: Record<MembersDenial, string> = {
-  recruiter: 'Recruiters don’t see member lists',
-  medical: MEMBERS_PRIVATE_MEDICAL,
-  team_impact: 'Everyone is in the Team Impact community',
-  private: 'A private community’s members are for members only',
-  not_member: 'Join to see who’s here',
-};
-
 export type MembersResult = { members: CommunityMember[] } | { status: 403; error: string };
 
 /**
@@ -49,7 +38,7 @@ export const communityMembers = (
   u: MockUser,
 ): MembersResult => {
   const denial = membersDenial(actorOf(world, u), communityFacts(world, c, u));
-  if (denial) return { status: 403, error: DENIALS[denial] };
+  if (denial) return { status: 403, error: MEMBERS_DENIALS[denial] };
   const rows =
     c.kind === 'team'
       ? world.teamMembers
@@ -68,12 +57,7 @@ export const communityMembers = (
         blocked: blockedBetween(world, u.id, who.id),
       }),
     )
-    .sort(
-      (a, b) =>
-        (ROLE_ORDER[a.who.role] ?? 2) - (ROLE_ORDER[b.who.role] ?? 2) ||
-        a.who.lastName.localeCompare(b.who.lastName) ||
-        a.who.firstName.localeCompare(b.who.firstName),
-    )
+    .sort((a, b) => compareMembers(a.who, b.who))
     .map(({ who, joinedAt }) => ({ user: summaryOf(who), joinedAt }));
   return { members };
 };

@@ -10,12 +10,15 @@ export class ApiRequestError extends Error {
   }
 }
 
+/** Where the API is mounted, same origin. Better Auth's client (auth.ts) builds on it too. */
+export const API_BASE = '/api';
+
 /**
  * Responses are typed by the shared contracts, not re-validated: the API already parses every
  * response against them. Paths are proxied to the API by Vite in development (vite.config.ts).
  */
 export const request = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
-  const res = await fetch(`/api${path}`, {
+  const res = await fetch(`${API_BASE}${path}`, {
     ...init,
     credentials: 'include',
     // Fastify rejects an empty body sent as JSON, so only label requests that have one.

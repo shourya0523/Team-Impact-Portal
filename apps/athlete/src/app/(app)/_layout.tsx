@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { api } from '@/api';
 import { useRole } from '@/navigation/role';
+import { usePushRegistration, usePushTaps } from '@/notifications/push';
 import { TABS_BY_ROLE, type TabName } from '@/navigation/tabs';
 import { BottomChrome, useTabBarHidden } from '@/components/ui';
 import { alpha, layout, radius, spacing } from '@team-impact/ui-tokens';
@@ -37,6 +38,11 @@ export default function AppTabs() {
   const theme = useTheme();
   const { role, me, ready } = useRole();
   const mustAcceptTerms = useMustAcceptTerms(me?.id ?? role);
+  // Past sign-in, onboarding and the terms: now ask for push and register this phone, and let a
+  // tapped push open what it's about.
+  const inApp = ready && !!role && mustAcceptTerms === false;
+  usePushRegistration(inApp ? (me?.id ?? role) : null);
+  usePushTaps(inApp);
   // Signing out forgets the team's light, so the next person starts on the action red.
   useLightTeam(ready && !role ? null : undefined);
   if (!ready) return null; // still asking the API whether there's a session

@@ -3,6 +3,7 @@ import {
   MAX_DEVICES_PER_USER,
   Me,
   NotificationList,
+  NotificationQuery,
   NotificationPrefs,
   RegisterDeviceRequest,
   UnregisterDeviceRequest,
@@ -17,32 +18,51 @@ import { httpError, type Guards } from './context';
 /** The notification list, marking read, and the switches that govern what gets generated. */
 export const registerNotificationRoutes = (app: ZodApp, world: MockWorld, { viewer }: Guards) => {
   /**
-   * Newest first; anything the reader may no longer be told about (`canReceive`) is left out, and
-   * so is anything about someone they've since blocked.
+   * Newest first, a page at a time; anything the reader may no longer be told about
+   * (`canReceive`) is left out before paging, and so is anything about someone they've since
+   * blocked. The cursor names the last item sent (`createdAt|id`), not an offset, so a notification
+   * arriving between pages can't repeat or skip one (the real API's keyset cursor behaves the same).
+   * `unreadCount` covers every page.
    */
-  const listFor = (u: MockUser): NotificationList => {
-    const mine = world.notifications.filter(
-      (n) =>
-        n.userId === u.id && canReceive(world, u.id, n.communityId) && !silencedByBlock(world, n),
-    );
+  const listFor = (
+    u: MockUser,
+    { cursor, limit = 20 }: NotificationQuery = {},
+  ): NotificationList => {
+    const mine = world.notifications
+      .filter(
+        (n) =>
+          n.userId === u.id && canReceive(world, u.id, n.communityId) && !silencedByBlock(world, n),
+      )
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
+    let rest = mine;
+    if (cursor) {
+      const [at, nid, ...extra] = cursor.split('|');
+      if (!at || !nid || extra.length || Number.isNaN(Date.parse(at))) {
+        throw httpError(400, 'Invalid cursor. Start again from the first page.');
+      }
+      rest = mine.filter((n) => n.createdAt < at || (n.createdAt === at && n.id < nid));
+    }
+    const items = rest.slice(0, limit);
+    const last = items.at(-1);
     return {
-      items: [...mine]
-        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-        .map((n) => ({
-          id: n.id,
-          kind: n.kind,
-          actor: n.actorId ? summaryOf(world.user(n.actorId)!) : null,
-          text: n.text,
-          target: n.target,
-          read: n.read,
-          createdAt: n.createdAt,
-        })),
+      items: items.map((n) => ({
+        id: n.id,
+        kind: n.kind,
+        actor: n.actorId ? summaryOf(world.user(n.actorId)!) : null,
+        text: n.text,
+        target: n.target,
+        read: n.read,
+        createdAt: n.createdAt,
+      })),
+      nextCursor: last && rest.length > limit ? `${last.createdAt}|${last.id}` : null,
       unreadCount: mine.filter((n) => !n.read).length,
     };
   };
 
-  app.get('/notifications', { schema: { response: { 200: NotificationList } } }, async (request) =>
-    listFor(viewer(request)),
+  app.get(
+    '/notifications',
+    { schema: { querystring: NotificationQuery, response: { 200: NotificationList } } },
+    async (request) => listFor(viewer(request), request.query),
   );
 
   app.post(

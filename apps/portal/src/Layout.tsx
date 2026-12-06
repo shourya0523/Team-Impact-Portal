@@ -22,6 +22,7 @@ const NAV: Partial<Record<Role, { to: string; label: string; icon: IconName }[]>
   recruiter: [
     { to: '/search', label: 'Search', icon: 'search' },
     { to: '/lists', label: 'Lists', icon: 'list' },
+    { to: '/account', label: 'Account', icon: 'lock' },
   ],
   staff: [
     { to: '/staff/teams', label: 'Teams', icon: 'team' },

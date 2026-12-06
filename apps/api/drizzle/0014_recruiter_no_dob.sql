@@ -1,0 +1,2 @@
+ALTER TABLE "users" DROP CONSTRAINT "users_dob_check";--> statement-breakpoint
+ALTER TABLE "users" ADD CONSTRAINT "users_dob_check" CHECK ("users"."dob" is not null or "users"."user_type" in ('coach', 'staff', 'recruiter'));

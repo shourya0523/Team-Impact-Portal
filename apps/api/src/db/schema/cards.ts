@@ -9,12 +9,13 @@ import {
   smallint,
   text,
   unique,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
 import { at, createdAt, id } from './columns';
 import { cardStatus, ingestedStatus, mediaPurpose, mediaStatus, parseStatus } from './enums';
 import { children, users } from './identity';
-import { colleges } from './teams';
+import { colleges, teams } from './teams';
 
 /**
  * Impact Cards, one per athlete per season, versioned. Recruiter filters (TI-34) are real indexed
@@ -39,12 +40,28 @@ export const cards = pgTable(
     major: text('major'),
     region: text('region'),
     city: text('city'),
-    division: text('division'),
+    division: text('division').$type<'I' | 'II' | 'III'>(),
     payload: jsonb('payload').notNull().default({}),
     createdAt: createdAt(),
+    // When this version was published (history). Null for a draft, and for a card that was
+    // created but never published.
+    publishedAt: at('published_at'),
+    // Last change to the card or its settings (the mock's `profiles.updatedAt`).
+    updatedAt: at('updated_at')
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
   },
   (t) => [
     unique('cards_athlete_season_version_key').on(t.athleteId, t.season, t.version),
+    // One live card per athlete: publishing archives the version it replaces.
+    uniqueIndex('cards_one_published_key')
+      .on(t.athleteId)
+      .where(sql`${t.status} = 'published'`),
+    // One unsaved-edits row per athlete (status draft, version 0).
+    uniqueIndex('cards_one_draft_key')
+      .on(t.athleteId)
+      .where(sql`${t.status} = 'draft'`),
     index('cards_ingested_record_id_idx').on(t.ingestedRecordId),
     ...(['sport', 'gradYear', 'major', 'region', 'city', 'division'] as const).map((col) =>
       index(`cards_published_${t[col].name}_idx`)
@@ -69,6 +86,8 @@ export const media = pgTable(
     status: mediaStatus('status').notNull().default('pending'),
     // Set for child photos; the access layer shows them only to the child's team and family.
     childId: uuid('child_id').references(() => children.id, { onDelete: 'cascade' }),
+    // Set for team logos; they are branding, so any signed-in user may read them.
+    teamId: uuid('team_id').references(() => teams.id, { onDelete: 'cascade' }),
     // Where the client PUTs the file. Its signed URL stays valid for minutes after the upload is
     // complete, so this object can still change: it is never served.
     storageKey: text('storage_key').notNull().unique(),
@@ -89,6 +108,7 @@ export const media = pgTable(
   (t) => [
     index('media_owner_user_id_idx').on(t.ownerUserId),
     index('media_child_id_idx').on(t.childId),
+    index('media_team_id_idx').on(t.teamId),
     check('media_ready_final_key_check', sql`${t.status} <> 'ready' or ${t.finalKey} is not null`),
   ],
 );

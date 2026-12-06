@@ -3,10 +3,21 @@ import {
   CURRENT_TERMS_VERSION,
   type FeatureFlags,
   type Me,
+  mustSetUpTwoFactor,
   type Role,
 } from '@team-impact/contracts';
 import { api } from './api';
-import { auth } from './api/auth';
+import {
+  authClient,
+  authErrorMessage,
+  type SecondStep,
+  verifyAuthenticatorCode,
+  verifyBackupCode,
+  verifyEmailCode,
+} from './api/auth';
+
+/** How a sign-in's second step is answered. */
+export type CodeKind = 'email' | 'app' | 'backup';
 
 interface Session {
   /** `undefined` while the first `/me` is in flight; `null` when signed out. */
@@ -18,10 +29,18 @@ interface Session {
    */
   mustAcceptTerms: boolean | undefined;
   acceptTerms: () => Promise<void>;
-  /** Email and password (Better Auth), then `/me`. Throws `AuthError` when refused. */
-  signIn: (email: string, password: string) => Promise<Me>;
   /** Mock API only (`flags.devSignIn`): sign in as a role's fixture user. */
-  devSignIn: (role: Role) => Promise<Me>;
+  signIn: (role: Role) => Promise<Me>;
+  /**
+   * Real sign-in (the real API, `flags.devSignIn` off). Throws an Error whose message is ready for the form. When the
+   * account has two-factor sign-in on (every recruiter), resolves to the second steps it offers:
+   * finish with `signInWithCode`.
+   */
+  signInWithPassword: (email: string, password: string) => Promise<Me | { steps: SecondStep[] }>;
+  /** The second step: the emailed code, the authenticator app's, or a backup code. */
+  signInWithCode: (code: string, kind: CodeKind) => Promise<Me>;
+  /** Reads `/me` again (after setting up or removing an authenticator app). */
+  refreshMe: () => Promise<void>;
   signOut: () => Promise<void>;
 }
 
@@ -44,7 +63,8 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
 
   // Asked again for each account that signs in. If the API can't say, the portal carries on: it
   // still refuses a stale version wherever one is sent.
-  const meId = me?.id;
+  // Not for a recruiter found with two-factor sign-in off: the API refuses everything but `/me`.
+  const meId = me && !mustSetUpTwoFactor(me) ? me.id : undefined;
   useEffect(() => {
     setMustAcceptTerms(undefined);
     if (!meId) return;
@@ -66,29 +86,79 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     setMustAcceptTerms(status.mustAccept);
   }, []);
 
-  const signIn = useCallback(async (email: string, password: string) => {
-    await auth.signIn(email, password);
-    const signedIn = await api.me();
-    setMe(signedIn);
-    return signedIn;
-  }, []);
-
-  const devSignIn = useCallback(async (role: Role) => {
+  const signIn = useCallback(async (role: Role) => {
     const signedIn = await api.devSignIn(role);
     setMe(signedIn);
     return signedIn;
   }, []);
 
+  /** Reads the new session's account; only recruiters and staff stay signed in. */
+  const startSession = useCallback(async () => {
+    const signedIn = await api.me().catch(() => {
+      throw new Error('Could not start your session. Try again.');
+    });
+    if (!isPortalRole(signedIn.role)) {
+      // The portal is for recruiters and staff: don't leave an athlete's session behind.
+      await authClient.signOut();
+      throw new Error('The portal is for recruiters and staff. Use the Team Impact app.');
+    }
+    setMe(signedIn);
+    return signedIn;
+  }, []);
+
+  const signInWithPassword = useCallback(
+    async (email: string, password: string): Promise<Me | { steps: SecondStep[] }> => {
+      const { data, error } = await authClient.signIn.email({ email, password });
+      if (error) throw new Error(authErrorMessage(error));
+      // Two-factor sign-in is on: no session yet, until a code checks out.
+      if (data && 'twoFactorRedirect' in data && data.twoFactorRedirect) {
+        const offered = (data as { twoFactorMethods?: string[] }).twoFactorMethods ?? [];
+        const steps = offered.filter((m): m is SecondStep => m === 'otp' || m === 'totp');
+        return { steps: steps.length ? steps : ['otp'] };
+      }
+      return startSession();
+    },
+    [startSession],
+  );
+
+  const signInWithCode = useCallback(
+    async (code: string, kind: CodeKind) => {
+      const verify = {
+        email: verifyEmailCode,
+        app: verifyAuthenticatorCode,
+        backup: verifyBackupCode,
+      };
+      await verify[kind](code);
+      return startSession();
+    },
+    [startSession],
+  );
+
+  const refreshMe = useCallback(async () => {
+    setMe(await api.me());
+  }, []);
+
   // The mock API keeps its own sign-out; the real one is Better Auth's.
   const devMode = flags?.devSignIn === true;
   const signOut = useCallback(async () => {
-    await (devMode ? api.signOut() : auth.signOut());
+    if (devMode) await api.signOut();
+    else await authClient.signOut();
     setMe(null);
   }, [devMode]);
 
   return (
     <SessionContext.Provider
-      value={{ me, flags, mustAcceptTerms, acceptTerms, signIn, devSignIn, signOut }}
+      value={{
+        me,
+        flags,
+        mustAcceptTerms,
+        acceptTerms,
+        signIn,
+        signInWithPassword,
+        signInWithCode,
+        refreshMe,
+        signOut,
+      }}
     >
       {children}
     </SessionContext.Provider>

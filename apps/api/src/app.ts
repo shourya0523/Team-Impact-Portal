@@ -11,16 +11,20 @@ import { deleteAccount } from './account-deletion';
 import type { Db } from './db/client';
 import { isActiveUser, track } from './events-log';
 import { type AuthConfig, createAuth } from './identity/auth';
-import { createLogMailer } from './identity/mailer';
-import { meRoutes } from './identity/me';
+import { createLogMailer, type Mailer } from './identity/mailer';
 import { registerAuthRoutes } from './identity/routes';
 import { type Authenticate, sessionAuth } from './identity/session';
 import { type LogStream, loggerOptions } from './logging';
 import { registerMockRoutes } from './mock/routes';
-import type { Screen } from './moderation';
+import { holdEverything, type Screen } from './moderation';
 import type { ResumeReaderConfig } from './resume';
 import { MockWorld } from './mock/world';
+import { realGuards } from './routes/context';
+import type { RealRouteDeps } from './routes/deps';
+import { registerRealRoutes } from './routes';
 import { mediaRoutes } from './routes/media';
+import { startPushWorker } from './push/outbox';
+import { createLogPushSender, type PushSender } from './push/sender';
 import type { Storage } from './storage';
 import { httpError, useZodContracts } from './zod';
 
@@ -67,6 +71,12 @@ export interface AppOptions {
   devOutbox?: boolean;
   /** Screens new content (`./moderation.ts`). Without one, everything waits for staff. */
   screen?: Screen;
+  /**
+   * Push sending on the real API (src/push): the sender (default: log only, nothing leaves the
+   * machine) and how often the outbox worker drains (default 0: never on its own, so tests drain
+   * by hand with `drainPushes`; server.ts sets it).
+   */
+  push?: { sender?: PushSender; intervalMs?: number };
 }
 
 declare module 'fastify' {
@@ -94,6 +104,7 @@ export const buildApp = async ({
   storage,
   world,
   screen,
+  push,
 }: AppOptions) => {
   const app = useZodContracts(
     Fastify({
@@ -126,11 +137,20 @@ export const buildApp = async ({
   );
 
   let authenticate: Authenticate | undefined;
+  let mailer: Mailer | undefined;
+  let links: RealRouteDeps['links'] | undefined;
   if (identity) {
+    const base = (url: string) => url.replace(/\/+$/, '');
+    links = {
+      apiUrl: base(identity.baseURL),
+      portalUrl: base(identity.links.portalUrl),
+      athleteAppUrl: base(identity.links.athleteAppUrl),
+    };
+    mailer = identity.mailer ?? createLogMailer(app.log);
     const auth = createAuth({
       ...identity,
       trustedOrigins: corsOrigins,
-      mailer: identity.mailer ?? createLogMailer(app.log),
+      mailer,
       onMailError: (error, message) =>
         app.log.error({ err: error, subject: message.subject }, 'Auth email failed'),
     });
@@ -161,9 +181,6 @@ export const buildApp = async ({
         return reply.status(204).send();
       });
 
-      // The signed-in account and its terms status: what the clients load right after sign-in.
-      await app.register(meRoutes, { db: identity.db, authenticate });
-
       if (storage) await app.register(mediaRoutes, { db: identity.db, storage, authenticate });
     }
   }
@@ -185,6 +202,40 @@ export const buildApp = async ({
       await track(db, userId, request.body);
       return reply.status(204).send();
     });
+
+    // Every area's database routes (routes/index.ts), signed in through the real session. Areas
+    // fill in their own module; nothing here changes as they are ported.
+    if (authenticate && mailer && links) {
+      const sender = mailer;
+      // Sends stored notifications to phones, after their transactions commit (src/push/outbox.ts).
+      const pushWorker = startPushWorker(db, {
+        sender: push?.sender ?? createLogPushSender(app.log),
+        flags,
+        log: app.log,
+        intervalMs: push?.intervalMs ?? 0,
+      });
+      app.addHook('onClose', () => pushWorker.stop());
+      await registerRealRoutes(app, {
+        // Like the auth emails: a failed send is logged (subject only) and never thrown.
+        mailer: {
+          send: (message) =>
+            sender
+              .send(message)
+              .catch((error: unknown) =>
+                app.log.error({ err: error, subject: message.subject }, 'Email failed'),
+              ),
+        },
+        links,
+        db,
+        authenticate,
+        guards: realGuards({ db, authenticate }),
+        flags,
+        screen: screen ?? holdEverything,
+        resume,
+        storage,
+        push: pushWorker,
+      });
+    }
   }
 
   return app;

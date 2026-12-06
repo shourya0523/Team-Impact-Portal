@@ -4,37 +4,42 @@ import type { Sport } from '@team-impact/contracts';
 export const SEASONS = ['2023-24', '2024-25', '2025-26'] as const;
 export const CURRENT_SEASON = SEASONS[SEASONS.length - 1];
 
-export const COLLEGES: { name: string; region: string; city: string; division: string }[] = [
-  { name: 'Tufts University', region: 'New England', city: 'Medford', division: 'D3' },
-  { name: 'Northeastern University', region: 'New England', city: 'Boston', division: 'D1' },
-  { name: 'Boston University', region: 'New England', city: 'Boston', division: 'D1' },
-  { name: 'Boston College', region: 'New England', city: 'Chestnut Hill', division: 'D1' },
-  { name: 'MIT', region: 'New England', city: 'Cambridge', division: 'D3' },
-  { name: 'Harvard University', region: 'New England', city: 'Cambridge', division: 'D1' },
-  { name: 'Brandeis University', region: 'New England', city: 'Waltham', division: 'D3' },
-  { name: 'Williams College', region: 'New England', city: 'Williamstown', division: 'D3' },
-  { name: 'Amherst College', region: 'New England', city: 'Amherst', division: 'D3' },
-  { name: 'Bowdoin College', region: 'New England', city: 'Brunswick', division: 'D3' },
-  { name: 'Middlebury College', region: 'New England', city: 'Middlebury', division: 'D3' },
-  { name: 'University of Connecticut', region: 'New England', city: 'Storrs', division: 'D1' },
-  { name: 'UMass Amherst', region: 'New England', city: 'Amherst', division: 'D1' },
-  { name: 'Providence College', region: 'New England', city: 'Providence', division: 'D1' },
-  { name: 'Brown University', region: 'New England', city: 'Providence', division: 'D1' },
-  { name: 'Yale University', region: 'New England', city: 'New Haven', division: 'D1' },
-  { name: 'Dartmouth College', region: 'New England', city: 'Hanover', division: 'D1' },
-  { name: 'Bentley University', region: 'New England', city: 'Waltham', division: 'D2' },
-  { name: 'Wesleyan University', region: 'New England', city: 'Middletown', division: 'D3' },
-  { name: 'Babson College', region: 'New England', city: 'Wellesley', division: 'D3' },
-  { name: 'Springfield College', region: 'New England', city: 'Springfield', division: 'D3' },
-  { name: 'Merrimack College', region: 'New England', city: 'North Andover', division: 'D1' },
-  { name: 'Assumption University', region: 'New England', city: 'Worcester', division: 'D2' },
-  { name: 'Johns Hopkins University', region: 'Mid-Atlantic', city: 'Baltimore', division: 'D3' },
-  { name: 'Georgetown University', region: 'Mid-Atlantic', city: 'Washington', division: 'D1' },
-  { name: 'Penn State University', region: 'Mid-Atlantic', city: 'State College', division: 'D1' },
-  { name: 'University of Michigan', region: 'Midwest', city: 'Ann Arbor', division: 'D1' },
-  { name: 'Northwestern University', region: 'Midwest', city: 'Evanston', division: 'D1' },
-  { name: 'Emory University', region: 'Southeast', city: 'Atlanta', division: 'D3' },
-  { name: 'Stanford University', region: 'West', city: 'Stanford', division: 'D1' },
+export const COLLEGES: {
+  name: string;
+  region: string;
+  city: string;
+  division: 'I' | 'II' | 'III';
+}[] = [
+  { name: 'Tufts University', region: 'New England', city: 'Medford', division: 'III' },
+  { name: 'Northeastern University', region: 'New England', city: 'Boston', division: 'I' },
+  { name: 'Boston University', region: 'New England', city: 'Boston', division: 'I' },
+  { name: 'Boston College', region: 'New England', city: 'Chestnut Hill', division: 'I' },
+  { name: 'MIT', region: 'New England', city: 'Cambridge', division: 'III' },
+  { name: 'Harvard University', region: 'New England', city: 'Cambridge', division: 'I' },
+  { name: 'Brandeis University', region: 'New England', city: 'Waltham', division: 'III' },
+  { name: 'Williams College', region: 'New England', city: 'Williamstown', division: 'III' },
+  { name: 'Amherst College', region: 'New England', city: 'Amherst', division: 'III' },
+  { name: 'Bowdoin College', region: 'New England', city: 'Brunswick', division: 'III' },
+  { name: 'Middlebury College', region: 'New England', city: 'Middlebury', division: 'III' },
+  { name: 'University of Connecticut', region: 'New England', city: 'Storrs', division: 'I' },
+  { name: 'UMass Amherst', region: 'New England', city: 'Amherst', division: 'I' },
+  { name: 'Providence College', region: 'New England', city: 'Providence', division: 'I' },
+  { name: 'Brown University', region: 'New England', city: 'Providence', division: 'I' },
+  { name: 'Yale University', region: 'New England', city: 'New Haven', division: 'I' },
+  { name: 'Dartmouth College', region: 'New England', city: 'Hanover', division: 'I' },
+  { name: 'Bentley University', region: 'New England', city: 'Waltham', division: 'II' },
+  { name: 'Wesleyan University', region: 'New England', city: 'Middletown', division: 'III' },
+  { name: 'Babson College', region: 'New England', city: 'Wellesley', division: 'III' },
+  { name: 'Springfield College', region: 'New England', city: 'Springfield', division: 'III' },
+  { name: 'Merrimack College', region: 'New England', city: 'North Andover', division: 'I' },
+  { name: 'Assumption University', region: 'New England', city: 'Worcester', division: 'II' },
+  { name: 'Johns Hopkins University', region: 'Mid-Atlantic', city: 'Baltimore', division: 'III' },
+  { name: 'Georgetown University', region: 'Mid-Atlantic', city: 'Washington', division: 'I' },
+  { name: 'Penn State University', region: 'Mid-Atlantic', city: 'State College', division: 'I' },
+  { name: 'University of Michigan', region: 'Midwest', city: 'Ann Arbor', division: 'I' },
+  { name: 'Northwestern University', region: 'Midwest', city: 'Evanston', division: 'I' },
+  { name: 'Emory University', region: 'Southeast', city: 'Atlanta', division: 'III' },
+  { name: 'Stanford University', region: 'West', city: 'Stanford', division: 'I' },
 ];
 
 // Team colours a staff member could save: each reaches 4.5:1 against white or ink text.

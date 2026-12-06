@@ -1,9 +1,11 @@
 import { sql } from 'drizzle-orm';
 import {
+  type AnyPgColumn,
   boolean,
   check,
   index,
   pgTable,
+  smallint,
   text,
   unique,
   uniqueIndex,
@@ -20,6 +22,7 @@ import {
   teamGender,
   teamStatus,
 } from './enums';
+import { media } from './cards';
 import { users } from './identity';
 
 /** Managed list (PRD v2.1, TI-148): staff rename and merge colleges; teams never use free text. */
@@ -39,16 +42,23 @@ export const teams = pgTable(
       .references(() => colleges.id),
     sport: text('sport').notNull(),
     gender: teamGender('gender').notNull(),
-    division: text('division'),
+    // NCAA division; null for club teams or when not entered. The values are the contract's `DIVISIONS`.
+    division: text('division').$type<'I' | 'II' | 'III'>(),
     displayName: text('display_name').notNull(),
     about: text('about'),
     // Optional; clients fall back to brand navy (ui-tokens resolveTeamColor).
     color: text('color'),
-    logoStorageKey: text('logo_storage_key'),
+    // The current logo. Uploaded through media like every other file, never a raw storage key.
+    logoMediaId: uuid('logo_media_id').references((): AnyPgColumn => media.id, {
+      onDelete: 'set null',
+    }),
     status: teamStatus('status').notNull().default('live'),
     createdAt: createdAt(),
   },
-  (t) => [unique('teams_college_sport_gender_key').on(t.collegeId, t.sport, t.gender)],
+  (t) => [
+    unique('teams_college_sport_gender_key').on(t.collegeId, t.sport, t.gender),
+    index('teams_logo_media_id_idx').on(t.logoMediaId),
+  ],
 );
 
 /** Staff invite a coach onto a team (TI-149). Only the token's hash is stored. */
@@ -98,10 +108,15 @@ export const communities = pgTable(
   },
   (t) => [
     index('communities_created_by_idx').on(t.createdBy),
-    // Names are unique per kind, ignoring case, among the kinds people create.
+    // Names are unique per kind, ignoring case, among the kinds people create. A removed
+    // community frees its name; a held one keeps it.
     uniqueIndex('communities_kind_name_key')
       .on(t.kind, sql`lower(${t.name})`)
-      .where(sql`${t.kind} in ('interest', 'medical')`),
+      .where(sql`${t.kind} in ('interest', 'medical') and ${t.status} <> 'removed'`),
+    // There is exactly one Team Impact community.
+    uniqueIndex('communities_team_impact_key')
+      .on(t.kind)
+      .where(sql`${t.kind} = 'team_impact'`),
     check('communities_team_id_check', sql`(${t.kind} = 'team') = (${t.teamId} is not null)`),
     check(
       'communities_private_check',
@@ -185,11 +200,20 @@ export const joinRequests = pgTable(
       .notNull()
       .references(() => teams.id, { onDelete: 'cascade' }),
     status: joinRequestStatus('status').notNull().default('pending'),
+    // What the requester told the coach. The role is the account's own (`users.user_type`).
+    classYear: smallint('class_year'), // athletes
+    relationship: text('relationship'), // parents: contracts `ParentRelationship`
     requestedAt: at('requested_at').notNull().defaultNow(),
     decidedBy: uuid('decided_by').references(() => users.id, { onDelete: 'set null' }),
     decidedAt: at('decided_at'),
+    // Why Team Impact declined it (archiving the team), rather than a coach.
+    decisionNote: text('decision_note'),
   },
   (t) => [
+    // One waiting request per person per team, even when two arrive at once.
+    uniqueIndex('join_requests_pending_key')
+      .on(t.userId, t.teamId)
+      .where(sql`${t.status} = 'pending'`),
     index('join_requests_user_id_idx').on(t.userId),
     index('join_requests_team_status_idx').on(t.teamId, t.status),
     index('join_requests_decided_by_idx').on(t.decidedBy),

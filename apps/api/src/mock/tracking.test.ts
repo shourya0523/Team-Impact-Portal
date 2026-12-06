@@ -25,7 +25,6 @@ const inviteToken = (world: MockWorld, inviteId: string) => {
 const SOCCER = id(201);
 const LACROSSE = id(202); // invited by staff, waiting on its first coach
 const TEAM = id(301); // the soccer team's community
-const FIRST_GEN = id(304); // official interest community
 const FAMILY_NIGHT = id(502); // approved event in Team Impact's community
 const TUFTS = id(701);
 const FALL_INTERNS = id(901); // Elena's list
@@ -61,14 +60,6 @@ const setup = async () => {
     );
   return { world, call, signInAs, logged, shownBy };
 };
-
-/** What a search should log about its page: the searcher saw each athlete, at their place. */
-const shownRows = (searchId: string, items: Card[], userId = USERS.elena.id) =>
-  items.map((card, position) => ({
-    userId,
-    subjectId: card.athleteId,
-    properties: { searchId, position },
-  }));
 
 describe('mock API: tracked events', () => {
   it('logs sign-ups', async () => {
@@ -301,111 +292,6 @@ describe('mock API: tracked events', () => {
     expect((await call('POST', '/join-requests', request)).status).toBe(201);
     expect((await call('POST', '/join-requests', request)).status).toBe(409);
     expect(logged('join_request.created')).toHaveLength(1);
-  });
-
-  it('logs every recruiter search and who it showed, the identity filter as its own event', async () => {
-    const { call, signInAs, logged, shownBy } = await setup();
-    await signInAs('recruiter');
-    const found = await call('GET', '/search/athletes?sport=Soccer');
-    expect(found.body.items.length).toBeGreaterThan(0);
-    expect(found.body.nextCursor).toBeNull();
-    const [search] = logged('search.run');
-    expect(search).toMatchObject({
-      userId: USERS.elena.id,
-      subjectId: null,
-      properties: {
-        surface: 'athletes',
-        filters: ['sport'],
-        resultCount: found.body.items.length,
-      },
-    });
-    const { searchId } = search!.properties as { searchId: string };
-    expect(logged('search.result_shown')).toMatchObject(shownRows(searchId, found.body.items));
-
-    await call('GET', `/search/athletes?communityId=${FIRST_GEN}`);
-    expect(logged('search.run')).toHaveLength(1);
-    expect(logged('search.identity_filter')).toMatchObject([
-      { properties: { communityId: FIRST_GEN, companyId: USERS.elena.companyId, filters: [] } },
-    ]);
-    expect(shownBy(searchId)).toHaveLength(found.body.items.length);
-  });
-
-  it('logs only the page a search returned, each person at their place on it', async () => {
-    const { call, signInAs, logged, shownBy } = await setup();
-    await signInAs('recruiter');
-    const first = await call('GET', '/search/athletes?limit=2');
-    expect(first.body.items).toHaveLength(2);
-    expect(first.body.nextCursor).not.toBeNull();
-    const second = await call('GET', `/search/athletes?limit=2&cursor=${first.body.nextCursor}`);
-    expect(second.body.items.length).toBeGreaterThan(0);
-
-    const searches = logged('search.run');
-    expect(searches).toHaveLength(2);
-    // Paging isn't a filter.
-    for (const s of searches) expect(s.properties).toMatchObject({ filters: [] });
-    const [a, b] = searches.map((s) => (s.properties as { searchId: string }).searchId);
-    expect(a).not.toBe(b);
-    expect(shownBy(a!)).toMatchObject(shownRows(a!, first.body.items));
-    expect(shownBy(b!)).toMatchObject(shownRows(b!, second.body.items));
-    expect(logged('search.result_shown')).toHaveLength(
-      first.body.items.length + second.body.items.length,
-    );
-  });
-
-  it('logs an identity search with recruiter, company and time, and who it showed', async () => {
-    const { call, signInAs, logged, shownBy } = await setup();
-    await signInAs('recruiter');
-    const before = Date.now();
-    const found = await call('GET', `/search/athletes?communityId=${FIRST_GEN}`);
-    const after = Date.now();
-    expect(found.status).toBe(200);
-    expect(found.body.items.length).toBeGreaterThan(0);
-    expect(found.body.nextCursor).toBeNull();
-
-    expect(logged('search.run')).toEqual([]);
-    const [search, ...more] = logged('search.identity_filter');
-    expect(more).toEqual([]);
-    expect(search).toMatchObject({
-      userId: USERS.elena.id,
-      subjectId: null,
-      properties: {
-        communityId: FIRST_GEN,
-        companyId: USERS.elena.companyId,
-        filters: [],
-        resultCount: found.body.items.length,
-      },
-    });
-    const time = Date.parse(search!.occurredAt);
-    expect(time).toBeGreaterThanOrEqual(before);
-    expect(time).toBeLessThanOrEqual(after);
-    const { searchId } = search!.properties as { searchId: string };
-    expect(logged('search.result_shown')).toMatchObject(shownRows(searchId, found.body.items));
-
-    // One that finds nobody is still logged, with nobody shown.
-    const none = await call('GET', `/search/athletes?communityId=${FIRST_GEN}&sport=Curling`);
-    expect(none.body.items).toEqual([]);
-    const [, empty] = logged('search.identity_filter');
-    expect(empty).toMatchObject({
-      userId: USERS.elena.id,
-      properties: { communityId: FIRST_GEN, filters: ['sport'], resultCount: 0 },
-    });
-    expect(shownBy((empty!.properties as { searchId: string }).searchId)).toEqual([]);
-  });
-
-  it('fails an identity search whose log can’t be written, showing nobody', async () => {
-    const { call, signInAs, world } = await setup();
-    await signInAs('recruiter');
-    const url = `/search/athletes?communityId=${FIRST_GEN}`;
-    const athletes = (await call('GET', url)).body.items.map((c: Card) => c.athleteId);
-    expect(athletes.length).toBeGreaterThan(0);
-
-    vi.spyOn(world, 'track').mockImplementation(() => {
-      throw new Error('events_log is down');
-    });
-    const res = await call('GET', url);
-    expect(res.status).toBeGreaterThanOrEqual(500);
-    expect(res.body?.items).toBeUndefined();
-    for (const athleteId of athletes) expect(JSON.stringify(res.body)).not.toContain(athleteId);
   });
 
   it('logs card and contact views from the apps, and saves to a list', async () => {

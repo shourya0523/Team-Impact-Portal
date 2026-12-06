@@ -20,6 +20,7 @@ import {
   RecruiterSignupResult,
   SignupRequest,
 } from '@team-impact/contracts';
+import { inviteAcceptance, scanAnswersRequest } from '../../policy';
 import type { ZodApp } from '../../zod';
 import { summaryOf } from '../fixtures';
 import { acceptCoachInvite, redeemQrCode, usableInvite, usableQrCode } from '../team';
@@ -151,12 +152,12 @@ export const registerSignupRoutes = (
       // A scan answers the scanner's own waiting request for the team. A parent's request that
       // adds children stays with the coach: children only ever join through an approval.
       for (const r of world.joinRequests) {
-        const hasChildren = r.role === 'parent' && (r.children?.length ?? 0) > 0;
+        const childCount = r.role === 'parent' ? (r.children?.length ?? 0) : 0;
         if (
           r.requester.id === u.id &&
           r.teamId === code.teamId &&
           r.status === 'pending' &&
-          !hasChildren
+          scanAnswersRequest({ role: r.role, childCount })
         ) {
           r.status = 'approved';
           r.decidedAt = new Date().toISOString();
@@ -199,27 +200,26 @@ export const registerSignupRoutes = (
       const invite = openInvite(request.params.token);
       const signedIn = maybeViewer(request);
       const existing = world.users.find((u) => u.email === invite.email);
+      const fresh = request.body.newAccount;
+      // Shared with the real route (`src/policy/team-join.ts`).
+      const who = inviteAcceptance({
+        inviteEmail: invite.email,
+        signedIn,
+        emailHasAccount: !!existing,
+        newAccount: !!fresh,
+      });
+      if (typeof who === 'object') throw httpError(who.status, who.message);
       let coach: MockUser;
-      if (signedIn) {
-        if (signedIn.email !== invite.email) {
-          throw httpError(403, `This invite is for ${invite.email}. Sign out, then open it again.`);
-        }
-        if (signedIn.role !== 'coach') {
-          throw httpError(409, 'This email has a non-coach account. Contact Team Impact.');
-        }
-        coach = signedIn;
-      } else if (existing) {
-        throw httpError(409, 'That email already has an account. Sign in, then open the invite.');
+      if (who === 'signed_in') {
+        coach = signedIn!;
       } else {
-        const fresh = request.body.newAccount;
-        if (!fresh) throw httpError(400, 'Create your account to accept the invite');
         coach = createUser({
-          firstName: fresh.firstName,
-          lastName: fresh.lastName,
+          firstName: fresh!.firstName,
+          lastName: fresh!.lastName,
           role: 'coach',
           email: invite.email,
         });
-        recordAcceptance(coach, fresh.termsVersion);
+        recordAcceptance(coach, fresh!.termsVersion);
         world.track(coach.id, { name: 'user.signed_up', properties: { role: 'coach' } });
       }
       // A team's first coach makes it live: it shows in the join search from now on.

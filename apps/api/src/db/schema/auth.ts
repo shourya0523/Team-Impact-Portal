@@ -1,4 +1,4 @@
-import { index, pgTable, text, unique, uuid } from 'drizzle-orm/pg-core';
+import { boolean, index, integer, pgTable, text, unique, uuid } from 'drizzle-orm/pg-core';
 import { at, createdAt, id } from './columns';
 import { users } from './identity';
 
@@ -78,3 +78,24 @@ export const authVerifications = pgTable(
   },
   (t) => [index('auth_verifications_identifier_idx').on(t.identifier)],
 );
+
+/**
+ * Two-factor sign-in (Better Auth's `twoFactor` plugin, src/identity/two-factor.ts): one row per
+ * user who started setting up an authenticator app. `secret` (the TOTP key) and `backup_codes` (a
+ * JSON list of the unused codes) are encrypted with the session secret. `verified` turns true when
+ * the first code is confirmed, and `users.two_factor_enabled` with it. `failed_verification_count`
+ * and `locked_until` lock the second step for a while after repeated wrong codes at sign-in.
+ */
+export const authTwoFactors = pgTable('auth_two_factors', {
+  id: id(),
+  // One authenticator per user: the plugin looks rows up by user and updates them in place.
+  userId: uuid('user_id')
+    .notNull()
+    .unique('auth_two_factors_user_id_key')
+    .references(() => users.id, { onDelete: 'cascade' }),
+  secret: text('secret').notNull(),
+  backupCodes: text('backup_codes').notNull(),
+  verified: boolean('verified').notNull().default(true),
+  failedVerificationCount: integer('failed_verification_count').notNull().default(0),
+  lockedUntil: at('locked_until'),
+});

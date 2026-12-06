@@ -18,6 +18,7 @@ import {
 } from '@team-impact/contracts';
 import type { ZodApp } from '../../zod';
 import * as area from '../team';
+import { clearTeamLogo } from '../uploads';
 import type { MockWorld } from '../world';
 import { httpError, type Guards } from './context';
 
@@ -80,6 +81,14 @@ export const registerTeamRoutes = (app: ZodApp, world: MockWorld, { viewer }: Gu
       return updated;
     },
   );
+
+  // Staff and the team's coaches, like the rest of the edit. The avatar falls back to colour and initials.
+  app.delete('/teams/:id/logo', { schema: { params: IdParams } }, async (request, reply) => {
+    managedTeam(request, request.params.id);
+    const t = world.teams.find((x) => x.id === request.params.id)!;
+    clearTeamLogo(world, t);
+    return reply.status(204).send();
+  });
 
   // Join requests ---------------------------------------------------------------------------------
 

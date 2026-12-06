@@ -1,13 +1,12 @@
 import type { ApiError, TrackEventRequest } from '@team-impact/contracts';
-
-/** Set per build; the default reaches a local API from web and the iOS simulator. */
-export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
+import { API_URL } from './config';
 
 /**
  * Extra headers for every API call. On iOS and Android the real session isn't in a browser cookie
  * jar: Better Auth's Expo client keeps it in secure storage, and `./auth.ts` registers a provider
  * that sends it as a `cookie` header. Kept as a hook so this file (and its tests) never import
- * native modules.
+ * native modules. With nothing stored (signed out, or the mock API's own cookie), the platform's
+ * cookie handling carries the session as before.
  */
 type SessionHeaders = () => Promise<Record<string, string> | null>;
 let sessionHeaders: SessionHeaders = async () => null;
@@ -30,8 +29,8 @@ export const request = async <T>(path: string, init: RequestInit = {}): Promise<
   const session = await sessionHeaders();
   const res = await fetch(`${API_URL}${path}`, {
     ...init,
-    // A stored native session goes in its own header; otherwise the browser (or the mock API's
-    // cookie on a phone) carries it.
+    // A stored native session goes in its own header, with the platform's cookie jar left out;
+    // otherwise the browser (or the mock API's cookie on a phone) carries it.
     credentials: session ? 'omit' : 'include',
     headers: {
       // Fastify rejects an empty body sent as JSON, so only label requests that have one.

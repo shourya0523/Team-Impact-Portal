@@ -175,6 +175,7 @@ export default function Signed() {
               decorative
               name={team.name}
               initials={monogram(`${team.college.name.split(' ')[0]} ${team.name}`)}
+              uri={team.logoUrl}
               size={CREST}
               solid
             />

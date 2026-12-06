@@ -10,6 +10,7 @@ import {
   searchFilters,
   type TrackedEvent,
 } from '@team-impact/contracts';
+import { identityFilterRefusal } from '../../policy';
 import type { ZodApp } from '../../zod';
 import { summaryOf } from '../fixtures';
 import type { MockWorld } from '../world';
@@ -32,12 +33,21 @@ export const registerRecruiterRoutes = (
       let identity: { communityId: string; companyId: string } | undefined;
 
       if (q.communityId) {
-        if (!world.flags.identitySearch) throw httpError(400, 'The community filter is off');
-        const c = world.communities.find((x) => x.id === q.communityId);
-        // Only official interest communities are filters; team and medical ones never are.
-        if (!c || c.kind !== 'interest' || !c.official || c.moderation !== 'approved') {
-          throw httpError(400, 'Only official communities can be used as filters');
-        }
+        const found = world.communities.find((x) => x.id === q.communityId);
+        // Only official interest communities are filters; team, medical and private ones never are.
+        const refusal = identityFilterRefusal(
+          world.flags.identitySearch,
+          found
+            ? {
+                kind: found.kind,
+                official: found.kind === 'interest' && found.official,
+                private: (found.kind === 'interest' || found.kind === 'medical') && found.private,
+                moderation: found.moderation,
+              }
+            : null,
+        );
+        if (refusal) throw httpError(400, refusal);
+        const c = found!;
         const findable = new Set(
           c.members.filter((m) => m.recruiterSearchOptIn).map((m) => m.userId),
         );

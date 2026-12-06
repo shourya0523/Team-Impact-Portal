@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
-import { auth, authMessage } from '../api/auth';
+import { authClient, authErrorMessage } from '../api/auth';
+import { offlineMessage } from './RealAuth';
 import { Button, Input, Pill, Text } from '../ui';
 import { SignedOut } from './SignedOut';
 
@@ -19,11 +20,15 @@ export const ForgotPasswordPage = () => {
     if (!email.includes('@')) return;
     setBusy(true);
     setError(null);
-    auth
-      .requestPasswordReset(email.trim())
+    authClient
+      .requestPasswordReset({
+        email: email.trim(),
+        redirectTo: `${window.location.origin}/reset-password`,
+      })
       .then(
-        () => setSentTo(email.trim()),
-        (err: unknown) => setError(authMessage(err)),
+        ({ error: failure }) =>
+          failure ? setError(authErrorMessage(failure)) : setSentTo(email.trim()),
+        (err: unknown) => setError(offlineMessage(err)),
       )
       .finally(() => setBusy(false));
   };

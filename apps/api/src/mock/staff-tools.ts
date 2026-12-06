@@ -4,6 +4,7 @@ import type {
   ModerationLogEntry,
   SuspendedUser,
 } from '@team-impact/contracts';
+import { noAuthorMessage, suspensionRefusal } from '../policy';
 import { notify } from './activity';
 import { summaryOf } from './fixtures';
 import { goLiveIfCoached, isLastCoach } from './team';
@@ -94,30 +95,25 @@ export const authorOf = (world: MockWorld, target: Target): MockUser | Failure =
   if (!u) {
     return {
       status: 400,
-      message:
-        target.kind === 'profile'
-          ? 'Children have no account to warn or suspend. Talk to their parent and coach.'
-          : 'This item has no author account to act on',
+      message: noAuthorMessage(target.kind),
     };
   }
   return u;
 };
 
 /** Why `u` can't be suspended, or null. Staff never can, nor a team's last active coach. */
-export const cannotSuspend = (world: MockWorld, u: MockUser): Failure | null => {
-  if (u.role === 'staff') return { status: 400, message: 'Staff accounts can’t be suspended' };
-  if (u.role !== 'coach') return null;
-  for (const teamId of world.teamIdsOf(u.id)) {
-    const team = world.teams.find((t) => t.id === teamId);
-    if (team && isLastCoach(world, teamId, u.id)) {
-      return {
-        status: 409,
-        message: `${name(u)} is the last coach of ${team.name}. Add another coach before suspending them.`,
-      };
-    }
-  }
-  return null;
-};
+export const cannotSuspend = (world: MockWorld, u: MockUser): Failure | null =>
+  suspensionRefusal({
+    role: u.role,
+    name: name(u),
+    soleCoachOf:
+      u.role === 'coach'
+        ? world
+            .teamIdsOf(u.id)
+            .filter((teamId) => isLastCoach(world, teamId, u.id))
+            .flatMap((teamId) => world.teams.find((t) => t.id === teamId)?.name ?? [])
+        : [],
+  });
 
 /**
  * Lock `u` out: every route answers 403 and their content leaves every feed. Their data stays,
