@@ -94,9 +94,9 @@ const fakeApi = (me: UserSummary) => {
 const renderPage = () =>
   render(
     <SessionProvider>
-      <MemoryRouter initialEntries={[`/lists/${LIST}`]}>
+      <MemoryRouter initialEntries={[`/recruiter/lists/${LIST}`]}>
         <Routes>
-          <Route path="/lists/:id" element={<ListPage />} />
+          <Route path="/recruiter/lists/:id" element={<ListPage />} />
         </Routes>
       </MemoryRouter>
     </SessionProvider>,

@@ -41,12 +41,12 @@ const fakeApi = (identitySearch: boolean) => {
   return searches;
 };
 
-const renderAt = (url = '/search') =>
+const renderAt = (url = '/recruiter/search') =>
   render(
     <SessionProvider>
       <MemoryRouter initialEntries={[url]}>
         <Routes>
-          <Route path="/search" element={<SearchPage />} />
+          <Route path="/recruiter/search" element={<SearchPage />} />
         </Routes>
       </MemoryRouter>
     </SessionProvider>,
@@ -75,7 +75,7 @@ describe('recruiter search', () => {
 
   it('sends the filters from the URL with the search, and clears them', async () => {
     const searches = fakeApi(true);
-    renderAt('/search?region=northeast&major=Economics&communityId=c-official');
+    renderAt('/recruiter/search?region=northeast&major=Economics&communityId=c-official');
     const last = () => searches.at(-1) ?? '';
     await waitFor(() => expect(last()).toContain('region=northeast'));
     expect(last()).toContain('major=Economics');

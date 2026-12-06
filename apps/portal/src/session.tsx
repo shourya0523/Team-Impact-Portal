@@ -176,4 +176,4 @@ export const PORTAL_ROLES = ['recruiter', 'staff'] as const satisfies readonly R
 export const isPortalRole = (role: Role) => (PORTAL_ROLES as readonly Role[]).includes(role);
 
 /** Where each portal role lands after signing in. */
-export const homeFor = (role: Role) => (role === 'staff' ? '/staff/teams' : '/search');
+export const homeFor = (role: Role) => (role === 'staff' ? '/staff/teams' : '/recruiter/search');
