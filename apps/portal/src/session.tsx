@@ -11,9 +11,14 @@ import {
   authClient,
   authErrorMessage,
   REAL_AUTH,
+  type SecondStep,
   verifyAuthenticatorCode,
   verifyBackupCode,
+  verifyEmailCode,
 } from './api/auth';
+
+/** How a sign-in's second step is answered. */
+export type CodeKind = 'email' | 'app' | 'backup';
 
 interface Session {
   /** `undefined` while the first `/me` is in flight; `null` when signed out. */
@@ -28,13 +33,14 @@ interface Session {
   /** Dev sign-in against the mock API. */
   signIn: (role: Role) => Promise<Me>;
   /**
-   * Real sign-in (`VITE_AUTH=real`). Throws an Error whose message is ready for the form. Resolves
-   * to `'code'` when the account has two-factor sign-in on: finish with `signInWithCode`.
+   * Real sign-in (`VITE_AUTH=real`). Throws an Error whose message is ready for the form. When the
+   * account has two-factor sign-in on (every recruiter), resolves to the second steps it offers:
+   * finish with `signInWithCode`.
    */
-  signInWithPassword: (email: string, password: string) => Promise<Me | 'code'>;
-  /** The second step: a code from the authenticator app, or a backup code. */
-  signInWithCode: (code: string, kind: 'app' | 'backup') => Promise<Me>;
-  /** Reads `/me` again (after turning on two-factor sign-in). */
+  signInWithPassword: (email: string, password: string) => Promise<Me | { steps: SecondStep[] }>;
+  /** The second step: the emailed code, the authenticator app's, or a backup code. */
+  signInWithCode: (code: string, kind: CodeKind) => Promise<Me>;
+  /** Reads `/me` again (after setting up or removing an authenticator app). */
   refreshMe: () => Promise<void>;
   signOut: () => Promise<void>;
 }
@@ -58,8 +64,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
 
   // Asked again for each account that signs in. If the API can't say, the portal carries on: it
   // still refuses a stale version wherever one is sent.
-  // Not while a recruiter still has to set up two-factor sign-in: the API refuses everything but
-  // `/me` until then, and the set-up comes first.
+  // Not for a recruiter found with two-factor sign-in off: the API refuses everything but `/me`.
   const meId = me && !mustSetUpTwoFactor(me) ? me.id : undefined;
   useEffect(() => {
     setMustAcceptTerms(undefined);
@@ -103,19 +108,28 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   const signInWithPassword = useCallback(
-    async (email: string, password: string): Promise<Me | 'code'> => {
+    async (email: string, password: string): Promise<Me | { steps: SecondStep[] }> => {
       const { data, error } = await authClient.signIn.email({ email, password });
       if (error) throw new Error(authErrorMessage(error));
-      // Two-factor sign-in is on: no session yet, until the code checks out.
-      if (data && 'twoFactorRedirect' in data && data.twoFactorRedirect) return 'code';
+      // Two-factor sign-in is on: no session yet, until a code checks out.
+      if (data && 'twoFactorRedirect' in data && data.twoFactorRedirect) {
+        const offered = (data as { twoFactorMethods?: string[] }).twoFactorMethods ?? [];
+        const steps = offered.filter((m): m is SecondStep => m === 'otp' || m === 'totp');
+        return { steps: steps.length ? steps : ['otp'] };
+      }
       return startSession();
     },
     [startSession],
   );
 
   const signInWithCode = useCallback(
-    async (code: string, kind: 'app' | 'backup') => {
-      await (kind === 'app' ? verifyAuthenticatorCode(code) : verifyBackupCode(code));
+    async (code: string, kind: CodeKind) => {
+      const verify = {
+        email: verifyEmailCode,
+        app: verifyAuthenticatorCode,
+        backup: verifyBackupCode,
+      };
+      await verify[kind](code);
       return startSession();
     },
     [startSession],

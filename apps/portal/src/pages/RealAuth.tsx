@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
 import {
   CURRENT_TERMS_VERSION,
@@ -9,9 +9,18 @@ import {
   LEGAL_DOCUMENTS,
   type Me,
 } from '@team-impact/contracts';
-import { authClient, authErrorMessage, signUpRecruiter, type SignUpRefusal } from '../api/auth';
+import {
+  authClient,
+  authErrorMessage,
+  maskEmail,
+  ResendWait,
+  type SecondStep,
+  sendEmailCode,
+  signUpRecruiter,
+  type SignUpRefusal,
+} from '../api/auth';
 import { Checkbox } from '../forms';
-import { homeFor, isPortalRole, useSession } from '../session';
+import { type CodeKind, homeFor, isPortalRole, useSession } from '../session';
 import { Button, Input, Pill, Text } from '../ui';
 import { SignedOut } from './SignedOut';
 
@@ -60,7 +69,7 @@ export const PasswordSignIn = () => {
   const from = (useLocation().state as { from?: string } | null)?.from;
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [askCode, setAskCode] = useState(false);
+  const [steps, setSteps] = useState<SecondStep[] | null>(null);
   const { busy, error, run } = useAction();
 
   if (me && isPortalRole(me.role)) return <Navigate to={homeFor(me.role)} replace />;
@@ -71,15 +80,22 @@ export const PasswordSignIn = () => {
     e.preventDefault();
     void run(async () => {
       const result = await signInWithPassword(email.trim(), password);
-      if (result === 'code') {
+      if ('steps' in result) {
         setPassword('');
-        setAskCode(true);
+        setSteps(result.steps);
       } else signedIn(result);
     });
   };
 
-  if (askCode) {
-    return <SignInCode onSignedIn={signedIn} onStartOver={() => setAskCode(false)} />;
+  if (steps) {
+    return (
+      <SignInCode
+        email={email.trim()}
+        steps={steps}
+        onSignedIn={signedIn}
+        onStartOver={() => setSteps(null)}
+      />
+    );
   }
 
   return (
@@ -127,51 +143,108 @@ export const PasswordSignIn = () => {
   );
 };
 
+/** Seconds until Resend works again, counting down once a second. */
+const useCountdown = () => {
+  const [left, setLeft] = useState(0);
+  useEffect(() => {
+    if (left <= 0) return;
+    const timer = setTimeout(() => setLeft((n) => n - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [left]);
+  return [left, setLeft] as const;
+};
+
+/** The API's wait between codes (two-factor.ts `RESEND_AFTER_SECONDS`). */
+const RESEND_SECONDS = 30;
+
+const CODE_COPY: Record<CodeKind, { title: string; label: string }> = {
+  email: { title: 'Check your email', label: '6-digit code' },
+  app: { title: 'Enter your app’s code', label: '6-digit code' },
+  backup: { title: 'Use a backup code', label: 'Backup code' },
+};
+
 /**
- * Sign-in's second step, for an account with two-factor sign-in on: the 6-digit code from the
- * authenticator app, or one of the backup codes. The password step left a short-lived challenge
- * (10 minutes); no session exists until a code checks out.
+ * Sign-in's second step (every recruiter): a code emailed to the account's own address, sent as
+ * soon as this opens; or, for someone who set one up, their authenticator app's code or a backup
+ * code. The password step left a short-lived challenge (10 minutes); no session exists until a
+ * code checks out. Resend waits as long as the API does between codes.
  */
 export const SignInCode = ({
+  email,
+  steps,
   onSignedIn,
   onStartOver,
 }: {
+  email: string;
+  steps: SecondStep[];
   onSignedIn: (me: Me) => void;
   onStartOver: () => void;
 }) => {
   const { signInWithCode } = useSession();
-  const [kind, setKind] = useState<'app' | 'backup'>('app');
+  const hasApp = steps.includes('totp');
+  const [kind, setKind] = useState<CodeKind>(steps.includes('otp') ? 'email' : 'app');
   const [code, setCode] = useState('');
+  const [wait, setWait] = useCountdown();
+  const [sent, setSent] = useState(false);
   const { busy, error, run } = useAction();
-  const app = kind === 'app';
+  const sending = useAction();
+
+  const send = () =>
+    sending.run(async () => {
+      try {
+        await sendEmailCode();
+        setSent(true);
+        setWait(RESEND_SECONDS);
+      } catch (e) {
+        if (e instanceof ResendWait) {
+          setSent(true);
+          setWait(e.seconds);
+          return;
+        }
+        throw e;
+      }
+    });
+
+  // The first code goes out at once, once (React's development double-run included).
+  const asked = useRef(false);
+  useEffect(() => {
+    if (kind !== 'email' || asked.current) return;
+    asked.current = true;
+    void send();
+  }, [kind]);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     void run(async () => onSignedIn(await signInWithCode(code, kind)));
   };
 
-  const switchKind = () => {
-    setKind(app ? 'backup' : 'app');
+  const switchTo = (next: CodeKind) => {
+    setKind(next);
     setCode('');
   };
 
+  const copy = CODE_COPY[kind];
   return (
     <Shell label="Enter your code">
       <form onSubmit={submit} className="ti-form-body">
         <Text as="h2" variant="display" size="md">
-          {app ? 'Enter your code' : 'Use a backup code'}
+          {copy.title}
         </Text>
         <Text color="secondary">
-          {app
-            ? 'Open your authenticator app and type the 6-digit code for Team Impact.'
-            : 'Type one of the backup codes you saved when you set up two-factor sign-in. Each works once.'}
+          {kind === 'email'
+            ? sent
+              ? `We emailed a code to ${maskEmail(email)}. It works for 10 minutes.`
+              : `Sending a code to ${maskEmail(email)}…`
+            : kind === 'app'
+              ? 'Open your authenticator app and type the 6-digit code for Team Impact.'
+              : 'Type one of the backup codes you saved when you set up your authenticator app. Each works once.'}
         </Text>
         <Input
           key={kind}
-          label={app ? '6-digit code' : 'Backup code'}
+          label={copy.label}
           value={code}
           onChange={(e) => setCode(e.target.value)}
-          inputMode={app ? 'numeric' : 'text'}
+          inputMode={kind === 'backup' ? 'text' : 'numeric'}
           autoComplete="one-time-code"
           autoFocus
           required
@@ -184,16 +257,46 @@ export const SignInCode = ({
           label={busy ? 'Checking…' : 'Sign in'}
           disabled={busy || !code.trim()}
         />
-        <ErrorLine error={error} />
+        <ErrorLine error={error ?? sending.error} />
+        {kind === 'email' && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            label={wait > 0 ? `Resend code in ${wait}s` : sending.busy ? 'Sending…' : 'Resend code'}
+            disabled={wait > 0 || sending.busy}
+            onClick={() => void send()}
+          />
+        )}
       </form>
       <div className="ti-form-foot">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          label={app ? 'Use a backup code instead' : 'Use the authenticator app'}
-          onClick={switchKind}
-        />
+        {hasApp && kind === 'email' && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            label="Use your authenticator app instead"
+            onClick={() => switchTo('app')}
+          />
+        )}
+        {hasApp && kind === 'app' && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            label="Use a backup code instead"
+            onClick={() => switchTo('backup')}
+          />
+        )}
+        {kind !== 'email' && steps.includes('otp') && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            label="Email me a code instead"
+            onClick={() => switchTo('email')}
+          />
+        )}
         <Button type="button" size="sm" label="Start over" onClick={onStartOver} />
       </div>
     </Shell>
