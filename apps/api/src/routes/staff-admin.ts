@@ -652,7 +652,10 @@ export const registerStaffAdminRoutes = (app: ZodApp, deps: RealRouteDeps): void
             and(
               eq(coachInvites.teamId, current.teamId),
               sql`lower(${coachInvites.email}) = lower(${current.email})`,
-              gt(coachInvites.createdAt, current.createdAt),
+              ne(coachInvites.id, current.id),
+              // Compared in SQL: Postgres keeps microseconds, a JS Date only milliseconds, so
+              // `current.createdAt` read back would make this invite look newer than itself.
+              sql`${coachInvites.createdAt} > (select ${coachInvites.createdAt} from ${coachInvites} where ${coachInvites.id} = ${current.id})`,
             ),
           )
           .limit(1);
