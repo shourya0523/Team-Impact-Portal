@@ -1,18 +1,17 @@
 import type { ApiError, TrackEventRequest } from '@team-impact/contracts';
-import { API_URL, REAL_AUTH } from './config';
+import { API_URL } from './config';
 
 /**
- * How a request carries the session. Mock mode and web use the browser's cookie. Real auth on iOS
- * and Android keeps the session in the secure store, so it goes out as a `cookie` header (see
- * `nativeSession` in auth.ts). That module is loaded on demand so the mock build and unit tests
- * never pull in the auth client.
+ * Extra headers for every API call. On iOS and Android the real session isn't in a browser cookie
+ * jar: Better Auth's Expo client keeps it in secure storage, and `./auth.ts` registers a provider
+ * that sends it as a `cookie` header. Kept as a hook so this file (and its tests) never import
+ * native modules. With nothing stored (signed out, or the mock API's own cookie), the platform's
+ * cookie handling carries the session as before.
  */
-const sessionInit = async (): Promise<
-  Pick<RequestInit, 'credentials'> & { headers: Record<string, string> }
-> => {
-  if (!REAL_AUTH) return { credentials: 'include', headers: {} };
-  const { nativeSession } = await import('./auth');
-  return nativeSession();
+type SessionHeaders = () => Promise<Record<string, string> | null>;
+let sessionHeaders: SessionHeaders = async () => null;
+export const setSessionHeaders = (provider: SessionHeaders) => {
+  sessionHeaders = provider;
 };
 
 /** Any non-2xx response. `body` is the API's shared error shape, so forms can show `issues` inline. */
@@ -27,14 +26,16 @@ export class ApiRequestError extends Error {
 
 /** Responses are typed by the shared contracts, not re-validated: the API already parses them. */
 export const request = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
-  const { credentials, headers: sessionHeaders } = await sessionInit();
+  const session = await sessionHeaders();
   const res = await fetch(`${API_URL}${path}`, {
     ...init,
-    credentials,
+    // A stored native session goes in its own header, with the platform's cookie jar left out;
+    // otherwise the browser (or the mock API's cookie on a phone) carries it.
+    credentials: session ? 'omit' : 'include',
     headers: {
       // Fastify rejects an empty body sent as JSON, so only label requests that have one.
       ...(init.body ? { 'content-type': 'application/json' } : {}),
-      ...sessionHeaders,
+      ...session,
       ...(init.headers as Record<string, string> | undefined),
     },
   });

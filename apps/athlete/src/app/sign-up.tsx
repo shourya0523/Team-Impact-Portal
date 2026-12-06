@@ -14,7 +14,6 @@ import {
 import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { AuthProblem } from '@/api/auth';
-import { REAL_AUTH } from '@/api/config';
 import {
   CheckRow,
   errorMessage,
@@ -46,6 +45,7 @@ const STEP_OF_FIELD: Record<string, Step> = {
   accountType: 'role',
   parentAgreed: 'teen',
   email: 'account',
+  password: 'account',
   acceptTerms: 'account',
 };
 
@@ -61,7 +61,7 @@ export default function SignUp() {
   const styles = useStyles();
   const stage = useStage();
   const { qr } = useLocalSearchParams<{ qr?: string }>();
-  const { setMe, setRole } = useRole();
+  const { setMe, setRole, devSignIn } = useRole();
   const [step, setStep] = useState<Step>('birth');
   const [birthDate, setBirthDate] = useState('');
   const [role, setChosen] = useState<SelfSignupRole | null>(null);
@@ -75,8 +75,6 @@ export default function SignUp() {
   const [sending, setSending] = useState(false);
   /** Real sign-up: the API's refusal and the input it is about, shown next to that input. */
   const [refusal, setRefusal] = useState<{ field: string; message: string } | null>(null);
-  /** Real sign-up: the account exists but must verify its email before signing in. */
-  const [created, setCreated] = useState(false);
   /** "13 to 17?" under the birthday: a line on how teens join (the age still comes from the date). */
   const [teenHint, setTeenHint] = useState(false);
 
@@ -122,7 +120,9 @@ export default function SignUp() {
     setSending(true);
     setError(null);
     setRefusal(null);
-    if (REAL_AUTH) {
+    if (!devSignIn) {
+      // The real API: nobody is signed in until the emailed link is opened (docs/auth.md). The
+      // API checks the age and role again and records the terms it serves (TI-107).
       api
         .realSignUp({
           email: email.trim(),
@@ -134,9 +134,15 @@ export default function SignUp() {
           ...(isTeen ? { parentAgreed: true as const } : {}),
         })
         .then(
-          () => setCreated(true),
+          // Same words whether or not the address already had an account; a scanned team code
+          // carries on through sign-in.
+          () =>
+            router.replace({
+              pathname: '/check-email',
+              params: { email: email.trim(), ...(qr ? { next: `/scan?code=${qr}` } : {}) },
+            }),
           (e: unknown) => {
-            if (e instanceof AuthProblem && e.code === 'SIGNUP_REFUSED' && e.field) {
+            if (e instanceof AuthProblem && e.field) {
               setRefusal({ field: e.field, message: e.message });
               // Show the step the refused input is on.
               const step = STEP_OF_FIELD[e.field];
@@ -187,54 +193,38 @@ export default function SignUp() {
 
   const refusedAt = (field: string) => (refusal?.field === field ? refusal.message : null);
 
-  const footer = created ? (
-    <Button label="Go to sign in" onPress={() => router.replace('/sign-in')} />
-  ) : step === 'birth' ? (
-    <>
-      <Button label="Continue" disabled={!isCompleteDate(birthDate)} onPress={afterBirth} />
-      <View style={styles.pair}>
-        <Button
-          label="Under 13?"
-          variant="ghost"
-          size="sm"
-          stretch
-          onPress={() => router.replace('/onboarding/under-13')}
-        />
-        <Button
-          label="13 to 17?"
-          variant="ghost"
-          size="sm"
-          stretch
-          onPress={() => setTeenHint((v) => !v)}
-        />
-      </View>
-    </>
-  ) : step === 'role' ? (
-    <Button label="Continue" disabled={!role} onPress={() => setStep('account')} />
-  ) : step === 'teen' ? (
-    <Button label="Continue" disabled={!parentAgreed} onPress={() => setStep('account')} />
-  ) : (
-    <Button
-      label={sending ? 'Creating…' : 'Create account'}
-      disabled={!accountReady || !acceptTerms || sending || (isTeen && !parentAgreed)}
-      onPress={submit}
-    />
-  );
-
-  if (created) {
-    return (
-      <Screen flush title="Check your email" bar={<TopBar logo />} footer={footer}>
-        <View style={styles.page}>
-          <FlowTitle text="Check your email" accent="email" />
-          <Col>
-            <StatusNote icon="info" tone="ink">
-              We sent a link to {email.trim()}. Open it to verify your address, then sign in.
-            </StatusNote>
-          </Col>
+  const footer =
+    step === 'birth' ? (
+      <>
+        <Button label="Continue" disabled={!isCompleteDate(birthDate)} onPress={afterBirth} />
+        <View style={styles.pair}>
+          <Button
+            label="Under 13?"
+            variant="ghost"
+            size="sm"
+            stretch
+            onPress={() => router.replace('/onboarding/under-13')}
+          />
+          <Button
+            label="13 to 17?"
+            variant="ghost"
+            size="sm"
+            stretch
+            onPress={() => setTeenHint((v) => !v)}
+          />
         </View>
-      </Screen>
+      </>
+    ) : step === 'role' ? (
+      <Button label="Continue" disabled={!role} onPress={() => setStep('account')} />
+    ) : step === 'teen' ? (
+      <Button label="Continue" disabled={!parentAgreed} onPress={() => setStep('account')} />
+    ) : (
+      <Button
+        label={sending ? 'Creating…' : 'Create account'}
+        disabled={!accountReady || !acceptTerms || sending || (isTeen && !parentAgreed)}
+        onPress={submit}
+      />
     );
-  }
 
   return (
     <Screen
@@ -376,7 +366,9 @@ export default function SignUp() {
                 onChangeText={setPassword}
                 autoComplete="new-password"
                 secureTextEntry
+                state={refusedAt('password') ? 'error' : undefined}
               />
+              {refusedAt('password') && <ErrorText>{refusedAt('password')}</ErrorText>}
             </Col>
             <Panel style={styles.below}>
               <PanelLabel color={stage.accent}>Before you join</PanelLabel>

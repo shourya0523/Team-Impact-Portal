@@ -117,7 +117,7 @@ const fakeApi = ({
           : json(401, { error: { code: 'unauthenticated', message: 'Sign in first' } });
       }
       if (api === '/config/flags') {
-        return json(200, { identitySearch: false, medicalCommunities: false });
+        return json(200, { identitySearch: false, medicalCommunities: false, devSignIn: false });
       }
       if (api === '/me/terms') return json(200, { current: 'v', accepted: 'v', mustAccept: false });
       if (api === '/search/athletes') return json(200, { items: [], nextCursor: null });
@@ -129,7 +129,6 @@ const fakeApi = ({
 };
 
 const load = async (path: string) => {
-  vi.stubEnv('VITE_AUTH', 'real');
   vi.resetModules();
   const { App } = await import('../App');
   window.history.pushState({}, '', path);
@@ -141,8 +140,8 @@ const type = (label: string | RegExp, value: string) =>
 
 const signIn = async () => {
   await load('/sign-in');
-  await screen.findByLabelText('Email');
-  type('Email', 'elena@northbeam.com');
+  await screen.findByLabelText('Work email');
+  type('Work email', 'elena@northbeam.com');
   type('Password', PASSWORD);
   fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
 };

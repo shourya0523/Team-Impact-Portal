@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { createElement } from 'react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CardWithContact, Me, Role } from '@team-impact/contracts';
 import { App } from './App';
@@ -47,17 +48,33 @@ const card: CardWithContact = {
   contact: { email: 'jordan.lee@tufts.edu' },
 };
 
+/** Every call the fake API saw, as `METHOD path` with its JSON body. */
+let calls: { call: string; body: unknown }[] = [];
+
 /**
  * A fake API: `signedInAs` decides what /me says, `termsChanged` whether /me/terms asks them to
- * accept again; everything else returns the fixtures above.
+ * accept again, `mock` whether it is the mock API (dev sign-in) or the real one (Better Auth,
+ * where `password` signs in as `recruiter@northbeam.com`); everything else returns the fixtures
+ * above.
  */
-const fakeApi = (signedInAs: Role | null, { termsChanged = false } = {}) => {
+const fakeApi = (
+  signedInAs: Role | null,
+  { termsChanged = false, mock = true, signInRole = 'recruiter' as Role } = {},
+) => {
   let me = signedInAs && meFor(signedInAs);
   let mustAccept = termsChanged;
+  calls = [];
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (url: string, init?: RequestInit) => {
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      // The API client sends `/api/...`; Better Auth's client a full URL, sometimes a Request.
+      const request = input instanceof Request ? input : null;
+      const url = (request ? request.url : String(input)).replace(window.location.origin, '');
       const path = url.replace(/^\/api/, '').split('?')[0] ?? '';
+      const text = request ? await request.clone().text() : init?.body ? String(init.body) : '';
+      const body: unknown = text ? JSON.parse(text) : undefined;
+      const method = request ? request.method : (init?.method ?? 'GET');
+      calls.push({ call: `${method} ${path}`, body });
       const json = (status: number, body: unknown) =>
         new Response(JSON.stringify(body), {
           status,
@@ -73,9 +90,40 @@ const fakeApi = (signedInAs: Role | null, { termsChanged = false } = {}) => {
         return json(200, { current: 'now', accepted: mustAccept ? 'before' : 'now', mustAccept });
       }
       if (path === '/config/flags')
-        return json(200, { identitySearch: true, medicalCommunities: true });
+        return json(200, { identitySearch: true, medicalCommunities: true, devSignIn: mock });
+      // The real API: Better Auth under /api/auth, with its own error shape.
+      if (path.startsWith('/api/auth/')) {
+        if (mock) return json(404, { error: { code: 'not_found', message: path } });
+        const { email, password } = (body ?? {}) as { email?: string; password?: string };
+        if (path === '/api/auth/sign-in/email') {
+          if (email === 'recruiter@northbeam.com' && password === 'correct horse battery') {
+            me = meFor(signInRole);
+            return json(200, { redirect: false, user: { id: ID } });
+          }
+          return json(401, {
+            code: 'INVALID_EMAIL_OR_PASSWORD',
+            message: 'Invalid email or password',
+          });
+        }
+        if (path === '/api/auth/sign-out') {
+          me = null;
+          return json(200, { success: true });
+        }
+        if (path === '/api/auth/sign-up/email') {
+          if (email?.endsWith('@gmail.example'))
+            return json(400, {
+              code: 'SIGNUP_REFUSED',
+              field: 'email',
+              message: 'Your company isn’t a registered Team Impact partner yet.',
+            });
+          return json(200, { token: null, user: { id: ID } });
+        }
+        if (path === '/api/auth/request-password-reset') return json(200, { status: true });
+        if (path === '/api/auth/reset-password') return json(200, { status: true });
+      }
       if (path === '/auth/dev-sign-in') {
-        me = meFor((JSON.parse(String(init?.body)) as { role: Role }).role);
+        if (!mock) return json(404, { error: { code: 'not_found', message: path } });
+        me = meFor((body as { role: Role }).role);
         return json(200, me);
       }
       if (path === '/search/athletes') return json(200, { items: [card], nextCursor: null });
@@ -123,6 +171,134 @@ describe('portal shell', () => {
     const nav = within(screen.getByRole('navigation', { name: 'Main' }));
     expect(nav.getByRole('link', { name: 'Moderation' })).toBeTruthy();
     expect(nav.queryByRole('link', { name: 'Search' })).toBeNull();
+  });
+});
+
+describe('real sign-in (Better Auth)', () => {
+  /**
+   * Better Auth's client keeps the `fetch` it found when its module loaded, so each test loads the
+   * app again after `fakeApi` has replaced `fetch`.
+   */
+  const freshApp = async () => {
+    vi.resetModules();
+    return (await import('./App')).App;
+  };
+
+  const fill = (label: RegExp | string, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+  it('shows email and password, never the dev role picker', async () => {
+    fakeApi(null, { mock: false });
+    render(createElement(await freshApp()));
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Sign in as' })).toBeNull();
+    expect(screen.queryByText(/Mock data/)).toBeNull();
+  });
+
+  it('signs in with email and password, loads /me, and signs out through Better Auth', async () => {
+    fakeApi(null, { mock: false });
+    render(createElement(await freshApp()));
+    await screen.findByRole('heading', { name: 'Sign in' });
+    fill('Work email', 'recruiter@northbeam.com');
+    fill('Password', 'correct horse battery');
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(await screen.findByRole('heading', { name: 'Search athletes' })).toBeTruthy();
+    expect(calls.map((c) => c.call)).toContain('POST /api/auth/sign-in/email');
+
+    fireEvent.click(screen.getByRole('button', { name: /sign out/i }));
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeTruthy();
+    expect(calls.map((c) => c.call)).toContain('POST /api/auth/sign-out');
+    expect(calls.map((c) => c.call)).not.toContain('POST /auth/sign-out');
+  });
+
+  it('shows one generic error for a wrong password', async () => {
+    fakeApi(null, { mock: false });
+    render(createElement(await freshApp()));
+    await screen.findByRole('heading', { name: 'Sign in' });
+    fill('Work email', 'recruiter@northbeam.com');
+    fill('Password', 'not the password');
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'That email and password don’t match an account.',
+    );
+  });
+
+  it('signs out an account that is not for the portal', async () => {
+    fakeApi(null, { mock: false, signInRole: 'athlete' });
+    render(createElement(await freshApp()));
+    await screen.findByRole('heading', { name: 'Sign in' });
+    fill('Work email', 'recruiter@northbeam.com');
+    fill('Password', 'correct horse battery');
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/Use the Team Impact app/);
+    expect(calls.map((c) => c.call)).toContain('POST /api/auth/sign-out');
+  });
+
+  it('signs a recruiter up, with refusals next to the field, then asks them to verify', async () => {
+    fakeApi(null, { mock: false });
+    at('/sign-up');
+    render(createElement(await freshApp()));
+    await screen.findByRole('heading', { name: 'Create your account' });
+    fill('First name', 'Elena');
+    fill('Last name', 'Ward');
+    fill('Work email', 'elena@gmail.example');
+    fill(/^Password/, 'correct horse battery');
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+    const email = screen.getByLabelText('Work email');
+    await waitFor(() => expect(email.getAttribute('aria-invalid')).toBe('true'));
+    expect(screen.getByText(/registered Team Impact partner/)).toBeTruthy();
+
+    fill('Work email', 'elena@northbeam.com');
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+    expect(await screen.findByRole('heading', { name: 'Verify your work email' })).toBeTruthy();
+    expect(calls.at(-1)?.call).toBe('POST /api/auth/sign-up/email');
+    expect(calls.at(-1)?.body).toMatchObject({
+      email: 'elena@northbeam.com',
+      name: 'Elena',
+      lastName: 'Ward',
+      accountType: 'recruiter',
+      acceptTerms: true,
+    });
+    // Recruiters are adults by role: no birth date is asked or sent.
+    expect(calls.at(-1)?.body).not.toHaveProperty('birthDate');
+  });
+
+  it('lands verified links and failed ones on /verified', async () => {
+    fakeApi(null, { mock: false });
+    at('/verified');
+    render(createElement(await freshApp()));
+    expect(await screen.findByRole('heading', { name: 'You can sign in now' })).toBeTruthy();
+    cleanup();
+    at('/verified?error=invalid_token');
+    render(createElement(await freshApp()));
+    expect(await screen.findByRole('heading', { name: 'Ask for a new link' })).toBeTruthy();
+  });
+
+  it('asks for a reset link without saying whether the address has an account', async () => {
+    fakeApi(null, { mock: false });
+    at('/forgot-password');
+    render(createElement(await freshApp()));
+    fill('Email', 'someone@northbeam.com');
+    fireEvent.click(await screen.findByRole('button', { name: 'Email me a link' }));
+    expect(
+      await screen.findByText(/If someone@northbeam.com has a Team Impact account/),
+    ).toBeTruthy();
+    expect(calls.at(-1)?.body).toMatchObject({
+      email: 'someone@northbeam.com',
+      redirectTo: `${window.location.origin}/reset-password`,
+    });
+  });
+
+  it('sets a new password from the emailed link', async () => {
+    fakeApi(null, { mock: false });
+    at('/reset-password?token=abc123');
+    render(createElement(await freshApp()));
+    fill(/^New password/, 'a brand new password');
+    fill('Same password again', 'a brand new password');
+    fireEvent.click(await screen.findByRole('button', { name: 'Change password' }));
+    expect(await screen.findByRole('heading', { name: 'Password changed' })).toBeTruthy();
+    expect(calls.at(-1)?.body).toEqual({ token: 'abc123', newPassword: 'a brand new password' });
   });
 });
 

@@ -39,7 +39,7 @@ export default function CoachInvite() {
 
 function Accept({ token, invite }: { token: string; invite: CoachInvitePreview }) {
   const styles = useStyles();
-  const { me, setMe, setRole } = useRole();
+  const { me, setMe, setRole, devSignIn } = useRole();
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [password, setPassword] = useState('');
@@ -91,11 +91,17 @@ function Accept({ token, invite }: { token: string; invite: CoachInvitePreview }
             }
             onPress={accept}
           />
-        ) : !me && invite.hasAccount && __DEV__ ? (
+        ) : !me && invite.hasAccount ? (
           <Button
-            label="Mock sign-in"
+            label="Sign in to accept"
             variant="secondary"
-            onPress={() => router.push('/dev-sign-in')}
+            onPress={() =>
+              router.push(
+                devSignIn
+                  ? '/dev-sign-in'
+                  : { pathname: '/sign-in', params: { next: `/invite/${token}` } },
+              )
+            }
           />
         ) : undefined
       }

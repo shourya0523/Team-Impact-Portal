@@ -12,7 +12,7 @@
       "extends": "base",
       "distribution": "internal",
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://REPLACE-WITH-STAGING-API"
+        "EXPO_PUBLIC_API_URL": "https://team-impact-staging-hu2d9.ondigitalocean.app/api"
       }
     },
     "production": {

@@ -23,14 +23,13 @@ pnpm demo:card          # opens straight into the athlete card demo
 Always start Expo **from `apps/athlete`**. From the repo root it can't find the app, and it
 creates a stray `tsconfig.json` and `.expo/` there.
 
-### Which sign-in: `EXPO_PUBLIC_AUTH`
+### Which sign-in
 
-`EXPO_PUBLIC_AUTH=dev` (the default, so `pnpm dev:mock` is unchanged) signs in through the mock's
-`/dev-sign-in` picker. `EXPO_PUBLIC_AUTH=real` uses Better Auth email and password against the real
-API (`docs/auth.md`): `/sign-in`, `/verified`, `/forgot-password`, `/reset-password`, and the
-sign-up account step calls `POST /api/auth/sign-up/email`. Put it in `apps/athlete/.env.local`
-(see `.env.example`) and restart with `npx expo start -c`; Expo bakes it in at bundle time. On
-iOS and Android the session cookie is kept in `expo-secure-store` and sent as a `cookie` header;
+The API decides, so the same build works against both: the mock API (`pnpm dev:mock`,
+`MOCK_API=1`) reports `devSignIn: true` in `/config/flags` and the app signs in through the
+`/dev-sign-in` picker. Against the real API it uses Better Auth email and password
+(`docs/auth.md`): `/sign-in`, `/check-email`, `/verified`, `/forgot-password`, `/reset-password`,
+and the sign-up account step calls `POST /api/auth/sign-up/email`. On iOS and Android the session cookie is kept in `expo-secure-store` and sent as a `cookie` header;
 on web the browser's HttpOnly cookie is used. Real mode needs the API running on the database,
 with `ATHLETE_APP_URL` set so emailed links open the app.
 

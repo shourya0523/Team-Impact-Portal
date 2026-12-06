@@ -7,7 +7,7 @@ import {
   type QrJoinResult,
   type SignupRequest,
 } from '@team-impact/contracts';
-import { authClient, authProblem } from './auth';
+import { authCall, authClient } from './auth';
 import { post, request } from './client';
 
 const enc = encodeURIComponent;
@@ -35,20 +35,21 @@ export type RealSignup = Pick<SignupRequest, 'email' | 'password' | 'firstName' 
  * says which input to mark (`birthDate`, `accountType`, `parentAgreed`, `email`, `acceptTerms`).
  */
 const realSignUp = async (body: RealSignup): Promise<void> => {
-  const { error } = await authClient.$fetch('/sign-up/email', {
-    method: 'POST',
-    body: {
-      email: body.email,
-      password: body.password,
-      name: body.firstName,
-      lastName: body.lastName,
-      accountType: body.role,
-      birthDate: body.birthDate,
-      acceptTerms: true,
-      ...(body.parentAgreed ? { parentAgreed: true } : {}),
-    },
-  });
-  if (error) throw authProblem(error);
+  await authCall(
+    authClient.$fetch('/sign-up/email', {
+      method: 'POST',
+      body: {
+        email: body.email,
+        password: body.password,
+        name: body.firstName,
+        lastName: body.lastName,
+        accountType: body.role,
+        birthDate: body.birthDate,
+        acceptTerms: true,
+        ...(body.parentAgreed ? { parentAgreed: true } : {}),
+      },
+    }),
+  );
 };
 
 export const signup = {

@@ -6,19 +6,16 @@ import { AthletePage } from './pages/recruiter/Athlete';
 import { ListPage } from './pages/recruiter/List';
 import { ListsPage } from './pages/recruiter/Lists';
 import { SearchPage } from './pages/recruiter/Search';
-import { REAL_AUTH } from './api/auth';
-import {
-  ForgotPasswordPage,
-  RecruiterSignUpPage,
-  ResetPasswordPage,
-  VerifiedPage,
-} from './pages/RealAuth';
+import { ForgotPasswordPage } from './pages/ForgotPassword';
+import { RecruiterSignUpPage } from './pages/RealAuth';
+import { ResetPasswordPage } from './pages/ResetPassword';
 import { SignInPage } from './pages/SignIn';
 import { AnnouncementsPage } from './pages/staff/Announcements';
 import { CollegesPage } from './pages/staff/Colleges';
 import { SignUpPage } from './pages/SignUp';
 import { TermsUpdatePage } from './pages/TermsUpdate';
 import { AccountPage, TwoFactorOffPage } from './pages/TwoFactor';
+import { VerifiedPage } from './pages/Verified';
 import { CommunitiesPage } from './pages/staff/Communities';
 import { CompaniesPage } from './pages/staff/Companies';
 import { EventsPage } from './pages/staff/Events';
@@ -50,6 +47,16 @@ const Guard = ({ allow, children }: { allow: Role[]; children: ReactNode }) => {
   return children;
 };
 
+/**
+ * "/sign-up": the mock API's request-access form, or a recruiter's real sign-up (staff accounts
+ * are created by the server). Nothing until the flags say which.
+ */
+const SignUp = () => {
+  const { flags } = useSession();
+  if (!flags) return null;
+  return flags.devSignIn ? <SignUpPage /> : <RecruiterSignUpPage />;
+};
+
 const Home = () => {
   const { me } = useSession();
   if (me === undefined) return null;
@@ -60,17 +67,11 @@ export const AppRoutes = () => (
   <Routes>
     <Route path="/" element={<Home />} />
     <Route path="/sign-in" element={<SignInPage />} />
-    {REAL_AUTH ? (
-      <>
-        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-        <Route path="/reset-password" element={<ResetPasswordPage />} />
-        <Route path="/verified" element={<VerifiedPage />} />
-        {/* Recruiters only: staff accounts are created by the server. */}
-        <Route path="/sign-up" element={<RecruiterSignUpPage />} />
-      </>
-    ) : (
-      <Route path="/sign-up" element={<SignUpPage />} />
-    )}
+    <Route path="/sign-up" element={<SignUp />} />
+    {/* Where the API's emailed links land (docs/auth.md). */}
+    <Route path="/verified" element={<VerifiedPage />} />
+    <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+    <Route path="/reset-password" element={<ResetPasswordPage />} />
     <Route
       element={
         <Guard allow={['recruiter', 'staff']}>

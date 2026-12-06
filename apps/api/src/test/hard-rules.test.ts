@@ -40,6 +40,19 @@ describe('mock API switch', () => {
       await app.close();
     }
   });
+
+  it('tells the clients to show dev sign-in only on the mock API, whatever the flags say', async () => {
+    const flags = { identitySearch: true, medicalCommunities: true, devSignIn: true };
+    for (const mock of [true, false]) {
+      const app = await buildApp({ sessionSecret: 'x'.repeat(32), corsOrigins: [], mock, flags });
+      try {
+        const res = await app.inject({ method: 'GET', url: '/config/flags' });
+        expect(res.json().devSignIn, `mock: ${mock}`).toBe(mock);
+      } finally {
+        await app.close();
+      }
+    }
+  });
 });
 
 describeBackends('recruiter', 'recruiter search', (h) => {

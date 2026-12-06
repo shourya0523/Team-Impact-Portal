@@ -4,8 +4,9 @@ Sign-in runs on [Better Auth](https://www.better-auth.com), an open-source libra
 our Fastify API. There's no hosted provider: accounts, sessions and passwords live in our Postgres.
 Our product rules are added through its hooks. Code: `apps/api/src/identity/`.
 
-The mock API (`pnpm dev:mock`) is unchanged and keeps its dev sign-in. Real auth runs when the API
-runs on the database.
+The mock API (`pnpm dev:mock`) keeps its passwordless dev sign-in. Real auth runs when the API runs
+on the database. The clients tell them apart by `GET /config/flags`: `devSignIn` is true only on the
+mock API, and only then do the portal and the app show their role picker.
 
 ## Endpoints
 
@@ -25,7 +26,16 @@ Better Auth serves everything under `/api/auth`. The ones the apps use:
 | `POST /api/auth/change-password`          | Signed in: `currentPassword`, `newPassword`                                                                                                                                                                                                                                                                       |
 | `POST /api/auth/revoke-sessions`          | Signed in: sign out on every device (`revoke-other-sessions` keeps this one)                                                                                                                                                                                                                                      |
 
-Errors come back as `{ code, message }`. The codes the apps should handle:
+Our own routes for the signed-in account, right after sign-in (`src/routes/session.ts`; same
+paths and contract shapes as the mock API):
+
+| Call             | What it does                                                                                                              |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `GET /me`        | The account as `Me` (role, names, email, team ids, notification settings, two-factor state), or 401. Never the birth date |
+| `GET /me/terms`  | `TermsStatus`: the version of their latest `terms` consent record, and whether it's current                               |
+| `POST /me/terms` | `AcceptTermsRequest`: records the current version (a teen sends `parentAgreed: true` too)                                 |
+
+Errors from Better Auth come back as `{ code, message }`. The codes the apps should handle:
 
 - `SIGNUP_REFUSED`: comes with a `field` (`birthDate`, `accountType`, `parentAgreed`, `email`, `acceptTerms`), so forms can show the message next to the field.
 - `EMAIL_NOT_VERIFIED` (403): a fresh link has already been sent.
@@ -110,8 +120,8 @@ from the moment the account exists: Better Auth's `twoFactor` plugin. Code:
 - Staff don't need it yet: they also use the athlete app, which has no two-factor screens.
   Recommended for staff once it does (add `staff` to `TWO_FACTOR_ROLES`).
 - The mock API's recruiters have two-factor on, but its dev sign-in has no second step and it serves
-  no `/api/auth`: the code screen and the authenticator settings run against the real API
-  (`VITE_AUTH=real`).
+  no `/api/auth`: the code screen and the authenticator settings run against the real API (the
+  portal shows them whenever `/config/flags` doesn't report `devSignIn`).
 
 ## Google and Sign in with Apple
 
@@ -198,11 +208,19 @@ key is revoked or replaced in the Apple developer account, update `APPLE_KEY_ID`
 
 ## Sessions on each client
 
-- **Portal and athlete app on web:** an HttpOnly, SameSite=Lax cookie (`ti.session_token`). Use
-  Better Auth's client (`better-auth/react`) with `credentials: 'include'`.
+- **Portal:** an HttpOnly, SameSite=Lax cookie (`ti.session_token`). It calls the endpoints above
+  through Better Auth's client (with its two-factor plugin) and `credentials: 'include'`
+  (`apps/portal/src/api/auth.ts`), under its own origin's `/api` base, so from the browser they are
+  `/api/api/auth/...`. No host is hard-coded.
+- **Athlete app on web:** the same cookie, through Better Auth's client (`better-auth/react`).
 - **Athlete app on iOS and Android:** Better Auth's Expo client (`@better-auth/expo`) keeps the
-  session in `expo-secure-store` and sends it as a cookie header. The app's `teamimpact://` scheme
-  is a trusted origin (Expo Go's `exp://` too, in development only).
+  session in `expo-secure-store` and sends it as a cookie header, on its own calls and, through
+  `setSessionHeaders` in `src/api/client.ts`, on every other API call (`apps/athlete/src/api/auth.ts`).
+  The client is told the cookie prefix is `ti`. The app's `teamimpact://` scheme is a trusted
+  origin (Expo Go's `exp://` too, in development only).
+- **Where emailed links land:** `/verified` and `/reset-password?token=…` on the portal (recruiters
+  and staff) or the athlete app's web URL (everyone else). Both clients have both screens. On
+  staging the athlete app isn't hosted, so its links land on the portal, which handles any account.
 - Sessions last 14 days from last use. There is no session cache, so sign-out, a password reset
   or a suspension takes effect on the next request.
 
@@ -232,11 +250,36 @@ Setting only part of a provider (say a Google client ID without its secret) stop
 - Rate limiting is Better Auth's own, on in production and kept in memory (per instance). Move it
   to Valkey when the API runs on more than one instance.
 
+## Staff accounts
+
+Staff never sign up. `staff:create` (`src/identity/staff.ts`) makes or promotes one by email:
+
+```bash
+DATABASE_URL='postgres://…' pnpm --filter @team-impact/api staff:create -- \
+  --email maya@teamimpact.org --first Maya --last Chen
+```
+
+- A new address becomes a verified staff account. The password is asked for on the terminal (no
+  echo, typed twice) or read from the first line of stdin, never taken as a flag, so it stays out
+  of shell history. Nothing is emailed; hand the password over in person and have them change it
+  with "Forgot your password?" if you like.
+- An existing account that verified its email is promoted and keeps its password
+  (`--set-password` replaces it). One that never verified may be someone else holding the address,
+  so it is only promoted with a new password, which replaces theirs.
+- Promotion drops a recruiter's company link and two-factor set-up (staff don't use it yet) and
+  ends the account's sessions. Staff are adults by role, so no birth date is needed; one given with
+  `--birth-date` (or already on a promoted account) must be 18 or over. The output names only the
+  user id, never the email or password.
+- Only `DATABASE_URL` is needed. Against staging: DigitalOcean → Databases →
+  `team-impact-staging-db` → Settings → Trusted sources, add your own IP; copy the connection
+  string from Connection details (it ends in `sslmode=require`) into `DATABASE_URL` in your shell,
+  run the command, then remove your IP from Trusted sources. Never paste the string into chat,
+  tickets or a committed file.
+
 ## Not done yet
 
-- The apps' sign-in, verify and reset screens, wired to Better Auth's clients
-- Coach invite acceptance (TI-149) and a staff-creation script
-- Choosing an email provider (`SMTP_URL`), and SPF/DKIM for the sending domain
+- Choosing an email provider for production (`SMTP_URL`), and SPF/DKIM for its sending domain
+  (staging sends through Resend from `no-reply@updates.teamimpact.app`, docs/deploy-staging.md)
 - Sign-in screens for Google and Apple in the athlete app and portal, and Apple credentials from the
   Apple developer account (Services ID, key)
 - Phone sign-in and the school-plus-personal email idea, if they're in for the pilot

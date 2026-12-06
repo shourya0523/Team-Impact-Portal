@@ -1,0 +1,88 @@
+name: Athlete app update (staging)
+
+# TI-1: publish the athlete app's JavaScript to the EAS Update `preview` channel, which the
+# `preview` build profile (apps/athlete/eas.json) reads, so installed preview builds pick up
+# changes without a new store build. Runs only after "Staging smoke test" passes for a push to
+# main, so the app never gets ahead of the staging API it talks to.
+#
+# Idle until set up (docs/deploy-staging.md, "CI/CD"): `eas update:configure` in apps/athlete
+# (adds updates.url and the project ID to app.json, channels to eas.json) and an EXPO_TOKEN
+# repository secret. Until then every run ends early with a notice, not a failure.
+
+on:
+  workflow_run:
+    workflows: ['Staging smoke test']
+    types: [completed]
+  workflow_dispatch:
+
+concurrency:
+  group: athlete-update-preview
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      COMMIT_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.COMMIT_SHA }}
+          fetch-depth: 2
+
+      - name: Check setup and changes
+        id: gate
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::notice::EXPO_TOKEN secret not set; skipping the EAS Update publish."
+            echo "run=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if ! jq -e '.expo.updates.url and .expo.extra.eas.projectId' apps/athlete/app.json >/dev/null; then
+            echo "::notice::EAS Update isn't configured yet (run eas update:configure in apps/athlete); skipping."
+            echo "run=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          # On automatic runs, publish only when this merge touched the app or the shared packages.
+          if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] &&
+             ! git diff --name-only HEAD~1 HEAD | grep -qE '^(apps/athlete/|packages/|pnpm-lock\.yaml$)'; then
+            echo "::notice::No athlete app or shared package changes in this merge; nothing to publish."
+            echo "run=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "run=true" >> "$GITHUB_OUTPUT"
+
+      - if: steps.gate.outputs.run == 'true'
+        uses: pnpm/action-setup@v4
+
+      - if: steps.gate.outputs.run == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - if: steps.gate.outputs.run == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - if: steps.gate.outputs.run == 'true'
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Publish to the preview channel
+        if: steps.gate.outputs.run == 'true'
+        working-directory: apps/athlete
+        env:
+          # Same API the preview build uses (eas.json); set here so the bundle can't fall back to localhost.
+          EXPO_PUBLIC_API_URL: ${{ vars.STAGING_URL || 'https://team-impact-staging-hu2d9.ondigitalocean.app' }}/api
+        run: |
+          eas update --channel preview --environment preview --non-interactive \
+            --message "main ${COMMIT_SHA::7}"

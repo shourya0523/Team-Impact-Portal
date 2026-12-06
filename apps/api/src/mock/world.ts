@@ -184,7 +184,7 @@ export class MockWorld {
     createdAt: u.createdAt,
     // Recruiters always have two-factor sign-in, as on the real API. The mock's dev sign-in has no
     // second step and no authenticator app: the code screen and the authenticator settings run
-    // against the real API (VITE_AUTH=real).
+    // against the real API (where `/config/flags` reports `devSignIn: false`).
     twoFactorEnabled: requiresTwoFactor(u.role),
     twoFactorRequired: requiresTwoFactor(u.role),
     authenticatorEnabled: false,

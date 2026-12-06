@@ -3,13 +3,10 @@ import { createAuthClient } from 'better-auth/react';
 import { API_BASE } from './client';
 
 /**
- * Which sign-in the portal uses, set per build with `VITE_AUTH`: `real` is Better Auth email and
- * password against the real API; anything else (the default) is the mock API's dev sign-in, so
- * `pnpm dev:mock` is unchanged.
- */
-export const REAL_AUTH = import.meta.env.VITE_AUTH === 'real';
-
-/**
+ * Real sign-in (TI-101). Which sign-in the portal shows is the API's call, not the build's: the
+ * mock API reports `flags.devSignIn` and keeps its role picker; against the real API it is email
+ * and password through this client (docs/auth.md).
+ *
  * Better Auth's client. Same origin as the portal, under the API's `/api` mount (the Vite proxy in
  * development and App Platform's routing in staging both strip it), so the real endpoints are
  * `/api/api/auth/*` from the browser. The session is an HttpOnly cookie: `credentials: 'include'`.
@@ -26,7 +23,9 @@ const MESSAGES: Record<string, string> = {
   EMAIL_NOT_VERIFIED: 'Verify your email first. We have just sent you a fresh link.',
   ACCOUNT_SUSPENDED:
     'This account is suspended. Contact Team Impact if you think that is a mistake.',
-  INVALID_EMAIL_OR_PASSWORD: 'That email and password do not match.',
+  INVALID_EMAIL_OR_PASSWORD: 'That email and password don’t match an account.',
+  PASSWORD_TOO_SHORT: 'Use at least 12 characters.',
+  PASSWORD_TOO_LONG: 'Use at most 128 characters.',
   INVALID_TOKEN: 'This link has expired or was already used. Ask for a new one.',
   INVALID_REDIRECT: 'That link points somewhere we do not allow. Ask for a new one.',
   INVALID_PASSWORD: 'That password is not right.',
@@ -65,6 +64,10 @@ export const signUpRefusal = (error: unknown): SignUpRefusal => {
     message?: string;
   };
   if (code === 'SIGNUP_REFUSED' && field) return { field, message: message ?? 'Check this field.' };
+  // Length is the only password rule; say so next to the password.
+  if (code === 'PASSWORD_TOO_SHORT' || code === 'PASSWORD_TOO_LONG') {
+    return { field: 'password', message: authErrorMessage(error) };
+  }
   return { message: authErrorMessage(error) };
 };
 

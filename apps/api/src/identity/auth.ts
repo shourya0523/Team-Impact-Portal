@@ -52,6 +52,12 @@ export const TERMS_VERSION = CURRENT_TERMS_VERSION;
 /** argon2id, 64 MiB / 3 passes / 4 lanes: what CLAUDE.md specifies and the seed's hashes use. */
 const ARGON2 = { type: argon2.argon2id, memoryCost: 65_536, timeCost: 3, parallelism: 4 } as const;
 
+/** Password rules Better Auth enforces below; the staff script (staff.ts) applies the same. */
+export const PASSWORD_LENGTH = { min: 12, max: 128 } as const;
+
+/** How every password is stored, whether it comes through sign-up or the staff script. */
+export const hashPassword = (password: string) => argon2.hash(password, ARGON2);
+
 export interface AuthConfig {
   db: Db;
   /** Signs cookies and tokens. At least 32 random characters (SESSION_SECRET). */
@@ -247,13 +253,13 @@ export const createAuth = (config: AuthConfig) => {
     emailAndPassword: {
       enabled: true,
       // Length is the only password rule (NIST SP 800-63B); the cap stops huge inputs.
-      minPasswordLength: 12,
-      maxPasswordLength: 128,
+      minPasswordLength: PASSWORD_LENGTH.min,
+      maxPasswordLength: PASSWORD_LENGTH.max,
       requireEmailVerification: true,
       // Signing up never signs you in: the email has to be verified first.
       autoSignIn: false,
       password: {
-        hash: (password) => argon2.hash(password, ARGON2),
+        hash: hashPassword,
         // A hash argon2 can't read (bad data) counts as a wrong password, never a crash.
         verify: ({ hash, password }) => argon2.verify(hash, password).catch(() => false),
       },

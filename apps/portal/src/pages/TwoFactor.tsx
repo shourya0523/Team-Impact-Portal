@@ -2,7 +2,6 @@ import { useMemo, useState, type FormEvent } from 'react';
 import QRCode from 'qrcode';
 import {
   maskEmail,
-  REAL_AUTH,
   removeAuthenticator,
   secretOf,
   startTwoFactorSetUp,
@@ -293,7 +292,7 @@ export const AuthenticatorSection = () => {
  * off; the authenticator app is optional.
  */
 export const AccountPage = () => {
-  const { me } = useSession();
+  const { me, flags } = useSession();
   if (!me) return null;
   return (
     <>
@@ -320,7 +319,7 @@ export const AccountPage = () => {
             inbox can also reset your password, so keep it secure, or add an authenticator app.
           </Text>
         </Card>
-        {REAL_AUTH ? (
+        {flags && !flags.devSignIn ? (
           <AuthenticatorSection />
         ) : (
           <Text color="muted">The authenticator app is set up with real sign-in only.</Text>

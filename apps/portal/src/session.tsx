@@ -10,7 +10,6 @@ import { api } from './api';
 import {
   authClient,
   authErrorMessage,
-  REAL_AUTH,
   type SecondStep,
   verifyAuthenticatorCode,
   verifyBackupCode,
@@ -30,10 +29,10 @@ interface Session {
    */
   mustAcceptTerms: boolean | undefined;
   acceptTerms: () => Promise<void>;
-  /** Dev sign-in against the mock API. */
+  /** Mock API only (`flags.devSignIn`): sign in as a role's fixture user. */
   signIn: (role: Role) => Promise<Me>;
   /**
-   * Real sign-in (`VITE_AUTH=real`). Throws an Error whose message is ready for the form. When the
+   * Real sign-in (the real API, `flags.devSignIn` off). Throws an Error whose message is ready for the form. When the
    * account has two-factor sign-in on (every recruiter), resolves to the second steps it offers:
    * finish with `signInWithCode`.
    */
@@ -139,11 +138,13 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     setMe(await api.me());
   }, []);
 
+  // The mock API keeps its own sign-out; the real one is Better Auth's.
+  const devMode = flags?.devSignIn === true;
   const signOut = useCallback(async () => {
-    if (REAL_AUTH) await authClient.signOut();
-    else await api.signOut();
+    if (devMode) await api.signOut();
+    else await authClient.signOut();
     setMe(null);
-  }, []);
+  }, [devMode]);
 
   return (
     <SessionContext.Provider
