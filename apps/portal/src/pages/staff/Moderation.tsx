@@ -17,6 +17,8 @@ import {
   Icon,
   InfoPill,
   PageHeader,
+  pageCount,
+  Pager,
   Pill,
   type PillProps,
   SectionTitle,
@@ -75,16 +77,10 @@ type Tab = 'open' | 'blocked' | 'decided';
 /** Where the decision form starts, set by the button that opened it. */
 type Start = { resolution: ResolveTicketRequest['resolution']; authorAction: AuthorAction };
 
-/** "Remove…": take the item down, nothing yet for its author. */
+/** "Remove, warn or suspend…" on an open report: removing the item, nothing yet for its author. */
 const REMOVE: Start = { resolution: 'remove', authorAction: '' };
-/**
- * "Warn or suspend…": the item stays up unless staff change it. A blocked item is already
- * removed, so it stays removed.
- */
-const warnStart = (blocked: boolean): Start => ({
-  resolution: blocked ? 'remove' : 'dismiss',
-  authorAction: 'warn',
-});
+/** "Warn or suspend…" on what the screen blocked: the item is already removed and stays so. */
+const WARN_BLOCKED: Start = { resolution: 'remove', authorAction: 'warn' };
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'open', label: 'Open' },
@@ -295,16 +291,10 @@ const Item = ({
         />
       ) : ticket.status === 'open' ? (
         <div className="ti-triage__bar">
+          {/* One form decides both the item and its author. */}
           <Button
-            label="Warn or suspend…"
-            variant="ghost"
-            onClick={() => setDeciding(warnStart(false))}
-          />
-          <span className="ti-grow" />
-          <Button
-            label="Remove…"
+            label="Remove, warn or suspend…"
             variant="secondary"
-            icon="trash"
             onClick={() => setDeciding(REMOVE)}
           />
           <Button
@@ -319,12 +309,15 @@ const Item = ({
       ) : blocked ? (
         <div className="ti-triage__bar">
           <span className="ti-grow" />
-          <Button label="Warn or suspend…" onClick={() => setDeciding(warnStart(true))} />
+          <Button label="Warn or suspend…" onClick={() => setDeciding(WARN_BLOCKED)} />
         </div>
       ) : null}
     </Card>
   );
 };
+
+/** Reports per queue page: the queue stays about as tall as the item beside it. */
+const QUEUE_PAGE = 8;
 
 /** Triage: the queue on the left, the selected item with its decision on the right. */
 const Triage = ({
@@ -338,8 +331,14 @@ const Triage = ({
 }) => {
   const [tab, setTab] = useState<Tab>('open');
   const [picked, setPicked] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
   const shown = tickets.filter((t) => tabOf(t) === tab);
-  const selected = shown.find((t) => t.id === picked) ?? shown[0] ?? null;
+  // Clamped: deciding the last report on the last page leaves fewer pages.
+  const pages = pageCount(shown.length, QUEUE_PAGE);
+  const at = Math.min(page, pages);
+  const first = (at - 1) * QUEUE_PAGE;
+  const onPage = shown.slice(first, first + QUEUE_PAGE);
+  const selected = onPage.find((t) => t.id === picked) ?? onPage[0] ?? null;
 
   return (
     <div className="ti-triage">
@@ -352,7 +351,10 @@ const Triage = ({
               role="tab"
               aria-selected={tab === t.id}
               className="ti-ltab"
-              onClick={() => setTab(t.id)}
+              onClick={() => {
+                setTab(t.id);
+                setPage(1);
+              }}
             >
               {t.label}
               <span>{tickets.filter((x) => tabOf(x) === t.id).length}</span>
@@ -365,7 +367,7 @@ const Triage = ({
           </Text>
         )}
         <ul className="ti-queue" aria-label="Reports">
-          {shown.map((t, i) => {
+          {onPage.map((t, i) => {
             const why = shortWhy(t);
             return (
               <li key={t.id} className="ti-rise" style={{ '--i': i + 1 } as CSSProperties}>
@@ -390,7 +392,12 @@ const Triage = ({
           })}
         </ul>
         <div className="ti-footbar">
-          {shown.length} of {shown.length}
+          {shown.length > 0 && (
+            <span>
+              {first + 1}–{first + onPage.length} of {shown.length}
+            </span>
+          )}
+          {pages > 1 && <Pager page={at} pages={pages} onPage={setPage} label="Reports pages" />}
         </div>
       </Card>
       {selected ? (

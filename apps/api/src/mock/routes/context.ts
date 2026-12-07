@@ -14,6 +14,9 @@ export const paginate = <T>(
   { cursor, limit = 20 }: { cursor?: string; limit?: number },
 ) => {
   const start = Number(cursor ?? 0);
+  if (cursor !== undefined && (!/^\d+$/.test(cursor) || !Number.isSafeInteger(start))) {
+    throw httpError(400, 'Invalid cursor. Start again from the first page.');
+  }
   const next = start + limit;
   return {
     items: items.slice(start, next),

@@ -18,6 +18,7 @@ export const registerPeopleRoutes = (app: ZodApp, world: MockWorld, { viewer }: 
       if (!canUsePeopleDirectory(u)) throw httpError(403, PEOPLE_DIRECTORY_REFUSED);
       const { cursor, limit, ...filters } = request.query;
       const people = peopleFor(world, u, filters);
+      const page = paginate(people, { cursor, limit });
       world.track(u.id, {
         name: 'search.run',
         properties: {
@@ -27,7 +28,7 @@ export const registerPeopleRoutes = (app: ZodApp, world: MockWorld, { viewer }: 
           resultCount: people.length,
         },
       });
-      return paginate(people, { cursor, limit });
+      return page;
     },
   );
 };

@@ -1,11 +1,11 @@
-import { router } from 'expo-router';
-import { useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import type { CalendarEvent } from '@team-impact/contracts';
 import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
-import { EventRow, NextUp, type Rsvp } from '@/components/feed/events';
-import { Async, EmptyState, Gutter, Screen, Segmented } from '@/components/ui';
+import { EventRow, NextUp, type HeroRsvp } from '@/components/feed/events';
+import { Async, EmptyState, ErrorText, Gutter, Screen, Segmented } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
 import { Button, makeStyles } from '@/ui';
@@ -20,11 +20,35 @@ type Show = 'all' | 'team' | 'going';
 export default function Events() {
   const styles = useStyles();
   const { role } = useRole();
-  const { state } = useApi(() => api.events());
+  const { state, reload } = useApi(() => api.events());
   const [show, setShow] = useState<Show>('all');
-  // RSVPs stay on the device until the RSVP endpoint lands.
-  const [rsvp, setRsvp] = useState<Rsvp>({});
+  const [saved, setSaved] = useState<CalendarEvent | null>(null);
+  const [rsvpError, setRsvpError] = useState<string | null>(null);
+  const saving = useRef(false);
   const canCreate = role !== 'parent' && role !== 'teen';
+
+  // Keep the saved answer on screen until the reloaded list arrives.
+  const loaded = state.status === 'ready' ? state.data : undefined;
+  useEffect(() => setSaved(null), [loaded]);
+
+  const refresh = useCallback(() => {
+    setRsvpError(null);
+    return reload();
+  }, [reload]);
+  useFocusEffect(refresh);
+
+  const saveRsvp = async (event: CalendarEvent, status: HeroRsvp) => {
+    if (saving.current) return;
+    saving.current = true;
+    setRsvpError(null);
+    try {
+      setSaved(await api.rsvp(event.id, status));
+    } catch {
+      setRsvpError("Couldn't save your RSVP. Try again.");
+    } finally {
+      saving.current = false;
+    }
+  };
 
   return (
     <Screen
@@ -43,8 +67,11 @@ export default function Events() {
         )
       }
     >
-      <Async state={state}>
-        {(events) => {
+      <Async state={state} onRetry={refresh}>
+        {(rows) => {
+          const events = saved
+            ? rows.map((event) => (event.id === saved.id ? saved : event))
+            : rows;
           if (!events.length) {
             return (
               <Gutter>
@@ -54,13 +81,19 @@ export default function Events() {
               </Gutter>
             );
           }
-          const isGoing = (e: CalendarEvent) => (rsvp[e.id] ?? e.myRsvp) === 'going';
+          const hero = events[0]!;
+          const isGoing = (e: CalendarEvent) => e.myRsvp === 'going';
           const list = events.filter((e) =>
             show === 'all' ? true : show === 'going' ? isGoing(e) : e.community.kind === 'team',
           );
           return (
             <>
-              <NextUp event={events[0]!} rsvp={rsvp} setRsvp={setRsvp} />
+              <NextUp event={hero} onRsvp={(status) => void saveRsvp(hero, status)} />
+              {rsvpError && (
+                <Gutter>
+                  <ErrorText>{rsvpError}</ErrorText>
+                </Gutter>
+              )}
               <View style={styles.filter}>
                 <Segmented
                   label="Which events"
