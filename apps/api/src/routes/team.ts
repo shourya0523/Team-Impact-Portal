@@ -324,7 +324,8 @@ export const registerTeamRoutes = (
             lastName: users.lastName,
             userType: users.userType,
             image: users.image,
-            email: users.email,
+            // The athlete's own contact email, never their sign-in one: null shares none.
+            email: users.contactEmail,
             phone: users.phone,
             linkedinUrl: users.linkedinUrl,
             status: users.status,
@@ -381,7 +382,7 @@ export const registerTeamRoutes = (
             : [],
         );
         const contact: SharedContact = {
-          ...(channels.has('email') ? { email: a.email } : {}),
+          ...(channels.has('email') && a.email ? { email: a.email } : {}),
           ...(channels.has('phone') && a.phone ? { phone: a.phone } : {}),
           ...(channels.has('linkedin') && a.linkedinUrl ? { linkedinUrl: a.linkedinUrl } : {}),
         };

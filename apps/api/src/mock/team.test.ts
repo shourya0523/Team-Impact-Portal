@@ -675,3 +675,29 @@ describeBackends(['team'], 'team: coach invites and edits', (h) => {
     expect((await call('GET', '/dev/outbox')).status).toBe(404);
   });
 });
+
+describeBackends(['team', 'profiles'], 'team: athletes’ family contacts', (h) => {
+  /** Jordan's contact as Lisa (a parent on the team) sees it, after Jordan saves `contact`. */
+  const jordanContactAfter = async (contact: object) => {
+    const app = await h.start();
+    const jordan = await app.signInAs('athlete');
+    expect((await jordan.put('/me/settings', { contact })).status).toBe(200);
+    const lisa = await app.signInAs('parent');
+    const res = await lisa.get(`/teams/${TEAM}/athlete-contacts`);
+    expect(res.status).toBe(200);
+    return res.body.find((a: { athlete: { id: string } }) => a.athlete.id === USERS.jordan.id)
+      .contact;
+  };
+
+  it('shares the athlete’s contact email, never their sign-in email', async () => {
+    expect(await jordanContactAfter({ email: 'jordan.public@example.org' })).toEqual({
+      email: 'jordan.public@example.org',
+    });
+  });
+
+  it('shares no email when the athlete has cleared it', async () => {
+    const contact = await jordanContactAfter({ email: null });
+    expect(contact).not.toHaveProperty('email');
+    expect(JSON.stringify(contact)).not.toContain(USERS.jordan.email);
+  });
+});
