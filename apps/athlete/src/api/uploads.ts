@@ -2,10 +2,12 @@ import {
   UPLOAD_LIMITS,
   type MediaPurpose,
   type NewPostRequest,
+  POST_PHOTO_REFUSED,
   type UploadRequest,
   type UploadResponse,
 } from '@team-impact/contracts';
 import { ApiRequestError, post } from './client';
+import { describeError } from './errors';
 
 /**
  * The one upload path (TI-111): ask for a signed URL, PUT the file to it, confirm. The same calls
@@ -79,3 +81,22 @@ export const newPostBody = (text: string, photoMediaId: string | null): NewPostR
   text,
   ...(photoMediaId ? { imageMediaId: photoMediaId } : {}),
 });
+
+/** Told when a failed post took its photo with it. */
+export const PHOTO_REMOVED_NOTE = 'The photo was taken off this post: add it again to use it.';
+
+/**
+ * What a failed post means for the person: the error in plain words, and whether its photo is
+ * used up. A photo goes with a post the screen blocked (422), and one the API won't take again
+ * (400 `POST_PHOTO_REFUSED`), so the form drops it rather than send it again.
+ */
+export const postFailure = (e: unknown, hasPhoto: boolean) => {
+  const message = describeError(e);
+  const spent =
+    hasPhoto &&
+    e instanceof ApiRequestError &&
+    (e.status === 422 || (e.status === 400 && e.message === POST_PHOTO_REFUSED));
+  return spent
+    ? { message: `${message} ${PHOTO_REMOVED_NOTE}`, dropPhoto: true }
+    : { message, dropPhoto: false };
+};

@@ -5,8 +5,7 @@ import { useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 import { canPostIn } from '@team-impact/contracts';
 import { layout, radius, spacing } from '@team-impact/ui-tokens';
-import { api, newPostBody, photoUploadError, uploadPhoto } from '@/api';
-import { describeError } from '@/api/errors';
+import { api, newPostBody, photoUploadError, postFailure, uploadPhoto } from '@/api';
 import { WherePicker } from '@/components/feed/form';
 import { CheckRow } from '@/components/signup';
 import { Async, ErrorText, Gutter, Info, Screen } from '@/components/ui';
@@ -204,7 +203,11 @@ export default function Compose() {
           markPostsChanged();
           router.replace({ pathname: '/home/posts/[id]', params: { id: p.id } });
         },
-        (e: Error) => setError(describeError(e)),
+        (e: Error) => {
+          const failure = postFailure(e, !!photo);
+          if (failure.dropPhoto) setPhoto(null);
+          setError(failure.message);
+        },
       )
       .finally(() => setBusy(false));
   };
