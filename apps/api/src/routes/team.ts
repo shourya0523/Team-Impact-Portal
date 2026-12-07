@@ -487,6 +487,23 @@ export const registerTeamRoutes = (
       const { decision } = request.body;
       const decided = await db.transaction(async (tx) => {
         const now = new Date();
+        if (decision === 'approve') {
+          // Lock order, as in deleteAccount (account-deletion.ts) and join.ts: the requester's
+          // users row first, then the request, then children and media. A share lock on a live
+          // account: deleting it updates `deleted_at`, which this blocks, so a deletion running
+          // now either commits first (the row no longer matches: 404, as if the request never
+          // existed) or waits until this approval is in, and the person leaves the team with
+          // their account. Without it, the approval reads the account as live while a deletion
+          // is still uncommitted, takes the request first, and the deletion then waits for it and
+          // finds nothing pending to withdraw: a deleted account on the team. FOR SHARE, not FOR
+          // UPDATE: it doesn't conflict with the foreign-key checks' key-share locks on the row.
+          const [live] = await tx
+            .select({ id: users.id })
+            .from(users)
+            .where(and(eq(users.id, row.userId), isNull(users.deletedAt)))
+            .for('share');
+          if (!live) throw httpError(404, 'No such request');
+        }
         const [updated] = await tx
           .update(joinRequests)
           .set({
