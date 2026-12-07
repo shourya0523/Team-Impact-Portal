@@ -193,6 +193,25 @@ describeBackends('safety', 'blocking', (h) => {
     for (const name of ['Noah', 'Kim', 'Riley', 'Park']) expect(list.text).not.toContain(name);
   });
 
+  it('shows a hidden account when the person had already blocked the blocker', async () => {
+    const sam = await h.signInAs(USERS.sam);
+    expect((await sam.post(`/blocks/${USERS.jordan.id}`)).status).toBe(201);
+    const jordan = await sam.app.signInAs('athlete');
+    const res = await jordan.post(`/blocks/${USERS.sam.id}`);
+    expect(res.status).toBe(201);
+    expect(res.body.user).toEqual({ id: USERS.sam.id, ...HIDDEN });
+  });
+
+  it('drops a blocked account from the list once it is deleted', async () => {
+    const jordan = await h.signInAs('athlete');
+    expect((await jordan.post(`/blocks/${USERS.sam.id}`)).status).toBe(201);
+    const sam = await jordan.app.signInAs(USERS.sam);
+    expect((await sam.delete('/me')).status).toBe(204);
+    const list = await jordan.get('/blocks');
+    expect(list.status).toBe(200);
+    expect(list.body).toEqual([]);
+  });
+
   it('never names a teen to someone off their team', async () => {
     const member = await h.signInAs('member');
     const res = await member.post(`/blocks/${USERS.noah.id}`);

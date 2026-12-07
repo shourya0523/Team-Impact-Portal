@@ -234,7 +234,11 @@ export const registerSafetyRoutes = (app: ZodApp, deps: RealRouteDeps): void => 
     if (ids.length === 0) return [];
     const actor = await actorOf(db, u);
     const [people, blockedMe] = await Promise.all([
-      db.select().from(users).where(inArray(users.id, ids)),
+      // A deleted account leaves the list, as it leaves everywhere else.
+      db
+        .select()
+        .from(users)
+        .where(and(inArray(users.id, ids), isNull(users.deletedAt))),
       db
         .select({ id: blocks.blockerId })
         .from(blocks)
