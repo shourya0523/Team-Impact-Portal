@@ -330,7 +330,7 @@ export const fixtureRows = (now = Date.now()) => {
 
   // `goingCount` and `likeCount` are fixture numbers, not real RSVPs or rallies, so they seed the
   // counters and no rsvps or reactions rows.
-  const events: Row<typeof schema.events>[] = fx.EVENTS.map((e) => ({
+  const events: Row<typeof schema.events>[] = fx.eventFixtures().map((e) => ({
     id: e.id,
     communityId: e.communityId,
     hostId: e.hostId,

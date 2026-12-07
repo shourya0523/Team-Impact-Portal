@@ -467,47 +467,53 @@ export interface MockEvent {
   createdAt: string;
 }
 
-export const EVENTS: MockEvent[] = [
-  {
-    id: id(501),
-    title: 'Home game vs Bates',
-    details: 'Families sit behind the home bench.',
-    startsAt: '2026-10-17T17:00:00.000Z',
-    endsAt: '2026-10-17T19:00:00.000Z',
-    location: 'Kraft Field, Medford',
-    hostId: USERS.coach.id,
-    communityId: id(301),
-    goingCount: 14,
-    moderation: 'approved',
-    createdAt: at(8),
-  },
-  {
-    id: id(502),
-    title: 'Family night',
-    details: 'Food trucks from 5pm, game at 6.',
-    startsAt: '2026-10-19T21:00:00.000Z',
-    endsAt: null,
-    location: 'Kraft Field, Medford',
-    hostId: USERS.staff.id,
-    communityId: id(302),
-    goingCount: 63,
-    moderation: 'approved',
-    createdAt: at(7),
-  },
-  {
-    id: id(503),
-    title: 'First-gen resume workshop',
-    details: 'Bring a draft; we’ll turn it into your Impact Card.',
-    startsAt: '2026-10-22T23:00:00.000Z',
-    endsAt: '2026-10-23T00:30:00.000Z',
-    location: 'Tisch Library, Room 304',
-    hostId: USERS.priya.id,
-    communityId: id(304),
-    goingCount: 9,
-    moderation: 'approved',
-    createdAt: at(9),
-  },
-];
+export function eventFixtures(now = new Date()): MockEvent[] {
+  const atUtc = (days: number, hour: number, minute = 0) =>
+    new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + days, hour, minute),
+    ).toISOString();
+  return [
+    {
+      id: id(501),
+      title: 'Home game vs Bates',
+      details: 'Families sit behind the home bench.',
+      startsAt: atUtc(2, 17),
+      endsAt: atUtc(2, 19),
+      location: 'Kraft Field, Medford',
+      hostId: USERS.coach.id,
+      communityId: id(301),
+      goingCount: 14,
+      moderation: 'approved',
+      createdAt: at(8),
+    },
+    {
+      id: id(502),
+      title: 'Family night',
+      details: 'Food trucks from 5pm, game at 6.',
+      startsAt: atUtc(4, 21),
+      endsAt: null,
+      location: 'Kraft Field, Medford',
+      hostId: USERS.staff.id,
+      communityId: id(302),
+      goingCount: 63,
+      moderation: 'approved',
+      createdAt: at(7),
+    },
+    {
+      id: id(503),
+      title: 'First-gen resume workshop',
+      details: 'Bring a draft; we’ll turn it into your Impact Card.',
+      startsAt: atUtc(7, 23),
+      endsAt: atUtc(8, 0, 30),
+      location: 'Tisch Library, Room 304',
+      hostId: USERS.priya.id,
+      communityId: id(304),
+      goingCount: 9,
+      moderation: 'approved',
+      createdAt: at(9),
+    },
+  ];
+}
 
 /** Derived when the face is read (`MockWorld.cardFace`), so they never go stale. */
 type DerivedFace = 'team' | 'ownerRole' | 'alumni' | 'teamImpactAlum' | 'company';

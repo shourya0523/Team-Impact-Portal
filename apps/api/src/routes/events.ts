@@ -6,6 +6,7 @@ import {
   canCreateEventIn,
   EventAttendee,
   IdParams,
+  isEventEnded,
   NewEventRequest,
   RsvpRequest,
 } from '@team-impact/contracts';
@@ -106,6 +107,7 @@ export const registerEventRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
     async (request) => {
       const ctx = await ctxOf(request);
       const found = await readableEvent(ctx, request.params.id);
+      if (isEventEnded(found.e)) throw httpError(409, 'This event has already happened.');
       if (found.e.status !== 'approved') throw httpError(409, 'This event is waiting for review');
       const { status } = request.body;
       await db.transaction(async (tx) => {

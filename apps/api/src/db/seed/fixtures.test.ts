@@ -17,7 +17,7 @@ describe('fixture seed', () => {
     expect(ids('communities')).toEqual(fx.COMMUNITIES.map((c) => c.id));
     expect(ids('children')).toEqual(fx.CHILDREN.map((c) => c.id));
     expect(ids('posts')).toEqual(fx.POSTS.map((p) => p.id));
-    expect(ids('events')).toEqual(fx.EVENTS.map((e) => e.id));
+    expect(ids('events')).toEqual(fx.eventFixtures().map((e) => e.id));
     expect(new Set(rows.communities!.map((c) => c.kind))).toEqual(
       new Set(['team', 'team_impact', 'interest']),
     );
