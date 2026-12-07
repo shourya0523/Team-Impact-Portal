@@ -3,6 +3,7 @@ import type { ModerationTicket, Role } from '@team-impact/contracts';
 import type { Screen } from '../moderation';
 import type { Area } from '../routes';
 import { type Agent, describeBackends, type Harness } from '../test/backends';
+import { futureEventStart } from '../test/events';
 import { id } from './fixtures';
 
 const TEAM = id(301);
@@ -172,7 +173,7 @@ describeBackends(AREAS, 'screening', (harness) => {
       const event = {
         title: 'Film session',
         details: 'Bring a notebook',
-        startsAt: '2026-11-20T18:00:00.000Z',
+        startsAt: futureEventStart(),
         location: 'Room rude',
       };
       const held = await coach.post(`/communities/${TEAM}/events`, event);
