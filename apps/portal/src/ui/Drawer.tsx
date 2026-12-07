@@ -62,9 +62,12 @@ export function Drawer({ open, title, onClose, children, foot }: DrawerProps) {
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('keydown', onKey);
+      // Only the drawer on top hands focus back: one closing under another must not pull focus
+      // out of the drawer still open over it.
+      const wasTop = isTop(me);
       openDrawers.splice(openDrawers.indexOf(me), 1);
       if (openDrawers.length === 0) delete document.body.dataset.drawerOpen;
-      previous?.focus();
+      if (wasTop) previous?.focus();
     };
   }, [open]);
 

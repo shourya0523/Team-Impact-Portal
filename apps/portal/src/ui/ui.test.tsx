@@ -113,6 +113,28 @@ describe('portal primitives', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it('Drawer leaves focus in the drawer on top when one under it closes', () => {
+    const Stack = ({ lower, top }: { lower: boolean; top: boolean }) => (
+      <>
+        <button type="button">Outside</button>
+        <Drawer open={lower} title="Lower" onClose={() => {}}>
+          lower body
+        </Drawer>
+        <Drawer open={top} title="Top" onClose={() => {}}>
+          <Input label="Name" />
+        </Drawer>
+      </>
+    );
+    const view = render(<Stack lower={false} top={false} />);
+    screen.getByRole('button', { name: 'Outside' }).focus();
+    view.rerender(<Stack lower top={false} />);
+    view.rerender(<Stack lower top />);
+    const input = screen.getByLabelText('Name');
+    input.focus();
+    view.rerender(<Stack lower={false} top />);
+    expect(document.activeElement).toBe(input);
+  });
+
   it('Drawer keeps focus in a field while typing, with an inline onClose', () => {
     // Pages pass `onClose={() => ...}`, a new function every render; each keystroke re-renders.
     const Harness = () => {
