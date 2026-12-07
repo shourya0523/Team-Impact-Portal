@@ -48,8 +48,9 @@ export const CommunitiesPage = () => {
   const communities = useApi(() => api.staff.communities());
   const log = useApi(() => api.staff.identitySearches());
 
-  const toggle = (row: StaffCommunity, official: boolean) =>
-    api.staff.setOfficial(row.community.id, official).then(communities.reload);
+  const official = useAction();
+  const toggle = (row: StaffCommunity, on: boolean) =>
+    official.run(() => api.staff.setOfficial(row.community.id, on), communities.reload);
   const recategorize = useAction();
 
   // S10: merge duplicates of the same kind, or remove one that breaks the rules.
@@ -69,6 +70,7 @@ export const CommunitiesPage = () => {
           </InfoPill>
         }
       />
+      <FormError>{official.error}</FormError>
       <FormError>{recategorize.error}</FormError>
       <Async state={communities.state}>
         {(rows) => (
@@ -124,6 +126,7 @@ export const CommunitiesPage = () => {
                       variant="secondary"
                       size="sm"
                       aria-pressed={r.community.official}
+                      disabled={official.busy}
                       onClick={() =>
                         r.community.kind === 'interest' && toggle(r, !r.community.official)
                       }

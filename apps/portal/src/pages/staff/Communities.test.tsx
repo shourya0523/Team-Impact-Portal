@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Community, StaffCommunity, UserSummary } from '@team-impact/contracts';
 import { SessionProvider } from '../../session';
@@ -40,8 +40,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** A fake staff API that records writes and applies the official and category switches. */
-const fakeApi = () => {
+/**
+ * A fake staff API that records writes and applies the official and category switches. The
+ * official switch waits for `hold` if given, and answers `refuse` as a 409 if given.
+ */
+const fakeApi = ({ hold, refuse }: { hold?: Promise<void>; refuse?: string } = {}) => {
   const all = [team, network, care, open, held];
   let rows: StaffCommunity[] = all.map((community) => ({
     community,
@@ -63,6 +66,8 @@ const fakeApi = () => {
       if (official && init?.method === 'PUT') {
         const body = JSON.parse(String(init.body)) as { official: boolean };
         writes.push({ method: 'PUT', path, body });
+        await hold;
+        if (refuse) return json({ error: { code: 'conflict', message: refuse } }, 409);
         rows = rows.map((r) =>
           r.community.id === official[1] && r.community.kind === 'interest'
             ? { ...r, community: { ...r.community, official: body.official } }
@@ -159,6 +164,40 @@ describe('staff communities page', () => {
     expect(writes).toEqual([
       { method: 'PUT', path: `/staff/communities/${care.id}/official`, body: { official: true } },
     ]);
+  });
+
+  it('turns the official switch off while it saves, so it can’t be sent twice', async () => {
+    let release = () => {};
+    const writes = fakeApi({ hold: new Promise<void>((r) => (release = r)) });
+    render(
+      <SessionProvider>
+        <CommunitiesPage />
+      </SessionProvider>,
+    );
+    const finance = await row(open.name);
+    const mark = finance.getByRole('button', { name: 'Mark official' }) as HTMLButtonElement;
+    fireEvent.click(mark);
+    await waitFor(() => expect(mark.disabled).toBe(true));
+    fireEvent.click(mark);
+    release();
+    expect(await finance.findByRole('button', { name: 'Official' })).toBeTruthy();
+    expect(writes).toHaveLength(1);
+  });
+
+  it('shows why the official switch was refused', async () => {
+    fakeApi({ refuse: 'Only approved interest communities can be official.' });
+    render(
+      <SessionProvider>
+        <CommunitiesPage />
+      </SessionProvider>,
+    );
+    const finance = await row(open.name);
+    fireEvent.click(finance.getByRole('button', { name: 'Mark official' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'Only approved interest communities can be official.',
+    );
+    const again = finance.getByRole('button', { name: 'Mark official' }) as HTMLButtonElement;
+    expect(again.disabled).toBe(false);
   });
 
   it('marks a community official, then takes it back', async () => {
