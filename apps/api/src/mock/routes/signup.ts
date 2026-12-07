@@ -2,8 +2,6 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import {
   AcceptCoachInviteBody,
-  ageBand,
-  ageOn,
   CoachInvitePreview,
   CONSENT_FLAGS,
   type TermsVersion,
@@ -18,14 +16,17 @@ import {
   Recruiter,
   RecruiterSignupRequest,
   RecruiterSignupResult,
-  SignupRequest,
+  signupRequestWithAgeCheck,
 } from '@team-impact/contracts';
+import { signupAgeOn } from '../../identity/signup-rules';
 import { inviteAcceptance, scanAnswersRequest } from '../../policy';
 import type { ZodApp } from '../../zod';
 import { summaryOf } from '../fixtures';
 import { acceptCoachInvite, redeemQrCode, usableInvite, usableQrCode } from '../team';
 import type { MockUser, MockWorld } from '../world';
 import { httpError, SESSION_COOKIE, type Guards } from './context';
+
+const MockSignupRequest = signupRequestWithAgeCheck(signupAgeOn);
 
 /**
  * Sign-up and joining without a coach's approval step: open sign-up, team QR codes, coach invites
@@ -84,22 +85,11 @@ export const registerSignupRoutes = (
 
   app.post(
     '/auth/sign-up',
-    { schema: { body: SignupRequest, response: { 201: Me } } },
+    { schema: { body: MockSignupRequest, response: { 201: Me } } },
     async (request, reply) => {
       const body = request.body;
-      // The contract already refuses these; checked again so no path creates a child's account.
-      const band = ageBand(ageOn(body.birthDate));
-      if (band === 'child') {
-        throw httpError(
-          400,
-          'You need to be 13 or older to sign up. A parent or guardian can sign up and add you to the team.',
-        );
-      }
-      if (band === 'teen' && (body.role !== 'teen' || body.parentAgreed !== true)) {
-        throw httpError(400, 'Under 18s join as a teammate, with a parent or guardian’s OK');
-      }
       if (emailTaken(body.email)) throw httpError(409, 'That email already has an account');
-      // Birth date is used only for the age check above and isn't kept by the mock.
+      // Request validation checks the birth date, which isn't kept by the mock.
       const u = createUser({
         firstName: body.firstName,
         lastName: body.lastName,
@@ -108,7 +98,7 @@ export const registerSignupRoutes = (
         // Self-declared; any role can be one (never needs a team: joining is a separate step).
         teamImpactAlum: body.teamImpactAlum,
       });
-      recordAcceptance(u, body.termsVersion, { parentAgreed: band === 'teen' });
+      recordAcceptance(u, body.termsVersion, { parentAgreed: body.role === 'teen' });
       world.track(u.id, { name: 'user.signed_up', properties: { role: u.role } });
       startSession(reply, u);
       return reply.status(201).send(world.me(u));

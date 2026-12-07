@@ -20,48 +20,58 @@ export type LoginRequest = z.infer<typeof LoginRequest>;
  * legal text the user was shown (`./legal.ts`); it must be one the API still accepts and is
  * stored with the acceptance (TI-107).
  */
-export const SignupRequest = z
-  .object({
-    email: Email,
-    password: Password,
-    firstName: PersonName,
-    lastName: PersonName,
-    birthDate: CalendarDate,
-    role: SelfSignupRole,
-    acceptTerms: AcceptTerms,
-    termsVersion: TermsVersion,
-    /**
-     * Teens only: the terms confirm a parent or guardian agreed (Terms §3, PRD §11). No parent link is required for
-     * the pilot; if counsel says otherwise, a parent email and one-tap confirmation get added.
-     */
-    parentAgreed: z.literal(true).optional(),
-    /** A former Team IMPACT kid (open community, §4). Shown as a badge; editable later in Me. */
-    teamImpactAlum: z.boolean().default(false),
-  })
-  .superRefine((signup, ctx) => {
-    const band = ageBand(ageOn(signup.birthDate));
-    if (band === 'child') {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['birthDate'],
-        message:
-          'You need to be 13 or older to sign up. A parent or guardian can sign up and add you to the team.',
-      });
-    } else if (band === 'teen') {
-      if (signup.role !== 'teen') {
-        ctx.addIssue({ code: 'custom', path: ['role'], message: 'Under 18s join as a teammate.' });
-      }
-      if (!signup.parentAgreed) {
+export const signupRequestWithAgeCheck = (ageAtSignup: (birthDate: string) => number) =>
+  z
+    .object({
+      email: Email,
+      password: Password,
+      firstName: PersonName,
+      lastName: PersonName,
+      birthDate: CalendarDate,
+      role: SelfSignupRole,
+      acceptTerms: AcceptTerms,
+      termsVersion: TermsVersion,
+      /**
+       * Teens only: the terms confirm a parent or guardian agreed (Terms §3, PRD §11). No parent link is required for
+       * the pilot; if counsel says otherwise, a parent email and one-tap confirmation get added.
+       */
+      parentAgreed: z.literal(true).optional(),
+      /** A former Team IMPACT kid (open community, §4). Shown as a badge; editable later in Me. */
+      teamImpactAlum: z.boolean().default(false),
+    })
+    .superRefine((signup, ctx) => {
+      const band = ageBand(ageAtSignup(signup.birthDate));
+      if (band === 'child') {
         ctx.addIssue({
           code: 'custom',
-          path: ['parentAgreed'],
-          message: 'Confirm a parent or guardian agreed to you joining.',
+          path: ['birthDate'],
+          message:
+            'You need to be 13 or older to sign up. A parent or guardian can sign up and add you to the team.',
+        });
+      } else if (band === 'teen') {
+        if (signup.role !== 'teen') {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['role'],
+            message: 'Under 18s join as a teammate.',
+          });
+        }
+        if (!signup.parentAgreed) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['parentAgreed'],
+            message: 'Confirm a parent or guardian agreed to you joining.',
+          });
+        }
+      } else if (signup.role === 'teen') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['role'],
+          message: 'The teammate role is for 13–17.',
         });
       }
-    } else if (signup.role === 'teen') {
-      ctx.addIssue({ code: 'custom', path: ['role'], message: 'The teammate role is for 13–17.' });
-    }
-  });
+    });
+export const SignupRequest = signupRequestWithAgeCheck(ageOn);
 export type SignupRequest = z.infer<typeof SignupRequest>;
 
 /**
