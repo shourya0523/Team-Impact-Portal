@@ -40,7 +40,7 @@ import {
 } from '../db/schema';
 import { sendCoachInvite } from '../emails/coach-invite';
 import { track } from '../events-log';
-import { notify } from '../notify';
+import { notifyMany } from '../community/publish';
 import { hashInviteToken, inviteLink, newToken } from '../team-tokens';
 import { deleteWaitingChildren } from '../waiting-children';
 import {
@@ -67,6 +67,9 @@ import {
   toPosts,
   uniq,
 } from './staff-support';
+
+/** Readers told about an announcement per query (`notifyMany` binds 7 values a row). */
+const ANNOUNCEMENT_BATCH = 5000;
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
@@ -987,51 +990,65 @@ export const registerStaffAdminRoutes = (app: ZodApp, deps: RealRouteDeps): void
         .from(communities)
         .where(eq(communities.kind, 'team_impact'));
       if (!home) throw httpError(404, 'No such community');
-      // Official, and past review: staff content is never screened (PRD §5, v2.4).
-      const [post] = await db
-        .insert(posts)
-        .values({
-          authorId: u.id,
-          communityId: home.id,
-          type: 'announcement',
-          payload: {
-            kind: 'announcement',
-            text: request.body.text,
-            imageUrl: null,
-            official: true,
-          },
-          status: 'approved',
-        })
-        .returning();
-      await track(db, u.id, {
-        name: 'post.created',
-        properties: { postId: post!.id, kind: 'announcement' },
-      });
-      // Announcements reach every role, recruiters included (TI-146). `notify` honours each
-      // reader's switch; unticking `sendPush` stores the in-app rows without a push.
-      const readers = await db
-        .select({ id: users.id })
-        .from(users)
-        .where(and(ne(users.id, u.id), isNull(users.deletedAt)));
-      for (let i = 0; i < readers.length; i += 25) {
-        await Promise.all(
-          readers.slice(i, i + 25).map((r) =>
-            notify(db, {
-              userId: r.id,
+      // One transaction: the post, its log line and everyone's notifications land together, or
+      // none of them does.
+      const post = await db.transaction(async (tx) => {
+        // Official, and past review: staff content is never screened (PRD §5, v2.4).
+        const [stored] = await tx
+          .insert(posts)
+          .values({
+            authorId: u.id,
+            communityId: home.id,
+            type: 'announcement',
+            payload: {
+              kind: 'announcement',
+              text: request.body.text,
+              imageUrl: null,
+              official: true,
+            },
+            status: 'approved',
+          })
+          .returning();
+        await track(tx, u.id, {
+          name: 'post.created',
+          properties: { postId: stored!.id, kind: 'announcement' },
+        });
+        // Announcements reach every role, recruiters included (TI-146), each reader's switch
+        // honoured: one query for the switches and one insert per batch of readers (a batch stays
+        // well under Postgres's 65,535 bind parameters).
+        const readers = await tx
+          .select({ id: users.id })
+          .from(users)
+          .where(and(ne(users.id, u.id), isNull(users.deletedAt)));
+        for (let i = 0; i < readers.length; i += ANNOUNCEMENT_BATCH) {
+          await notifyMany(
+            tx,
+            readers.slice(i, i + ANNOUNCEMENT_BATCH).map((r) => r.id),
+            {
               kind: 'announcement',
               actorId: null,
               text: `Team Impact: ${request.body.text.slice(0, 120)}`,
-              target: { kind: 'post', id: post!.id },
+              target: { kind: 'post', id: stored!.id },
               communityId: home.id,
-              push: request.body.sendPush,
-            }),
-          ),
-        );
-      }
+            },
+          );
+        }
+        // Unticking `sendPush` keeps the in-app rows without a push. The outbox only sees rows
+        // once this commits, so none is pushed in between.
+        if (!request.body.sendPush) {
+          await tx
+            .update(notifications)
+            .set({ pushState: 'skipped' })
+            .where(
+              and(eq(notifications.kind, 'announcement'), eq(notifications.targetId, stored!.id)),
+            );
+        }
+        return stored!;
+      });
       const [view] = await toPosts(
         db,
         u,
-        [post!],
+        [post],
         new Map([
           [home.id, { name: (await placesOf([home.id])).get(home.id)!.name, kind: 'team_impact' }],
         ]),

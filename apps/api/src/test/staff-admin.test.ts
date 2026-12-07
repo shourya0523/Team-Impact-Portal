@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { expect, it } from 'vitest';
 import * as schema from '../db/schema';
 import { eventsLog } from '../db/schema';
@@ -351,6 +351,77 @@ describeBackends('staff-admin', 'Team Impact’s voice', (h) => {
     }[];
     expect(items.filter((n) => n.kind === 'announcement')).toHaveLength(1);
     expect((await staff.get('/notifications')).body.items).toEqual([]);
+  });
+
+  h.itNeeds(['notifications'])('respects each reader’s announcements switch', async () => {
+    const staff = await h.signInAs('staff');
+    const athlete = await staff.app.signInAs('athlete');
+    const teen = await staff.app.signInAs('teen');
+    const off = await athlete.put('/me/notification-prefs', { announcements: false });
+    expect(off.status).toBe(200);
+    await staff.post('/staff/announcements', {
+      text: 'Gala tickets are on sale now.',
+      sendPush: false,
+    });
+    const kinds = async (a: Agent) =>
+      ((await a.get('/notifications')).body.items as { kind: string }[]).map((n) => n.kind);
+    expect(await kinds(athlete)).not.toContain('announcement');
+    expect(await kinds(teen)).toContain('announcement');
+  });
+
+  const itReal = h.backend === 'real' ? it : it.skip;
+
+  itReal(
+    'stores the announcement’s notifications without a push when push is unticked',
+    async () => {
+      const staff = await h.signInAs('staff');
+      const db = staff.app.db!.db;
+      const states = async (postId: string) =>
+        new Set(
+          (
+            await db
+              .select({ state: schema.notifications.pushState })
+              .from(schema.notifications)
+              .where(eq(schema.notifications.targetId, postId))
+          ).map((r) => r.state),
+        );
+      const quiet = await staff.post('/staff/announcements', {
+        text: 'A quiet announcement',
+        sendPush: false,
+      });
+      expect(quiet.status).toBe(201);
+      expect(await states(quiet.body.id)).toEqual(new Set(['skipped']));
+      const loud = await staff.post('/staff/announcements', {
+        text: 'A loud announcement',
+        sendPush: true,
+      });
+      expect(loud.status).toBe(201);
+      expect(await states(loud.body.id)).toEqual(new Set(['pending']));
+    },
+  );
+
+  itReal('leaves no announcement behind when telling people fails', async () => {
+    const staff = await h.signInAs('staff');
+    const db = staff.app.db!.db;
+    await db.execute(sql`create function refuse_notification() returns trigger
+      language plpgsql as $$ begin raise exception 'notifications are down'; end $$`);
+    await db.execute(sql`create trigger refuse_notification before insert on notifications
+      for each row execute function refuse_notification()`);
+    try {
+      const res = await staff.post('/staff/announcements', {
+        text: 'This one fails to go out',
+        sendPush: false,
+      });
+      expect(res.status).toBe(500);
+      const stored = await db
+        .select({ id: schema.posts.id })
+        .from(schema.posts)
+        .where(sql`${schema.posts.payload}->>'text' = 'This one fails to go out'`);
+      expect(stored).toEqual([]);
+    } finally {
+      await db.execute(sql`drop trigger refuse_notification on notifications`);
+      await db.execute(sql`drop function refuse_notification()`);
+    }
   });
 
   it('refuses everyone but staff', async () => {
