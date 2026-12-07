@@ -158,4 +158,5 @@ commit (`v2026.12.05`, then `.2`, `.3` the same day) and publishes a GitHub rele
 the PRs merged since the last one. For an urgent fix, branch from `prod`, merge into `prod`, then
 merge `prod` back into `main`. Protect `prod` with its own ruleset (PR required, CI required, no
 force-push or deletion). The production app itself (its own spec, database, bucket and keys, in
-Team Impact's account) is not set up yet.
+Team Impact's account) is not set up yet. Every setting it needs, with what differs from staging,
+is in `.env.production.example`; staging's are in `.env.staging.example` (placeholders only, both).

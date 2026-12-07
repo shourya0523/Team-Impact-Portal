@@ -2,9 +2,11 @@ node_modules/
 dist/
 .turbo/
 *.tsbuildinfo
-# Every env file stays local (.env, .env.local, .env.development, ...); only the template is shared.
+# Every env file stays local (.env, .env.local, .env.development, ...); only templates are shared
+# (.env.example, .env.staging.example, .env.production.example), with placeholders only.
 .env
 .env.*
 !.env.example
+!.env.*.example
 .DS_Store
 coverage/
