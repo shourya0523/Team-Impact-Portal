@@ -164,6 +164,32 @@ describeBackends(['posts', 'uploads'], 'post photos: own uploads only', (h) => {
     expect(await reads(jordan, mediaId)).toBe(false);
   });
 
+  h.itNeeds(['staff'])('gives staff a held post’s photo on its ticket, to judge it', async () => {
+    const app = await h.start(); // everything non-staff is held for review
+    const coach = await app.signInAs('coach');
+    const staff = await app.signInAs('staff');
+    const mediaId = await upload(app, coach);
+    const withPhoto = await coach.post(`/communities/${TEAM}/posts`, {
+      text: 'Team photo',
+      imageMediaId: mediaId,
+    });
+    const textOnly = await coach.post(`/communities/${TEAM}/posts`, { text: 'Just words' });
+    expect([withPhoto.body.moderation, textOnly.body.moderation]).toEqual([
+      'in_review',
+      'in_review',
+    ]);
+    const res = await staff.get('/staff/moderation/tickets');
+    expect(res.status).toBe(200);
+    const onPost = (postId: string) =>
+      (res.body as { target: { id: string }; imageMediaId: string | null }[]).find(
+        (t) => t.target.id === postId,
+      );
+    expect(onPost(withPhoto.body.id)?.imageMediaId).toBe(mediaId);
+    expect(onPost(textOnly.body.id)?.imageMediaId).toBeNull();
+    // Staff read it the way the portal does: a short-lived link, fetched with their session.
+    expect((await staff.get(`/media/${mediaId}/link`)).status).toBe(200);
+  });
+
   it('puts a photo on one post only, so reposting can’t widen who sees it', async () => {
     const app = await h.start({ screen: allow });
     const coach = await app.signInAs('coach');

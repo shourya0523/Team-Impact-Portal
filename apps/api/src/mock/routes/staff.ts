@@ -14,8 +14,17 @@ import { ALREADY_DECIDED, authorActionToTake, officialRefusal, ticketDecision } 
 import type { ZodApp } from '../../zod';
 import { applyResolution } from '../activity';
 import { authorOf, cannotSuspend, logAction, suspend, warn } from '../staff-tools';
+import type { MockTicket } from '../fixtures';
 import type { MockWorld } from '../world';
 import { httpError, type Guards } from './context';
+
+/** A ticket as staff get it: with its post's photo as the post has it now (null otherwise). */
+const ticketOut = (world: MockWorld, t: MockTicket): ModerationTicket => ({
+  ...t,
+  imageMediaId:
+    (t.target.kind === 'post' && world.posts.find((p) => p.id === t.target.id)?.imageMediaId) ||
+    null,
+});
 
 /** Staff tools: teams, companies, moderation, communities. */
 export const registerStaffRoutes = (app: ZodApp, world: MockWorld, { requireRole }: Guards) => {
@@ -44,11 +53,13 @@ export const registerStaffRoutes = (app: ZodApp, world: MockWorld, { requireRole
     { schema: { response: { 200: z.array(ModerationTicket) } } },
     async (request) => {
       requireRole(request, 'staff');
-      return [...world.tickets].sort(
-        (a, b) =>
-          Number(a.status === 'resolved') - Number(b.status === 'resolved') ||
-          b.createdAt.localeCompare(a.createdAt),
-      );
+      return [...world.tickets]
+        .sort(
+          (a, b) =>
+            Number(a.status === 'resolved') - Number(b.status === 'resolved') ||
+            b.createdAt.localeCompare(a.createdAt),
+        )
+        .map((t) => ticketOut(world, t));
     },
   );
 
@@ -96,7 +107,7 @@ export const registerStaffRoutes = (app: ZodApp, world: MockWorld, { requireRole
       if (author && action === 'suspend') {
         suspend(world, staff, author, { reason: note ?? null, ticketId: ticket.id });
       }
-      return ticket;
+      return ticketOut(world, ticket);
     },
   );
 

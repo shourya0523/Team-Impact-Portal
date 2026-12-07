@@ -733,7 +733,13 @@ export const LISTS: MockList[] = [
   },
 ];
 
-export const TICKETS: ModerationTicket[] = [
+/**
+ * A stored ticket. Its post's photo isn't kept on it: the staff routes read it off the post as it
+ * is now (`ticketOut`), as the real API does.
+ */
+export type MockTicket = Omit<ModerationTicket, 'imageMediaId'>;
+
+export const TICKETS: MockTicket[] = [
   {
     id: id(1001),
     target: { kind: 'post', id: id(407) },
