@@ -44,7 +44,16 @@ afterEach(() => {
  * A fake staff API that records writes and applies the official and category switches. The
  * official switch waits for `hold` if given, and answers `refuse` as a 409 if given.
  */
-const fakeApi = ({ hold, refuse }: { hold?: Promise<void>; refuse?: string } = {}) => {
+const fakeApi = ({
+  hold,
+  refuse,
+  holdReload,
+}: {
+  hold?: Promise<void>;
+  refuse?: string;
+  /** Holds the list's reload after a write, until it resolves. */
+  holdReload?: Promise<void>;
+} = {}) => {
   const all = [team, network, care, open, held];
   let rows: StaffCommunity[] = all.map((community) => ({
     community,
@@ -61,7 +70,10 @@ const fakeApi = ({ hold, refuse }: { hold?: Promise<void>; refuse?: string } = {
           headers: { 'content-type': 'application/json' },
         });
       if (path === '/config/flags') return json({ identitySearch: false });
-      if (path === '/staff/communities') return json(rows);
+      if (path === '/staff/communities') {
+        if (writes.length) await holdReload;
+        return json(rows);
+      }
       const official = path.match(/^\/staff\/communities\/(.+)\/official$/);
       if (official && init?.method === 'PUT') {
         const body = JSON.parse(String(init.body)) as { official: boolean };
@@ -178,6 +190,27 @@ describe('staff communities page', () => {
     const mark = finance.getByRole('button', { name: 'Mark official' }) as HTMLButtonElement;
     fireEvent.click(mark);
     await waitFor(() => expect(mark.disabled).toBe(true));
+    fireEvent.click(mark);
+    release();
+    expect(await finance.findByRole('button', { name: 'Official' })).toBeTruthy();
+    expect(writes).toHaveLength(1);
+  });
+
+  it('keeps the official switch off until the list has reloaded', async () => {
+    let release = () => {};
+    const writes = fakeApi({ holdReload: new Promise<void>((r) => (release = r)) });
+    render(
+      <SessionProvider>
+        <CommunitiesPage />
+      </SessionProvider>,
+    );
+    const finance = await row(open.name);
+    const mark = finance.getByRole('button', { name: 'Mark official' }) as HTMLButtonElement;
+    fireEvent.click(mark);
+    await waitFor(() => expect(writes).toHaveLength(1));
+    // The write is saved, but the list still shows the old state: no second click gets through.
+    await new Promise((r) => setTimeout(r, 0));
+    expect(mark.disabled).toBe(true);
     fireEvent.click(mark);
     release();
     expect(await finance.findByRole('button', { name: 'Official' })).toBeTruthy();

@@ -50,7 +50,11 @@ export const CommunitiesPage = () => {
 
   const official = useAction();
   const toggle = (row: StaffCommunity, on: boolean) =>
-    official.run(() => api.staff.setOfficial(row.community.id, on), communities.reload);
+    // The switch stays off until the list shows the change, so it can't be sent twice.
+    official.run(async () => {
+      await api.staff.setOfficial(row.community.id, on);
+      await communities.refresh();
+    });
   const recategorize = useAction();
 
   // S10: merge duplicates of the same kind, or remove one that breaks the rules.
