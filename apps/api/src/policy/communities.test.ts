@@ -76,10 +76,15 @@ describe('community rules', () => {
     expect(pushTextFor('New post in Law', null)).toBe(DISCREET_PUSH_TEXT);
   });
 
-  it('lists a teen’s RSVP by name only in a team community', () => {
-    expect(listsAttendee('teen', 'team')).toBe(true);
-    expect(listsAttendee('teen', 'team_impact')).toBe(false);
-    expect(listsAttendee('athlete', 'interest')).toBe(true);
+  it('lists a teen’s RSVP by name only in the community of a team they’re on now', () => {
+    const teen = { role: 'teen' as const, teamIds: ['t1'] };
+    expect(listsAttendee(teen, { kind: 'team', teamId: 't1' })).toBe(true);
+    expect(listsAttendee(teen, { kind: 'team', teamId: 't2' })).toBe(false);
+    expect(listsAttendee({ ...teen, teamIds: [] }, { kind: 'team', teamId: 't1' })).toBe(false);
+    expect(listsAttendee(teen, { kind: 'team_impact', teamId: null })).toBe(false);
+    expect(
+      listsAttendee({ role: 'athlete', teamIds: [] }, { kind: 'interest', teamId: null }),
+    ).toBe(true);
   });
 
   it('splits the home feed into team and everything else', () => {

@@ -1,8 +1,7 @@
 import { z } from 'zod';
 import { Block, CreateReportRequest, MyReport, UserIdParams } from '@team-impact/contracts';
 import type { ZodApp } from '../../zod';
-import { summaryOf } from '../fixtures';
-import { deleteAccount, fileReport, myReport, reportTarget } from '../safety';
+import { blockedUser, deleteAccount, fileReport, myReport, reportTarget } from '../safety';
 import type { MockWorld } from '../world';
 import { httpError, SESSION_COOKIE, type Guards } from './context';
 
@@ -37,7 +36,10 @@ export const registerSafetyRoutes = (app: ZodApp, world: MockWorld, { viewer }: 
     const u = viewer(request);
     return world.blocks
       .filter((b) => b.blockerId === u.id)
-      .map((b) => ({ user: summaryOf(world.user(b.blockedId)!), blockedAt: b.createdAt }));
+      .map((b) => ({
+        user: blockedUser(world, u, world.user(b.blockedId)!),
+        blockedAt: b.createdAt,
+      }));
   });
 
   app.post(
@@ -57,7 +59,9 @@ export const registerSafetyRoutes = (app: ZodApp, world: MockWorld, { viewer }: 
         createdAt: new Date().toISOString(),
       };
       if (!existing) world.blocks.push(block);
-      return reply.status(201).send({ user: summaryOf(other), blockedAt: block.createdAt });
+      return reply
+        .status(201)
+        .send({ user: blockedUser(world, u, other), blockedAt: block.createdAt });
     },
   );
 

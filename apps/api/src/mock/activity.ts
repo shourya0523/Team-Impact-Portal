@@ -160,13 +160,22 @@ export { DISCREET_PUSH_TEXT } from '../policy';
 
 /**
  * Whether `userId` may be told about something in `communityId`, by any channel. The in-app list
- * and push both ask this, so they can't drift apart: a suspended account, or a community the
- * reader can no longer see (removed, or a team they left), gets nothing.
+ * and push both ask this, so they can't drift apart: a suspended account (or a recruiter at a
+ * suspended company), or a community the reader can no longer see (removed, or a team they left),
+ * gets nothing.
  */
 export const canReceive = (world: MockWorld, userId: string, communityId: string) => {
   const u = world.user(userId);
   const c = world.communities.find((x) => x.id === communityId);
-  return !!u && !!c && !isSuspended(world, userId) && world.canSeeCommunity(c, u);
+  // A suspended company's recruiters are locked out like a suspended account (the session guard).
+  const company = u?.companyId ? world.companies.find((x) => x.id === u.companyId) : undefined;
+  return (
+    !!u &&
+    !!c &&
+    !isSuspended(world, userId) &&
+    company?.status !== 'suspended' &&
+    world.canSeeCommunity(c, u)
+  );
 };
 
 /**
@@ -251,6 +260,10 @@ const onApproved = (world: MockWorld, target: Target, options: NotifyOptions) =>
     const p = world.posts.find((x) => x.id === k.postId);
     const author = world.user(k.authorId)!;
     if (!p || p.authorId === k.authorId) return;
+    // A teen's name never shows outside a team they're on now: not even in a notification about
+    // a comment that was screened after they left the team (the comment itself stays hidden).
+    const c = world.communities.find((x) => x.id === p.communityId);
+    if (c && world.teenOutsideTeam(author.id, c)) return;
     notify(world, {
       userId: p.authorId,
       kind: 'reply',

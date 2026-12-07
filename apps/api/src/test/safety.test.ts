@@ -121,6 +121,8 @@ describeBackends('safety', 'blocking', (h) => {
     const block = await athlete.post(`/blocks/${USERS.noah.id}`);
     expect(block.status).toBe(201);
     expect(block.body.user.id).toBe(USERS.noah.id);
+    // A teammate could already see Noah's profile, so the block names him.
+    expect(block.body.user).toMatchObject({ firstName: 'Noah', role: 'teen' });
     const again = await athlete.post(`/blocks/${USERS.noah.id}`);
     expect(again.status).toBe(201);
     expect(again.body.blockedAt).toBe(block.body.blockedAt);
@@ -164,4 +166,59 @@ describeBackends('safety', 'blocking', (h) => {
       expect(postIds((await athlete.get('/feed')).body)).toContain(NOAH_POST);
     },
   );
+
+  /** Whom a block names: a neutral account unless the blocker could already see the profile. */
+  const HIDDEN = { firstName: 'Hidden account', lastName: '', role: null, avatarUrl: null };
+
+  it('blocks anyone, but names only people the blocker could already see', async () => {
+    const recruiter = await h.signInAs('recruiter');
+    // A teen, and an athlete who isn't open to recruiting, don't exist for a recruiter.
+    for (const hidden of [USERS.noah, USERS.riley]) {
+      const res = await recruiter.post(`/blocks/${hidden.id}`);
+      expect(res.status, hidden.firstName).toBe(201);
+      expect(res.body.user, hidden.firstName).toEqual({ id: hidden.id, ...HIDDEN });
+    }
+    // An athlete open to recruiting is on the portal already.
+    const sam = await recruiter.post(`/blocks/${USERS.sam.id}`);
+    expect(sam.status).toBe(201);
+    expect(sam.body.user).toMatchObject({ id: USERS.sam.id, firstName: 'Sam', role: 'athlete' });
+
+    const list = await recruiter.get('/blocks');
+    expect(list.status).toBe(200);
+    expect(list.body.map((b: { user: unknown }) => b.user)).toEqual([
+      { id: USERS.noah.id, ...HIDDEN },
+      { id: USERS.riley.id, ...HIDDEN },
+      expect.objectContaining({ firstName: 'Sam' }),
+    ]);
+    for (const name of ['Noah', 'Kim', 'Riley', 'Park']) expect(list.text).not.toContain(name);
+  });
+
+  it('shows a hidden account when the person had already blocked the blocker', async () => {
+    const sam = await h.signInAs(USERS.sam);
+    expect((await sam.post(`/blocks/${USERS.jordan.id}`)).status).toBe(201);
+    const jordan = await sam.app.signInAs('athlete');
+    const res = await jordan.post(`/blocks/${USERS.sam.id}`);
+    expect(res.status).toBe(201);
+    expect(res.body.user).toEqual({ id: USERS.sam.id, ...HIDDEN });
+  });
+
+  it('drops a blocked account from the list once it is deleted', async () => {
+    const jordan = await h.signInAs('athlete');
+    expect((await jordan.post(`/blocks/${USERS.sam.id}`)).status).toBe(201);
+    const sam = await jordan.app.signInAs(USERS.sam);
+    expect((await sam.delete('/me')).status).toBe(204);
+    const list = await jordan.get('/blocks');
+    expect(list.status).toBe(200);
+    expect(list.body).toEqual([]);
+  });
+
+  it('never names a teen to someone off their team', async () => {
+    const member = await h.signInAs('member');
+    const res = await member.post(`/blocks/${USERS.noah.id}`);
+    expect(res.status).toBe(201);
+    expect(res.body.user).toEqual({ id: USERS.noah.id, ...HIDDEN });
+    const list = await member.get('/blocks');
+    expect(list.status).toBe(200);
+    expect(list.text).not.toContain('Noah');
+  });
 });

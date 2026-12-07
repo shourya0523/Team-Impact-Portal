@@ -149,8 +149,16 @@ const profileCommunities = (world: MockWorld, t: MockUser, u: MockUser) => {
   );
 };
 
-/** Whether `u` may open `t`'s profile at all (teens included). */
-const canSeePerson = (world: MockWorld, t: MockUser, u: MockUser) => {
+/**
+ * Whether `u` may open `t`'s profile at all (teens included). `blocked` is whether a block stands
+ * between them (either way, by default).
+ */
+export const canSeePerson = (
+  world: MockWorld,
+  t: MockUser,
+  u: MockUser,
+  blocked = blockedBetween(world, u.id, t.id),
+) => {
   const card = world.cards.find((c) => c.face.athleteId === t.id);
   return can(actorOf(world, u), 'person.read', {
     id: t.id,
@@ -158,7 +166,7 @@ const canSeePerson = (world: MockWorld, t: MockUser, u: MockUser) => {
     teamIds: world.teamIdsOf(t.id),
     companyId: t.companyId ?? null,
     card: card ? cardFacts(world, card, u) : null,
-    blocked: blockedBetween(world, u.id, t.id),
+    blocked,
   });
 };
 

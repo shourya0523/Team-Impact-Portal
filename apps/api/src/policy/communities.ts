@@ -11,6 +11,7 @@ import {
   NOTIFICATION_PREF,
   type Role,
 } from '@team-impact/contracts';
+import { type AuthorFacts, type PlaceFacts, teenOutsideTeam } from './teen-visibility';
 
 /**
  * Community, post, event and notification rules moved out of `MockWorld` (src/mock/world.ts,
@@ -105,11 +106,12 @@ export const leaveProblem = (
 };
 
 /**
- * A teen's name never appears outside their team (CLAUDE.md): outside a team community their RSVP
- * counts, but the organizer doesn't see who it is.
+ * A teen's name never appears outside their team (CLAUDE.md): outside the community of a team
+ * they're on now (another community, or their old team's after they leave it) their RSVP counts,
+ * but the organizer doesn't see who it is.
  */
-export const listsAttendee = (attendeeRole: Role, communityKind: CommunityKind) =>
-  attendeeRole !== 'teen' || communityKind === 'team';
+export const listsAttendee = (attendee: AuthorFacts, place: PlaceFacts) =>
+  !teenOutsideTeam(attendee, place);
 
 /** Which communities a Home feed chip covers. Each narrows what the reader already reads. */
 export const inFeedScope = (scope: FeedScope, kind: CommunityKind) =>
@@ -147,9 +149,10 @@ export const prefersNotification = (kind: NotificationKind, prefs: NotificationP
 
 /**
  * Kinds that are about another person's own activity, so a block between the reader and that
- * person silences them (PRD §9). Join approvals, warnings and announcements still arrive.
+ * person silences them (PRD §9). Join approvals, warnings and announcements still arrive. The one
+ * list: `notify`, the in-app list (routes/notifications.ts) and the push outbox all use it.
  */
-const SILENCED_BY_BLOCKS: ReadonlySet<NotificationKind> = new Set(['reply', 'event']);
+export const SILENCED_BY_BLOCKS: ReadonlySet<NotificationKind> = new Set(['reply', 'event']);
 
 export const silencedByBlock = (kind: NotificationKind, blocked: boolean) =>
   blocked && SILENCED_BY_BLOCKS.has(kind);

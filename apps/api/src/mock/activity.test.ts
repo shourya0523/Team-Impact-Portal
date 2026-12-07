@@ -6,6 +6,7 @@ import { agentFor } from '../test/agents';
 import { futureEventStart } from '../test/events';
 import { type Agent, describeBackends, type Harness } from '../test/backends';
 import type { ZodApp } from '../zod';
+import { ALLOWED } from '../moderation';
 import { announce, canReceive, commentsFor, DEFAULT_PREFS, notify } from './activity';
 import { id, type MockUser, USERS } from './fixtures';
 import { suspend, warn } from './staff-tools';
@@ -20,6 +21,7 @@ const FINANCE = id(305); // open interest, Priya made it
 const CAPTAINS = id(307); // open interest, the coach made it; the coach and Jordan are in it
 const COACH_POST = id(401); // approved, in the team community
 const SAM_POST = id(403); // approved, in First Gen
+const HOME_GAME = id(501); // approved, the soccer team's, the coach hosts it
 const FAMILY_NIGHT = id(502); // approved, Team Impact's
 
 let close: (() => Promise<void>) | undefined;
@@ -344,6 +346,48 @@ describeBackends(AREAS, 'activity', (harness) => {
         const held = await coach.post(`/posts/${post.body.id}/comments`, { text: 'Nice' });
         expect(held.body.moderation).toBe('in_review');
         expect(await openTickets(staff, held.body.id)).toHaveLength(1);
+      },
+    );
+
+    harness.itNeeds(['notifications', 'team'])(
+      'drops a teen’s reply notification from the list once they leave the team',
+      async () => {
+        const app = await h.start({ screen: async () => ALLOWED });
+        const teen = await app.signInAs('teen');
+        const coach = await app.signInAs('coach');
+        const comment = await teen.post(`/posts/${COACH_POST}/comments`, { text: 'See you there' });
+        expect(comment.status).toBe(201);
+        expect(comment.body.moderation).toBe('approved');
+        const before = await coach.get('/notifications');
+        expect(before.status).toBe(200);
+        expect(before.text).toContain(USERS.noah.id);
+
+        expect((await coach.delete(`/teams/${SOCCER}/members/${USERS.noah.id}`)).status).toBe(200);
+        const after = await coach.get('/notifications');
+        expect(after.status).toBe(200);
+        expect(after.text).not.toContain(USERS.noah.id);
+        expect(after.text).not.toContain('Noah');
+        expect(after.body.unreadCount).toBe(before.body.unreadCount - 1);
+      },
+    );
+
+    harness.itNeeds(['staff', 'notifications', 'team'])(
+      'never names a teen to their old team in a reply notification',
+      async () => {
+        const { as } = await world();
+        const teen = await as('teen');
+        const held = await teen.post(`/posts/${COACH_POST}/comments`, { text: 'See you there' });
+        expect(held.status).toBe(201);
+        expect(held.body.moderation).toBe('in_review');
+        // The coach takes Noah off the team while his comment waits for review.
+        const coach = await as('coach');
+        expect((await coach.delete(`/teams/${SOCCER}/members/${USERS.noah.id}`)).status).toBe(200);
+        await approve(await as('staff'), held.body.id);
+
+        const notes = await coach.get('/notifications');
+        expect(notes.status).toBe(200);
+        expect(notes.text).not.toContain('Noah');
+        expect(notes.text).not.toContain(USERS.noah.id);
       },
     );
 
@@ -1026,6 +1070,27 @@ describeBackends(AREAS, 'activity', (harness) => {
       const list = await (await as('staff')).get(`/events/${FAMILY_NIGHT}/rsvps`);
       expect(list.text).not.toContain(USERS.noah.id);
     });
+
+    it('stops naming a teen on their old team’s attendee list once they leave it', async () => {
+      const { as } = await world();
+      const teen = await as('teen');
+      const rsvp = await teen.put(`/events/${HOME_GAME}/rsvp`, { status: 'going' });
+      expect(rsvp.status).toBe(200);
+      const coach = await as('coach');
+      const before = await coach.get(`/events/${HOME_GAME}/rsvps`);
+      expect(before.status).toBe(200);
+      expect(before.text).toContain(USERS.noah.id);
+
+      expect((await coach.delete(`/teams/${SOCCER}/members/${USERS.noah.id}`)).status).toBe(200);
+      const after = await coach.get(`/events/${HOME_GAME}/rsvps`);
+      expect(after.status).toBe(200);
+      expect(after.text).not.toContain(USERS.noah.id);
+      expect(after.text).not.toContain('Noah');
+      // Like any unnamed attendee, the RSVP still counts.
+      const detail = await coach.get(`/events/${HOME_GAME}`);
+      expect(detail.status).toBe(200);
+      expect(detail.body.goingCount).toBe(rsvp.body.goingCount);
+    });
   });
 
   describe('creating and leaving communities', () => {
@@ -1351,6 +1416,31 @@ describe('who gets a push', () => {
     expect(suspend(w, w.user(USERS.staff.id)!, w.user(USERS.jordan.id)!)).toBeNull();
     tellJordan(w, TEAM_IMPACT);
     expect(w.pushOutbox).toEqual([]);
+  });
+
+  it('sends nothing to a recruiter whose company is suspended', () => {
+    const w = new MockWorld({ identitySearch: true });
+    w.devices.push({
+      userId: USERS.elena.id,
+      token: 'elena-phone',
+      platform: 'ios',
+      createdAt: new Date().toISOString(),
+    });
+    const tellElena = () =>
+      notify(w, {
+        userId: USERS.elena.id,
+        kind: 'announcement',
+        actorId: null,
+        text: 'Team Impact: Gala tickets',
+        target: { kind: 'community', id: TEAM_IMPACT },
+        communityId: TEAM_IMPACT,
+      });
+    tellElena();
+    expect(w.pushOutbox.map((p) => p.token)).toEqual(['elena-phone']);
+    w.companies.find((c) => c.id === USERS.elena.companyId)!.status = 'suspended';
+    tellElena();
+    expect(w.pushOutbox).toHaveLength(1);
+    expect(canReceive(w, USERS.elena.id, TEAM_IMPACT)).toBe(false);
   });
 
   it('sends nothing about a community the reader can’t see', () => {
