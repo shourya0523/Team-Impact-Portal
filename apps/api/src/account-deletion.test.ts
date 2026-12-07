@@ -403,6 +403,43 @@ describe('erasing deleted accounts after 30 days', () => {
     expect(left).toEqual([{ name: 'Ollie' }]);
   });
 
+  it('keeps the photo of a child still waiting on a coach, so the erase deletes the file', async () => {
+    const coach = await addUser('Casey', 'coach');
+    const lisa = await addUser('Lisa', 'parent');
+    const { team } = await addTeam([[coach, 'coach']]);
+    const [request] = await db
+      .insert(schema.joinRequests)
+      .values({ userId: lisa.id, teamId: team.id, relationship: 'parent' })
+      .returning();
+    const [waiting] = await db
+      .insert(schema.children)
+      .values({ parentUserId: lisa.id, joinRequestId: request!.id, firstName: 'Mateo', age: 9 })
+      .returning();
+    const [photo] = await db
+      .insert(schema.media)
+      .values({
+        ownerUserId: lisa.id,
+        purpose: 'child_photo',
+        status: 'ready',
+        childId: waiting!.id,
+        storageKey: 'child_photo/waiting',
+        finalKey: 'files/child_photo/waiting/1',
+        mimeType: 'image/jpeg',
+        sizeBytes: 1000,
+      })
+      .returning();
+
+    expect(await deleteAccount(db, lisa.id, new Date(Date.now() - 31 * DAY))).toBeNull();
+    // The request and the waiting child go at once; the photo stays Lisa's, with no child.
+    expect(await db.select().from(schema.joinRequests)).toEqual([]);
+    expect(await db.select().from(schema.children)).toEqual([]);
+    const [kept] = await db.select().from(schema.media).where(eq(schema.media.id, photo!.id));
+    expect(kept).toMatchObject({ ownerUserId: lisa.id, childId: null });
+
+    const { storageKeys } = await eraseDeletedAccounts(db);
+    expect(storageKeys).toEqual(['child_photo/waiting', 'files/child_photo/waiting/1']);
+  });
+
   it('withdraws an erased athlete from recruiters’ lists and erases the notes about them', async () => {
     const maya = await addUser('Maya', 'athlete');
     const bob = await addUser('Bob', 'athlete');

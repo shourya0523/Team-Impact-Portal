@@ -57,6 +57,7 @@ import {
   unreadableTeamColor,
 } from '../policy';
 import { hashInviteToken, inviteLink, newToken, randomShortCode } from '../team-tokens';
+import { deleteWaitingChildren } from '../waiting-children';
 import type { ZodApp } from '../zod';
 import { actorOf, httpError, type Viewer } from './context';
 import type { RealRouteDeps } from './deps';
@@ -140,7 +141,14 @@ const removeMember = async (
         .select({ role: users.userType })
         .from(memberships)
         .innerJoin(users, eq(users.id, memberships.userId))
-        .where(and(eq(memberships.communityId, communityId), eq(memberships.userId, userId)))
+        .where(
+          and(
+            eq(memberships.communityId, communityId),
+            eq(memberships.userId, userId),
+            // A deleted account is off every team at once, and so are their children.
+            isNull(users.deletedAt),
+          ),
+        )
         .limit(1)
     : [];
   if (!communityId || !member) return { error: 'Not on this team', status: 404 };
@@ -485,12 +493,22 @@ export const registerTeamRoutes = (
             decidedBy: u.id,
             decidedAt: now,
           })
-          .where(and(eq(joinRequests.id, row.id), eq(joinRequests.status, 'pending')))
+          .where(
+            and(eq(joinRequests.id, row.id), eq(joinRequests.status, 'pending'), requesterLive),
+          )
           .returning();
-        // Someone else decided it first.
-        if (!updated) throw httpError(409, 'This request was already decided');
+        if (!updated) {
+          // Withdrawn, or gone with the requester's deleted account, since it was read: as if it
+          // never existed. Otherwise someone else decided it first.
+          const [still] = await tx
+            .select({ id: joinRequests.id })
+            .from(joinRequests)
+            .where(and(eq(joinRequests.id, row.id), requesterLive));
+          if (!still) throw httpError(404, 'No such request');
+          throw httpError(409, 'This request was already decided');
+        }
         if (decision === 'decline') {
-          await tx.delete(children).where(eq(children.joinRequestId, row.id));
+          await deleteWaitingChildren(tx, [row.id]);
           return updated;
         }
         const [requester] = await tx

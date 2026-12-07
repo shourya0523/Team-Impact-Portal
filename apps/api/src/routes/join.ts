@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   College,
@@ -15,8 +15,9 @@ import type { Db } from '../db/client';
 import { children, colleges, joinRequests, teams, users } from '../db/schema';
 import { track } from '../events-log';
 import { joinRequestProblem, pendingChildren, withdrawProblem } from '../policy';
+import { deleteWaitingChildren } from '../waiting-children';
 import type { ZodApp } from '../zod';
-import { httpError } from './context';
+import { GUARD_MESSAGES, httpError } from './context';
 import type { RealRouteDeps } from './deps';
 import { onTeam, summaryOf, teamRow, teamRows, teamSummaryOf } from './team-rows';
 
@@ -186,6 +187,14 @@ export const registerJoinRoutes = (app: ZodApp, { db, guards, links }: RealRoute
       if (refused) throw httpError(refused.status, refused.message);
 
       const created = await db.transaction(async (tx) => {
+        // Locks the account, so a deletion running now either finishes first (and this is
+        // refused) or waits and then withdraws this request with the rest (account-deletion.ts).
+        const [live] = await tx
+          .select({ id: users.id })
+          .from(users)
+          .where(and(eq(users.id, u.id), isNull(users.deletedAt)))
+          .for('update');
+        if (!live) throw httpError(401, GUARD_MESSAGES.signIn);
         const [row] = await tx
           .insert(joinRequests)
           .values({
@@ -244,7 +253,7 @@ export const registerJoinRoutes = (app: ZodApp, { db, guards, links }: RealRoute
       if (refused || !pending) throw httpError(refused!.status, refused!.message);
       await db.transaction(async (tx) => {
         // Deleted first: the request's foreign key would otherwise leave them teamless orphans.
-        await tx.delete(children).where(eq(children.joinRequestId, pending.id));
+        await deleteWaitingChildren(tx, [pending.id]);
         await tx
           .delete(joinRequests)
           .where(and(eq(joinRequests.id, pending.id), eq(joinRequests.status, 'pending')));
