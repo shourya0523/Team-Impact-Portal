@@ -31,6 +31,7 @@ import {
 } from '../db/schema';
 import { inTeamImpact, isUserMade, seesModerated, teenOutsideTeam } from '../policy';
 import { actorOf, type Viewer } from '../routes/context';
+import { mediaUrl } from '../routes/media-url';
 import { httpError } from '../zod';
 
 /** Who is asking, and what the rules need about them. Built once per request. */
@@ -39,13 +40,21 @@ export interface Ctx {
   viewer: Viewer;
   actor: Actor;
   flags: FeatureFlags;
+  /** The public API base (`deps.links.apiUrl`), for links to stored files (`mediaUrl`). */
+  apiUrl: string;
 }
 
-export const ctxFor = async (db: Db, viewer: Viewer, flags: FeatureFlags): Promise<Ctx> => ({
+export const ctxFor = async (
+  db: Db,
+  viewer: Viewer,
+  flags: FeatureFlags,
+  apiUrl: string,
+): Promise<Ctx> => ({
   db,
   viewer,
   actor: await actorOf(db, viewer),
   flags,
+  apiUrl,
 });
 
 // Moderation ---------------------------------------------------------------------------------------
@@ -358,9 +367,8 @@ export type PostRow = typeof posts.$inferSelect;
 interface PostPayload {
   kind?: Post['kind'];
   text?: string;
+  /** Old rows only: a link to a photo elsewhere. Never shown (`posts.image_media_id` is the photo). */
   imageUrl?: string | null;
-  /** The author's own `post_image` upload behind `imageUrl`; no photo shows without one. */
-  imageMediaId?: string | null;
   official?: boolean;
   opportunity?: Extract<Post, { kind: 'opportunity' }>['opportunity'];
 }
@@ -447,8 +455,9 @@ export const shapePosts = async (
       author: authors.get(p.authorId)!.summary,
       community: { id: c.id, name: c.name, kind: c.kind },
       text: payload.text,
-      // Only a photo uploaded here: never a link to another site, whatever was stored.
-      imageUrl: payload.imageMediaId ? (payload.imageUrl ?? null) : null,
+      // Only the author's own upload, served here: never a link to another site, whatever an old
+      // row stored.
+      imageUrl: mediaUrl(ctx.apiUrl, p.imageMediaId),
       official: payload.official,
       likeCount: p.likeCount,
       commentCount: counts.get(p.id) ?? 0,

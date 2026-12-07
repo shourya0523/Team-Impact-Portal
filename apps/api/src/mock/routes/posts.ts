@@ -83,13 +83,16 @@ export const registerPostRoutes = (app: ZodApp, world: MockWorld, { viewer }: Gu
         text,
         imageUrl: photo ? `data:${photo.mimeType};base64,${photo.bytes.toString('base64')}` : null,
       });
+      // Checked again: the photo may have gone onto another post while the screen ran.
+      if (photo && ownPostPhoto(world, u, photo.id)?.bytes !== photo.bytes) {
+        throw httpError(400, POST_PHOTO_REFUSED);
+      }
       const created = {
         id: world.newId(),
         kind: 'post' as const,
         authorId: u.id,
         communityId: c.id,
         text,
-        imageUrl: photo ? `${request.protocol}://${request.host}/media/${photo.id}` : null,
         imageMediaId: photo?.id ?? null,
         official: false,
         likeCount: 0,

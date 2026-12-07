@@ -182,7 +182,13 @@ export const buildApp = async ({
       });
 
       if (storage)
-        await app.register(mediaRoutes, { db: identity.db, storage, authenticate, flags });
+        await app.register(mediaRoutes, {
+          db: identity.db,
+          storage,
+          authenticate,
+          flags,
+          apiUrl: links.apiUrl,
+        });
     }
   }
 

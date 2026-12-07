@@ -1,6 +1,12 @@
-import { IdParams, UPLOAD_LIMITS, UploadRequest, UploadResponse } from '@team-impact/contracts';
-import type { FastifyRequest } from 'fastify';
+import {
+  IdParams,
+  MediaLink,
+  UPLOAD_LIMITS,
+  UploadRequest,
+  UploadResponse,
+} from '@team-impact/contracts';
 import type { ZodApp } from '../../zod';
+import { originOf } from '../origin';
 import { canViewUpload, completeUpload, receiveFile, startUpload } from '../uploads';
 import type { MockWorld } from '../world';
 import { httpError, type Guards } from './context';
@@ -8,8 +14,6 @@ import { httpError, type Guards } from './context';
 /** Every type the upload contract accepts, read as raw bytes on the mock's signed URL. */
 const FILE_TYPES = [...new Set(Object.values(UPLOAD_LIMITS).flatMap((l) => [...l.mimeTypes]))];
 const MAX_BYTES = Math.max(...Object.values(UPLOAD_LIMITS).map((l) => l.maxBytes));
-
-const origin = (request: FastifyRequest) => `${request.protocol}://${request.host}`;
 
 /** Uploads (see ../uploads.ts): the real API's routes, with files kept in memory. */
 export const registerUploadRoutes = (app: ZodApp, world: MockWorld, { viewer }: Guards) => {
@@ -29,7 +33,7 @@ export const registerUploadRoutes = (app: ZodApp, world: MockWorld, { viewer }: 
       if ('error' in result) throw httpError(result.status, result.error);
       return reply.status(201).send({
         mediaId: result.id,
-        url: `${origin(request)}/mock-storage/${result.id}`,
+        url: `${originOf(request)}/mock-storage/${result.id}`,
         method: 'PUT' as const,
         headers: { 'content-type': result.mimeType },
         expiresAt: new Date(result.expiresAt).toISOString(),
@@ -49,10 +53,27 @@ export const registerUploadRoutes = (app: ZodApp, world: MockWorld, { viewer }: 
   app.post('/uploads/:id/complete', { schema: { params: IdParams } }, async (request, reply) => {
     const u = viewer(request);
     const id = request.params.id;
-    const error = completeUpload(world, u, id, `${origin(request)}/media/${id}`);
+    const error = completeUpload(world, u, id, `${originOf(request)}/media/${id}`);
     if (error) throw httpError(error.status, error.error);
     return reply.status(204).send();
   });
+
+  // For clients that send their session in a header (the native app on the real API). The mock's
+  // files are served right here, so the link is its own `GET /media/:id`.
+  app.get(
+    '/media/:id/link',
+    { schema: { params: IdParams, response: { 200: MediaLink } } },
+    async (request) => {
+      const u = viewer(request);
+      const upload = world.uploads.find((x) => x.id === request.params.id);
+      if (!upload?.bytes || !canViewUpload(world, u, upload))
+        throw httpError(404, 'File not found');
+      return {
+        url: `${originOf(request)}/media/${upload.id}`,
+        expiresAt: new Date(Date.now() + 60 * 1000).toISOString(),
+      };
+    },
+  );
 
   app.get('/media/:id', { schema: { params: IdParams } }, async (request, reply) => {
     const u = viewer(request);

@@ -49,7 +49,7 @@ export const registerCommunityCreateRoutes = (app: ZodApp, deps: RealRouteDeps):
     '/communities',
     { schema: { body: CreateCommunityRequest, response: { 201: Community } } },
     async (request, reply) => {
-      const ctx = await ctxFor(db, await guards.viewer(request), flags);
+      const ctx = await ctxFor(db, await guards.viewer(request), flags, deps.links.apiUrl);
       const { kind, category, name, about } = request.body;
       const refused = createRefusal(ctx.actor, kind);
       if (refused) throw httpError(refused.status, refused.message);
@@ -102,7 +102,7 @@ export const registerCommunityCreateRoutes = (app: ZodApp, deps: RealRouteDeps):
     '/communities/:id/leave',
     { schema: { params: IdParams, response: { 200: Community } } },
     async (request) => {
-      const ctx = await ctxFor(db, await guards.viewer(request), flags);
+      const ctx = await ctxFor(db, await guards.viewer(request), flags, deps.links.apiUrl);
       const s = await seenCommunity(ctx, request.params.id);
       const problem = leaveProblem(
         { kind: s.row.kind, createdById: s.row.createdBy },

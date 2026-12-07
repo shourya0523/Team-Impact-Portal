@@ -14,6 +14,9 @@ export const setSessionHeaders = (provider: SessionHeaders) => {
   sessionHeaders = provider;
 };
 
+/** The native session headers right now, or null (see `setSessionHeaders`). */
+export const currentSessionHeaders = () => sessionHeaders();
+
 /** Any non-2xx response. `body` is the API's shared error shape, so forms can show `issues` inline. */
 export class ApiRequestError extends Error {
   constructor(

@@ -5,6 +5,7 @@ import { alpha, colors, layout, radius, spacing } from '@team-impact/ui-tokens';
 import { Rally } from '@/components/activity';
 import { ROLE_LABEL, shortDate } from '@/components/format';
 import { blockable, ReportButton, type ReportAction } from '@/components/Report';
+import { useImageSource } from '@/hooks/useImageSource';
 import { useRole } from '@/navigation/role';
 import { monogram } from '@/theme';
 import {
@@ -212,6 +213,7 @@ export function PostCard({
   const styles = useStyles();
   const theme = useTheme();
   const { me } = useRole();
+  const photo = useImageSource(post.imageUrl);
   if (post.kind === 'announcement') return <Announcement post={post} onRemove={onRemove} />;
   const report = reportable(post, me?.id) && (
     <ReportButton
@@ -253,10 +255,10 @@ export function PostCard({
           </View>
         </View>
       </View>
-      {post.imageUrl && (
+      {photo && (
         <View style={styles.photo}>
           <Image
-            source={{ uri: post.imageUrl, height: layout.app.photo }}
+            source={{ uri: photo.uri, height: layout.app.photo }}
             style={styles.photoImage}
             resizeMode="cover"
             accessibilityIgnoresInvertColors
@@ -276,9 +278,9 @@ export function PostCard({
           </View>
         </View>
       )}
-      <View style={[styles.body, post.imageUrl && styles.bodyAfterPhoto]}>
+      <View style={[styles.body, photo && styles.bodyAfterPhoto]}>
         {post.moderation !== 'approved' && <Pill label="Waiting for review" tone="warn" />}
-        {post.text ? <Text variant={post.imageUrl ? 'body' : 'lead'}>{post.text}</Text> : null}
+        {post.text ? <Text variant={photo ? 'body' : 'lead'}>{post.text}</Text> : null}
       </View>
       <Actions post={post} report={report} />
     </View>

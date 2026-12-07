@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import {
   can,
   type FeatureFlags,
   IdParams,
+  MediaLink,
   UploadRequest,
   UploadResponse,
 } from '@team-impact/contracts';
@@ -28,6 +29,8 @@ export interface MediaRoutesOptions {
   authenticate: Authenticate;
   /** The feature flags, for the read rules a post photo follows (its post's). */
   flags: FeatureFlags;
+  /** The public API base (`deps.links.apiUrl`). */
+  apiUrl: string;
 }
 
 type MediaRow = typeof media.$inferSelect;
@@ -43,7 +46,7 @@ const baseType = (contentType: string | undefined) =>
  */
 export const mediaRoutes = async (
   instance: FastifyInstance,
-  { db, storage, authenticate, flags }: MediaRoutesOptions,
+  { db, storage, authenticate, flags, apiUrl }: MediaRoutesOptions,
 ) => {
   const app = instance.withTypeProvider<ZodTypeProvider>();
   const guards = realGuards({ db, authenticate });
@@ -68,9 +71,7 @@ export const mediaRoutes = async (
   const canView = async (user: SessionUser, row: MediaRow, request: FastifyRequest) => {
     // Team logos are branding, not personal data: every signed-in user who can see the team.
     if (row.purpose === 'team_logo') return Boolean(row.teamId);
-    if (row.purpose === 'post_image') {
-      return row.ownerUserId === user.id || readsPostPhoto(request, row.id);
-    }
+    if (row.purpose === 'post_image') return readsPostPhoto(request, user, row);
     if (row.purpose !== 'child_photo') return row.ownerUserId === user.id;
     if (!row.childId) return false;
     const [child] = await db
@@ -99,28 +100,26 @@ export const mediaRoutes = async (
   };
 
   /**
-   * A post photo goes to whoever may read a post it's on (`readablePost`: approved, or their own
-   * while held; never across a block, never a team's to outsiders), and to staff, who moderate
-   * every post. The mock's `readsPostPhoto`.
+   * Who sees a post photo. Before it's on a post: its owner. Once it is: exactly the post's
+   * readers (`readablePost`: approved, or the author's own while held; never across a block, never
+   * a team's to outsiders), so its owner too loses it with the post. Staff see every post photo,
+   * since they moderate every post. A photo is on one post at most (`posts.image_media_id`). Any
+   * refusal reads as missing. The mock's `readsPostPhoto`.
    */
-  const readsPostPhoto = async (request: FastifyRequest, mediaId: string) => {
-    const onPosts = await db
+  const readsPostPhoto = async (request: FastifyRequest, user: SessionUser, row: MediaRow) => {
+    const [onPost] = await db
       .select({ id: posts.id })
       .from(posts)
-      .where(and(eq(posts.type, 'photo'), sql`${posts.payload}->>'imageMediaId' = ${mediaId}`));
-    if (!onPosts.length) return false;
-    const viewer = await guards.viewer(request);
-    if (viewer.role === 'staff') return true;
-    const ctx = await ctxFor(db, viewer, flags);
-    for (const p of onPosts) {
-      try {
-        await readablePost(ctx, p.id);
-        return true;
-      } catch {
-        // Not readable by this viewer: try the next post it's on.
-      }
+      .where(eq(posts.imageMediaId, row.id));
+    if (!onPost) return row.ownerUserId === user.id;
+    try {
+      const viewer = await guards.viewer(request);
+      if (viewer.role === 'staff') return true;
+      await readablePost(await ctxFor(db, viewer, flags, apiUrl), onPost.id);
+      return true;
+    } catch {
+      return false;
     }
-    return false;
   };
 
   /** Staff, and the coaches of this team: the same people who may edit it (`team.manage`). */
@@ -283,7 +282,8 @@ export const mediaRoutes = async (
     return reply.code(204).send();
   });
 
-  app.get('/media/:id', { schema: { params: IdParams } }, async (request, reply) => {
+  /** The checked copy's key of a file `request`'s user may see; anything else reads as missing. */
+  const readableKey = async (request: FastifyRequest<{ Params: { id: string } }>) => {
     const user = await currentUser(request);
     const row = await findMedia(request.params.id);
     // Pending, taken-down and off-limits files all look the same as missing ones.
@@ -291,9 +291,25 @@ export const mediaRoutes = async (
       throw httpError(404, 'File not found');
     }
     // Always the checked copy, never the upload key a signed PUT may still write to.
-    const url = await storage.presignGet(row.finalKey, READ_URL_TTL_SECONDS);
+    return row.finalKey;
+  };
+
+  app.get('/media/:id', { schema: { params: IdParams } }, async (request, reply) => {
+    const url = await storage.presignGet(await readableKey(request), READ_URL_TTL_SECONDS);
     return reply.redirect(url, 302);
   });
+
+  app.get(
+    '/media/:id/link',
+    { schema: { params: IdParams, response: { 200: MediaLink } } },
+    async (request) => {
+      const key = await readableKey(request);
+      return {
+        url: await storage.presignGet(key, READ_URL_TTL_SECONDS),
+        expiresAt: new Date(Date.now() + READ_URL_TTL_SECONDS * 1000).toISOString(),
+      };
+    },
+  );
 
   app.post(
     '/staff/media/:id/takedown',
@@ -318,6 +334,7 @@ export const mediaRoutes = async (
             .set({ photoMediaId: null })
             .where(eq(children.photoMediaId, row.id));
           await tx.update(teams).set({ logoMediaId: null }).where(eq(teams.logoMediaId, row.id));
+          await tx.update(posts).set({ imageMediaId: null }).where(eq(posts.imageMediaId, row.id));
           return updated?.finalKey ?? null;
         });
       }

@@ -34,7 +34,8 @@ import type { RealRouteDeps } from './deps';
  */
 export const registerEventRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
   const { db, flags, guards, screen } = deps;
-  const ctxOf = async (request: FastifyRequest) => ctxFor(db, await guards.viewer(request), flags);
+  const ctxOf = async (request: FastifyRequest) =>
+    ctxFor(db, await guards.viewer(request), flags, deps.links.apiUrl);
 
   app.post(
     '/communities/:id/events',

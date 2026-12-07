@@ -5,6 +5,7 @@ import { alpha, colors, layout, radius, spacing, typography } from '@team-impact
 import { HeldNote } from '@/components/activity';
 import { ROLE_LABEL, shortDate } from '@/components/format';
 import { blockable, ReportButton } from '@/components/Report';
+import { useImageSource } from '@/hooks/useImageSource';
 import { useRole } from '@/navigation/role';
 import {
   Button,
@@ -35,6 +36,7 @@ const leads = (role: Post['author']['role']) => role === 'coach' || role === 'st
 export function PostHead({ post }: { post: Post }) {
   const styles = useStyles();
   const theme = useTheme();
+  const photo = useImageSource(post.imageUrl);
   const held = post.moderation !== 'approved';
   return (
     <View style={styles.head}>
@@ -67,10 +69,10 @@ export function PostHead({ post }: { post: Post }) {
             : post.text}
         </Text>
       </View>
-      {post.imageUrl && (
+      {photo && (
         <View style={styles.photo}>
           <Image
-            source={{ uri: post.imageUrl, height: PHOTO }}
+            source={{ uri: photo.uri, height: PHOTO }}
             style={styles.photoImage}
             resizeMode="cover"
             accessibilityIgnoresInvertColors

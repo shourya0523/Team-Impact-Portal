@@ -2,7 +2,12 @@
 // backends. A link to another site could be swapped after moderation, and every reader's device
 // (children included) would tell that site who is looking.
 import { expect, it, vi } from 'vitest';
-import { PHOTO_LINK_MESSAGE, POST_PHOTO_REFUSED, UploadResponse } from '@team-impact/contracts';
+import {
+  MediaLink,
+  PHOTO_LINK_MESSAGE,
+  POST_PHOTO_REFUSED,
+  UploadResponse,
+} from '@team-impact/contracts';
 import { id } from '../mock/fixtures';
 import type { Screen } from '../moderation';
 import { type Agent, type BackendApp, describeBackends } from './backends';
@@ -11,6 +16,7 @@ import { sampleFile } from './files';
 const TEAM = id(301); // the coach's team community; Jordan is on the team
 const SOCCER = id(201); // the coach's team
 const MATEO = id(150); // Lisa's child
+const CAPTAINS = id(307); // open interest community; the coach is in it
 const SIZE = 64;
 
 const allow: Screen = async () => ({ outcome: 'allow', flags: [] });
@@ -156,5 +162,104 @@ describeBackends(['posts', 'uploads'], 'post photos: own uploads only', (h) => {
     expect(res.body.moderation).toBe('in_review');
     expect(await reads(coach, mediaId)).toBe(true);
     expect(await reads(jordan, mediaId)).toBe(false);
+  });
+
+  it('puts a photo on one post only, so reposting can’t widen who sees it', async () => {
+    const app = await h.start({ screen: allow });
+    const coach = await app.signInAs('coach');
+    const mediaId = await upload(app, coach);
+    const first = await coach.post(`/communities/${TEAM}/posts`, {
+      text: 'Team only',
+      imageMediaId: mediaId,
+    });
+    expect(first.status).toBe(201);
+    // The same photo into an interest community, which recruiters can read too: refused.
+    const again = await coach.post(`/communities/${CAPTAINS}/posts`, {
+      text: 'Everyone',
+      imageMediaId: mediaId,
+    });
+    expect(again.status).toBe(400);
+    expect(again.body.error.message).toBe(POST_PHOTO_REFUSED);
+  });
+
+  it('spends a photo the screen blocked: not even its author sees it again, nor reposts it', async () => {
+    const block: Screen = async () => ({ outcome: 'block', flags: ['violence'] });
+    const app = await h.start({ screen: block });
+    const coach = await app.signInAs('coach');
+    const mediaId = await upload(app, coach);
+    const res = await coach.post(`/communities/${TEAM}/posts`, {
+      text: 'Team photo',
+      imageMediaId: mediaId,
+    });
+    expect(res.status).toBe(422);
+    // Its owner loses it with the post: access follows the post once it's on one.
+    expect(await reads(coach, mediaId)).toBe(false);
+    const retry = await coach.post(`/communities/${TEAM}/posts`, {
+      text: 'Different words',
+      imageMediaId: mediaId,
+    });
+    expect(retry.status).toBe(400);
+    expect(retry.body.error.message).toBe(POST_PHOTO_REFUSED);
+  });
+
+  it('lets only one of two posts racing for the same photo have it', async () => {
+    const who: { coach?: Agent } = {};
+    let mediaId = '';
+    let inner: Promise<{ status: number }> | null = null;
+    // While the first post is being screened, the same photo goes onto a second post.
+    const screen: Screen = async () => {
+      if (!inner) {
+        inner = who.coach!.post(`/communities/${CAPTAINS}/posts`, {
+          text: 'Second',
+          imageMediaId: mediaId,
+        });
+        await inner;
+      }
+      return { outcome: 'allow', flags: [] };
+    };
+    const app = await h.start({ screen });
+    const coach = (who.coach = await app.signInAs('coach'));
+    mediaId = await upload(app, coach);
+    const outer = await coach.post(`/communities/${TEAM}/posts`, {
+      text: 'First',
+      imageMediaId: mediaId,
+    });
+    const statuses = [outer.status, (await inner!).status].sort();
+    expect(statuses).toEqual([201, 400]);
+  });
+
+  it('refuses a photo taken down while the post was being screened', async () => {
+    const who: { staff?: Agent } = {};
+    let mediaId = '';
+    const screen: Screen = async () => {
+      expect((await who.staff!.post(`/staff/media/${mediaId}/takedown`)).status).toBe(204);
+      return { outcome: 'allow', flags: [] };
+    };
+    const app = await h.start({ screen });
+    // The mock has no takedown route; the real API's takedown is what can race here.
+    if (app.backend !== 'real') return;
+    const coach = await app.signInAs('coach');
+    who.staff = await app.signInAs('staff');
+    mediaId = await upload(app, coach);
+    const res = await coach.post(`/communities/${TEAM}/posts`, {
+      text: 'Team photo',
+      imageMediaId: mediaId,
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.error.message).toBe(POST_PHOTO_REFUSED);
+  });
+
+  it('hands a header-session client a bucket link for a photo it may see, and nothing else', async () => {
+    const app = await h.start({ screen: allow });
+    const coach = await app.signInAs('coach');
+    const recruiter = await app.signInAs('recruiter');
+    const mediaId = await upload(app, coach);
+    await coach.post(`/communities/${TEAM}/posts`, { text: 'Team photo', imageMediaId: mediaId });
+    const link = await coach.get(`/media/${mediaId}/link`);
+    expect(link.status).toBe(200);
+    expect(MediaLink.parse(link.body).url).toMatch(
+      app.backend === 'real' ? /^https:\/\/storage\.test\/files\/post_image\// : /\/media\//,
+    );
+    expect((await recruiter.get(`/media/${mediaId}/link`)).status).toBe(404);
   });
 });

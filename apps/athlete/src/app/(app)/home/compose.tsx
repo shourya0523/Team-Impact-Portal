@@ -50,28 +50,38 @@ function PostPhoto({
   photo,
   onChange,
   onBusy,
+  posting,
 }: {
   photo: PickedPhoto | null;
   onChange: (p: PickedPhoto | null) => void;
   onBusy: (busy: boolean) => void;
+  /** The post is being sent: nothing here changes meanwhile. */
+  posting: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [rights, setRights] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The re-encoded photo whose upload failed, so "Try again" doesn't mean picking it again.
+  const [failed, setFailed] = useState<string | null>(null);
+  const locked = busy || posting;
 
-  const choose = async () => {
+  const send = async (pick: () => Promise<string | null>) => {
+    if (locked) return;
     setError(null);
     setBusy(true);
     onBusy(true);
+    let uri: string | null = null;
     try {
-      const uri = await pickPhoto();
+      uri = await pick();
       if (!uri) return;
       const mediaId = await uploadPhoto(uri, { purpose: 'post_image' }, 'image/jpeg');
       onChange({ mediaId, uri });
+      setFailed(null);
       setOpen(false);
       setRights(false);
     } catch (e) {
+      setFailed(uri);
       setError(photoUploadError(e));
     } finally {
       setBusy(false);
@@ -94,6 +104,7 @@ function PostPhoto({
           icon="close"
           variant="secondary"
           size="sm"
+          disabled={posting}
           onPress={() => onChange(null)}
         />
       </View>
@@ -106,17 +117,22 @@ function PostPhoto({
         icon="image"
         variant="secondary"
         size="sm"
+        disabled={posting}
         onPress={() => setOpen(true)}
       />
     );
   }
   return (
     <View style={styles.fields}>
-      <CheckRow
-        label="I have the right to share this photo"
-        checked={rights}
-        onToggle={() => setRights((r) => !r)}
-      />
+      <View pointerEvents={locked ? 'none' : 'auto'} accessibilityState={{ disabled: locked }}>
+        <CheckRow
+          label="I have the right to share this photo"
+          checked={rights}
+          onToggle={() => {
+            if (!locked) setRights((r) => !r);
+          }}
+        />
+      </View>
       {error && <ErrorText>{error}</ErrorText>}
       <View style={styles.buttons}>
         <View style={styles.wide}>
@@ -125,21 +141,22 @@ function PostPhoto({
             variant="secondary"
             size="sm"
             stretch
-            disabled={busy}
+            disabled={locked}
             onPress={() => {
               setOpen(false);
               setRights(false);
               setError(null);
+              setFailed(null);
             }}
           />
         </View>
         <View style={styles.wide}>
           <Button
-            label={busy ? 'Uploading…' : 'Choose photo'}
+            label={busy ? 'Uploading…' : failed ? 'Try again' : 'Choose photo'}
             size="sm"
             stretch
-            disabled={!rights || busy}
-            onPress={() => void choose()}
+            disabled={!rights || locked}
+            onPress={() => void send(failed ? async () => failed : pickPhoto)}
           />
         </View>
       </View>
@@ -175,6 +192,7 @@ export default function Compose() {
         : null;
   const canPost = !!role && role !== 'parent' && role !== 'recruiter';
   const submit = () => {
+    if (busy || uploading) return;
     if (!communityId) return setError('Pick a community.');
     setBusy(true);
     setError(null);
@@ -245,7 +263,7 @@ export default function Compose() {
                   maxLength={2000}
                   placeholder="Share an update with your community"
                 />
-                <PostPhoto photo={photo} onChange={setPhoto} onBusy={setUploading} />
+                <PostPhoto photo={photo} onChange={setPhoto} onBusy={setUploading} posting={busy} />
               </View>
               <Info label="How you are protected" icon="shield">
                 Every post is checked before others see it. If yours needs a closer look, it shows

@@ -276,6 +276,7 @@ erDiagram
         uuid community_id FK
         enum type "text, photo, announcement"
         jsonb payload
+        uuid image_media_id FK "unique: one post per photo upload"
         enum status "pending until moderated"
     }
     COMMENTS {

@@ -143,37 +143,41 @@ export const canViewUpload = (world: MockWorld, u: MockUser, upload: MockUpload)
   if (upload.status !== 'ready') return false;
   // Team logos are branding: any signed-in user.
   if (upload.purpose === 'team_logo') return true;
-  if (upload.purpose === 'post_image') {
-    return upload.ownerId === u.id || readsPostPhoto(world, u, upload.id);
-  }
+  if (upload.purpose === 'post_image') return readsPostPhoto(world, u, upload);
   if (upload.purpose !== 'child_photo') return upload.ownerId === u.id;
   const child = world.children.find((c) => c.id === upload.childId);
   return !!child && canSeeChild(world, child, u);
 };
 
 /**
- * A post photo goes to whoever may read a post it's on (approved, or their own while held; never
- * across a block, never a team's to outsiders), and to staff, who moderate every post.
+ * Who sees a post photo. Before it's on a post: its owner. Once it is: exactly the post's readers
+ * (approved, or the author's own while held; never across a block, never a team's to outsiders),
+ * so its owner too loses it with the post. Staff see every post photo, since they moderate every
+ * post. A photo is on one post at most (as `posts.image_media_id` on the real API).
  */
-const readsPostPhoto = (world: MockWorld, u: MockUser, mediaId: string) =>
-  world.posts.some((p) => {
-    if (p.imageMediaId !== mediaId) return false;
-    if (u.role === 'staff') return true;
-    const c = world.communities.find((x) => x.id === p.communityId);
-    return !!c && world.readsCommunity(c, u) && !!world.postView(p, c, u);
-  });
+const readsPostPhoto = (world: MockWorld, u: MockUser, upload: MockUpload) => {
+  const p = world.posts.find((x) => x.imageMediaId === upload.id);
+  if (!p) return upload.ownerId === u.id;
+  if (u.role === 'staff') return true;
+  const c = world.communities.find((x) => x.id === p.communityId);
+  return !!c && world.readsCommunity(c, u) && !!world.postView(p, c, u);
+};
 
 /**
- * The author's own finished `post_image` upload, or null: never someone else's, never another kind
- * of file (a child's photo stays with the child), never one still waiting for its file.
+ * The author's own finished `post_image` upload that no post carries yet, or null: never someone
+ * else's, never another kind of file (a child's photo stays with the child), never one still
+ * waiting for its file, and never a second post's (one photo, one audience).
  */
 export const ownPostPhoto = (world: MockWorld, u: MockUser, mediaId: string) => {
   const upload = world.uploads.find((x) => x.id === mediaId);
-  return upload &&
-    upload.ownerId === u.id &&
-    upload.purpose === 'post_image' &&
-    upload.status === 'ready' &&
-    upload.bytes
-    ? { ...upload, bytes: upload.bytes }
-    : null;
+  if (
+    !upload?.bytes ||
+    upload.ownerId !== u.id ||
+    upload.purpose !== 'post_image' ||
+    upload.status !== 'ready' ||
+    world.posts.some((p) => p.imageMediaId === upload.id)
+  ) {
+    return null;
+  }
+  return { ...upload, bytes: upload.bytes };
 };

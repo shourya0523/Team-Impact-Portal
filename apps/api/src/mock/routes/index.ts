@@ -5,6 +5,7 @@ import { registerCommunityCreateRoutes } from './community-create';
 import { registerCardRoutes } from './cards';
 import { registerCommunityRoutes } from './communities';
 import { registerCommunityMemberRoutes } from './community-members';
+import { withOrigin } from '../origin';
 import { guards } from './context';
 import { registerDevRoutes } from './dev';
 import { registerEventRoutes } from './events';
@@ -41,6 +42,8 @@ export const registerMockRoutes = (
   options: MockRouteOptions = {},
 ) => {
   const g = guards(world);
+  // Links to stored files are built from the origin each request came in on (../origin.ts).
+  app.addHook('onRequest', (request, _reply, done) => withOrigin(request, done));
   for (const register of [
     registerSessionRoutes,
     registerCommunityRoutes,

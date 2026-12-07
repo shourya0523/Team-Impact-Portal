@@ -1,3 +1,4 @@
+import { mockMediaUrl } from './origin';
 import {
   type CalendarEvent,
   can,
@@ -349,8 +350,8 @@ export class MockWorld {
       ...rest,
       author: fx.summaryOf(this.user(p.authorId)!),
       community: { id: c.id, name: c.name, kind: c.kind },
-      // Only a photo uploaded here: never a link to another site, whatever was stored.
-      imageUrl: imageMediaId ? (p.imageUrl ?? null) : null,
+      // Only the author's own upload, served here: never a link to another site.
+      imageUrl: imageMediaId ? mockMediaUrl(imageMediaId) : null,
       commentCount: commentCounts.get(p.id) ?? 0,
       likedByMe: rallied.has(p.id),
     };
