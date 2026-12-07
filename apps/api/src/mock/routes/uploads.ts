@@ -14,6 +14,8 @@ import { httpError, type Guards } from './context';
 /** Every type the upload contract accepts, read as raw bytes on the mock's signed URL. */
 const FILE_TYPES = [...new Set(Object.values(UPLOAD_LIMITS).flatMap((l) => [...l.mimeTypes]))];
 const MAX_BYTES = Math.max(...Object.values(UPLOAD_LIMITS).map((l) => l.maxBytes));
+/** As the real API (routes/media.ts): a file read is per person, so no cache keeps it. */
+const NO_STORE = 'private, no-store';
 
 /** Uploads (see ../uploads.ts): the real API's routes, with files kept in memory. */
 export const registerUploadRoutes = (app: ZodApp, world: MockWorld, { viewer }: Guards) => {
@@ -63,7 +65,8 @@ export const registerUploadRoutes = (app: ZodApp, world: MockWorld, { viewer }: 
   app.get(
     '/media/:id/link',
     { schema: { params: IdParams, response: { 200: MediaLink } } },
-    async (request) => {
+    async (request, reply) => {
+      reply.header('cache-control', NO_STORE);
       const u = viewer(request);
       const upload = world.uploads.find((x) => x.id === request.params.id);
       if (!upload?.bytes || !canViewUpload(world, u, upload))
@@ -76,16 +79,11 @@ export const registerUploadRoutes = (app: ZodApp, world: MockWorld, { viewer }: 
   );
 
   app.get('/media/:id', { schema: { params: IdParams } }, async (request, reply) => {
+    reply.header('cache-control', NO_STORE);
     const u = viewer(request);
     const upload = world.uploads.find((x) => x.id === request.params.id);
     // Pending and off-limits files look the same as missing ones.
     if (!upload?.bytes || !canViewUpload(world, u, upload)) throw httpError(404, 'File not found');
-    return (
-      reply
-        .header('content-type', upload.mimeType)
-        // Private: never cached by a shared cache, and only briefly by the browser.
-        .header('cache-control', 'private, max-age=60')
-        .send(upload.bytes)
-    );
+    return reply.header('content-type', upload.mimeType).send(upload.bytes);
   });
 };

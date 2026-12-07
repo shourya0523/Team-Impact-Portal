@@ -34,6 +34,7 @@ export interface Res {
   /** Parsed JSON, or undefined for an empty body. */
   body: any; // eslint-disable-line @typescript-eslint/no-explicit-any -- assertions read freely
   text: string;
+  headers: Record<string, string | string[] | number | undefined>;
 }
 
 /** Calls the app as one person: their cookies (updated by responses) or test header ride along. */
@@ -55,7 +56,12 @@ export const agentFor = (app: App, headers: Record<string, string> = {}): Agent 
     for (const c of r.cookies) cookies = { ...cookies, [c.name]: c.value };
     // A served file (GET /media/:id on the mock) is bytes, not JSON.
     const json = r.body && !/^image\//.test(String(r.headers['content-type'] ?? ''));
-    return { status: r.statusCode, body: json ? r.json() : undefined, text: r.body };
+    return {
+      status: r.statusCode,
+      body: json ? r.json() : undefined,
+      text: r.body,
+      headers: r.headers,
+    };
   };
   return {
     call,

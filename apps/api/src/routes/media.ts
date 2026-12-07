@@ -21,6 +21,8 @@ import { blockedBetween } from './profile-data';
 
 const UPLOAD_URL_TTL_SECONDS = 5 * 60;
 const READ_URL_TTL_SECONDS = 60;
+/** A file read is per person and its signed link short-lived: no cache keeps either. */
+const NO_STORE = 'private, no-store';
 
 export interface MediaRoutesOptions {
   db: Db;
@@ -295,6 +297,7 @@ export const mediaRoutes = async (
   };
 
   app.get('/media/:id', { schema: { params: IdParams } }, async (request, reply) => {
+    reply.header('cache-control', NO_STORE);
     const url = await storage.presignGet(await readableKey(request), READ_URL_TTL_SECONDS);
     return reply.redirect(url, 302);
   });
@@ -302,7 +305,8 @@ export const mediaRoutes = async (
   app.get(
     '/media/:id/link',
     { schema: { params: IdParams, response: { 200: MediaLink } } },
-    async (request) => {
+    async (request, reply) => {
+      reply.header('cache-control', NO_STORE);
       const key = await readableKey(request);
       return {
         url: await storage.presignGet(key, READ_URL_TTL_SECONDS),

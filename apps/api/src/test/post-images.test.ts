@@ -262,4 +262,16 @@ describeBackends(['posts', 'uploads'], 'post photos: own uploads only', (h) => {
     );
     expect((await recruiter.get(`/media/${mediaId}/link`)).status).toBe(404);
   });
+
+  it('tells every cache not to keep a file or its link', async () => {
+    const app = await h.start({ screen: allow });
+    const coach = await app.signInAs('coach');
+    const mediaId = await upload(app, coach);
+    // The redirect (real) or the bytes (mock), and the signed link: per person, short-lived.
+    for (const path of [`/media/${mediaId}`, `/media/${mediaId}/link`]) {
+      const res = await coach.get(path);
+      expect([200, 302]).toContain(res.status);
+      expect(res.headers['cache-control'], path).toBe('private, no-store');
+    }
+  });
 });
