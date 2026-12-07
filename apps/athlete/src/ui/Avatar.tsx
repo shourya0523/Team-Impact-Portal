@@ -44,7 +44,7 @@ function Disc({
 }: AvatarProps & { background: string; color: string }) {
   const d = layout.avatar[size];
   // Team logos are this API's files: loaded without the session on the image request.
-  const source = useImageSource(uri);
+  const { source, onError } = useImageSource(uri);
   return (
     <View
       accessibilityRole="image"
@@ -55,7 +55,12 @@ function Disc({
       ]}
     >
       {source ? (
-        <Image source={source} style={{ width: d, height: d }} accessibilityIgnoresInvertColors />
+        <Image
+          source={source}
+          onError={onError}
+          style={{ width: d, height: d }}
+          accessibilityIgnoresInvertColors
+        />
       ) : (
         <Text
           variant={size === 'lg' ? 'body' : size === 'sm' ? 'caption' : 'small'}

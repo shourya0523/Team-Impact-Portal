@@ -213,7 +213,7 @@ export function PostCard({
   const styles = useStyles();
   const theme = useTheme();
   const { me } = useRole();
-  const photo = useImageSource(post.imageUrl);
+  const { source: photo, onError: onPhotoError } = useImageSource(post.imageUrl);
   if (post.kind === 'announcement') return <Announcement post={post} onRemove={onRemove} />;
   const report = reportable(post, me?.id) && (
     <ReportButton
@@ -259,6 +259,7 @@ export function PostCard({
         <View style={styles.photo}>
           <Image
             source={{ uri: photo.uri, height: layout.app.photo }}
+            onError={onPhotoError}
             style={styles.photoImage}
             resizeMode="cover"
             accessibilityIgnoresInvertColors

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { initialImageSource, mediaIdOn, resolveImageSource } from './media';
+import { createLinkCache, initialImageSource, mediaIdOn, resolveImageSource } from './media';
 
 const API = 'https://api.example.test/api';
 const ID = '00000000-0000-4000-8000-000000000123';
@@ -9,7 +9,9 @@ const COOKIE = { cookie: 'ti.session_token=secret' };
 const deps = (session: Record<string, string> | null) => ({
   apiUrl: API,
   session: vi.fn(async () => session),
-  link: vi.fn(async () => ({ url: 'https://bucket.example.test/files/x?sig=1' })),
+  link: vi.fn(async (_mediaId: string, _options: { fresh: boolean; session: object }) => ({
+    url: 'https://bucket.example.test/files/x?sig=1',
+  })),
 });
 
 describe('mediaIdOn', () => {
@@ -50,7 +52,7 @@ describe('resolveImageSource', () => {
     const d = deps(COOKIE);
     const source = await resolveImageSource(OURS, d);
     // The native session fetches a bucket link through the API; the image loads with no session.
-    expect(d.link).toHaveBeenCalledWith(ID);
+    expect(d.link).toHaveBeenCalledWith(ID, { fresh: false, session: COOKIE });
     expect(source).toEqual({ uri: 'https://bucket.example.test/files/x?sig=1' });
     expect(JSON.stringify(source)).not.toContain('secret');
   });
@@ -87,5 +89,82 @@ describe('initialImageSource', () => {
     expect(initialImageSource(OURS, API)).toBeNull();
     expect(initialImageSource(null, API)).toBeNull();
     expect(initialImageSource('', API)).toBeNull();
+  });
+});
+
+describe('resolveImageSource with fresh', () => {
+  it('asks for a fresh link when the last one failed to load', async () => {
+    const d = deps(COOKIE);
+    await resolveImageSource(OURS, d, { fresh: true });
+    expect(d.link).toHaveBeenCalledWith(ID, { fresh: true, session: COOKIE });
+  });
+});
+
+describe('createLinkCache', () => {
+  const T0 = Date.parse('2026-12-07T12:00:00Z');
+  const setup = () => {
+    let now = T0;
+    let n = 0;
+    const fetchLink = vi.fn(async (_mediaId: string) => {
+      n += 1;
+      // Links last 60 seconds, like the API's.
+      return { url: `https://bucket.example.test/x?sig=${n}`, expiresAt: new Date(now + 60_000).toISOString() };
+    });
+    const cache = createLinkCache({ fetchLink, now: () => now, marginMs: 10_000 });
+    return { cache, fetchLink, advance: (ms: number) => (now += ms) };
+  };
+
+  it('reuses a link until shortly before it expires', async () => {
+    const { cache, fetchLink, advance } = setup();
+    expect((await cache.get(ID)).url).toMatch(/sig=1$/);
+    advance(49_000);
+    expect((await cache.get(ID)).url).toMatch(/sig=1$/);
+    expect(fetchLink).toHaveBeenCalledTimes(1);
+    // Within 10 seconds of expiry: a new link.
+    advance(1_000);
+    expect((await cache.get(ID)).url).toMatch(/sig=2$/);
+    expect(fetchLink).toHaveBeenCalledTimes(2);
+  });
+
+  it('shares one request between images asking at once, and keeps files apart', async () => {
+    const { cache, fetchLink } = setup();
+    const OTHER = '00000000-0000-4000-8000-000000000456';
+    const [a, b, c] = await Promise.all([cache.get(ID), cache.get(ID), cache.get(OTHER)]);
+    expect(a).toBe(b);
+    expect(c.url).not.toBe(a.url);
+    expect(fetchLink).toHaveBeenCalledTimes(2);
+  });
+
+  it('fetches again when asked for a fresh link', async () => {
+    const { cache, fetchLink } = setup();
+    await cache.get(ID);
+    expect((await cache.get(ID, { fresh: true })).url).toMatch(/sig=2$/);
+    expect((await cache.get(ID)).url).toMatch(/sig=2$/);
+    expect(fetchLink).toHaveBeenCalledTimes(2);
+  });
+
+  it('forgets a failed request, so the next image asks again', async () => {
+    const { cache, fetchLink } = setup();
+    fetchLink.mockRejectedValueOnce(new Error('404'));
+    await expect(cache.get(ID)).rejects.toThrow('404');
+    expect((await cache.get(ID)).url).toMatch(/sig=1$/);
+    expect(fetchLink).toHaveBeenCalledTimes(2);
+  });
+
+  it('never hands one session’s link to another', async () => {
+    const { cache, fetchLink } = setup();
+    const mine = await cache.get(ID, { scope: 'session-a' });
+    const theirs = await cache.get(ID, { scope: 'session-b' });
+    expect(theirs.url).not.toBe(mine.url);
+    expect((await cache.get(ID, { scope: 'session-a' })).url).toBe(mine.url);
+    expect(fetchLink).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not keep a link without a usable expiry', async () => {
+    const { cache, fetchLink } = setup();
+    fetchLink.mockResolvedValueOnce({ url: 'https://bucket.example.test/x?sig=odd', expiresAt: 'soon' });
+    await cache.get(ID);
+    await cache.get(ID);
+    expect(fetchLink).toHaveBeenCalledTimes(2);
   });
 });

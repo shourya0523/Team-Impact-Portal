@@ -84,7 +84,7 @@ export function MiniCard({
 }) {
   const styles = useStyles();
   const foil = useFoil();
-  const photo = useImageSource(photoUrl);
+  const { source: photo, onError: onPhotoError } = useImageSource(photoUrl);
   const big = width > BIG_MINI;
   return (
     <View
@@ -92,7 +92,14 @@ export function MiniCard({
       style={[styles.mini, foil.frame, { width, height: Math.round(width * CARD_RATIO) }]}
     >
       <View style={styles.miniFace}>
-        {photo && <Image source={photo} style={styles.fill} accessibilityIgnoresInvertColors />}
+        {photo && (
+          <Image
+            source={photo}
+            onError={onPhotoError}
+            style={styles.fill}
+            accessibilityIgnoresInvertColors
+          />
+        )}
         <View
           style={[
             styles.fill,

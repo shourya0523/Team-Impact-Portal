@@ -36,7 +36,7 @@ const leads = (role: Post['author']['role']) => role === 'coach' || role === 'st
 export function PostHead({ post }: { post: Post }) {
   const styles = useStyles();
   const theme = useTheme();
-  const photo = useImageSource(post.imageUrl);
+  const { source: photo, onError: onPhotoError } = useImageSource(post.imageUrl);
   const held = post.moderation !== 'approved';
   return (
     <View style={styles.head}>
@@ -73,6 +73,7 @@ export function PostHead({ post }: { post: Post }) {
         <View style={styles.photo}>
           <Image
             source={{ uri: photo.uri, height: PHOTO }}
+            onError={onPhotoError}
             style={styles.photoImage}
             resizeMode="cover"
             accessibilityIgnoresInvertColors

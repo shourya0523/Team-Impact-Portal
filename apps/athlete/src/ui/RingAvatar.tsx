@@ -61,7 +61,7 @@ export function RingAvatar({
   const stage = useStage();
   const theme = useTheme();
   // Child photos are this API's files: loaded without the session on the image request.
-  const source = useImageSource(uri);
+  const { source, onError } = useImageSource(uri);
   return (
     <View
       aria-hidden={decorative}
@@ -77,6 +77,7 @@ export function RingAvatar({
       {source ? (
         <Image
           source={{ uri: source.uri, width: size, height: size }}
+          onError={onError}
           style={{ width: size - RING * 2, height: size - RING * 2, borderRadius: size / 2 }}
           accessibilityIgnoresInvertColors
         />

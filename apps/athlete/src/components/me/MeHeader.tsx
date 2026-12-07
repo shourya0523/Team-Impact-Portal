@@ -32,7 +32,7 @@ export function MeHeader({
   const styles = useStyles();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const photo = useImageSource(photoUrl);
+  const { source: photo, onError: onPhotoError } = useImageSource(photoUrl);
   const onPhoto = !!photo;
   return (
     <View style={[styles.header, { height: PHOTO_HEIGHT + insets.top }]}>
@@ -40,6 +40,7 @@ export function MeHeader({
         <>
           <Image
             source={photo}
+            onError={onPhotoError}
             style={styles.fill}
             resizeMode="cover"
             accessibilityIgnoresInvertColors
