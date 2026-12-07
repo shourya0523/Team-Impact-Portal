@@ -42,6 +42,7 @@ type Open =
   | { kind: 'filters' }
   | { kind: 'delete' }
   | { kind: 'note'; entry: Available }
+  | { kind: 'remove'; entry: RecruiterListEntry }
   | null;
 
 /** The owner renames, refilters and deletes a list; once they've left, anyone at the company can. */
@@ -312,13 +313,14 @@ export const ListPage = () => {
                           />
                         )}
                         <Button
-                          label="Remove"
+                          label="Remove…"
                           variant="secondary"
                           size="sm"
                           disabled={action.busy}
-                          onClick={() =>
-                            action.run(() => api.removeFromList(list.id, e.id), reload)
-                          }
+                          onClick={() => {
+                            action.setError(null);
+                            setOpen({ kind: 'remove', entry: e });
+                          }}
                         />
                       </Actions>
                     ),
@@ -349,6 +351,33 @@ export const ListPage = () => {
                     () => api.deleteList(list.id),
                     () => navigate('/recruiter/lists'),
                   )
+                }
+              />
+              {/* The list is shared with the whole company, so taking someone off asks first. */}
+              <Confirm
+                open={open?.kind === 'remove'}
+                title={
+                  open?.kind === 'remove' && open.entry.available
+                    ? `Remove ${fullName(open.entry.card)} from ${list.name}?`
+                    : `Remove from ${list.name}?`
+                }
+                confirmLabel="Remove"
+                busy={action.busy}
+                error={action.error}
+                effects={[
+                  {
+                    tone: 'lose',
+                    text:
+                      open?.kind === 'remove' && open.entry.available
+                        ? `${fullName(open.entry.card)} comes off this list for everyone at your company.`
+                        : 'This entry comes off the list for everyone at your company.',
+                  },
+                  { tone: 'note', text: 'Other lists aren’t changed.' },
+                ]}
+                onCancel={() => setOpen(null)}
+                onConfirm={() =>
+                  open?.kind === 'remove' &&
+                  action.run(() => api.removeFromList(list.id, open.entry.id), done)
                 }
               />
               <Drawer

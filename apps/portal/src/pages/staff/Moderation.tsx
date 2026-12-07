@@ -74,6 +74,13 @@ const ACTION: Record<ModerationAction, { label: string; tone: PillProps['tone'] 
 
 type AuthorAction = NonNullable<ResolveTicketRequest['authorAction']> | '';
 type Tab = 'open' | 'blocked' | 'decided';
+/** Where the decision form starts, set by the button that opened it. */
+type Start = { resolution: ResolveTicketRequest['resolution']; authorAction: AuthorAction };
+
+/** "Remove, warn or suspend…" on an open report: removing the item, nothing yet for its author. */
+const REMOVE: Start = { resolution: 'remove', authorAction: '' };
+/** "Warn or suspend…" on what the screen blocked: the item is already removed and stays so. */
+const WARN_BLOCKED: Start = { resolution: 'remove', authorAction: 'warn' };
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'open', label: 'Open' },
@@ -102,16 +109,18 @@ const shortWhy = (t: ModerationTicket): { label: string; tone: PillProps['tone']
 /** The decision form inside the item panel: the item, its author and a note for the log. */
 const Decision = ({
   ticket,
+  start,
   onCancel,
   onDone,
 }: {
   ticket: ModerationTicket;
+  start: Start;
   onCancel: () => void;
   onDone: () => void;
 }) => {
   const { busy, error, run } = useAction();
-  const [resolution, setResolution] = useState<ResolveTicketRequest['resolution']>('remove');
-  const [authorAction, setAuthorAction] = useState<AuthorAction>('');
+  const [resolution, setResolution] = useState(start.resolution);
+  const [authorAction, setAuthorAction] = useState(start.authorAction);
   const [note, setNote] = useState('');
 
   const submit = () =>
@@ -195,7 +204,7 @@ const Item = ({
   onDone: () => void;
 }) => {
   const quick = useAction();
-  const [deciding, setDeciding] = useState(false);
+  const [deciding, setDeciding] = useState<Start | null>(null);
   const why = shortWhy(ticket);
   const blocked = isBlocked(ticket);
 
@@ -273,9 +282,10 @@ const Item = ({
       {deciding ? (
         <Decision
           ticket={ticket}
-          onCancel={() => setDeciding(false)}
+          start={deciding}
+          onCancel={() => setDeciding(null)}
           onDone={() => {
-            setDeciding(false);
+            setDeciding(null);
             onDone();
           }}
         />
@@ -285,7 +295,7 @@ const Item = ({
           <Button
             label="Remove, warn or suspend…"
             variant="secondary"
-            onClick={() => setDeciding(true)}
+            onClick={() => setDeciding(REMOVE)}
           />
           <Button
             label="Keep"
@@ -299,7 +309,7 @@ const Item = ({
       ) : blocked ? (
         <div className="ti-triage__bar">
           <span className="ti-grow" />
-          <Button label="Warn or suspend…" onClick={() => setDeciding(true)} />
+          <Button label="Warn or suspend…" onClick={() => setDeciding(WARN_BLOCKED)} />
         </div>
       ) : null}
     </Card>

@@ -1,8 +1,10 @@
 import { useState } from 'react';
+import type { Company } from '@team-impact/contracts';
 import { api } from '../../api';
 import { Form, FormError, useAction } from '../../forms';
 import {
   Async,
+  Confirm,
   Pill,
   Button,
   formatDate,
@@ -22,6 +24,7 @@ export const CompaniesPage = () => {
   const [domains, setDomains] = useState('');
   const create = useAction();
   const status = useAction();
+  const [suspending, setSuspending] = useState<Company | null>(null);
 
   const add = () =>
     create.run(
@@ -83,11 +86,14 @@ export const CompaniesPage = () => {
                 cell: (c) =>
                   c.status === 'active' ? (
                     <Button
-                      label="Suspend"
+                      label="Suspend…"
                       variant="secondary"
                       size="sm"
                       disabled={status.busy}
-                      onClick={() => status.run(() => api.staff.suspendCompany(c.id), reload)}
+                      onClick={() => {
+                        status.setError(null);
+                        setSuspending(c);
+                      }}
                     />
                   ) : (
                     <Button
@@ -103,6 +109,34 @@ export const CompaniesPage = () => {
           />
         )}
       </Async>
+      <Confirm
+        open={suspending !== null}
+        title={suspending ? `Suspend ${suspending.name}?` : 'Suspend company?'}
+        confirmLabel="Suspend company"
+        busy={status.busy}
+        error={status.error}
+        effects={[
+          {
+            tone: 'lose',
+            text: 'Its recruiters are locked out of the portal until you restore the company.',
+          },
+          {
+            tone: 'keep',
+            text: 'Their lists and notes are kept, and restoring lets them back in.',
+          },
+        ]}
+        onCancel={() => setSuspending(null)}
+        onConfirm={() =>
+          suspending &&
+          status.run(
+            () => api.staff.suspendCompany(suspending.id),
+            () => {
+              setSuspending(null);
+              reload();
+            },
+          )
+        }
+      />
       <Drawer open={adding} title="Add company" onClose={() => setAdding(false)}>
         <Form onSubmit={add}>
           <Input

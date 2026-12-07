@@ -5,6 +5,13 @@ import { Text } from './Text';
 const FOCUSABLE =
   'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex]:not([tabindex="-1"])';
 
+/**
+ * Open drawers, oldest first. A confirm can open over a drawer, and only the one on top answers
+ * Esc and Tab: otherwise Esc would close both and the lower one's focus trap would pull focus back.
+ */
+const openDrawers: symbol[] = [];
+const isTop = (me: symbol) => openDrawers[openDrawers.length - 1] === me;
+
 export type DrawerProps = {
   open: boolean;
   title: string;
@@ -31,10 +38,13 @@ export function Drawer({ open, title, onClose, children, foot }: DrawerProps) {
 
   useEffect(() => {
     if (!open) return;
+    const me = Symbol('drawer');
+    openDrawers.push(me);
     const previous = document.activeElement as HTMLElement | null;
     panel.current?.focus();
     document.body.dataset.drawerOpen = 'true';
     const onKey = (e: KeyboardEvent) => {
+      if (!isTop(me)) return;
       if (e.key === 'Escape') return onCloseRef.current();
       if (e.key !== 'Tab' || !panel.current) return;
       // Focus trap: Tab wraps between the panel's first and last control.
@@ -52,7 +62,8 @@ export function Drawer({ open, title, onClose, children, foot }: DrawerProps) {
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('keydown', onKey);
-      delete document.body.dataset.drawerOpen;
+      openDrawers.splice(openDrawers.indexOf(me), 1);
+      if (openDrawers.length === 0) delete document.body.dataset.drawerOpen;
       previous?.focus();
     };
   }, [open]);
