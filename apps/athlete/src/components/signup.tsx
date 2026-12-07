@@ -1,7 +1,7 @@
 import { Pressable, View } from 'react-native';
 import { colors, layout, radius, spacing } from '@team-impact/ui-tokens';
 import { ApiRequestError } from '@/api';
-import { describeError } from '@/api/errors';
+import { describeError, isRawSchemaText } from '@/api/errors';
 import { Icon, Text, makeStyles } from '@/ui';
 
 /** Composites for sign-up, joining by QR and accepting a coach invite (mock-up `check`, `radio`). */
@@ -82,7 +82,8 @@ export function OptionRow({
 /** The API's message, with field messages from a validation error (they say what to fix). */
 export const errorMessage = (e: unknown): string => {
   if (e instanceof ApiRequestError) {
-    const issues = e.body.error.issues?.map((i) => i.message) ?? [];
+    const issues =
+      e.body.error.issues?.map((i) => i.message).filter((m) => !isRawSchemaText(m)) ?? [];
     return issues.length ? issues.join(' ') : describeError(e);
   }
   return describeError(e);

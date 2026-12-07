@@ -40,7 +40,7 @@ describe('validateChildProfile', () => {
       if (!res.ok) {
         expect(res.error).not.toMatch(/Too big|expected number/i);
         expect(res.error).toMatch(/13/);
-        expect(res.error).toMatch(/teen account/i);
+        expect(res.error).toMatch(/sign up themselves/i);
       }
     }
   });

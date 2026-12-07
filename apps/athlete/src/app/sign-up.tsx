@@ -12,6 +12,7 @@ import {
   type SignupRequest,
 } from '@team-impact/contracts';
 import { spacing } from '@team-impact/ui-tokens';
+import { NAME_MAX } from '@/components/limits';
 import { api } from '@/api';
 import { AuthProblem } from '@/api/auth';
 import {
@@ -366,7 +367,7 @@ export default function SignUp() {
                   value={firstName}
                   onChangeText={setFirstName}
                   autoComplete="given-name"
-                  maxLength={80}
+                  maxLength={NAME_MAX}
                   style={styles.grow}
                 />
                 <Field
@@ -374,7 +375,7 @@ export default function SignUp() {
                   value={lastName}
                   onChangeText={setLastName}
                   autoComplete="family-name"
-                  maxLength={80}
+                  maxLength={NAME_MAX}
                   style={styles.grow}
                 />
               </Half>

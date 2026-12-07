@@ -1,5 +1,7 @@
+import { PersonName } from '@team-impact/contracts';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
+import { NAME_MAX } from './limits';
 
 const athleteSrcRoot = () => {
   const cwd = ts.sys.getCurrentDirectory().replace(/\\/g, '/');
@@ -35,9 +37,10 @@ const labeledInputs = (relPath: string) => {
             prop.initializer &&
             ts.isJsxExpression(prop.initializer) &&
             prop.initializer.expression &&
-            ts.isNumericLiteral(prop.initializer.expression)
+            ts.isIdentifier(prop.initializer.expression) &&
+            prop.initializer.expression.text === 'NAME_MAX'
           ) {
-            maxLength = Number(prop.initializer.expression.text);
+            maxLength = NAME_MAX;
           }
         }
         if (label) found.push({ label, maxLength });
@@ -50,37 +53,43 @@ const labeledInputs = (relPath: string) => {
   return found;
 };
 
-describe('person name inputs enforce maxLength={80} (C8)', () => {
+describe('person name inputs enforce NAME_MAX (C8)', () => {
+  it('NAME_MAX equals the contract PersonName max', () => {
+    expect(PersonName.safeParse('a'.repeat(NAME_MAX)).success).toBe(true);
+    expect(PersonName.safeParse('a'.repeat(NAME_MAX + 1)).success).toBe(false);
+  });
+
   it('caps First name and Last name in profile edit', () => {
     const inputs = labeledInputs('app/(app)/me/edit.tsx');
-    expect(inputs).toContainEqual({ label: 'First name', maxLength: 80 });
-    expect(inputs).toContainEqual({ label: 'Last name', maxLength: 80 });
+    expect(inputs).toContainEqual({ label: 'First name', maxLength: NAME_MAX });
+    expect(inputs).toContainEqual({ label: 'Last name', maxLength: NAME_MAX });
   });
 
   it('caps child First name in child profile edit and add-child rows', () => {
     expect(labeledInputs('app/(app)/child/index.tsx')).toContainEqual({
       label: 'First name',
-      maxLength: 80,
+      maxLength: NAME_MAX,
     });
     expect(labeledInputs('components/start/ChildRows.tsx')).toContainEqual({
       label: 'First name',
-      maxLength: 80,
+      maxLength: NAME_MAX,
     });
   });
 
   it('caps First name and Last name in sign-up and coach invite acceptance', () => {
     const signupInputs = labeledInputs('app/sign-up.tsx');
-    expect(signupInputs).toContainEqual({ label: 'First name', maxLength: 80 });
-    expect(signupInputs).toContainEqual({ label: 'Last name', maxLength: 80 });
+    expect(signupInputs).toContainEqual({ label: 'First name', maxLength: NAME_MAX });
+    expect(signupInputs).toContainEqual({ label: 'Last name', maxLength: NAME_MAX });
 
     const inviteInputs = labeledInputs('app/invite/[token].tsx');
-    expect(inviteInputs).toContainEqual({ label: 'First name', maxLength: 80 });
-    expect(inviteInputs).toContainEqual({ label: 'Last name', maxLength: 80 });
+    expect(inviteInputs).toContainEqual({ label: 'First name', maxLength: NAME_MAX });
+    expect(inviteInputs).toContainEqual({ label: 'Last name', maxLength: NAME_MAX });
   });
 });
 
 describe('communities screen reloads on focus (C7)', () => {
-  it('calls useFocusEffect(reload) in app/(app)/me/communities/index.tsx', () => {
+  // Smoke check on the source only; it does not exercise a real reload.
+  it('smoke: calls useFocusEffect(reload) in app/(app)/me/communities/index.tsx', () => {
     const sf = parseTsx('app/(app)/me/communities/index.tsx');
     let hasFocusReload = false;
     const visit = (node: ts.Node) => {

@@ -288,7 +288,7 @@ function Editor({
 
   const fail = (e: unknown) => {
     setBusy(false);
-    if (e instanceof ApiRequestError && e.body.error.issues) {
+    if (e instanceof ApiRequestError && e.body.error.issues?.length) {
       // Keyed by field ("major") and by full path ("experience.0.role") for the entry rows.
       setIssues(
         Object.fromEntries(
@@ -298,6 +298,8 @@ function Editor({
           ]),
         ),
       );
+      setError('Fix the highlighted fields.');
+      return;
     }
     setError(describeError(e));
   };

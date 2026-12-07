@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { spacing } from '@team-impact/ui-tokens';
+import { NAME_MAX } from '@/components/limits';
 import { api } from '@/api';
 import { describeError } from '@/api/errors';
 import { ROLE_LABEL } from '@/components/format';
@@ -70,7 +71,7 @@ export default function EditProfileScreen() {
             setSaved(false);
           }}
           autoComplete="given-name"
-          maxLength={80}
+          maxLength={NAME_MAX}
         />
         <Input
           label="Last name"
@@ -80,7 +81,7 @@ export default function EditProfileScreen() {
             setSaved(false);
           }}
           autoComplete="family-name"
-          maxLength={80}
+          maxLength={NAME_MAX}
         />
         {error && <ErrorText>{error}</ErrorText>}
         {saved && <StatusNote>Saved. Your team sees the new name now.</StatusNote>}

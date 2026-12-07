@@ -32,6 +32,16 @@ describe('describeError', () => {
     expect(describeError(err)).toMatch(/check what you entered/i);
   });
 
+  it('hides raw schema wording behind the generic line', () => {
+    for (const raw of ['Too small: expected string to have >=1 characters', 'Invalid ISO date']) {
+      const err = apiError(400, 'Request validation failed', {
+        code: 'validation_error',
+        issues: [{ path: ['body', 'x'], message: raw }],
+      });
+      expect(describeError(err)).toBe('Check what you entered and try again.');
+    }
+  });
+
   it('passes the API’s own message through for a 4xx', () => {
     expect(describeError(apiError(404, 'No such community'))).toBe('No such community');
     expect(describeError(apiError(403, 'Teens post only to their team'))).toBe(

@@ -12,6 +12,7 @@ import {
   isCompleteDate,
   parseNewChild,
 } from '@/components/signup';
+import { NAME_MAX } from '@/components/limits';
 import { Field } from '@/components/start/controls';
 import { Col, FlowSubtitle, Half } from '@/components/start/kit';
 import { ErrorText, Info } from '@/components/ui';
@@ -102,7 +103,7 @@ export function ChildRows({
                 setFirstName(v);
                 setError(undefined);
               }}
-              maxLength={80}
+              maxLength={NAME_MAX}
               style={styles.grow}
             />
             <Field

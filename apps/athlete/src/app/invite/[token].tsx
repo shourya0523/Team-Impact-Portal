@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { type CoachInvitePreview, LEGAL_DOCUMENT_NAMES } from '@team-impact/contracts';
 import { layout, spacing } from '@team-impact/ui-tokens';
+import { NAME_MAX } from '@/components/limits';
 import { api } from '@/api';
 import { shortDate } from '@/components/format';
 import { CheckRow, errorMessage } from '@/components/signup';
@@ -162,7 +163,7 @@ function Accept({ token, invite }: { token: string; invite: CoachInvitePreview }
                   value={firstName}
                   onChangeText={setFirstName}
                   autoComplete="given-name"
-                  maxLength={80}
+                  maxLength={NAME_MAX}
                   style={styles.grow}
                 />
                 <Field
@@ -170,7 +171,7 @@ function Accept({ token, invite }: { token: string; invite: CoachInvitePreview }
                   value={lastName}
                   onChangeText={setLastName}
                   autoComplete="family-name"
-                  maxLength={80}
+                  maxLength={NAME_MAX}
                   style={styles.grow}
                 />
               </Half>

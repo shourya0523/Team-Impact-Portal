@@ -1,5 +1,6 @@
 import { ageBand, ageOn, CalendarDate, NewChild } from '@team-impact/contracts';
 import type { z } from 'zod';
+import { NAME_MAX } from './limits';
 
 const MAX_AGE = 120;
 
@@ -34,8 +35,8 @@ export const parseNewChild = (
 ): ParsedNewChild => {
   const name = input.firstName.trim();
   if (!name) return { ok: false, error: 'Enter your child’s first name.' };
-  if (name.length > 80) {
-    return { ok: false, error: 'Keep the first name to 80 characters or fewer.' };
+  if (name.length > NAME_MAX) {
+    return { ok: false, error: `Keep the first name to ${NAME_MAX} characters or fewer.` };
   }
   const dateError = birthDateProblem(input.birthDate, today);
   if (dateError) return { ok: false, error: dateError };

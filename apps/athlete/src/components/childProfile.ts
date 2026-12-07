@@ -1,6 +1,6 @@
 import { HEALTH_TEXT_MESSAGE, mentionsHealth } from '@team-impact/contracts';
+import { NAME_MAX } from './limits';
 
-const MAX_NAME = 80;
 const MAX_BIO = 300;
 const MIN_CHILD_AGE = 1;
 const MAX_CHILD_AGE = 12;
@@ -23,8 +23,8 @@ export const validateChildProfile = (input: {
   if (!firstName) {
     return { ok: false, error: 'Enter your child’s first name.' };
   }
-  if (firstName.length > MAX_NAME) {
-    return { ok: false, error: `Keep the first name to ${MAX_NAME} characters or fewer.` };
+  if (firstName.length > NAME_MAX) {
+    return { ok: false, error: `Keep the first name to ${NAME_MAX} characters or fewer.` };
   }
 
   const rawAge = input.age.trim();
@@ -38,7 +38,8 @@ export const validateChildProfile = (input: {
   if (age > MAX_CHILD_AGE) {
     return {
       ok: false,
-      error: 'Child profiles are for ages 1 to 12. At 13, they can have their own teen account.',
+      error:
+        'Child profiles are for ages 1 to 12. From 13, they can sign up themselves with your agreement.',
     };
   }
 

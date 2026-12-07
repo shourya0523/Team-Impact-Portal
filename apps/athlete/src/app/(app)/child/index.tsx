@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import type { ChildProfile } from '@team-impact/contracts';
 import { layout, spacing } from '@team-impact/ui-tokens';
+import { NAME_MAX } from '@/components/limits';
 import { api, ApiRequestError, uploadPhoto, UploadProblem } from '@/api';
 import { describeError } from '@/api/errors';
 import { validateChildProfile } from '@/components/childProfile';
@@ -240,7 +241,7 @@ function ChildCard({ child }: { child: ChildProfile }) {
                     setFirstName(v);
                     setError(null);
                   }}
-                  maxLength={80}
+                  maxLength={NAME_MAX}
                 />
               </View>
               <View style={styles.grow}>
