@@ -38,6 +38,7 @@ export const CollegesPage = () => {
   const [name, setName] = useState('');
   const [into, setInto] = useState('');
   const { busy, error, run, setError } = useAction();
+  const merge = useAction();
 
   const show = (next: Open) => {
     setError(null);
@@ -141,7 +142,7 @@ export const CollegesPage = () => {
                   onSubmit={() => {
                     const target = list.find((c) => c.id === into);
                     if (!target) return;
-                    setError(null);
+                    merge.setError(null);
                     setOpen({ kind: 'confirmMerge', college: open.college, into: target });
                   }}
                 >
@@ -164,8 +165,7 @@ export const CollegesPage = () => {
                         </option>
                       ))}
                   </Select>
-                  <FormError>{error}</FormError>
-                  <Button type="submit" label="Merge…" disabled={busy || !into} />
+                  <Button type="submit" label="Merge…" disabled={busy || merge.busy || !into} />
                 </Form>
               )}
             </Drawer>
@@ -178,8 +178,7 @@ export const CollegesPage = () => {
                   : 'Merge colleges?'
               }
               confirmLabel="Merge colleges"
-              busy={busy}
-              error={error}
+              action={merge}
               effects={
                 open?.kind === 'confirmMerge'
                   ? [
@@ -198,12 +197,13 @@ export const CollegesPage = () => {
                     ]
                   : []
               }
-              onCancel={() =>
-                open?.kind === 'confirmMerge' && setOpen({ kind: 'merge', college: open.college })
-              }
+              onCancel={() => {
+                if (open?.kind === 'confirmMerge')
+                  setOpen({ kind: 'merge', college: open.college });
+              }}
               onConfirm={() =>
                 open?.kind === 'confirmMerge' &&
-                run(() => api.staff.mergeCollege(open.college.id, open.into.id), done)
+                merge.run(() => api.staff.mergeCollege(open.college.id, open.into.id), done)
               }
             />
           </>

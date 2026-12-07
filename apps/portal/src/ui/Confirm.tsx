@@ -23,6 +23,12 @@ export type ConfirmProps = {
   cancelLabel?: string;
   busy?: boolean;
   error?: string | null;
+  /**
+   * The `useAction` behind the confirm. Its error shows once, in the panel, and is cleared
+   * whenever the panel closes (Cancel, Esc or the scrim), so it never greets the next open.
+   * `busy` still overrides when several actions share one lock.
+   */
+  action?: { busy: boolean; error: string | null; setError: (error: string | null) => void };
   onConfirm: () => void;
   onCancel: () => void;
   /** Anything the confirm needs first, under the effects (e.g. the password again). */
@@ -41,19 +47,30 @@ export function Confirm({
   cancelLabel = 'Cancel',
   busy,
   error,
+  action,
   onConfirm,
   onCancel,
   children,
 }: ConfirmProps) {
+  const shownError = error ?? action?.error;
+  const cancel = () => {
+    action?.setError(null);
+    onCancel();
+  };
   return (
     <Drawer
       open={open}
       title={title}
-      onClose={onCancel}
+      onClose={cancel}
       foot={
         <>
-          <Button label={cancelLabel} variant="ghost" onClick={onCancel} />
-          <Button label={confirmLabel} variant="danger" disabled={busy} onClick={onConfirm} />
+          <Button label={cancelLabel} variant="ghost" onClick={cancel} />
+          <Button
+            label={confirmLabel}
+            variant="danger"
+            disabled={busy ?? action?.busy}
+            onClick={onConfirm}
+          />
         </>
       }
     >
@@ -66,9 +83,9 @@ export function Confirm({
         ))}
       </ul>
       {children}
-      {error && (
+      {shownError && (
         <Text role="alert" weight="semibold" color="attention">
-          {error}
+          {shownError}
         </Text>
       )}
     </Drawer>

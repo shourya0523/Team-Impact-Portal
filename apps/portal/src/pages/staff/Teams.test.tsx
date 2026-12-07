@@ -106,8 +106,10 @@ const fakeApi = ({
     invites: [pending, expired, revoked, accepted, replaced],
   },
   onCreate,
+  archiveError,
 }: {
   teams?: Team[];
+  archiveError?: string;
   coaches?: TeamCoaches;
   onCreate?: (body: Record<string, unknown>, list: Team[]) => Response;
 } = {}) => {
@@ -138,7 +140,11 @@ const fakeApi = ({
       const edited = /^\/staff\/teams\/([^/]+)(\/archive)?$/.exec(path);
       if (edited) {
         const t = list.find((x) => x.id === edited[1])!;
-        if (edited[2] || body?.archived === true) t.status = 'archived';
+        if (edited[2] || body?.archived === true) {
+          if (archiveError)
+            return json({ error: { code: 'CONFLICT', message: archiveError } }, 409);
+          t.status = 'archived';
+        }
         if (body?.archived === false) t.status = 'live';
         return json(t);
       }
@@ -531,6 +537,24 @@ describe('staff teams page: coaches and invites', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('only closes the top drawer when its scrim is clicked', async () => {
+    fakeApi();
+    const sheet = await openCoaches();
+    fireEvent.click(button(sheet, 'Remove Robin Assistant as a coach'));
+    const [outer, inner] = screen.getAllByTestId('sheet-scrim');
+
+    fireEvent.click(outer!);
+    expect(screen.getByRole('dialog', { name: "Women's Soccer: coaches" })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: /^Remove/ })).toBeTruthy();
+
+    fireEvent.click(inner!);
+    expect(screen.queryByRole('dialog', { name: /^Remove/ })).toBeNull();
+    expect(screen.getByRole('dialog', { name: "Women's Soccer: coaches" })).toBeTruthy();
+
+    fireEvent.click(outer!);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('keeps Tab inside the confirm on top, not the coaches sheet under it', async () => {
     fakeApi();
     const sheet = await openCoaches();
@@ -648,6 +672,30 @@ describe('staff teams page: archiving and restoring', () => {
       (write!.body as { archived?: boolean }).archived === true;
     expect(viaAction || viaEdit, JSON.stringify(write)).toBe(true);
   });
+
+  it.each(['Cancel', 'Close'])(
+    'shows an archive error once and clears it on %s',
+    async (dismiss) => {
+      const archiveError = 'The team could not be archived.';
+      fakeApi({ archiveError });
+      render(<TeamsPage />);
+      const openArchive = async () => {
+        fireEvent.click(
+          await screen.findByRole('button', { name: "More actions for Women's Soccer" }),
+        );
+        fireEvent.click(screen.getByRole('menuitem', { name: "Archive Women's Soccer" }));
+        return dialog("Archive Women's Soccer?");
+      };
+      const sheet = await openArchive();
+      fireEvent.click(button(sheet, 'Archive team'));
+      expect((await sheet.findByRole('alert')).textContent).toBe(archiveError);
+      expect.soft(screen.getAllByRole('alert')).toHaveLength(1);
+
+      fireEvent.click(button(sheet, dismiss));
+      expect.soft(screen.queryByRole('alert')).toBeNull();
+      expect((await openArchive()).queryByRole('alert')).toBeNull();
+    },
+  );
 
   it('restores an archived team', async () => {
     const writes = fakeApi();

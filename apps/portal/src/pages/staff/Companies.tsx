@@ -23,7 +23,9 @@ export const CompaniesPage = () => {
   const [name, setName] = useState('');
   const [domains, setDomains] = useState('');
   const create = useAction();
-  const status = useAction();
+  const restore = useAction();
+  const suspend = useAction();
+  const statusBusy = restore.busy || suspend.busy;
   const [suspending, setSuspending] = useState<Company | null>(null);
 
   const add = () =>
@@ -55,7 +57,7 @@ export const CompaniesPage = () => {
         }
         action={<Button label="Add company" icon="plus" onClick={() => setAdding(true)} />}
       />
-      <FormError>{status.error}</FormError>
+      <FormError>{restore.error}</FormError>
       <Async state={state}>
         {(companies) => (
           <Table
@@ -89,9 +91,10 @@ export const CompaniesPage = () => {
                       label="Suspend…"
                       variant="secondary"
                       size="sm"
-                      disabled={status.busy}
+                      disabled={statusBusy}
                       onClick={() => {
-                        status.setError(null);
+                        restore.setError(null);
+                        suspend.setError(null);
                         setSuspending(c);
                       }}
                     />
@@ -100,8 +103,8 @@ export const CompaniesPage = () => {
                       label="Restore"
                       variant="secondary"
                       size="sm"
-                      disabled={status.busy}
-                      onClick={() => status.run(() => api.staff.restoreCompany(c.id), reload)}
+                      disabled={statusBusy}
+                      onClick={() => restore.run(() => api.staff.restoreCompany(c.id), reload)}
                     />
                   ),
               },
@@ -113,8 +116,8 @@ export const CompaniesPage = () => {
         open={suspending !== null}
         title={suspending ? `Suspend ${suspending.name}?` : 'Suspend company?'}
         confirmLabel="Suspend company"
-        busy={status.busy}
-        error={status.error}
+        busy={statusBusy}
+        action={suspend}
         effects={[
           {
             tone: 'lose',
@@ -128,7 +131,7 @@ export const CompaniesPage = () => {
         onCancel={() => setSuspending(null)}
         onConfirm={() =>
           suspending &&
-          status.run(
+          suspend.run(
             () => api.staff.suspendCompany(suspending.id),
             () => {
               setSuspending(null);

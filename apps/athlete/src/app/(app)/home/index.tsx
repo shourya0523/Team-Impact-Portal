@@ -1,4 +1,4 @@
-import { router, useFocusEffect } from 'expo-router';
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import type { CalendarEvent, Community, FeedScope } from '@team-impact/contracts';
@@ -18,7 +18,7 @@ import {
   RefreshError,
   ScreenList,
 } from '@/components/ui';
-import { useApi } from '@/hooks/useApi';
+import { useApi, useFocusedApi } from '@/hooks/useApi';
 import { useRefreshOnPostsChanged } from '@/hooks/postsChanged';
 import { usePaged } from '@/hooks/usePaged';
 import { useRole } from '@/navigation/role';
@@ -130,8 +130,7 @@ export default function Home() {
   );
   // The bell's dot means something unread; checked again whenever Home is back in view, so it
   // clears after reading them on the notifications screen.
-  const notifications = useApi(() => api.notifications());
-  useFocusEffect(notifications.reload);
+  const notifications = useFocusedApi(() => api.notifications());
   const unread = notifications.state.status === 'ready' ? notifications.state.data.unreadCount : 0;
   const canPost = role !== 'parent' && role !== 'recruiter';
 

@@ -8,7 +8,7 @@ import { describeError } from '@/api/errors';
 import { groupEvents, nextEventTiming, type EventFilter } from '@/components/feed/eventGroups';
 import { EventRow, NextUp, type HeroRsvp } from '@/components/feed/events';
 import { Async, ErrorText, Gutter, Screen, SectionLabel, Segmented } from '@/components/ui';
-import { useApi } from '@/hooks/useApi';
+import { useFocusedApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
 import { Button, makeStyles, Text } from '@/ui';
 
@@ -20,7 +20,7 @@ import { Button, makeStyles, Text } from '@/ui';
 export default function Events() {
   const styles = useStyles();
   const { role } = useRole();
-  const { state, reload } = useApi(() => api.events());
+  const { state, reload } = useFocusedApi(() => api.events());
   const [show, setShow] = useState<EventFilter>('all');
   const [saved, setSaved] = useState<CalendarEvent | null>(null);
   const [rsvpError, setRsvpError] = useState<string | null>(null);
@@ -35,7 +35,7 @@ export default function Events() {
     setRsvpError(null);
     return reload();
   }, [reload]);
-  useFocusEffect(refresh);
+  useFocusEffect(useCallback(() => setRsvpError(null), []));
 
   const saveRsvp = async (event: CalendarEvent, status: HeroRsvp) => {
     if (saving.current) return;

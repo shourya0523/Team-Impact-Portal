@@ -244,6 +244,9 @@ describe('list page', () => {
     await filters.findByText('Major: Finance');
     filters.getByText('Region: West');
     filters.getByText('Official community: Athletes in Finance');
+    expect(vi.mocked(fetch).mock.calls.filter(([url]) => url === '/api/communities')).toHaveLength(
+      1,
+    );
     expect(filters.queryByText('Sport: Soccer')).toBeNull();
   });
 

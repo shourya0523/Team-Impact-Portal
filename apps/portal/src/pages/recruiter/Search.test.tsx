@@ -82,6 +82,21 @@ describe('recruiter search', () => {
     });
   });
 
+  it('loads official communities once across filter changes', async () => {
+    const searches = fakeApi(true);
+    renderAt();
+    await screen.findByRole('option', { name: 'First-Gen Athletes' });
+
+    fireEvent.change(screen.getByLabelText('Region'), { target: { value: 'west' } });
+    await waitFor(() => expect(searches.at(-1)).toContain('region=west'));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    await waitFor(() => expect(searches.at(-1)).not.toContain('region='));
+
+    expect(vi.mocked(fetch).mock.calls.filter(([url]) => url === '/api/communities')).toHaveLength(
+      1,
+    );
+  });
+
   it('hides the official-community filter entirely when the flag is off', async () => {
     fakeApi(false);
     renderAt();

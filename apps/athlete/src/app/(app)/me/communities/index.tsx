@@ -1,4 +1,4 @@
-import { router, useFocusEffect } from 'expo-router';
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 import { canJoinCommunity, type Community } from '@team-impact/contracts';
@@ -7,7 +7,7 @@ import { api } from '@/api';
 import { describeError } from '@/api/errors';
 import { CATEGORY_LABEL, communityLabel, creatableKinds } from '@/components/format';
 import { Async, Chip, ErrorText, Gutter, Screen, SectionLabel } from '@/components/ui';
-import { useApi } from '@/hooks/useApi';
+import { useFocusedApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
 import { monogram } from '@/theme';
 import {
@@ -127,8 +127,7 @@ export default function Communities() {
   const styles = useStyles();
   const theme = useTheme();
   const { role, me } = useRole();
-  const { state, reload } = useApi(() => api.communities());
-  useFocusEffect(reload);
+  const { state, reload } = useFocusedApi(() => api.communities());
   const kinds = creatableKinds(me);
   const [query, setQuery] = useState('');
   const [joining, setJoining] = useState<string | null>(null);

@@ -89,16 +89,11 @@ describe('person name inputs enforce NAME_MAX (C8)', () => {
 
 describe('communities screen reloads on focus (C7)', () => {
   // Smoke check on the source only; it does not exercise a real reload.
-  it('smoke: calls useFocusEffect(reload) in app/(app)/me/communities/index.tsx', () => {
+  it('smoke: loads with useFocusedApi in app/(app)/me/communities/index.tsx', () => {
     const sf = parseTsx('app/(app)/me/communities/index.tsx');
     let hasFocusReload = false;
     const visit = (node: ts.Node) => {
-      if (
-        ts.isCallExpression(node) &&
-        node.expression.getText(sf) === 'useFocusEffect' &&
-        node.arguments.length === 1 &&
-        node.arguments[0]?.getText(sf) === 'reload'
-      ) {
+      if (ts.isCallExpression(node) && node.expression.getText(sf) === 'useFocusedApi') {
         hasFocusReload = true;
       }
       ts.forEachChild(node, visit);
