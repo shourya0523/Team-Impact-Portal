@@ -85,7 +85,7 @@ export class MockWorld {
   readonly users = structuredClone(fx.ALL_USERS);
   readonly communities = structuredClone(fx.COMMUNITIES);
   readonly posts = structuredClone(fx.POSTS);
-  readonly events = structuredClone(fx.EVENTS);
+  readonly events = fx.eventFixtures();
   readonly cards = structuredClone(fx.CARDS);
   readonly lists = structuredClone(fx.LISTS);
   readonly tickets = structuredClone(fx.TICKETS);

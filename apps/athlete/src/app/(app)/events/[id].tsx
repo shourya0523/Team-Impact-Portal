@@ -1,7 +1,7 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
-import type { CalendarEvent, RsvpStatus } from '@team-impact/contracts';
+import { isEventEnded, type CalendarEvent, type RsvpStatus } from '@team-impact/contracts';
 import { layout, spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { describeError } from '@/api/errors';
@@ -75,7 +75,7 @@ function Line({ icon, title, sub }: { icon: IconName; title: string; sub?: strin
 }
 
 /** The organizer's RSVP list (mock-up "WHO'S COMING · 14"). */
-function Attendees({ eventId }: { eventId: string }) {
+function Attendees({ eventId, ended }: { eventId: string; ended: boolean }) {
   const styles = useStyles();
   const stage = useStage();
   const { state } = useApi(() => api.attendees(eventId), [eventId]);
@@ -84,7 +84,7 @@ function Attendees({ eventId }: { eventId: string }) {
       {(list) => (
         <View>
           <Text variant="display" size="sm" style={styles.h2}>
-            Who’s coming ·{' '}
+            {ended ? 'Event RSVPs' : 'Who’s coming'} ·{' '}
             <Text
               variant="display"
               size="sm"
@@ -160,7 +160,9 @@ export default function EventDetail() {
       <Async state={state}>
         {() => {
           const e = loaded!;
+          const ended = isEventEnded(e);
           const held = e.moderation !== 'approved';
+          const going = !ended && e.myRsvp === 'going';
           const eyebrow = when(e).toUpperCase();
           return (
             <>
@@ -184,8 +186,8 @@ export default function EventDetail() {
                 <Ticket
                   eyebrow={eyebrow}
                   {...matchUp(e)}
-                  torn={e.myRsvp === 'going'}
-                  accessibilityLabel={`${e.title}. ${when(e)}${e.myRsvp === 'going' ? '. You’re going' : ''}`}
+                  torn={going}
+                  accessibilityLabel={`${e.title}. ${when(e)}${going ? '. You’re going' : ''}`}
                 />
               </Gutter>
               <View>
@@ -208,10 +210,15 @@ export default function EventDetail() {
                   </View>
                 </View>
                 <Text color="muted" style={styles.going}>
-                  {e.goingCount} going
+                  {e.goingCount} {ended ? 'went' : 'going'}
                 </Text>
               </View>
-              {!held && (
+              {ended && (
+                <Gutter>
+                  <Text color="muted">This event has already happened.</Text>
+                </Gutter>
+              )}
+              {!held && !ended && (
                 <View style={styles.rsvp}>
                   <SectionLabel>Are you going?</SectionLabel>
                   <Gutter>
@@ -225,7 +232,7 @@ export default function EventDetail() {
                   </Gutter>
                 </View>
               )}
-              {isHost && <Attendees eventId={e.id} />}
+              {isHost && <Attendees eventId={e.id} ended={ended} />}
             </>
           );
         }}

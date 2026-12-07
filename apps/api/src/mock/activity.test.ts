@@ -952,6 +952,57 @@ describeBackends(AREAS, 'activity', (harness) => {
       );
     });
 
+    harness.itMockOnly('seeds upcoming mock events when a new world starts', () => {
+      const now = new Date('2040-01-15T12:00:00Z');
+      vi.useFakeTimers({ toFake: ['Date'], now });
+      try {
+        const events = new MockWorld({ identitySearch: true }).events;
+        expect(events).toHaveLength(3);
+        for (const event of events) {
+          expect(Date.parse(event.startsAt)).toBeGreaterThan(now.getTime());
+          expect(Date.parse(event.startsAt)).toBeLessThan(now.getTime() + 30 * 86_400_000);
+          if (event.endsAt)
+            expect(Date.parse(event.endsAt)).toBeGreaterThan(Date.parse(event.startsAt));
+        }
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    for (const withEnd of [true, false]) {
+      it(`closes RSVPs at ${withEnd ? 'the explicit end' : 'two hours after the start without an end'}`, async () => {
+        const { as } = await world();
+        const staff = await as('staff');
+        const parent = await as('parent');
+        const starts = Date.now() + 60_000;
+        const ends = starts + 60_000;
+        const created = await staff.post(`/communities/${TEAM_IMPACT}/events`, {
+          ...event,
+          startsAt: new Date(starts).toISOString(),
+          ...(withEnd && { endsAt: new Date(ends).toISOString() }),
+        });
+        expect(created.status).toBe(201);
+        const path = `/events/${created.body.id}`;
+        const cutoff = withEnd ? ends : starts + 2 * 60 * 60_000;
+        vi.useFakeTimers({ toFake: ['Date'], now: cutoff - 1 });
+        try {
+          const going = await parent.put(`${path}/rsvp`, { status: 'going' });
+          expect(going.status).toBe(200);
+          expect(going.body.myRsvp).toBe('going');
+
+          vi.setSystemTime(cutoff);
+          const change = await parent.put(`${path}/rsvp`, { status: 'not_going' });
+          expect(change.status).toBe(409);
+          expect(change.body.error.message).toBe('This event has already happened.');
+          const detail = await parent.get(path);
+          expect(detail.status).toBe(200);
+          expect(detail.body).toMatchObject({ myRsvp: 'going', goingCount: going.body.goingCount });
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+    }
+
     it('takes RSVPs and shows the list only to the organizer', async () => {
       const { as } = await world();
       const staff = await as('staff');

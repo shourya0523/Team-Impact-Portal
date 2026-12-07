@@ -14,6 +14,7 @@ import {
   CreateCardRequest,
   CreateCompanyRequest,
   CreateEventRequest,
+  isEventEnded,
   CreateCommunityRequest,
   CreateJoinRequest,
   CreateListRequest,
@@ -527,6 +528,12 @@ describe('posts', () => {
 });
 
 describe('events', () => {
+  it('closes an event without an explicit end two hours after the start', () => {
+    const event = { startsAt: '2026-10-08T10:00:00Z', endsAt: null };
+    expect(isEventEnded(event, Date.parse('2026-10-08T11:59:59.999Z'))).toBe(false);
+    expect(isEventEnded(event, Date.parse('2026-10-08T12:00:00Z'))).toBe(true);
+  });
+
   it.each([CreateEventRequest, NewEventRequest])('checks the start time on creation', (schema) => {
     const event = { title: 'Family night', location: 'Kraft Field', communityId: ID };
     const start = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
