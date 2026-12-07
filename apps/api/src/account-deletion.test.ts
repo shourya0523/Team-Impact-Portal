@@ -207,6 +207,23 @@ describe('deleting your account', () => {
     expect((await deleteMe(cookie)).statusCode).toBe(204);
   });
 
+  it('lets only one of a team’s two coaches go when both delete at once', async () => {
+    const dana = await addUser('Dana', 'coach');
+    const lee = await addUser('Lee', 'coach');
+    await addTeam([
+      [dana, 'coach'],
+      [lee, 'coach'],
+    ]);
+    const results = await Promise.all([deleteAccount(db, dana.id), deleteAccount(db, lee.id)]);
+    expect(results.filter((r) => r === null)).toHaveLength(1);
+    expect(results.find((r) => r !== null)?.[0]).toBe(409);
+    const left = await db
+      .select({ id: schema.users.id })
+      .from(schema.users)
+      .where(sql`${schema.users.deletedAt} is null`);
+    expect(left).toHaveLength(1);
+  });
+
   it('hands communities the person created to their longest-standing member', async () => {
     const maya = await addUser('Maya', 'athlete');
     const early = await addUser('Early', 'athlete');

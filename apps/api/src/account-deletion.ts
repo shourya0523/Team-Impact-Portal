@@ -64,6 +64,40 @@ const isLastCoach = async (db: Db, userId: string) => {
 };
 
 /**
+ * Locks the coach memberships of every live team `userId` coaches, in id order, so two coaches of
+ * one team deleting at once take turns: the second sees the first gone and is refused.
+ */
+const lockCoachMemberships = async (db: Db, userId: string) => {
+  const { memberships, communities, teams } = schema;
+  const theirTeams = db
+    .select({ id: memberships.communityId })
+    .from(memberships)
+    .innerJoin(communities, eq(communities.id, memberships.communityId))
+    .innerJoin(teams, eq(teams.id, communities.teamId))
+    .where(
+      and(eq(memberships.userId, userId), eq(memberships.role, 'coach'), eq(teams.status, 'live')),
+    );
+  await db
+    .select({ id: memberships.id })
+    .from(memberships)
+    .where(and(inArray(memberships.communityId, theirTeams), eq(memberships.role, 'coach')))
+    .orderBy(asc(memberships.id))
+    .for('update');
+};
+
+const LAST_COACH: DeletionRefusal = [
+  409,
+  'You’re this team’s only coach. Ask Team Impact to add another coach first.',
+];
+
+/** Thrown to roll a deletion back when the re-check inside its transaction refuses it. */
+class Refused extends Error {
+  constructor(readonly refusal: DeletionRefusal) {
+    super(refusal[1]);
+  }
+}
+
+/**
  * Communities `userIds` created pass to their longest-standing remaining member, so an interest
  * community always names a creator who can act for it. Only an active account can inherit:
  * a suspended or deleted member can't act for it. With nobody left, the community stays with its
@@ -118,43 +152,56 @@ export const deleteAccount = async (
   if (user.userType === 'staff') {
     return [403, 'Staff accounts are closed by Team Impact, not in the app'];
   }
-  if (await isLastCoach(db, userId)) {
-    return [409, 'You’re this team’s only coach. Ask Team Impact to add another coach first.'];
-  }
+  // Checked here to refuse without taking locks; checked again, locked, inside the transaction.
+  if (await isLastCoach(db, userId)) return LAST_COACH;
 
-  await db.transaction(async (tx) => {
-    // Only the first deletion sets the time: two at once can't push the 30 days later. Updating
-    // the row also locks it, so a join request being made now either lands first (and is
-    // withdrawn below) or sees the account deleted (join.ts).
-    const [marked] = await tx
-      .update(schema.users)
-      .set({ deletedAt: now })
-      .where(and(eq(schema.users.id, userId), isNull(schema.users.deletedAt)))
-      .returning({ id: schema.users.id });
-    if (!marked) return; // deleted by a request a moment ago
-    // Signed out everywhere, and no more pushes: these would otherwise last until the erase.
-    await tx.delete(schema.authSessions).where(eq(schema.authSessions.userId, userId));
-    await tx.delete(schema.deviceTokens).where(eq(schema.deviceTokens.userId, userId));
-    await handOverCommunities(tx, [userId]);
-    // Requests still waiting on a coach are withdrawn, a parent's waiting children with them, as
-    // if the person had withdrawn them first: no coach can approve them now. Locked, so a coach's
-    // decision either lands first (and stands) or finds the request gone.
-    const waiting = await tx
-      .select({ id: schema.joinRequests.id })
-      .from(schema.joinRequests)
-      .where(and(eq(schema.joinRequests.userId, userId), eq(schema.joinRequests.status, 'pending')))
-      .for('update');
-    const ids = waiting.map((r) => r.id);
-    await deleteWaitingChildren(tx, ids);
-    if (ids.length) {
-      await tx
-        .delete(schema.joinRequests)
-        .where(
-          and(inArray(schema.joinRequests.id, ids), eq(schema.joinRequests.status, 'pending')),
-        );
-    }
-  });
+  // Lock order: the users row, then the coach memberships of their teams, then requests, children
+  // and media.
+  try {
+    await db.transaction(async (tx) => {
+      await deleteInside(tx, userId, now);
+    });
+  } catch (error) {
+    if (error instanceof Refused) return error.refusal;
+    throw error;
+  }
   return null;
+};
+
+/** `deleteAccount` inside its transaction. Throws `Refused` to roll back. */
+const deleteInside = async (tx: Db, userId: string, now: Date) => {
+  // Only the first deletion sets the time: two at once can't push the 30 days later. Updating
+  // the row also locks it, so a join request being made now either lands first (and is
+  // withdrawn below) or sees the account deleted (join.ts).
+  const [marked] = await tx
+    .update(schema.users)
+    .set({ deletedAt: now })
+    .where(and(eq(schema.users.id, userId), isNull(schema.users.deletedAt)))
+    .returning({ id: schema.users.id });
+  if (!marked) return; // deleted by a request a moment ago
+  // Another coach of the same team may be deleting their account right now: with the team's
+  // coach memberships locked, whoever comes second sees the first gone and is refused.
+  await lockCoachMemberships(tx, userId);
+  if (await isLastCoach(tx, userId)) throw new Refused(LAST_COACH);
+  // Signed out everywhere, and no more pushes: these would otherwise last until the erase.
+  await tx.delete(schema.authSessions).where(eq(schema.authSessions.userId, userId));
+  await tx.delete(schema.deviceTokens).where(eq(schema.deviceTokens.userId, userId));
+  await handOverCommunities(tx, [userId]);
+  // Requests still waiting on a coach are withdrawn, a parent's waiting children with them, as
+  // if the person had withdrawn them first: no coach can approve them now. Locked, so a coach's
+  // decision either lands first (and stands) or finds the request gone.
+  const waiting = await tx
+    .select({ id: schema.joinRequests.id })
+    .from(schema.joinRequests)
+    .where(and(eq(schema.joinRequests.userId, userId), eq(schema.joinRequests.status, 'pending')))
+    .for('update');
+  const ids = waiting.map((r) => r.id);
+  await deleteWaitingChildren(tx, ids);
+  if (ids.length) {
+    await tx
+      .delete(schema.joinRequests)
+      .where(and(inArray(schema.joinRequests.id, ids), eq(schema.joinRequests.status, 'pending')));
+  }
 };
 
 export interface ErasureResult {
