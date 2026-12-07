@@ -149,9 +149,10 @@ export const prefersNotification = (kind: NotificationKind, prefs: NotificationP
 
 /**
  * Kinds that are about another person's own activity, so a block between the reader and that
- * person silences them (PRD §9). Join approvals, warnings and announcements still arrive.
+ * person silences them (PRD §9). Join approvals, warnings and announcements still arrive. The one
+ * list: `notify`, the in-app list (routes/notifications.ts) and the push outbox all use it.
  */
-const SILENCED_BY_BLOCKS: ReadonlySet<NotificationKind> = new Set(['reply', 'event']);
+export const SILENCED_BY_BLOCKS: ReadonlySet<NotificationKind> = new Set(['reply', 'event']);
 
 export const silencedByBlock = (kind: NotificationKind, blocked: boolean) =>
   blocked && SILENCED_BY_BLOCKS.has(kind);

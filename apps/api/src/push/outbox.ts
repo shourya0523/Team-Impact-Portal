@@ -126,7 +126,6 @@ export const drainPushes = async (
     db
       .select({
         id: users.id,
-        role: users.userType,
         status: users.status,
         deletedAt: users.deletedAt,
         userType: users.userType,
@@ -175,7 +174,7 @@ export const drainPushes = async (
     ];
     const actor = {
       id: u.id,
-      role: u.role,
+      role: u.userType,
       teamIds: await teamIdsOf(db, u.id),
       companyId: u.orgId,
     };

@@ -33,12 +33,7 @@ import {
 } from '@team-impact/contracts';
 import type { Db } from './db/client';
 import { blocks, communities, memberships, notifications, users } from './db/schema';
-
-/**
- * Kinds that are about another person's own activity, so a block between the reader and that
- * person silences them (PRD §9). Join approvals, warnings and announcements still arrive.
- */
-export const SILENCED_BY_BLOCKS: readonly NotificationKind[] = ['reply', 'event'];
+import { SILENCED_BY_BLOCKS } from './policy';
 
 export interface NewNotification {
   /** The reader. */
@@ -69,7 +64,7 @@ export const notify = async (db: Db, n: NewNotification): Promise<string | null>
   }
 
   // Nothing about someone the reader blocked (or who blocked them).
-  if (actorId && SILENCED_BY_BLOCKS.includes(n.kind)) {
+  if (actorId && SILENCED_BY_BLOCKS.has(n.kind)) {
     const [block] = await db
       .select({ id: blocks.id })
       .from(blocks)

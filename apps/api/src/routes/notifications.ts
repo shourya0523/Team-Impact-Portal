@@ -12,8 +12,8 @@ import {
 import { alias } from 'drizzle-orm/pg-core';
 import { teamIdsFor } from '../community/rows';
 import { blocks, communities, deviceTokens, notifications, users } from '../db/schema';
-import { SILENCED_BY_BLOCKS, visibleCommunities } from '../notify';
-import { teenOutsideTeam } from '../policy';
+import { visibleCommunities } from '../notify';
+import { SILENCED_BY_BLOCKS, teenOutsideTeam } from '../policy';
 import type { ZodApp } from '../zod';
 import { actorOf, httpError, paginate, type Viewer } from './context';
 import type { RealRouteDeps } from './deps';
