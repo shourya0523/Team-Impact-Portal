@@ -1,4 +1,7 @@
+import { randomUUID } from 'node:crypto';
+import { eq } from 'drizzle-orm';
 import { expect, it } from 'vitest';
+import * as schema from '../db/schema';
 import { eventsLog } from '../db/schema';
 import { id, USERS } from '../mock/fixtures';
 import { type Agent, type BackendApp, describeBackends } from './backends';
@@ -219,6 +222,58 @@ describeBackends('staff-admin', 'teams and coaches', (h) => {
     expect(restored.body.status).toBe('live');
     expect(await logged(staff.app)).toEqual(['team.archived', 'team.restored']);
   });
+
+  // Only the database keeps a request's waiting children as rows of their own (the mock keeps
+  // them inside the request, as it does for any declined request).
+  (h.backend === 'real' ? it : it.skip)(
+    'deletes the children waiting with the requests it declines, keeping their photo as the parent’s file',
+    async () => {
+      const app = await h.start();
+      const staff = await app.signInAs('staff');
+      const rosa = await app.signInAs('parent', { newcomer: true });
+      const db = app.db!.db;
+      const birth = new Date();
+      birth.setUTCFullYear(birth.getUTCFullYear() - 8);
+      const asked = await rosa.post('/join-requests', {
+        role: 'parent',
+        teamId: SOCCER,
+        relationship: 'parent',
+        children: [
+          { firstName: 'Lucia', lastInitial: 'D', birthDate: birth.toISOString().slice(0, 10) },
+        ],
+      });
+      expect(asked.status).toBe(201);
+      const request = { id: asked.body.id as string, teamId: SOCCER };
+      const [child] = await db
+        .select({ id: schema.children.id })
+        .from(schema.children)
+        .where(eq(schema.children.joinRequestId, request.id));
+      expect(child).toBeDefined();
+      const mediaId = randomUUID();
+      await db.insert(schema.media).values({
+        id: mediaId,
+        ownerUserId: USERS.rosa.id,
+        purpose: 'child_photo',
+        status: 'ready',
+        childId: child!.id,
+        storageKey: `child_photo/${mediaId}`,
+        finalKey: `files/child_photo/${mediaId}/final`,
+        mimeType: 'image/jpeg',
+        sizeBytes: 4,
+        rightsAffirmedAt: new Date(),
+      });
+
+      expect((await staff.post(`/staff/teams/${request.teamId}/archive`)).status).toBe(200);
+      expect(
+        await db
+          .select()
+          .from(schema.children)
+          .where(eq(schema.children.joinRequestId, request.id)),
+      ).toEqual([]);
+      const [photo] = await db.select().from(schema.media).where(eq(schema.media.id, mediaId));
+      expect(photo).toMatchObject({ ownerUserId: USERS.rosa.id, childId: null });
+    },
+  );
 
   it('lists a team’s coaches and invites, and revokes a pending invite once', async () => {
     const staff = await h.signInAs('staff');

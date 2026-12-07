@@ -42,6 +42,7 @@ import { sendCoachInvite } from '../emails/coach-invite';
 import { track } from '../events-log';
 import { notify } from '../notify';
 import { hashInviteToken, inviteLink, newToken } from '../team-tokens';
+import { deleteWaitingChildren } from '../waiting-children';
 import {
   ARCHIVED_DECLINE_NOTE,
   INVITE_DAYS,
@@ -229,6 +230,12 @@ export const registerStaffAdminRoutes = (app: ZodApp, deps: RealRouteDeps): void
         .set({ status: 'declined', decidedAt: now, decisionNote: ARCHIVED_DECLINE_NOTE })
         .where(and(eq(joinRequests.teamId, teamId), eq(joinRequests.status, 'pending')))
         .returning({ id: joinRequests.id });
+      // As with a coach's decline: the children waiting with them go (the update above locked the
+      // requests, so this keeps the lock order: requests, then children).
+      await deleteWaitingChildren(
+        tx,
+        declined.map((r) => r.id),
+      );
       // Expired codes are revoked too, but only the ones still working count as closed.
       const revoked = await tx
         .update(joinCodes)
