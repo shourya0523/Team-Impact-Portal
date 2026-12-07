@@ -19,6 +19,11 @@ export const useApi = <T>(load: () => Promise<T>, deps: unknown[] = []) => {
     };
   }, [run]);
 
-  useEffect(reload, [reload]);
+  // New inputs mean a different thing to load: drop the old answer rather than show it meanwhile
+  // (`reload` alone keeps it, so a refresh doesn't flash).
+  useEffect(() => {
+    setState((prev) => (prev.status === 'loading' ? prev : { status: 'loading' }));
+    return reload();
+  }, [reload]);
   return { state, reload };
 };

@@ -8,6 +8,8 @@ export const join = {
     request<TeamSummary[]>(
       `/teams?collegeId=${collegeId}${sport ? `&sport=${encodeURIComponent(sport)}` : ''}`,
     ),
+  /** One live team's own name, colour and logo (404 when it isn't there). */
+  joinTeam: (teamId: string) => request<TeamSummary>(`/teams/${encodeURIComponent(teamId)}`),
   requestToJoin: (body: CreateJoinRequest) => post<JoinRequest>('/join-requests', body),
   /** Take back your own request to a team while it still waits on the coach. */
   withdrawJoinRequest: (teamId: string) =>

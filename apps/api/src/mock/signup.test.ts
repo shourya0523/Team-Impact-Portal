@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest';
 import { CURRENT_TERMS_VERSION, type JoinRequest, type Role } from '@team-impact/contracts';
+import { eq } from 'drizzle-orm';
+import * as schema from '../db/schema';
 import { describeBackends, type Harness } from '../test/backends';
 import { id, summaryOf, USERS } from './fixtures';
 import { applyJoinDecision, INVITE_TOKENS, QR_TOKENS } from './team';
@@ -121,6 +123,69 @@ describeBackends('join', 'join flow: sport step', (h) => {
     expect(all.body.map((t: { id: string }) => t.id).sort()).toEqual([SOCCER, BASKETBALL].sort());
     const soccer = await call('GET', `/teams?collegeId=${TUFTS}&sport=soccer`);
     expect(soccer.body.map((t: { id: string }) => t.id)).toEqual([SOCCER]);
+  });
+});
+
+describeBackends('join', 'join flow: one team by id', (h) => {
+  /** Gives a team a logo and/or a status, on whichever backend this is. */
+  const change = async (
+    app: Awaited<ReturnType<Harness['start']>>,
+    teamId: string,
+    what: { logo?: boolean; status?: 'archived' },
+  ) => {
+    if (app.world) {
+      const team = app.world.teams.find((t) => t.id === teamId)!;
+      if (what.logo) team.logoUrl = 'http://localhost:3000/media/logo-1';
+      if (what.status) team.status = what.status;
+      return;
+    }
+    const db = app.db!.db;
+    if (what.logo) {
+      const [owner] = await db.select().from(schema.users).limit(1);
+      const [m] = await db
+        .insert(schema.media)
+        .values({
+          ownerUserId: owner!.id,
+          purpose: 'team_logo',
+          status: 'ready',
+          teamId,
+          storageKey: `k-${teamId}`,
+          finalKey: `f-${teamId}`,
+          mimeType: 'image/png',
+          sizeBytes: 100,
+        })
+        .returning();
+      await db.update(schema.teams).set({ logoMediaId: m!.id }).where(eq(schema.teams.id, teamId));
+    }
+    if (what.status) {
+      await db.update(schema.teams).set({ status: what.status }).where(eq(schema.teams.id, teamId));
+    }
+  };
+
+  it.each(['athlete', 'teen', 'recruiter'] as const)(
+    'gives a live team to a signed-in %s, the same as the search does, logo included',
+    async (role) => {
+      const app = await h.start();
+      await change(app, SOCCER, { logo: true });
+      const agent = await app.signInAs(role, { newcomer: role === 'athlete' });
+      const found = await agent.call('GET', `/teams/${SOCCER}`);
+      expect(found.status).toBe(200);
+      const searched = await agent.call('GET', `/teams?collegeId=${TUFTS}`);
+      const same = searched.body.find((t: { id: string }) => t.id === SOCCER);
+      expect(found.body).toEqual(same);
+      expect(found.body.logoUrl).toMatch(/^https?:\/\//);
+      expect(found.body).not.toHaveProperty('memberCount');
+    },
+  );
+
+  it('answers 404 for unknown, not-live and archived teams, and 401 when signed out', async () => {
+    const app = await h.start();
+    await change(app, BASKETBALL, { status: 'archived' });
+    const agent = await app.signInAs('athlete', { newcomer: true });
+    expect((await agent.call('GET', `/teams/${id(999)}`)).status).toBe(404);
+    expect((await agent.call('GET', `/teams/${LACROSSE}`)).status).toBe(404);
+    expect((await agent.call('GET', `/teams/${BASKETBALL}`)).status).toBe(404);
+    expect((await app.anonymous().call('GET', `/teams/${SOCCER}`)).status).toBe(401);
   });
 });
 

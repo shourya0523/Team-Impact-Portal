@@ -54,6 +54,21 @@ export const registerJoinRoutes = (
     },
   );
 
+  /**
+   * One live team as the join screen shows it: its own name, colour and logo, so a link never has
+   * to carry them. Anyone signed in; teams still waiting on their first coach are not found.
+   */
+  app.get(
+    '/teams/:id',
+    { schema: { params: IdParams, response: { 200: TeamSummary } } },
+    async (request) => {
+      viewer(request);
+      const { id } = request.params;
+      if (!isTeamLive(world, id)) throw httpError(404, 'We couldn’t find that team');
+      return world.teamSummary(id);
+    },
+  );
+
   app.post(
     '/join-requests',
     { schema: { body: CreateJoinRequest, response: { 201: JoinRequest } } },
