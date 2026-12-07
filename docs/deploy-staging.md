@@ -157,5 +157,27 @@ into `prod` once staging looks right, and merge it. `.github/workflows/release.y
 commit (`v2026.12.05`, then `.2`, `.3` the same day) and publishes a GitHub release whose notes list
 the PRs merged since the last one. For an urgent fix, branch from `prod`, merge into `prod`, then
 merge `prod` back into `main`. Protect `prod` with its own ruleset (PR required, CI required, no
-force-push or deletion). The production app itself (its own spec, database, bucket and keys, in
-Team Impact's account) is not set up yet.
+force-push or deletion). The production app itself (its own spec, database and app) is not set up
+yet.
+
+#### Decisions for production (December 2026)
+
+- **Account:** for now production lives in the same DigitalOcean team as staging (ACM), with its
+  own resources: bucket `team-impact-prod-uploads`, Spaces key `team-impact-prod-api`, and Resend
+  and OpenAI keys named `team-impact-prod`. It moves to Team Impact's own account at handover.
+- **Domain: `https://teamimpact.app`.** Its DNS is in Cloudflare (zone `teamimpact.app`). When the
+  production app exists, add `teamimpact.app` as its primary domain in App Platform (and
+  `www.teamimpact.app` redirecting to it), then add the records App Platform asks for in
+  Cloudflare as **DNS only**, not proxied (a CNAME at the root works because Cloudflare flattens
+  it). The spec's `${APP_URL}` then becomes `https://teamimpact.app`, so `API_URL` is
+  `https://teamimpact.app/api`; point the production bucket's CORS origin there too. Leave the
+  existing records alone: the root MX, SPF and `cf2024-1._domainkey` records are Cloudflare Email
+  Routing (mail to @teamimpact.app), and `updates.` and `mail.` belong to Resend.
+- **Email:** production sends as `Team Impact <no-reply@mail.teamimpact.app>` (verified in
+  Resend); its Resend key can only send from `mail.teamimpact.app`. Staging keeps
+  `updates.teamimpact.app`.
+- **Google and Apple sign-in stay off in production until we decide otherwise.** Don't set
+  `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` or any `APPLE_*` variable in production's
+  environment; without them the API offers neither provider. Revisit once the client buttons
+  exist (build task 4 in `docs/open-items.md`), the provider accounts are owned by Team Impact,
+  and Apple's paid developer account is in place. Staging can try them first.
