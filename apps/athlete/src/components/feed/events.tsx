@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { Pressable, View } from 'react-native';
 import type { CalendarEvent } from '@team-impact/contracts';
 import { layout, spacing } from '@team-impact/ui-tokens';
-import { fromNow, monthDay, ROLE_LABEL } from '@/components/format';
+import { monthDay, ROLE_LABEL } from '@/components/format';
 import { Segmented } from '@/components/ui';
 import { Icon, LitBorder, makeStyles, Pill, Text, useStage, useTheme } from '@/ui';
 
@@ -44,9 +44,11 @@ function HeroTitle({ title }: { title: string }) {
  */
 export function NextUp({
   event,
+  timing,
   onRsvp,
 }: {
   event: CalendarEvent;
+  timing: string;
   onRsvp: (status: HeroRsvp) => void;
 }) {
   const styles = useStyles();
@@ -61,13 +63,13 @@ export function NextUp({
       <Pressable
         onPress={() => open(event)}
         accessibilityRole="button"
-        accessibilityLabel={`Next up, ${fromNow(event.startsAt)}: ${event.title}`}
+        accessibilityLabel={`Next up, ${timing}: ${event.title}`}
         style={styles.heroText}
       >
         <View style={styles.row}>
           <Pill label="Next up" tone="attention" caps={false} />
           <Text variant="small" weight="semibold" color="muted">
-            {fromNow(event.startsAt)}
+            {timing}
           </Text>
         </View>
         <HeroTitle title={event.title} />
@@ -117,10 +119,11 @@ function DateTile({ iso }: { iso: string }) {
 }
 
 /** One event (mock-up `evrow`): full width under a hairline, a Going pill when you're going. */
-export function EventRow({ event, going }: { event: CalendarEvent; going: boolean }) {
+export function EventRow({ event, past = false }: { event: CalendarEvent; past?: boolean }) {
   const styles = useStyles();
   const theme = useTheme();
   const d = monthDay(event.startsAt);
+  const going = !past && event.myRsvp === 'going';
   return (
     <Pressable
       onPress={() => open(event)}
@@ -140,7 +143,7 @@ export function EventRow({ event, going }: { event: CalendarEvent; going: boolea
           {d.weekday} · {d.time} · {event.location}
         </Text>
         <Text variant="small" color="muted">
-          {byline(event)} · {event.goingCount} going
+          {byline(event)} · {event.goingCount} {past ? 'said they were going' : 'going'}
         </Text>
       </View>
       {going && <Pill label="Going" tone="good" caps={false} style={styles.center} />}

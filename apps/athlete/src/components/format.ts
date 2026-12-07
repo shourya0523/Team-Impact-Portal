@@ -56,12 +56,14 @@ export const monthDay = (iso: string) => {
   };
 };
 
-/** "in 4 days", "tomorrow", "today". */
+/** Days relative to the viewer's local calendar. */
 export const fromNow = (iso: string, now = new Date()) => {
   const days = Math.round(
     (toDate(iso).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86_400_000,
   );
-  if (days <= 0) return 'today';
+  if (days < -1) return `${-days} days ago`;
+  if (days === -1) return 'yesterday';
+  if (days === 0) return 'today';
   if (days === 1) return 'tomorrow';
   return `in ${days} days`;
 };

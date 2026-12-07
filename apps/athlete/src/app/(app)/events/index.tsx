@@ -4,13 +4,13 @@ import { View } from 'react-native';
 import type { CalendarEvent } from '@team-impact/contracts';
 import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
+import { describeError } from '@/api/errors';
+import { groupEvents, nextEventTiming, type EventFilter } from '@/components/feed/eventGroups';
 import { EventRow, NextUp, type HeroRsvp } from '@/components/feed/events';
-import { Async, EmptyState, ErrorText, Gutter, Screen, Segmented } from '@/components/ui';
+import { Async, ErrorText, Gutter, Screen, SectionLabel, Segmented } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
-import { Button, makeStyles } from '@/ui';
-
-type Show = 'all' | 'team' | 'going';
+import { Button, makeStyles, Text } from '@/ui';
 
 /**
  * "/events": what's coming up in your communities (mock-up HfEvents). The next one leads as the
@@ -21,7 +21,7 @@ export default function Events() {
   const styles = useStyles();
   const { role } = useRole();
   const { state, reload } = useApi(() => api.events());
-  const [show, setShow] = useState<Show>('all');
+  const [show, setShow] = useState<EventFilter>('all');
   const [saved, setSaved] = useState<CalendarEvent | null>(null);
   const [rsvpError, setRsvpError] = useState<string | null>(null);
   const saving = useRef(false);
@@ -43,8 +43,8 @@ export default function Events() {
     setRsvpError(null);
     try {
       setSaved(await api.rsvp(event.id, status));
-    } catch {
-      setRsvpError("Couldn't save your RSVP. Try again.");
+    } catch (error) {
+      setRsvpError(describeError(error));
     } finally {
       saving.current = false;
     }
@@ -52,7 +52,6 @@ export default function Events() {
 
   return (
     <Screen
-      eyebrow="This week"
       title="Events"
       accent="Events"
       right={
@@ -72,50 +71,63 @@ export default function Events() {
           const events = saved
             ? rows.map((event) => (event.id === saved.id ? saved : event))
             : rows;
-          if (!events.length) {
-            return (
-              <Gutter>
-                <EmptyState title="Nothing on the calendar yet">
-                  Events from your team and communities show up here.
-                </EmptyState>
-              </Gutter>
-            );
-          }
-          const hero = events[0]!;
-          const isGoing = (e: CalendarEvent) => e.myRsvp === 'going';
-          const list = events.filter((e) =>
-            show === 'all' ? true : show === 'going' ? isGoing(e) : e.community.kind === 'team',
-          );
+          const now = new Date();
+          const { hero, upcoming, past } = groupEvents(events, show, now.getTime());
           return (
             <>
-              <NextUp event={hero} onRsvp={(status) => void saveRsvp(hero, status)} />
+              {hero ? (
+                <NextUp
+                  event={hero}
+                  timing={nextEventTiming(hero, now)}
+                  onRsvp={(status) => void saveRsvp(hero, status)}
+                />
+              ) : (
+                <Gutter>
+                  <Text color="muted">No upcoming events.</Text>
+                </Gutter>
+              )}
               {rsvpError && (
                 <Gutter>
                   <ErrorText>{rsvpError}</ErrorText>
                 </Gutter>
               )}
-              <View style={styles.filter}>
-                <Segmented
-                  label="Which events"
-                  value={show}
-                  onChange={setShow}
-                  options={[
-                    { value: 'all', label: 'All' },
-                    { value: 'team', label: 'My team' },
-                    { value: 'going', label: 'Going' },
-                  ]}
-                />
-              </View>
-              <View>
-                {list.map((e) => (
-                  <EventRow key={e.id} event={e} going={isGoing(e)} />
-                ))}
-                {list.length === 0 && (
-                  <Gutter>
-                    <EmptyState title="Nothing here yet" />
-                  </Gutter>
-                )}
-              </View>
+              {events.length > 0 && (
+                <View style={styles.filter}>
+                  <Segmented
+                    label="Which events"
+                    value={show}
+                    onChange={setShow}
+                    options={[
+                      { value: 'all', label: 'All' },
+                      { value: 'team', label: 'My team' },
+                      { value: 'going', label: 'Going' },
+                    ]}
+                  />
+                </View>
+              )}
+              {upcoming.length > 0 && (
+                <View>
+                  <SectionLabel>Upcoming</SectionLabel>
+                  {upcoming.map((event) => (
+                    <EventRow key={event.id} event={event} />
+                  ))}
+                </View>
+              )}
+              {past.length > 0 && (
+                <View>
+                  <SectionLabel>Past</SectionLabel>
+                  {past.map((event) => (
+                    <EventRow key={event.id} event={event} past />
+                  ))}
+                </View>
+              )}
+              {upcoming.length === 0 && past.length === 0 && show !== 'all' && (
+                <Gutter>
+                  <Text color="muted">
+                    {show === 'going' ? 'No upcoming events you’re going to.' : 'No team events.'}
+                  </Text>
+                </Gutter>
+              )}
             </>
           );
         }}

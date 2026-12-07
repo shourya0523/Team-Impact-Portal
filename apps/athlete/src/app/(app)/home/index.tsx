@@ -4,7 +4,8 @@ import { View } from 'react-native';
 import type { CalendarEvent, Community, FeedScope } from '@team-impact/contracts';
 import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
-import { monthDay } from '@/components/format';
+import { groupEvents, nextEventTiming } from '@/components/feed/eventGroups';
+import { dateTime } from '@/components/format';
 import { PostCard } from '@/components/post-card';
 import { BrandBar, CommunityTiles, Fab, Ticket, type Tile } from '@/components/stage';
 import { FeedSkeleton } from '@/components/post-skeleton';
@@ -84,13 +85,16 @@ const matchUp = (e: CalendarEvent) => {
 /** The next thing on your calendar, as a ticket. Nothing upcoming, no ticket. */
 function NextUp({ events }: { events: CalendarEvent[] }) {
   const styles = useStyles();
-  const now = Date.now();
-  const next = events
-    .filter((e) => new Date(e.startsAt).getTime() >= now && e.moderation === 'approved')
-    .sort((a, b) => a.startsAt.localeCompare(b.startsAt))[0];
+  const now = new Date();
+  const { hero: next } = groupEvents(
+    events.filter((event) => event.moderation === 'approved'),
+    'all',
+    now.getTime(),
+  );
   if (!next) return null;
-  const d = monthDay(next.startsAt);
-  const eyebrow = `Next up · ${d.weekday} ${d.time} · ${next.location}`;
+  const timing = nextEventTiming(next, now);
+  const when = timing === 'now' ? 'Happening now' : `Next up · ${dateTime(next.startsAt)}`;
+  const eyebrow = `${when} · ${next.location}`;
   return (
     <View style={styles.gutter}>
       <Ticket
