@@ -30,6 +30,7 @@ import {
   users,
 } from '../db/schema';
 import { inTeamImpact, isUserMade, seesModerated, teenOutsideTeam } from '../policy';
+import { avatarUrlOf } from '../routes/avatar-url';
 import { actorOf, type Viewer } from '../routes/context';
 import { httpError } from '../zod';
 
@@ -62,8 +63,6 @@ export const dbStatusOf = (m: ModerationStatus): DbStatus =>
 
 // People -------------------------------------------------------------------------------------------
 
-const HTTP_URL = /^https?:\/\//i;
-
 export const summaryColumns = {
   id: users.id,
   firstName: users.firstName,
@@ -79,7 +78,7 @@ export const toSummary = (u: SummaryRow & { image?: string | null }): UserSummar
   firstName: u.firstName,
   lastName: u.lastName,
   role: u.role,
-  avatarUrl: u.image && HTTP_URL.test(u.image) ? u.image : null,
+  avatarUrl: avatarUrlOf(u.image),
 });
 
 /** Summaries of live (not deleted) accounts, by id. */
@@ -414,17 +413,23 @@ export const commentCounts = async (
   return counts;
 };
 
-/** Stored posts in the shape the API returns, counting comments and rallies for these only. */
+/**
+ * Stored posts in the shape the API returns, counting comments and rallies for these only.
+ * `known` holds comment counts the caller already has (every post it covers, zeros included):
+ * only the posts missing from it are counted.
+ */
 export const shapePosts = async (
   ctx: Ctx,
   rows: readonly PostRow[],
   communityOf: (communityId: string) => CommunityRow,
   authors: Map<string, AuthorFacts>,
+  known: ReadonlyMap<string, number> = new Map(),
 ): Promise<Post[]> => {
   if (!rows.length) return [];
   const ids = rows.map((p) => p.id);
-  const [counts, rallied] = await Promise.all([
-    commentCounts(ctx.db, rows, communityOf),
+  const unknown = rows.filter((p) => !known.has(p.id));
+  const [counted, rallied] = await Promise.all([
+    commentCounts(ctx.db, unknown, communityOf),
     ctx.db
       .select({ postId: reactions.postId })
       .from(reactions)
@@ -437,6 +442,7 @@ export const shapePosts = async (
       ),
   ]);
   const mine = new Set(rallied.map((r) => r.postId));
+  const counts = new Map([...counted, ...known]);
   return rows.map((p): Post => {
     const c = communityOf(p.communityId);
     const payload = payloadOf(p);

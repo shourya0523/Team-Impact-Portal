@@ -8,6 +8,7 @@ import type { Team, TeamMember, TeamSummary, UserSummary } from '@team-impact/co
 import type { Db } from '../db/client';
 import { colleges, communities, memberships, teams, users } from '../db/schema';
 import { teamCommunityName } from '../policy';
+import { avatarUrlOf } from './avatar-url';
 import { mediaUrl } from './media-url';
 
 type MembershipSource = (typeof memberships.$inferInsert)['source'];
@@ -24,7 +25,7 @@ export const summaryOf = (u: {
   firstName: u.firstName,
   lastName: u.lastName,
   role: u.userType,
-  avatarUrl: u.image,
+  avatarUrl: avatarUrlOf(u.image),
 });
 
 const summaryColumns = {

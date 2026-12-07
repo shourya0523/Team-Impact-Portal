@@ -28,7 +28,9 @@ An erased athlete's entries on recruiters' lists become "profile withdrawn" (`st
 
 Media rows go with the cascade, but the files themselves live in object storage. The erase job
 collects their storage keys (photos, resumes, children's photos; for each, the served `final_key`
-and the `storage_key` uploads go to) and passes them to `deleteFiles` after the database commit;
+and the `storage_key` uploads go to) and passes them to `deleteFiles` before erasing the rows, one
+account at a time: the media rows are the only record of the keys. If the bucket fails, that
+account's rows stay and the next daily run tries again (deleting a key already gone is fine).
 `server.ts` wires it to the uploads bucket (TI-111). Children's photos are media rows too (owned
 by the parent, linked by `child_id`). Without a bucket (tests), the job logs a warning whenever
 erased accounts left files.

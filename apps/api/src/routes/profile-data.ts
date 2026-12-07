@@ -23,6 +23,7 @@ import {
   type UserSummary,
 } from '@team-impact/contracts';
 import type { Db } from '../db/client';
+import { avatarUrlOf } from './avatar-url';
 import { teamIdsOf } from './context';
 import { mediaUrl } from './media-url';
 import {
@@ -70,7 +71,7 @@ export const userSummary = (u: {
   firstName: u.firstName,
   lastName: u.lastName,
   role: u.userType,
-  avatarUrl: u.image,
+  avatarUrl: avatarUrlOf(u.image),
 });
 
 export { mediaUrl };

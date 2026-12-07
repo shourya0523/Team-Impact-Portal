@@ -151,8 +151,11 @@ export const feedPage = async (
   if (!inFeed.size) return { items: [], nextCursor: null };
   const asOf = c?.asOf ?? new Date().toISOString();
   const communityOf = (id: string) => inFeed.get(id)!.row;
-  const shape = (rows: PostRow[], authors: Map<string, AuthorFacts>) =>
-    shapePosts(ctx, rows, communityOf, authors);
+  const shape = (
+    rows: PostRow[],
+    authors: Map<string, AuthorFacts>,
+    known?: ReadonlyMap<string, number>,
+  ) => shapePosts(ctx, rows, communityOf, authors, known);
 
   // Past the window: newest first.
   if (c && 'tail' in c) {
@@ -187,6 +190,8 @@ export const feedPage = async (
     communityOf,
   );
   const scorer = heuristic(PILOT_RANKING, (postId) => counts.get(postId) ?? 0);
+  // Every ranked post's count, zeros included, so shaping the page doesn't count them again.
+  const known = new Map(visible.map((r) => [r.post.id, counts.get(r.post.id) ?? 0]));
   const ranked = keyed(
     visible.map((r) => ({
       id: r.post.id,
@@ -205,7 +210,7 @@ export const feedPage = async (
 
   if (more && last) {
     return {
-      items: await shape(items, authors),
+      items: await shape(items, authors, known),
       nextCursor: encodeFeedCursor({
         v: 1,
         feed,
@@ -215,14 +220,14 @@ export const feedPage = async (
       }),
     };
   }
-  if (!floor) return { items: await shape(items, authors), nextCursor: null };
+  if (!floor) return { items: await shape(items, authors, known), nextCursor: null };
 
   // The window is used up: fill the page from the tail, newest first.
   const tail = await tailAfter(ctx, inFeed, floor, limit - items.length);
   const lastTail = tail.rows.at(-1);
   const all = new Map([...authors, ...tail.authors]);
   return {
-    items: await shape([...items, ...tail.rows.map((r) => r.post)], all),
+    items: await shape([...items, ...tail.rows.map((r) => r.post)], all, known),
     nextCursor: tail.more
       ? encodeFeedCursor({
           v: 1,

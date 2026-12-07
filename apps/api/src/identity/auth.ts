@@ -414,11 +414,14 @@ export const createAuth = (config: AuthConfig) => {
             // Recruiters give no birth date (adults by role); everyone else's was checked above.
             const dob = userType === 'recruiter' ? null : (answers.birthDate as string);
             const profile = viaSocial ? namesFrom(user) : {};
+            // A profile picture comes only from the provider's account. Email sign-up would take
+            // any string the request sends, served to teens as an unscreened image (or worse).
+            const image = viaSocial ? (user.image ?? null) : null;
             // Never needs a team (open community §2); the alum badge is the person's own say.
             const teamImpactAlum = answers.teamImpactAlum === true && canBeTeamImpactAlum(userType);
 
             if (userType !== 'recruiter') {
-              return { data: { ...user, ...profile, userType, dob, teamImpactAlum } };
+              return { data: { ...user, ...profile, image, userType, dob, teamImpactAlum } };
             }
             // Belt and braces: the request hook already turns recruiters away from social sign-up.
             if (viaSocial) throw refuse('accountType', RECRUITERS_USE_PASSWORD);
@@ -435,6 +438,7 @@ export const createAuth = (config: AuthConfig) => {
               data: {
                 ...user,
                 ...profile,
+                image,
                 userType,
                 dob,
                 orgId,

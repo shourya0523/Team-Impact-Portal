@@ -207,6 +207,23 @@ describe('deleting your account', () => {
     expect((await deleteMe(cookie)).statusCode).toBe(204);
   });
 
+  it('lets only one of a team’s two coaches go when both delete at once', async () => {
+    const dana = await addUser('Dana', 'coach');
+    const lee = await addUser('Lee', 'coach');
+    await addTeam([
+      [dana, 'coach'],
+      [lee, 'coach'],
+    ]);
+    const results = await Promise.all([deleteAccount(db, dana.id), deleteAccount(db, lee.id)]);
+    expect(results.filter((r) => r === null)).toHaveLength(1);
+    expect(results.find((r) => r !== null)?.[0]).toBe(409);
+    const left = await db
+      .select({ id: schema.users.id })
+      .from(schema.users)
+      .where(sql`${schema.users.deletedAt} is null`);
+    expect(left).toHaveLength(1);
+  });
+
   it('hands communities the person created to their longest-standing member', async () => {
     const maya = await addUser('Maya', 'athlete');
     const early = await addUser('Early', 'athlete');
@@ -398,9 +415,138 @@ describe('erasing deleted accounts after 30 days', () => {
     });
     // The upload object and the served copy both go.
     expect(storageKeys).toEqual(['child_photo/mateo', 'files/child_photo/mateo/1']);
-    expect(deleted).toEqual([storageKeys]); // handed over for deletion, after commit
+    expect(deleted).toEqual([storageKeys]); // handed over for deletion before the rows go
     const left = await db.select({ name: schema.children.firstName }).from(schema.children);
     expect(left).toEqual([{ name: 'Ollie' }]);
+  });
+
+  it('deletes the files first, and keeps an account whose files the bucket failed on for the next run', async () => {
+    const maya = await addUser('Maya', 'athlete');
+    const bob = await addUser('Bob', 'athlete');
+    await db.insert(schema.media).values(
+      [
+        [maya, 'photo/maya'],
+        [bob, 'photo/bob'],
+      ].map(([u, key]) => ({
+        ownerUserId: (u as { id: string }).id,
+        purpose: 'card_photo' as const,
+        storageKey: key as string,
+        finalKey: `files/${key as string}`,
+        mimeType: 'image/jpeg',
+        sizeBytes: 1000,
+      })),
+    );
+    for (const u of [maya, bob]) await deleteAccount(db, u.id, new Date(Date.now() - 31 * DAY));
+
+    // The bucket is down for Bob's files on the first run.
+    const bucket = new Set(['photo/maya', 'files/photo/maya', 'photo/bob', 'files/photo/bob']);
+    let bobFails = true;
+    const deleteFiles = async (keys: string[]) => {
+      for (const key of keys) {
+        // Rows are still there when the files go: the keys are never lost.
+        expect(
+          await db
+            .select()
+            .from(schema.media)
+            .where(eq(schema.media.storageKey, key.replace('files/', ''))),
+        ).toHaveLength(1);
+        if (bobFails && key.includes('bob')) throw new Error('bucket unavailable');
+        bucket.delete(key);
+      }
+    };
+
+    const first = await eraseDeletedAccounts(db, { deleteFiles });
+    expect(first.count).toBe(1);
+    expect(first.storageKeys).toEqual(['photo/maya', 'files/photo/maya']);
+    expect(await userRow(maya.id)).toBeUndefined();
+    expect(await userRow(bob.id)).toBeDefined();
+    expect(
+      await db.select().from(schema.media).where(eq(schema.media.ownerUserId, bob.id)),
+    ).toHaveLength(1);
+
+    bobFails = false;
+    const second = await eraseDeletedAccounts(db, { deleteFiles });
+    expect(second.count).toBe(1);
+    expect(await userRow(bob.id)).toBeUndefined();
+    expect([...bucket]).toEqual([]);
+  });
+
+  it('leaves no name in the notifications the person caused', async () => {
+    const maya = await addUser('Maya', 'athlete');
+    const bob = await addUser('Bob', 'athlete');
+    const { community } = await addTeam([
+      [maya, 'member'],
+      [bob, 'member'],
+    ]);
+    await db.insert(schema.notifications).values({
+      userId: bob.id,
+      kind: 'reply',
+      actorId: maya.id,
+      text: 'Maya Test replied to your post',
+      targetKind: 'post',
+      targetId: community.id,
+      communityId: community.id,
+    });
+    await deleteAccount(db, maya.id, new Date(Date.now() - 31 * DAY));
+    await eraseDeletedAccounts(db);
+    const rows = await db
+      .select({ actorId: schema.notifications.actorId, text: schema.notifications.text })
+      .from(schema.notifications);
+    expect(rows).toEqual([{ actorId: null, text: 'Someone replied to your post' }]);
+  });
+
+  it('goes on to the next account when erasing one fails, and reports it', async () => {
+    const stuck = await addUser('Stuck', 'athlete');
+    const maya = await addUser('Maya', 'athlete');
+    await deleteAccount(db, stuck.id, new Date(Date.now() - 40 * DAY));
+    await deleteAccount(db, maya.id, new Date(Date.now() - 31 * DAY));
+    // Something about this one account makes its erase fail (here, the database refuses it).
+    await db.execute(sql`create function refuse_stuck() returns trigger language plpgsql as $$
+      begin if old.first_name = 'Stuck' then raise exception 'cannot erase'; end if; return old; end $$`);
+    await db.execute(sql`create trigger refuse_stuck before delete on users
+      for each row execute function refuse_stuck()`);
+    const errors: unknown[] = [];
+    try {
+      const result = await eraseDeletedAccounts(db, {
+        log: { error: (...args: unknown[]) => void errors.push(args) },
+      });
+      expect(result.count).toBe(1);
+      expect(await userRow(maya.id)).toBeUndefined();
+      expect(await userRow(stuck.id)).toBeDefined();
+      expect(errors).toHaveLength(1);
+    } finally {
+      await db.execute(sql`drop trigger refuse_stuck on users`);
+      await db.execute(sql`drop function refuse_stuck()`);
+    }
+  });
+
+  it('leaves an account whose files changed during the erase for the next run, losing no key', async () => {
+    const maya = await addUser('Maya', 'athlete');
+    const photo = (key: string) => ({
+      ownerUserId: maya.id,
+      purpose: 'card_photo' as const,
+      storageKey: key,
+      mimeType: 'image/jpeg',
+      sizeBytes: 1000,
+    });
+    await db.insert(schema.media).values(photo('photo/first'));
+    await deleteAccount(db, maya.id, new Date(Date.now() - 31 * DAY));
+
+    const deleted: string[] = [];
+    let landLate = true;
+    const deleteFiles = async (keys: string[]) => {
+      deleted.push(...keys);
+      // A file lands after the erase read the keys and before it deletes the rows.
+      if (landLate) await db.insert(schema.media).values(photo('photo/late'));
+      landLate = false;
+    };
+    const first = await eraseDeletedAccounts(db, { deleteFiles });
+    expect(first.count).toBe(0);
+    expect(await userRow(maya.id)).toBeDefined();
+
+    const second = await eraseDeletedAccounts(db, { deleteFiles });
+    expect(second.count).toBe(1);
+    expect(new Set(deleted)).toEqual(new Set(['photo/first', 'photo/late']));
   });
 
   it('keeps the photo of a child still waiting on a coach, so the erase deletes the file', async () => {

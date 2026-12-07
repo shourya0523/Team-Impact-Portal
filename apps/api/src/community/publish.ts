@@ -92,7 +92,7 @@ export const settleScreen = async (
  * Many notifications with one actor (or none), batched: one query for the readers' switches, one
  * for blocks with the actor, one insert. The rules are `notify`'s (src/notify.ts) and src/policy.
  */
-const notifyMany = async (
+export const notifyMany = async (
   db: Db,
   readerIds: readonly string[],
   n: Omit<NewNotification, 'userId'>,
