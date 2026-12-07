@@ -342,14 +342,15 @@ export class MockWorld {
     c: MockCommunity,
     { commentCounts, rallied }: ReturnType<MockWorld['engagement']>,
   ): Post => {
-    const { authorId, communityId, opportunity, ...rest } = p;
+    const { authorId, communityId, opportunity, imageMediaId, ...rest } = p;
     void authorId;
     void communityId;
     const shared = {
       ...rest,
       author: fx.summaryOf(this.user(p.authorId)!),
       community: { id: c.id, name: c.name, kind: c.kind },
-      imageUrl: p.imageUrl ?? null,
+      // Only a photo uploaded here: never a link to another site, whatever was stored.
+      imageUrl: imageMediaId ? (p.imageUrl ?? null) : null,
       commentCount: commentCounts.get(p.id) ?? 0,
       likedByMe: rallied.has(p.id),
     };

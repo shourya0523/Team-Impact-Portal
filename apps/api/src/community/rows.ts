@@ -359,6 +359,8 @@ interface PostPayload {
   kind?: Post['kind'];
   text?: string;
   imageUrl?: string | null;
+  /** The author's own `post_image` upload behind `imageUrl`; no photo shows without one. */
+  imageMediaId?: string | null;
   official?: boolean;
   opportunity?: Extract<Post, { kind: 'opportunity' }>['opportunity'];
 }
@@ -445,7 +447,8 @@ export const shapePosts = async (
       author: authors.get(p.authorId)!.summary,
       community: { id: c.id, name: c.name, kind: c.kind },
       text: payload.text,
-      imageUrl: payload.imageUrl ?? null,
+      // Only a photo uploaded here: never a link to another site, whatever was stored.
+      imageUrl: payload.imageMediaId ? (payload.imageUrl ?? null) : null,
       official: payload.official,
       likeCount: p.likeCount,
       commentCount: counts.get(p.id) ?? 0,

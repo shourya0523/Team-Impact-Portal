@@ -16,7 +16,10 @@ const postBase = {
   author: UserSummary,
   community: CommunitySummary,
   text: z.string(),
-  /** An optional photo, already uploaded (http(s) only). */
+  /**
+   * An optional photo: the author's own `post_image` upload, served by this API (`GET /media/:id`),
+   * never a link to another site.
+   */
   imageUrl: z.url().nullable(),
   /** A Team Impact announcement (from the portal). Official posts can’t be blocked. */
   official: z.boolean(),
@@ -46,11 +49,27 @@ export const Post = z.discriminatedUnion('kind', [
 ]);
 export type Post = z.infer<typeof Post>;
 
+/** Why a post can't carry a link to a photo. */
+export const PHOTO_LINK_MESSAGE =
+  'Add the photo from your device. Links to photos aren’t accepted.';
+
+/** Why the API refuses `imageMediaId`: not the author's own finished post photo (400). */
+export const POST_PHOTO_REFUSED =
+  'This photo can’t be used. Add it from your device and try again.';
+
 export const CreatePostRequest = z.object({
   communityId: Id,
   text: z.string().trim().min(1, 'Write something first.').max(2000),
-  /** http(s) only, so a link can't run script. */
-  imageUrl: z.httpUrl().optional(),
+  /**
+   * An optional photo: the id of the author's own finished `post_image` upload (`POST /uploads`,
+   * then complete). The API refuses anyone else's upload and every other kind of file.
+   */
+  imageMediaId: Id.optional(),
+  /**
+   * Refused. A photo on another site could be swapped after moderation, and every reader's device
+   * would tell that site who is looking (children included).
+   */
+  imageUrl: z.never(PHOTO_LINK_MESSAGE).optional(),
 });
 export type CreatePostRequest = z.infer<typeof CreatePostRequest>;
 

@@ -53,7 +53,9 @@ export const agentFor = (app: App, headers: Record<string, string> = {}): Agent 
     if (payload !== undefined) options.payload = payload;
     const r = await app.inject(options);
     for (const c of r.cookies) cookies = { ...cookies, [c.name]: c.value };
-    return { status: r.statusCode, body: r.body ? r.json() : undefined, text: r.body };
+    // A served file (GET /media/:id on the mock) is bytes, not JSON.
+    const json = r.body && !/^image\//.test(String(r.headers['content-type'] ?? ''));
+    return { status: r.statusCode, body: json ? r.json() : undefined, text: r.body };
   };
   return {
     call,

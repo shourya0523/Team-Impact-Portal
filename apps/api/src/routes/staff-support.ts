@@ -733,6 +733,7 @@ type PostPayload = {
   kind?: 'post' | 'announcement' | 'opportunity';
   text?: string;
   imageUrl?: string | null;
+  imageMediaId?: string | null;
   official?: boolean;
   opportunity?: Extract<Post, { kind: 'opportunity' }>['opportunity'];
 };
@@ -787,7 +788,8 @@ export const toPosts = async (
       author,
       community: { id: p.communityId, name: c.name, kind: c.kind },
       text: payload.text ?? '',
-      imageUrl: payload.imageUrl ?? null,
+      // Only a photo uploaded here: never a link to another site, whatever was stored.
+      imageUrl: payload.imageMediaId ? (payload.imageUrl ?? null) : null,
       official: payload.official ?? false,
       likeCount: likeCount.get(p.id) ?? 0,
       commentCount: commentCount.get(p.id) ?? 0,

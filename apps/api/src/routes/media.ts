@@ -1,14 +1,21 @@
 import { randomUUID } from 'node:crypto';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { can, IdParams, UploadRequest, UploadResponse } from '@team-impact/contracts';
+import {
+  can,
+  type FeatureFlags,
+  IdParams,
+  UploadRequest,
+  UploadResponse,
+} from '@team-impact/contracts';
+import { ctxFor, readablePost } from '../community/rows';
 import type { Db } from '../db/client';
-import { children, communities, media, memberships, teams } from '../db/schema';
+import { children, communities, media, memberships, posts, teams } from '../db/schema';
 import { type Authenticate, type SessionUser, TWO_FACTOR_REQUIRED } from '../identity/session';
 import type { Storage } from '../storage';
 import { matchesSignature, SIGNATURE_BYTES } from '../storage/sniff';
 import { httpError, type ZodTypeProvider } from '../zod';
-import { teamIdsOf } from './context';
+import { realGuards, teamIdsOf } from './context';
 import { blockedBetween } from './profile-data';
 
 const UPLOAD_URL_TTL_SECONDS = 5 * 60;
@@ -19,6 +26,8 @@ export interface MediaRoutesOptions {
   storage: Storage;
   /** The real session check (identity/session.ts). */
   authenticate: Authenticate;
+  /** The feature flags, for the read rules a post photo follows (its post's). */
+  flags: FeatureFlags;
 }
 
 type MediaRow = typeof media.$inferSelect;
@@ -34,9 +43,10 @@ const baseType = (contentType: string | undefined) =>
  */
 export const mediaRoutes = async (
   instance: FastifyInstance,
-  { db, storage, authenticate }: MediaRoutesOptions,
+  { db, storage, authenticate, flags }: MediaRoutesOptions,
 ) => {
   const app = instance.withTypeProvider<ZodTypeProvider>();
+  const guards = realGuards({ db, authenticate });
 
   const currentUser = async (request: FastifyRequest) => {
     const user = await authenticate(request);
@@ -55,9 +65,12 @@ export const mediaRoutes = async (
 
   // Child photos are visible only to the child's team and family (PRD §2, §6). Everything else is
   // owner-only until the feature that shows it adds its own rule.
-  const canView = async (user: SessionUser, row: MediaRow) => {
+  const canView = async (user: SessionUser, row: MediaRow, request: FastifyRequest) => {
     // Team logos are branding, not personal data: every signed-in user who can see the team.
     if (row.purpose === 'team_logo') return Boolean(row.teamId);
+    if (row.purpose === 'post_image') {
+      return row.ownerUserId === user.id || readsPostPhoto(request, row.id);
+    }
     if (row.purpose !== 'child_photo') return row.ownerUserId === user.id;
     if (!row.childId) return false;
     const [child] = await db
@@ -83,6 +96,31 @@ export const mediaRoutes = async (
       )
       .limit(1);
     return Boolean(member);
+  };
+
+  /**
+   * A post photo goes to whoever may read a post it's on (`readablePost`: approved, or their own
+   * while held; never across a block, never a team's to outsiders), and to staff, who moderate
+   * every post. The mock's `readsPostPhoto`.
+   */
+  const readsPostPhoto = async (request: FastifyRequest, mediaId: string) => {
+    const onPosts = await db
+      .select({ id: posts.id })
+      .from(posts)
+      .where(and(eq(posts.type, 'photo'), sql`${posts.payload}->>'imageMediaId' = ${mediaId}`));
+    if (!onPosts.length) return false;
+    const viewer = await guards.viewer(request);
+    if (viewer.role === 'staff') return true;
+    const ctx = await ctxFor(db, viewer, flags);
+    for (const p of onPosts) {
+      try {
+        await readablePost(ctx, p.id);
+        return true;
+      } catch {
+        // Not readable by this viewer: try the next post it's on.
+      }
+    }
+    return false;
   };
 
   /** Staff, and the coaches of this team: the same people who may edit it (`team.manage`). */
@@ -249,7 +287,7 @@ export const mediaRoutes = async (
     const user = await currentUser(request);
     const row = await findMedia(request.params.id);
     // Pending, taken-down and off-limits files all look the same as missing ones.
-    if (!row || row.status !== 'ready' || !row.finalKey || !(await canView(user, row))) {
+    if (!row || row.status !== 'ready' || !row.finalKey || !(await canView(user, row, request))) {
       throw httpError(404, 'File not found');
     }
     // Always the checked copy, never the upload key a signed PUT may still write to.

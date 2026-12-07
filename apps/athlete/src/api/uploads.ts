@@ -1,10 +1,11 @@
 import {
   UPLOAD_LIMITS,
   type MediaPurpose,
+  type NewPostRequest,
   type UploadRequest,
   type UploadResponse,
 } from '@team-impact/contracts';
-import { post } from './client';
+import { ApiRequestError, post } from './client';
 
 /**
  * The one upload path (TI-111): ask for a signed URL, PUT the file to it, confirm. The same calls
@@ -61,3 +62,20 @@ export const uploadPhoto = async (
   await uploads.completeUpload(signed.mediaId);
   return signed.mediaId;
 };
+
+const UPLOAD_FAILED = 'The photo didn’t upload. Try again.';
+
+/** A failed photo upload in plain words: the picked file's problem, or the API's own message. */
+export const photoUploadError = (e: unknown): string => {
+  if (e instanceof UploadProblem) return e.message;
+  if (e instanceof ApiRequestError && e.status < 500) {
+    return e.body.error.issues?.[0]?.message ?? e.body.error.message;
+  }
+  return UPLOAD_FAILED;
+};
+
+/** A new post's body. Its photo is only ever an upload of ours (its id), never a link elsewhere. */
+export const newPostBody = (text: string, photoMediaId: string | null): NewPostRequest => ({
+  text,
+  ...(photoMediaId ? { imageMediaId: photoMediaId } : {}),
+});

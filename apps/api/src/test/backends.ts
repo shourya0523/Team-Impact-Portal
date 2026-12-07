@@ -69,6 +69,8 @@ export interface BackendApp {
   world?: MockWorld;
   /** The database (real backend only). */
   db?: TestDb;
+  /** Real backend: the in-memory bucket's objects, where a test PUTs what a client would upload. */
+  bucket?: ReturnType<typeof createMemoryStorage>['objects'];
   /** Every email the real API sent, newest last (real backend only). Use `sentMail` for both. */
   mailer?: ReturnType<typeof createMemoryMailer>;
   /**
@@ -201,6 +203,7 @@ const realHarness = (closeLater: (close: () => Promise<void>) => void) => {
       const db = await database();
       await reseed(db);
       const mailer = createMemoryMailer();
+      const memoryStorage = createMemoryStorage();
       const app = await buildApp({
         sessionSecret: SECRET,
         corsOrigins: [PORTAL],
@@ -217,7 +220,7 @@ const realHarness = (closeLater: (close: () => Promise<void>) => void) => {
           mailer,
           production: false,
         },
-        storage: createMemoryStorage().storage,
+        storage: memoryStorage.storage,
       });
       closeLater(() => app.close());
       const totpKeys = new Map<string, Buffer>();
@@ -230,6 +233,7 @@ const realHarness = (closeLater: (close: () => Promise<void>) => void) => {
         backend: 'real',
         app,
         db,
+        bucket: memoryStorage.objects,
         mailer,
         totpKeys,
         anonymous: () => agentFor(app, { origin: PORTAL }),

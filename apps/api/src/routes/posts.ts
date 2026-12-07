@@ -9,6 +9,7 @@ import {
   IdParams,
   NewPostRequest,
   Post,
+  POST_PHOTO_REFUSED,
 } from '@team-impact/contracts';
 import { BLOCKED_MESSAGE, screenNew, settleScreen, statusOf } from '../community/publish';
 import {
@@ -23,11 +24,16 @@ import {
   shapeCommunity,
   viewOfPost,
 } from '../community/rows';
-import { comments, posts, reactions } from '../db/schema';
+import { comments, media, posts, reactions } from '../db/schema';
 import { track } from '../events-log';
+import { holdEverything } from '../moderation';
 import type { ZodApp } from '../zod';
 import { GUARD_MESSAGES, httpError } from './context';
 import type { RealRouteDeps } from './deps';
+import { mediaUrl } from './media-url';
+
+/** How long the moderation screen's link to a new post's photo works. */
+const SCREEN_URL_TTL_SECONDS = 5 * 60;
 
 /**
  * Real routes for posts, comments and rallies (migration phase 5, docs/real-api-migration.md).
@@ -36,8 +42,29 @@ import type { RealRouteDeps } from './deps';
  * `reactions` of kind `like`, counted in `posts.like_count` in the same transaction.
  */
 export const registerPostRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
-  const { db, flags, guards, screen } = deps;
+  const { db, flags, guards, screen, storage, links } = deps;
   const ctxOf = async (request: FastifyRequest) => ctxFor(db, await guards.viewer(request), flags);
+
+  /**
+   * The author's own finished `post_image` upload, or null: never someone else's, never another
+   * kind of file (a child's photo stays with the child), never one still waiting for its file or
+   * taken down. Without a bucket there are no uploads at all.
+   */
+  const ownPostPhoto = async (authorId: string, mediaId: string) => {
+    if (!storage) return null;
+    const [row] = await db
+      .select({ id: media.id, finalKey: media.finalKey })
+      .from(media)
+      .where(
+        and(
+          eq(media.id, mediaId),
+          eq(media.ownerUserId, authorId),
+          eq(media.purpose, 'post_image'),
+          eq(media.status, 'ready'),
+        ),
+      );
+    return row?.finalKey ? { id: row.id, finalKey: row.finalKey } : null;
+  };
 
   /** Rallies and comments only go on approved posts. */
   const approvedPost = async (ctx: Ctx, postId: string) => {
@@ -61,8 +88,25 @@ export const registerPostRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
       }
       // Always a plain post, staff's in Team Impact too: announcements come only from the portal
       // (`POST /staff/announcements`, TI-146). Not official either.
-      const { text, imageUrl = null } = request.body;
-      const verdict = await screenNew(screen, ctx.viewer.role, { text, imageUrl });
+      // A photo is only ever the author's own upload, served by this API (`GET /media/:id`): a link
+      // elsewhere could be swapped after moderation and would tell that site who reads the post.
+      const { text, imageMediaId = null } = request.body;
+      const photo = imageMediaId ? await ownPostPhoto(ctx.viewer.id, imageMediaId) : null;
+      if (imageMediaId && !photo) throw httpError(400, POST_PHOTO_REFUSED);
+      const imageUrl = photo ? mediaUrl(links.apiUrl, photo.id) : null;
+      // The screen sees the checked copy through a short-lived link (this API's needs a session);
+      // that copy never changes. No link, no screen: the post is held rather than let through.
+      const screenUrl = photo
+        ? await storage!.presignGet(photo.finalKey, SCREEN_URL_TTL_SECONDS).catch(() => null)
+        : null;
+      const verdict = await screenNew(
+        photo && !screenUrl ? holdEverything : screen,
+        ctx.viewer.role,
+        {
+          text,
+          imageUrl: screenUrl,
+        },
+      );
       const id = await db.transaction(async (tx) => {
         const [created] = await tx
           .insert(posts)
@@ -70,7 +114,13 @@ export const registerPostRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
             authorId: ctx.viewer.id,
             communityId: s.row.id,
             type: imageUrl ? 'photo' : 'text',
-            payload: { kind: 'post', text, imageUrl, official: false },
+            payload: {
+              kind: 'post',
+              text,
+              imageUrl,
+              imageMediaId: photo?.id ?? null,
+              official: false,
+            },
             status: statusOf(verdict),
           })
           .returning({ id: posts.id });

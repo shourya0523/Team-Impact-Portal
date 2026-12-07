@@ -8,6 +8,7 @@ import {
   IdParams,
   NewPostRequest,
   Post,
+  POST_PHOTO_REFUSED,
 } from '@team-impact/contracts';
 import type { ZodApp } from '../../zod';
 import {
@@ -19,6 +20,7 @@ import {
   toComment,
 } from '../activity';
 import type { MockCommunity, MockUser } from '../fixtures';
+import { ownPostPhoto } from '../uploads';
 import type { MockWorld } from '../world';
 import { httpError, type Guards } from './context';
 
@@ -70,15 +72,25 @@ export const registerPostRoutes = (app: ZodApp, world: MockWorld, { viewer }: Gu
       // Always a plain post, staff's in Team Impact too: announcements come only from the portal
       // (`POST /staff/announcements`, TI-146). Not official either: staff posts skip review, so
       // they can still be reported, and blocked outside Team Impact (`content.read`).
-      const { text, imageUrl = null } = request.body;
-      const verdict = await screenNew(world, u, { text, imageUrl });
+      // A photo is only ever the author's own upload, served from here (`GET /media/:id`): a link
+      // elsewhere could be swapped after moderation and would tell that site who reads the post.
+      const { text, imageMediaId = null } = request.body;
+      const photo = imageMediaId ? ownPostPhoto(world, u, imageMediaId) : null;
+      if (imageMediaId && !photo) throw httpError(400, POST_PHOTO_REFUSED);
+      // The screen sees the photo itself: this API's link needs a session, and the file never
+      // changes once confirmed.
+      const verdict = await screenNew(world, u, {
+        text,
+        imageUrl: photo ? `data:${photo.mimeType};base64,${photo.bytes.toString('base64')}` : null,
+      });
       const created = {
         id: world.newId(),
         kind: 'post' as const,
         authorId: u.id,
         communityId: c.id,
         text,
-        imageUrl,
+        imageUrl: photo ? `${request.protocol}://${request.host}/media/${photo.id}` : null,
+        imageMediaId: photo?.id ?? null,
         official: false,
         likeCount: 0,
         commentCount: 0,

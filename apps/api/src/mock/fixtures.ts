@@ -390,6 +390,8 @@ export interface MockPost {
   communityId: string;
   text: string;
   imageUrl?: string | null;
+  /** The author's own `post_image` upload behind `imageUrl`; no photo shows without one. */
+  imageMediaId?: string | null;
   official: boolean;
   likeCount: number;
   commentCount: number;
