@@ -23,6 +23,7 @@ import {
   type UserSummary,
 } from '@team-impact/contracts';
 import type { Db } from '../db/client';
+import { teamIdsOf } from './context';
 import { mediaUrl } from './media-url';
 import {
   blocks,
@@ -206,6 +207,36 @@ export const cardFactsOf = (
   ownerSuspended: owner.suspended,
   blocked,
 });
+
+/**
+ * What `can(..., 'person.read')` needs to decide whether someone may open `t`'s profile, with
+ * `blocked` saying whether a block stands between them. Also returns `t`'s teams and live card.
+ */
+export const personFacts = async (
+  db: Db,
+  t: Pick<typeof users.$inferSelect, 'id' | 'userType' | 'openToRecruiting' | 'status' | 'orgId'>,
+  blocked: boolean,
+) => {
+  const [teamIds, liveMap] = await Promise.all([teamIdsOf(db, t.id), liveCards(db, [t.id])]);
+  const live = liveMap.get(t.id);
+  const card = live
+    ? cardFactsOf(
+        live,
+        {
+          role: t.userType,
+          openToRecruiting: t.openToRecruiting,
+          suspended: t.status === 'suspended',
+          teamIds,
+        },
+        blocked,
+      )
+    : null;
+  return {
+    teamIds,
+    live,
+    read: { id: t.id, role: t.userType, teamIds, companyId: t.orgId, card, blocked },
+  };
+};
 
 const NONE: ContactSharing = { email: false, phone: false, linkedin: false };
 

@@ -121,6 +121,8 @@ describeBackends('safety', 'blocking', (h) => {
     const block = await athlete.post(`/blocks/${USERS.noah.id}`);
     expect(block.status).toBe(201);
     expect(block.body.user.id).toBe(USERS.noah.id);
+    // A teammate could already see Noah's profile, so the block names him.
+    expect(block.body.user).toMatchObject({ firstName: 'Noah', role: 'teen' });
     const again = await athlete.post(`/blocks/${USERS.noah.id}`);
     expect(again.status).toBe(201);
     expect(again.body.blockedAt).toBe(block.body.blockedAt);
@@ -164,4 +166,40 @@ describeBackends('safety', 'blocking', (h) => {
       expect(postIds((await athlete.get('/feed')).body)).toContain(NOAH_POST);
     },
   );
+
+  /** Whom a block names: a neutral account unless the blocker could already see the profile. */
+  const HIDDEN = { firstName: 'Hidden account', lastName: '', role: null, avatarUrl: null };
+
+  it('blocks anyone, but names only people the blocker could already see', async () => {
+    const recruiter = await h.signInAs('recruiter');
+    // A teen, and an athlete who isn't open to recruiting, don't exist for a recruiter.
+    for (const hidden of [USERS.noah, USERS.riley]) {
+      const res = await recruiter.post(`/blocks/${hidden.id}`);
+      expect(res.status, hidden.firstName).toBe(201);
+      expect(res.body.user, hidden.firstName).toEqual({ id: hidden.id, ...HIDDEN });
+    }
+    // An athlete open to recruiting is on the portal already.
+    const sam = await recruiter.post(`/blocks/${USERS.sam.id}`);
+    expect(sam.status).toBe(201);
+    expect(sam.body.user).toMatchObject({ id: USERS.sam.id, firstName: 'Sam', role: 'athlete' });
+
+    const list = await recruiter.get('/blocks');
+    expect(list.status).toBe(200);
+    expect(list.body.map((b: { user: unknown }) => b.user)).toEqual([
+      { id: USERS.noah.id, ...HIDDEN },
+      { id: USERS.riley.id, ...HIDDEN },
+      expect.objectContaining({ firstName: 'Sam' }),
+    ]);
+    for (const name of ['Noah', 'Kim', 'Riley', 'Park']) expect(list.text).not.toContain(name);
+  });
+
+  it('never names a teen to someone off their team', async () => {
+    const member = await h.signInAs('member');
+    const res = await member.post(`/blocks/${USERS.noah.id}`);
+    expect(res.status).toBe(201);
+    expect(res.body.user).toEqual({ id: USERS.noah.id, ...HIDDEN });
+    const list = await member.get('/blocks');
+    expect(list.status).toBe(200);
+    expect(list.text).not.toContain('Noah');
+  });
 });

@@ -1,4 +1,4 @@
-import { can } from '@team-impact/contracts';
+import { type Block, can, hiddenAccount } from '@team-impact/contracts';
 import type {
   CreateReportRequest,
   ModerationTicket,
@@ -6,9 +6,9 @@ import type {
   ReportReason,
 } from '@team-impact/contracts';
 import { commentsFor } from './activity';
-import type { MockPost } from './fixtures';
+import { type MockPost, summaryOf } from './fixtures';
 import { actorOf, contentFacts } from './policy';
-import { canSeeChild } from './profiles';
+import { canSeeChild, canSeePerson } from './profiles';
 import { isLastCoach } from './team';
 import type { MockUser, MockWorld } from './world';
 
@@ -247,4 +247,22 @@ export const deleteAccount = (world: MockWorld, u: MockUser): [number, string] |
 
   removeWhere(world.users, (x) => gone(x.id));
   return null;
+};
+
+/**
+ * Whom a block names: `other` as the blocker sees them only if the blocker could already open
+ * their profile (`person.read`, setting aside the blocker's own block), else a neutral hidden
+ * account. Anyone can be blocked, so a block mustn't reveal a teen or a hidden athlete.
+ */
+export const blockedUser = (
+  world: MockWorld,
+  blocker: MockUser,
+  other: MockUser,
+): Block['user'] => {
+  const theyBlocked = world.blocks.some(
+    (b) => b.blockerId === other.id && b.blockedId === blocker.id,
+  );
+  return canSeePerson(world, other, blocker, theyBlocked)
+    ? summaryOf(other)
+    : hiddenAccount(other.id);
 };

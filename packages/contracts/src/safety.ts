@@ -36,10 +36,23 @@ export type MyReport = z.infer<typeof MyReport>;
  * Impact's own community, stay visible.
  */
 export const Block = z.object({
-  user: UserSummary,
+  /**
+   * Who was blocked. Anyone can be blocked, but they are named only if the blocker could already
+   * open their profile (`person.read`); anyone else is a neutral `hiddenAccount`, with no role.
+   */
+  user: UserSummary.extend({ role: UserSummary.shape.role.nullable() }),
   blockedAt: Timestamp,
 });
 export type Block = z.infer<typeof Block>;
+
+/** A blocked person the blocker may not see: no name, role or photo, only the id to unblock. */
+export const hiddenAccount = (id: string): Block['user'] => ({
+  id,
+  firstName: 'Hidden account',
+  lastName: '',
+  role: null,
+  avatarUrl: null,
+});
 
 // Staff tools ----------------------------------------------------------------------------------
 
