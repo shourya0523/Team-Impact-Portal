@@ -37,6 +37,15 @@ export interface MediaRoutesOptions {
 
 type MediaRow = typeof media.$inferSelect;
 
+/**
+ * A guard's or `readablePost`'s refusal (`httpError` 401/403/404): the reader may not see it. A
+ * database or other failure is not one and must not read as a missing file.
+ */
+const isRefusal = (error: unknown) => {
+  const status = (error as { statusCode?: unknown } | null)?.statusCode;
+  return typeof status === 'number' && status >= 400 && status < 500;
+};
+
 /** `image/JPEG; charset=…` and `image/jpeg` are the same type. */
 const baseType = (contentType: string | undefined) =>
   contentType?.split(';')[0]?.trim().toLowerCase();
@@ -106,7 +115,7 @@ export const mediaRoutes = async (
    * readers (`readablePost`: approved, or the author's own while held; never across a block, never
    * a team's to outsiders), so its owner too loses it with the post. Staff see every post photo,
    * since they moderate every post. A photo is on one post at most (`posts.image_media_id`). Any
-   * refusal reads as missing. The mock's `readsPostPhoto`.
+   * refusal reads as missing; any other failure is an error. The mock's `readsPostPhoto`.
    */
   const readsPostPhoto = async (request: FastifyRequest, user: SessionUser, row: MediaRow) => {
     const [onPost] = await db
@@ -119,8 +128,9 @@ export const mediaRoutes = async (
       if (viewer.role === 'staff') return true;
       await readablePost(await ctxFor(db, viewer, flags, apiUrl), onPost.id);
       return true;
-    } catch {
-      return false;
+    } catch (error) {
+      if (isRefusal(error)) return false;
+      throw error;
     }
   };
 
