@@ -11,10 +11,17 @@ import { children, media } from './db/schema';
  */
 export const deleteWaitingChildren = async (db: Db, joinRequestIds: readonly string[]) => {
   if (joinRequestIds.length === 0) return;
-  const waiting = db
+  // Lock order everywhere: the request (the caller locks or updates it first), then its children,
+  // then their photos. Locking the children now also holds off an upload for one of them: its
+  // media insert checks the child's key, so it waits and then fails on the deleted child instead
+  // of landing between the detach and the delete, where the cascade would drop it.
+  const waiting = await db
     .select({ id: children.id })
     .from(children)
-    .where(inArray(children.joinRequestId, [...joinRequestIds]));
-  await db.update(media).set({ childId: null }).where(inArray(media.childId, waiting));
-  await db.delete(children).where(inArray(children.joinRequestId, [...joinRequestIds]));
+    .where(inArray(children.joinRequestId, [...joinRequestIds]))
+    .for('update');
+  if (waiting.length === 0) return;
+  const ids = waiting.map((c) => c.id);
+  await db.update(media).set({ childId: null }).where(inArray(media.childId, ids));
+  await db.delete(children).where(inArray(children.id, ids));
 };

@@ -183,7 +183,7 @@ describeBackends(
 );
 
 /** A photo of Rosa's waiting daughter, as if uploaded while the request waited. */
-const seedWaitingPhoto = async (app: BackendApp) => {
+const seedWaitingPhoto = async (app: BackendApp, status: 'ready' | 'pending' = 'ready') => {
   const db = app.db!.db;
   const [child] = await db
     .select({ id: schema.children.id })
@@ -194,10 +194,10 @@ const seedWaitingPhoto = async (app: BackendApp) => {
     id: mediaId,
     ownerUserId: USERS.rosa.id,
     purpose: 'child_photo',
-    status: 'ready',
+    status,
     childId: child!.id,
     storageKey: `child_photo/${mediaId}`,
-    finalKey: `files/child_photo/${mediaId}/final`,
+    finalKey: status === 'ready' ? `files/child_photo/${mediaId}/final` : null,
     mimeType: 'image/jpeg',
     sizeBytes: 4,
     rightsAffirmedAt: new Date(),
@@ -209,7 +209,7 @@ const seedWaitingPhoto = async (app: BackendApp) => {
 // stay a row the parent owns: the media.child_id cascade would drop the row and leave the file in
 // the bucket for good, since the account erase finds files through their rows. Database only.
 describeBackends(['join', 'team', 'uploads'], 'a waiting child’s photo outlives the child', (h) => {
-  const ask = async () => {
+  const ask = async (status: 'ready' | 'pending' = 'ready') => {
     const app = await h.start();
     const rosa = await app.signInAs('parent', { newcomer: true });
     const birth = new Date();
@@ -223,7 +223,12 @@ describeBackends(['join', 'team', 'uploads'], 'a waiting child’s photo outlive
       ],
     });
     expect(asked.status).toBe(201);
-    return { app, rosa, requestId: asked.body.id as string, photo: await seedWaitingPhoto(app) };
+    return {
+      app,
+      rosa,
+      requestId: asked.body.id as string,
+      photo: await seedWaitingPhoto(app, status),
+    };
   };
 
   const expectKept = async (app: BackendApp, photo: string) => {
@@ -244,4 +249,19 @@ describeBackends(['join', 'team', 'uploads'], 'a waiting child’s photo outlive
     expect(res.status).toBe(200);
     await expectKept(app, photo);
   });
+
+  (h.backend === 'real' ? it : it.skip)(
+    'won’t complete an upload for a waiting child who is gone',
+    async () => {
+      const { app, rosa, requestId, photo } = await ask('pending');
+      const coach = await app.signInAs('coach');
+      const res = await coach.post(`/join-requests/${requestId}/decision`, {
+        decision: 'decline',
+      });
+      expect(res.status).toBe(200);
+      const complete = await rosa.post(`/uploads/${photo}/complete`);
+      expect(complete.status).toBe(404);
+      expect(complete.body.error.message).toBe('Upload not found');
+    },
+  );
 });

@@ -187,13 +187,17 @@ export const registerJoinRoutes = (app: ZodApp, { db, guards, links }: RealRoute
       if (refused) throw httpError(refused.status, refused.message);
 
       const created = await db.transaction(async (tx) => {
-        // Locks the account, so a deletion running now either finishes first (and this is
-        // refused) or waits and then withdraws this request with the rest (account-deletion.ts).
+        // A share lock on the account. Deleting it updates `deleted_at`, which needs a lock this
+        // one blocks, so a deletion running now either finishes first (the row no longer matches
+        // and this is refused) or waits until this request is in, then withdraws it with the rest
+        // (account-deletion.ts). FOR SHARE rather than FOR UPDATE: it doesn't conflict with the
+        // key-share locks that foreign-key checks take on the row (a coach approving another of
+        // this person's requests inserts a membership), so the two can't deadlock.
         const [live] = await tx
           .select({ id: users.id })
           .from(users)
           .where(and(eq(users.id, u.id), isNull(users.deletedAt)))
-          .for('update');
+          .for('share');
         if (!live) throw httpError(401, GUARD_MESSAGES.signIn);
         const [row] = await tx
           .insert(joinRequests)
@@ -252,6 +256,15 @@ export const registerJoinRoutes = (app: ZodApp, { db, guards, links }: RealRoute
       });
       if (refused || !pending) throw httpError(refused!.status, refused!.message);
       await db.transaction(async (tx) => {
+        // The request first, then its children and their photos: the order account deletion and
+        // a coach's decision use too, so none of them can deadlock with another.
+        const [still] = await tx
+          .select({ id: joinRequests.id })
+          .from(joinRequests)
+          .where(and(eq(joinRequests.id, pending.id), eq(joinRequests.status, 'pending')))
+          .for('update');
+        // Decided (or withdrawn) a moment ago.
+        if (!still) throw httpError(409, 'This request was already decided');
         // Deleted first: the request's foreign key would otherwise leave them teamless orphans.
         await deleteWaitingChildren(tx, [pending.id]);
         await tx

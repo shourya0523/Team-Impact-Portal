@@ -169,6 +169,9 @@ export const mediaRoutes = async (
     if (!row || row.ownerUserId !== user.id || row.status === 'taken_down') {
       throw httpError(404, 'Upload not found');
     }
+    // A photo of a child who is gone (a withdrawn or declined join request's waiting child) has
+    // no child left: no copy is made that nobody could ever read.
+    if (row.purpose === 'child_photo' && !row.childId) throw httpError(404, 'Upload not found');
 
     // A coach removed from the team since asking for the URL can no longer set its logo.
     if (row.teamId && row.status === 'pending') await requireTeamManager(user, row.teamId);
@@ -203,10 +206,27 @@ export const mediaRoutes = async (
     // Only a still-pending upload takes the key, so a concurrent completion can't replace it.
     let replacedLogo: string | null = null;
     const completed = await db.transaction(async (tx) => {
+      // The child first, then the photo: the same order as deleting waiting children
+      // (waiting-children.ts), so the two can't deadlock. A child deleted since the read above
+      // (its photo detached) leaves nothing to complete.
+      if (row.childId) {
+        const [child] = await tx
+          .select({ id: children.id })
+          .from(children)
+          .where(eq(children.id, row.childId))
+          .for('update');
+        if (!child) return false;
+      }
       const [updated] = await tx
         .update(media)
         .set({ status: 'ready', finalKey })
-        .where(and(eq(media.id, row.id), eq(media.status, 'pending')))
+        .where(
+          and(
+            eq(media.id, row.id),
+            eq(media.status, 'pending'),
+            ...(row.childId ? [eq(media.childId, row.childId)] : []),
+          ),
+        )
         .returning({ id: media.id });
       if (!updated) return false;
       if (row.childId) {
