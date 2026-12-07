@@ -348,6 +348,26 @@ describeBackends(AREAS, 'activity', (harness) => {
       },
     );
 
+    harness.itNeeds(['staff', 'notifications', 'team'])(
+      'never names a teen to their old team in a reply notification',
+      async () => {
+        const { as } = await world();
+        const teen = await as('teen');
+        const held = await teen.post(`/posts/${COACH_POST}/comments`, { text: 'See you there' });
+        expect(held.status).toBe(201);
+        expect(held.body.moderation).toBe('in_review');
+        // The coach takes Noah off the team while his comment waits for review.
+        const coach = await as('coach');
+        expect((await coach.delete(`/teams/${SOCCER}/members/${USERS.noah.id}`)).status).toBe(200);
+        await approve(await as('staff'), held.body.id);
+
+        const notes = await coach.get('/notifications');
+        expect(notes.status).toBe(200);
+        expect(notes.text).not.toContain('Noah');
+        expect(notes.text).not.toContain(USERS.noah.id);
+      },
+    );
+
     harness.itNeeds(['staff'])(
       'publishes a community staff create at once, with no ticket',
       async () => {

@@ -251,6 +251,10 @@ const onApproved = (world: MockWorld, target: Target, options: NotifyOptions) =>
     const p = world.posts.find((x) => x.id === k.postId);
     const author = world.user(k.authorId)!;
     if (!p || p.authorId === k.authorId) return;
+    // A teen's name never shows outside a team they're on now: not even in a notification about
+    // a comment that was screened after they left the team (the comment itself stays hidden).
+    const c = world.communities.find((x) => x.id === p.communityId);
+    if (c && world.teenOutsideTeam(author.id, c)) return;
     notify(world, {
       userId: p.authorId,
       kind: 'reply',
