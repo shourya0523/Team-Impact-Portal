@@ -234,8 +234,21 @@ describe('moderation page', () => {
     it('shows a neutral placeholder for a photo taken down or gone missing', async () => {
       fakeApi(withPhoto, [404]);
       render(<ModerationPage />);
-      await (await panel()).findByText('This photo is no longer available.');
+      // Announced, not only shown: the note is a live status.
+      expect((await (await panel()).findByRole('status')).textContent).toBe(
+        'This photo is no longer available.',
+      );
       expect(item().queryByRole('img')).toBeNull();
+    });
+
+    it('says the photo couldn’t be loaded when its link can’t be fetched', async () => {
+      const api = fakeApi(withPhoto, [500]);
+      render(<ModerationPage />);
+      expect((await (await panel()).findByRole('status')).textContent).toBe(
+        'The photo couldn’t be loaded.',
+      );
+      expect(item().queryByRole('img')).toBeNull();
+      expect(api.linkCalls).toHaveLength(1);
     });
 
     it('shows no photo area on a post without one', async () => {

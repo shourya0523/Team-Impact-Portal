@@ -51,7 +51,7 @@ export const HeldPhoto = ({ mediaId }: { mediaId: string }) => {
       {state.status === 'shown' ? (
         <img src={state.url} alt="Photo attached to this post" onError={retryOnce} />
       ) : (
-        <figcaption className="ti-photo__note">
+        <figcaption className="ti-photo__note" role="status">
           <Icon name="image" />
           {NOTE[state.status]}
         </figcaption>

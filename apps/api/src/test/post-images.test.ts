@@ -190,6 +190,11 @@ describeBackends(['posts', 'uploads'], 'post photos: own uploads only', (h) => {
     expect((await staff.get(`/media/${mediaId}/link`)).status).toBe(200);
   });
 
+  h.itNeeds(['staff'])('keeps the ticket queue, photo ids and all, from everyone but staff', async () => {
+    const coach = await h.signInAs('coach');
+    expect((await coach.get('/staff/moderation/tickets')).status).toBe(403);
+  });
+
   it('puts a photo on one post only, so reposting can’t widen who sees it', async () => {
     const app = await h.start({ screen: allow });
     const coach = await app.signInAs('coach');
