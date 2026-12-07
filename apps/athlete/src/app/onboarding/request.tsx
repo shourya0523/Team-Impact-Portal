@@ -13,7 +13,7 @@ import { Col, FlowSubtitle, StepBars } from '@/components/start/kit';
 import { teamIdOf, teamLabel } from '@/components/teamLink';
 import { useApi } from '@/hooks/useApi';
 import { TeamBanner } from '@/components/start/TeamBanner';
-import { ErrorText, Info, Screen } from '@/components/ui';
+import { Async, ErrorText, Info, Screen } from '@/components/ui';
 import { useRole } from '@/navigation/role';
 import { Button, makeStyles, RingAvatar, Text, useLightTeam } from '@/ui';
 import { TopBar } from '@/components/stage';
@@ -86,7 +86,7 @@ export default function Request() {
     <Screen
       flush
       title="Ask to join"
-      bar={<TopBar back="Back" logo />}
+      bar={<TopBar back="Back" fallback="/onboarding/find-team" logo />}
       footer={
         <Button
           label={sending ? 'Sending…' : 'Send request'}
@@ -103,13 +103,22 @@ export default function Request() {
           sub={team.division ? `Division ${team.division}` : undefined}
         />
       ) : (
-        <Col>
-          {found.state.status === 'error' ? (
-            <ErrorText>We couldn’t find that team. Go back and search for it again.</ErrorText>
-          ) : (
-            <ActivityIndicator accessibilityLabel="Loading the team" />
-          )}
-        </Col>
+        <Async
+          state={found.state}
+          onRetry={found.reload}
+          loading={
+            <Col>
+              <ActivityIndicator accessibilityLabel="Loading the team" />
+            </Col>
+          }
+          notFound={
+            <Col>
+              <ErrorText>We couldn’t find that team. Go back and search for it again.</ErrorText>
+            </Col>
+          }
+        >
+          {() => null}
+        </Async>
       )}
       <View style={styles.page}>
         <View style={styles.bars}>
