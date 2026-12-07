@@ -465,8 +465,16 @@ describe('staff teams page: coaches and invites', () => {
     fireEvent.click(button(sheet, 'Resend the invite to assistant.coach@tufts.edu'));
     await settled(sheet, 'Resend the invite to assistant.coach@tufts.edu');
     fireEvent.click(button(sheet, 'Revoke the invite to assistant.coach@tufts.edu'));
+    const revoke = dialog('Revoke the invite to assistant.coach@tufts.edu?');
+    expect(writes).toHaveLength(1);
+    fireEvent.click(button(revoke, 'Revoke invite'));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /^Revoke/ })).toBeNull());
     await settled(sheet, 'Revoke the invite to assistant.coach@tufts.edu');
     fireEvent.click(button(sheet, 'Remove Robin Assistant as a coach'));
+    const remove = dialog('Remove Robin Assistant as a coach?');
+    expect(writes).toHaveLength(2);
+    fireEvent.click(button(remove, 'Remove coach'));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /^Remove/ })).toBeNull());
     await settled(sheet, 'Remove Robin Assistant as a coach');
     fireEvent.change(sheet.getByLabelText('Invite a coach by email'), {
       target: { value: 'new.coach@tufts.edu' },
@@ -484,6 +492,27 @@ describe('staff teams page: coaches and invites', () => {
         body: { email: 'new.coach@tufts.edu' },
       },
     ]);
+  });
+
+  it('asks before removing a coach or revoking an invite, and sends nothing on cancel', async () => {
+    const writes = fakeApi();
+    const sheet = await openCoaches();
+
+    fireEvent.click(button(sheet, 'Remove Robin Assistant as a coach'));
+    const remove = dialog('Remove Robin Assistant as a coach?');
+    expect(remove.getByText(/They leave Women's Soccer/)).toBeTruthy();
+    fireEvent.click(button(remove, 'Cancel'));
+    expect(screen.queryByRole('dialog', { name: /^Remove/ })).toBeNull();
+
+    fireEvent.click(button(sheet, 'Revoke the invite to assistant.coach@tufts.edu'));
+    const revoke = dialog('Revoke the invite to assistant.coach@tufts.edu?');
+    expect(revoke.getByText(/link .* stops working/)).toBeTruthy();
+    fireEvent.click(button(revoke, 'Cancel'));
+    expect(screen.queryByRole('dialog', { name: /^Revoke/ })).toBeNull();
+
+    // The coaches sheet itself stays open.
+    expect(screen.getByRole('dialog', { name: "Women's Soccer: coaches" })).toBeTruthy();
+    expect(writes).toEqual([]);
   });
 
   it('won’t remove a live team’s last active coach, and marks suspended coaches', async () => {
@@ -509,6 +538,7 @@ describe('staff teams page: coaches and invites', () => {
     expect(removeRobin.disabled).toBe(false);
     expect(removeRobin.getAttribute('aria-describedby')).toBeNull();
     fireEvent.click(removeRobin);
+    fireEvent.click(button(dialog('Remove Robin Assistant as a coach?'), 'Remove coach'));
     await waitFor(() => expect(writes).toHaveLength(1));
     expect(writes).toEqual([{ method: 'DELETE', path: `/teams/${soccer.id}/members/${robin.id}` }]);
   });
@@ -524,6 +554,7 @@ describe('staff teams page: coaches and invites', () => {
     expect(remove.disabled).toBe(false);
     expect(remove.getAttribute('aria-describedby')).toBeNull();
     fireEvent.click(remove);
+    fireEvent.click(button(dialog('Remove Dana Rivera as a coach?'), 'Remove coach'));
     await waitFor(() => expect(writes).toHaveLength(1));
     expect(writes).toEqual([
       { method: 'DELETE', path: `/teams/${lacrosse.id}/members/${dana.id}` },

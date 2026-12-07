@@ -162,9 +162,32 @@ describe('list page', () => {
     const gone = within(await rowOf('No longer available'));
     expect(gone.queryByRole('button', { name: 'Note' })).toBeNull();
     gone.getByText(/Tom Ward/);
-    fireEvent.click(gone.getByRole('button', { name: 'Remove' }));
+    fireEvent.click(gone.getByRole('button', { name: 'Remove…' }));
+    const sheet = within(await screen.findByRole('dialog', { name: 'Remove from Fall interns?' }));
+    expect(deleted).toEqual([]);
+    fireEvent.click(sheet.getByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(deleted).toEqual([`/lists/${LIST}/entries/${GONE_ENTRY}`]));
     within(await rowOf('Jordan Lee')).getByRole('button', { name: 'Note' });
+  });
+
+  it('asks before removing an athlete from the shared list, and sends nothing on cancel', async () => {
+    const { deleted } = fakeApi(TOM);
+    renderPage();
+    fireEvent.click(within(await rowOf('Jordan Lee')).getByRole('button', { name: 'Remove…' }));
+    const sheet = within(
+      await screen.findByRole('dialog', { name: 'Remove Jordan Lee from Fall interns?' }),
+    );
+    sheet.getByText(/everyone at your company/);
+    fireEvent.click(sheet.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(deleted).toEqual([]);
+
+    fireEvent.click(within(await rowOf('Jordan Lee')).getByRole('button', { name: 'Remove…' }));
+    fireEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove' }),
+    );
+    await waitFor(() => expect(deleted).toEqual([`/lists/${LIST}/entries/${JORDAN_ENTRY}`]));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('is shared with the company: no share button, and only the owner renames or deletes', async () => {
@@ -175,7 +198,7 @@ describe('list page', () => {
     expect(screen.queryByRole('button', { name: 'Rename' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Delete list' })).toBeNull();
     // Colleagues still work on its athletes.
-    within(await rowOf('Jordan Lee')).getByRole('button', { name: 'Remove' });
+    within(await rowOf('Jordan Lee')).getByRole('button', { name: 'Remove…' });
   });
 
   it('marks alumni athletes with an Alum pill', async () => {
