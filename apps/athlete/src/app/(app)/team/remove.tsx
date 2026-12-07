@@ -4,6 +4,7 @@ import { View } from 'react-native';
 import type { TeamRoster } from '@team-impact/contracts';
 import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
+import { describeError } from '@/api/errors';
 import { StatusNote } from '@/components/stage';
 import { fullName, joinedLine, nameList, NoTeam, useTeamId } from '@/components/team';
 import { PersonLine } from '@/components/team/kit';
@@ -51,9 +52,9 @@ export default function RemoveMember() {
               setBusy(true);
               api.removeMember(teamId, member.user.id).then(
                 () => router.back(),
-                (e: Error) => {
+                (e: unknown) => {
                   setBusy(false);
-                  setError(e.message);
+                  setError(describeError(e));
                 },
               );
             };

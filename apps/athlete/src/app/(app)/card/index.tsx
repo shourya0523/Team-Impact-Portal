@@ -5,6 +5,7 @@ import Animated from 'react-native-reanimated';
 import { AthleteCard, cardHeightFor } from '@team-impact/ui-primitives/native';
 import { alpha, spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
+import { describeError } from '@/api/errors';
 import { canBeOpenToRecruiting, canExportCard, type Role } from '@team-impact/contracts';
 import { cardBadges, toCardData } from '@/components/cardData';
 import { ActionTile, HintPill, NavRow } from '@/components/stage';
@@ -76,9 +77,9 @@ export default function CardHome() {
       setError(null);
       reload();
     },
-    fail: (e: Error) => {
+    fail: (e: unknown) => {
       haptics.error();
-      setError(e.message);
+      setError(describeError(e));
     },
   };
   const publish = () => api.publishCard().then(done.ok, done.fail);

@@ -12,9 +12,11 @@ import {
   type SignupRequest,
 } from '@team-impact/contracts';
 import { spacing } from '@team-impact/ui-tokens';
+import { NAME_MAX } from '@/components/limits';
 import { api } from '@/api';
 import { AuthProblem } from '@/api/auth';
 import {
+  birthDateProblem,
   CheckRow,
   errorMessage,
   formatDateInput,
@@ -90,12 +92,12 @@ export default function SignUp() {
 
   const afterBirth = () => {
     setError(null);
-    const age = ageOn(birthDate);
-    if (Number.isNaN(age) || age < 0 || age > 120) {
-      setError('Check your birth date: year, month, day.');
+    const problem = birthDateProblem(birthDate);
+    if (problem) {
+      setError(problem);
       return;
     }
-    const band = ageBand(age);
+    const band = ageBand(ageOn(birthDate));
     if (band === 'child') {
       // No account under 13, and nothing typed is kept.
       setBirthDate('');
@@ -198,11 +200,17 @@ export default function SignUp() {
   }[step];
 
   const refusedAt = (field: string) => (refusal?.field === field ? refusal.message : null);
+  const birthProblem = isCompleteDate(birthDate) ? birthDateProblem(birthDate) : null;
+  const birthError = refusedAt('birthDate') ?? birthProblem;
 
   const footer =
     step === 'birth' ? (
       <>
-        <Button label="Continue" disabled={!isCompleteDate(birthDate)} onPress={afterBirth} />
+        <Button
+          label="Continue"
+          disabled={!isCompleteDate(birthDate) || birthProblem !== null}
+          onPress={afterBirth}
+        />
         <View style={styles.pair}>
           <Button
             label="Under 13?"
@@ -254,16 +262,20 @@ export default function SignUp() {
               <Field
                 label="Birth date (YYYY-MM-DD)"
                 value={birthDate}
-                onChangeText={(v) => setBirthDate(formatDateInput(v))}
+                onChangeText={(v) => {
+                  setBirthDate(formatDateInput(v));
+                  setError(null);
+                  if (refusal?.field === 'birthDate') setRefusal(null);
+                }}
                 placeholder="2005-04-21"
                 keyboardType="number-pad"
                 autoComplete="birthdate-full"
                 maxLength={10}
-                state={refusedAt('birthDate') ? 'error' : undefined}
+                state={birthError ? 'error' : undefined}
                 right="calendar"
-                onSubmitEditing={() => isCompleteDate(birthDate) && afterBirth()}
+                onSubmitEditing={() => isCompleteDate(birthDate) && !birthProblem && afterBirth()}
               />
-              {refusedAt('birthDate') && <ErrorText>{refusedAt('birthDate')}</ErrorText>}
+              {birthError && <ErrorText>{birthError}</ErrorText>}
               {teenHint && (
                 <StatusNote icon="info" tone="ink">
                   13 to 17? Put in your birthday and you’ll join as a teammate, with a parent or
@@ -355,6 +367,7 @@ export default function SignUp() {
                   value={firstName}
                   onChangeText={setFirstName}
                   autoComplete="given-name"
+                  maxLength={NAME_MAX}
                   style={styles.grow}
                 />
                 <Field
@@ -362,6 +375,7 @@ export default function SignUp() {
                   value={lastName}
                   onChangeText={setLastName}
                   autoComplete="family-name"
+                  maxLength={NAME_MAX}
                   style={styles.grow}
                 />
               </Half>
@@ -406,7 +420,7 @@ export default function SignUp() {
           </>
         )}
 
-        {error && (
+        {error && !(step === 'birth' && birthError === error) && (
           <Col>
             <ErrorText>{error}</ErrorText>
           </Col>

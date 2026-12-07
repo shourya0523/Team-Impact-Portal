@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { Email } from '@team-impact/contracts';
 import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
+import { describeError } from '@/api/errors';
 import { dateTime, shortDate } from '@/components/format';
 import { StatusNote } from '@/components/stage';
 import { fullName, NoTeam, useTeamId } from '@/components/team';
@@ -46,15 +47,15 @@ export default function AddCoach() {
         setSent(invite.email);
         invites.reload();
       },
-      (e: Error) => {
+      (e: unknown) => {
         setBusy(false);
-        setError(e.message);
+        setError(describeError(e));
       },
     );
   };
 
   const revoke = (id: string) =>
-    api.revokeCoachInvite(id).then(invites.reload, (e: Error) => setError(e.message));
+    api.revokeCoachInvite(id).then(invites.reload, (e: unknown) => setError(describeError(e)));
 
   const hl = { color: stage.accent };
 
