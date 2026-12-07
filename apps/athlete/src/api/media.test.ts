@@ -20,6 +20,29 @@ describe('mediaIdOn', () => {
     expect(mediaIdOn(`${API}.evil.test/media/${ID}`, API)).toBeNull();
     expect(mediaIdOn(`${API}/media/not-an-id`, API)).toBeNull();
   });
+
+  it('matches the server’s links when either side spells the base differently', () => {
+    // A trailing slash on either base, as the server would build it (`${apiUrl}/media/:id`).
+    expect(mediaIdOn(OURS, `${API}/`)).toBe(ID);
+    expect(mediaIdOn(`${API}/media/${ID}`, `${API}//`)).toBe(ID);
+    expect(mediaIdOn(`${API}//media/${ID}`, API)).toBe(ID);
+    // Scheme and host case, and the default port, don't change the origin.
+    expect(mediaIdOn(`HTTPS://API.Example.test/api/media/${ID}`, API)).toBe(ID);
+    expect(mediaIdOn(`https://api.example.test:443/api/media/${ID}`, API)).toBe(ID);
+    expect(mediaIdOn(`http://localhost:3000/media/${ID}`, 'http://localhost:3000/')).toBe(ID);
+  });
+
+  it('still refuses another origin or path prefix', () => {
+    expect(mediaIdOn(`http://api.example.test/api/media/${ID}`, API)).toBeNull();
+    expect(mediaIdOn(`https://api.example.test:8443/api/media/${ID}`, API)).toBeNull();
+    expect(mediaIdOn(`https://api.example.test/media/${ID}`, API)).toBeNull();
+    expect(mediaIdOn(`https://api.example.test/api2/media/${ID}`, API)).toBeNull();
+    expect(mediaIdOn(`https://api.example.test/api/x/media/${ID}`, API)).toBeNull();
+    expect(mediaIdOn(`${API}/media/${ID}#x`, API)).toBeNull();
+    expect(mediaIdOn(`${API}/media/${ID}/`, API)).toBeNull();
+    expect(mediaIdOn(`/api/media/${ID}`, API)).toBeNull();
+    expect(mediaIdOn(OURS, 'not a url')).toBeNull();
+  });
 });
 
 describe('resolveImageSource', () => {
