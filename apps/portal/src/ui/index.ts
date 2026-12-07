@@ -16,5 +16,15 @@ export { Logo, type LogoProps } from './Logo';
 export { Count, InfoPill, Pill, type PillProps } from './Pill';
 export { RowMenu, type RowMenuItem } from './RowMenu';
 export { Text, type TextProps } from './Text';
-export { Async, PageHeader, SectionTitle, Table, formatDate, fullName, type Column } from './kit';
+export {
+  Async,
+  PageHeader,
+  Pager,
+  SectionTitle,
+  Table,
+  formatDate,
+  fullName,
+  pageCount,
+  type Column,
+} from './kit';
 export { applyTheme, readThemePreference, useTheme } from './theme';
