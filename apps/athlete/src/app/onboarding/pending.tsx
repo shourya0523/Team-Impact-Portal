@@ -7,6 +7,8 @@ import { errorMessage } from '@/components/signup';
 import { Panel } from '@/components/start/controls';
 import { Badge, BrandRow, Col, FlowTitle, StepBars, useTone } from '@/components/start/kit';
 import { api, ApiRequestError } from '@/api';
+import { teamIdOf, teamLabel } from '@/components/teamLink';
+import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
 import { Button, Icon, Text, makeStyles, useTheme } from '@/ui';
 import { Screen } from '@/components/ui';
@@ -70,7 +72,11 @@ function Step({
  */
 export default function Pending() {
   const styles = useStyles();
-  const { teamName, teamId } = useLocalSearchParams<{ teamName?: string; teamId?: string }>();
+  const teamId = teamIdOf(useLocalSearchParams()) ?? undefined;
+  // The team's name comes from the API, not the link.
+  const found = useApi(() => (teamId ? api.joinTeam(teamId) : Promise.resolve(null)), [teamId]);
+  const teamTitle =
+    found.state.status === 'ready' && found.state.data ? teamLabel(found.state.data) : '';
   const { me, setMe, signOut: endSession } = useRole();
   const insets = useSafeAreaInsets();
   const [checking, setChecking] = useState(false);
@@ -96,7 +102,7 @@ export default function Pending() {
             setMe(updated);
             router.replace({
               pathname: '/signed',
-              params: { teamId: teamId ?? updated.teamIds.at(-1) ?? '', teamName: teamName ?? '' },
+              params: { teamId: teamId ?? updated.teamIds.at(-1) ?? '' },
             });
           } else if (byHand) {
             setNote('Not yet. The coach hasn’t answered, so hang tight.');
@@ -108,7 +114,7 @@ export default function Pending() {
         },
       );
     },
-    [teamId, teamName, setMe],
+    [teamId, setMe],
   );
 
   // Asking another team takes this request back first, so the coach can't let you in later and
@@ -183,7 +189,7 @@ export default function Pending() {
         <FlowTitle text="Request sent" accent="sent" ground="navy" />
         <Col>
           <Text variant="lead">
-            The coach has your request to join {teamName || 'the team'}. We’ll tell you the moment
+            The coach has your request to join {teamTitle || 'the team'}. We’ll tell you the moment
             it’s approved.
           </Text>
         </Col>

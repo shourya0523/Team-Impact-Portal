@@ -137,13 +137,7 @@ function CollegeCard({ college }: { college: College }) {
                     onPress={() =>
                       router.push({
                         pathname: '/onboarding/request',
-                        params: {
-                          teamId: t.id,
-                          teamName: `${t.college.name.split(' ')[0]} ${t.name}`,
-                          division: t.division ?? '',
-                          teamColor: t.color ?? '',
-                          teamLogo: t.logoUrl ?? '',
-                        },
+                        params: { teamId: t.id },
                       })
                     }
                   />

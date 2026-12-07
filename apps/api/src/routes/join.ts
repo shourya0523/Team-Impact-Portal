@@ -154,6 +154,21 @@ export const registerJoinRoutes = (app: ZodApp, { db, guards, links }: RealRoute
     },
   );
 
+  /**
+   * One live team as the join screen shows it: its own name, colour and logo, so a link never has
+   * to carry them. Anyone signed in; teams still waiting on their first coach are not found.
+   */
+  app.get(
+    '/teams/:id',
+    { schema: { params: IdParams, response: { 200: TeamSummary } } },
+    async (request) => {
+      await viewer(request);
+      const t = await teamRow(db, request.params.id);
+      if (!t || t.status !== 'live') throw httpError(404, 'We couldn’t find that team');
+      return teamSummaryOf(t, links.apiUrl);
+    },
+  );
+
   app.post(
     '/join-requests',
     { schema: { body: CreateJoinRequest, response: { 201: JoinRequest } } },

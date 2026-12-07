@@ -124,6 +124,29 @@ describeBackends('join', 'join flow: sport step', (h) => {
   });
 });
 
+describeBackends('join', 'join flow: one team by id', (h) => {
+  it('gives a live team’s own name, colour and logo to anyone signed in', async () => {
+    const { call, signInAs } = await client(h);
+    await signInAs('athlete', true);
+    const found = await call('GET', `/teams/${SOCCER}`);
+    expect(found.status).toBe(200);
+    expect(found.body).toMatchObject({ id: SOCCER, college: { id: TUFTS } });
+    expect(found.body).toHaveProperty('name');
+    expect(found.body).toHaveProperty('color');
+    expect(found.body).toHaveProperty('logoUrl');
+    expect(found.body).not.toHaveProperty('memberCount');
+  });
+
+  it('answers 404 for an unknown team and for one still waiting on its first coach', async () => {
+    const { call, signInAs, signOut } = await client(h);
+    await signInAs('athlete', true);
+    expect((await call('GET', `/teams/${id(999)}`)).status).toBe(404);
+    expect((await call('GET', `/teams/${LACROSSE}`)).status).toBe(404);
+    signOut();
+    expect((await call('GET', `/teams/${SOCCER}`)).status).toBe(401);
+  });
+});
+
 describeBackends(['join', 'team', 'session'], 'parents adding children to a join request', (h) => {
   const child = (over: object = {}) => ({
     firstName: 'Lucia',
