@@ -8,19 +8,11 @@ import {
   MyReport,
   UserIdParams,
 } from '@team-impact/contracts';
-import {
-  blocks,
-  children,
-  comments,
-  events,
-  moderationTickets,
-  posts,
-  reports,
-  users,
-} from '../db/schema';
+import { blocks, comments, events, moderationTickets, posts, reports, users } from '../db/schema';
 import type { ZodApp } from '../zod';
 import { actorOf, httpError, type Viewer } from './context';
 import type { RealRouteDeps } from './deps';
+import { liveChild } from './profile-data';
 import { loadCommunities, payloadOf, readableItems, summaries } from './staff-support';
 
 type Target = CreateReportRequest['target'];
@@ -128,7 +120,8 @@ export const registerSafetyRoutes = (app: ZodApp, deps: RealRouteDeps): void => 
           .where(and(eq(users.id, target.id), isNull(users.deletedAt)));
         if (other) return { preview: `${other.firstName} ${other.lastName}` };
         // A child's profile is only visible to their team, so only the team can report it.
-        const [child] = await db.select().from(children).where(eq(children.id, target.id));
+        // Not once their parent's account is deleted: the child is gone with them.
+        const child = await liveChild(db, target.id);
         if (!child) return null;
         const [parentBlock] = await db
           .select({ id: blocks.id })

@@ -9,7 +9,7 @@ import type { Storage } from '../storage';
 import { matchesSignature, SIGNATURE_BYTES } from '../storage/sniff';
 import { httpError, type ZodTypeProvider } from '../zod';
 import { teamIdsOf } from './context';
-import { blockedBetween } from './profile-data';
+import { blockedBetween, liveChild } from './profile-data';
 
 const UPLOAD_URL_TTL_SECONDS = 5 * 60;
 const READ_URL_TTL_SECONDS = 60;
@@ -60,10 +60,8 @@ export const mediaRoutes = async (
     if (row.purpose === 'team_logo') return Boolean(row.teamId);
     if (row.purpose !== 'child_photo') return row.ownerUserId === user.id;
     if (!row.childId) return false;
-    const [child] = await db
-      .select({ parentUserId: children.parentUserId, teamId: children.teamId })
-      .from(children)
-      .where(eq(children.id, row.childId));
+    // Gone with a deleted parent, as the child's profile is.
+    const child = await liveChild(db, row.childId);
     if (!child) return false;
     if (child.parentUserId === user.id) return true;
     if (!child.teamId) return false;

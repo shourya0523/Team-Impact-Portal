@@ -10,7 +10,7 @@
 //   open to recruit   `users.open_to_recruiting`
 //   a pending resume  `media` (purpose `resume`, `parse_status`, `parsed_payload`)
 // =============================================================================================
-import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import {
   type CardFace,
   type CardFacts,
@@ -27,6 +27,7 @@ import { mediaUrl } from './media-url';
 import {
   blocks,
   cards,
+  children,
   colleges,
   consentRecords,
   contactVisibility,
@@ -244,6 +245,22 @@ export const contactSharingOf = async (
 /** What each audience may see of `userId`'s contact details: approved parents, and recruiters. */
 export const contactSharing = async (db: Db, userId: string): Promise<AudienceSharing> =>
   (await contactSharingOf(db, [userId])).get(userId)!;
+
+// Children ---------------------------------------------------------------------------------------
+
+/**
+ * A child's row, or nothing once their parent's account is deleted: the parent's children disappear
+ * with them at once, though the erase job removes the rows only 30 days later
+ * (docs/account-deletion.md). Read a child through this before showing anything of them.
+ */
+export const liveChild = async (db: Db, id: string) => {
+  const [row] = await db
+    .select({ child: children })
+    .from(children)
+    .innerJoin(users, eq(users.id, children.parentUserId))
+    .where(and(eq(children.id, id), isNull(users.deletedAt)));
+  return row?.child;
+};
 
 // Blocks -----------------------------------------------------------------------------------------
 
