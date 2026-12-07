@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createLinkCache, initialImageSource, mediaIdOn, resolveImageSource } from './media';
+import {
+  createLinkCache,
+  type ImageSourceDeps,
+  initialImageSource,
+  type LinkCacheDeps,
+  mediaIdOn,
+  resolveImageSource,
+} from './media';
 
 const API = 'https://api.example.test/api';
 const ID = '00000000-0000-4000-8000-000000000123';
@@ -9,7 +16,7 @@ const COOKIE = { cookie: 'ti.session_token=secret' };
 const deps = (session: Record<string, string> | null) => ({
   apiUrl: API,
   session: vi.fn(async () => session),
-  link: vi.fn(async (_mediaId: string, _options: { fresh: boolean; session: object }) => ({
+  link: vi.fn<ImageSourceDeps['link']>(async () => ({
     url: 'https://bucket.example.test/files/x?sig=1',
   })),
 });
@@ -105,10 +112,13 @@ describe('createLinkCache', () => {
   const setup = () => {
     let now = T0;
     let n = 0;
-    const fetchLink = vi.fn(async (_mediaId: string) => {
+    const fetchLink = vi.fn<LinkCacheDeps['fetchLink']>(async () => {
       n += 1;
       // Links last 60 seconds, like the API's.
-      return { url: `https://bucket.example.test/x?sig=${n}`, expiresAt: new Date(now + 60_000).toISOString() };
+      return {
+        url: `https://bucket.example.test/x?sig=${n}`,
+        expiresAt: new Date(now + 60_000).toISOString(),
+      };
     });
     const cache = createLinkCache({ fetchLink, now: () => now, marginMs: 10_000 });
     return { cache, fetchLink, advance: (ms: number) => (now += ms) };
@@ -162,7 +172,10 @@ describe('createLinkCache', () => {
 
   it('does not keep a link without a usable expiry', async () => {
     const { cache, fetchLink } = setup();
-    fetchLink.mockResolvedValueOnce({ url: 'https://bucket.example.test/x?sig=odd', expiresAt: 'soon' });
+    fetchLink.mockResolvedValueOnce({
+      url: 'https://bucket.example.test/x?sig=odd',
+      expiresAt: 'soon',
+    });
     await cache.get(ID);
     await cache.get(ID);
     expect(fetchLink).toHaveBeenCalledTimes(2);

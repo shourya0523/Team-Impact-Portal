@@ -62,7 +62,9 @@ describe('migration 0017: post photos', () => {
     await down();
     await user(1);
     await user(2);
-    await exec(`insert into communities (id, kind, name) values ('${COMMUNITY}', 'interest', 'Run')`);
+    await exec(
+      `insert into communities (id, kind, name) values ('${COMMUNITY}', 'interest', 'Run')`,
+    );
 
     await upload(1, 1); // an ordinary photo post
     await upload(2, 1); // on two posts (legacy duplicate): only the oldest keeps it

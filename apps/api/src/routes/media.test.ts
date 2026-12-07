@@ -656,10 +656,12 @@ describe('post photos through the access layer', () => {
   it('reads a refusal as missing, but lets a database failure surface', async () => {
     const photoId = await upload('teammate', { purpose: 'post_image', ...photo });
     const idOf = async (name: Person) =>
-      (await testDb.db
-        .select({ id: users.id })
-        .from(users)
-        .where(eq(users.email, `${name}@example.test`)))[0]!.id;
+      (
+        await testDb.db
+          .select({ id: users.id })
+          .from(users)
+          .where(eq(users.email, `${name}@example.test`))
+      )[0]!.id;
     // An interest community the author and the outsider are in: members read its approved posts.
     const [open] = await testDb.db
       .insert(communities)
