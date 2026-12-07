@@ -20,6 +20,7 @@ import type { ZodApp } from '../../zod';
 import { deckPage, inDeck, listFiltersProblem } from '../deck';
 import { type MockList, summaryOf } from '../fixtures';
 import type { MockUser, MockWorld } from '../world';
+import { INVALID_CURSOR, isUuid } from '../../routes/paginate';
 import { httpError, type Guards } from './context';
 
 /**
@@ -28,8 +29,6 @@ import { httpError, type Guards } from './context';
  * and notes are shared with everyone at the company. Only athletes recruiters can see (published,
  * open to recruiting, adult athletes) ever go on a list.
  */
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 export const registerListRoutes = (app: ZodApp, world: MockWorld, { requireRole }: Guards) => {
   const recruiter = (request: FastifyRequest) => requireRole(request, 'recruiter');
 
@@ -224,8 +223,8 @@ export const registerListRoutes = (app: ZodApp, world: MockWorld, { requireRole 
       const list = listOf(u, request.params.id);
       // Refused before anything is logged, like the real API: a cursor is an athlete id.
       const { cursor } = request.query;
-      if (cursor !== undefined && !UUID.test(cursor)) {
-        throw httpError(400, 'Invalid cursor. Start again from the first page.');
+      if (cursor !== undefined && !isUuid(cursor)) {
+        throw httpError(400, INVALID_CURSOR);
       }
       const page = deckPage(world, list, u, request.query);
       logDeckSearch(u, list, page.items.length);

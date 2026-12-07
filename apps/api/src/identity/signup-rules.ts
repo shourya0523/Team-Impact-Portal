@@ -14,7 +14,8 @@
 // =============================================================================================
 import {
   ageBand,
-  ageOn,
+  MAX_SIGNUP_AGE,
+  signupAgeOn,
   CalendarDate,
   emailDomain,
   isPersonalEmailDomain,
@@ -33,7 +34,6 @@ export const SELF_SIGNUP_TYPES = [
 ] as const satisfies readonly AccountType[];
 
 /** Oldest birth date accepted as real; anything older is almost certainly a typo. */
-const MAX_AGE = 120;
 
 /** What a sign-up request sends (body keys), before anything is trusted. */
 export interface SignupInput {
@@ -56,13 +56,6 @@ export interface SignupRefusal {
   field: 'accountType' | 'birthDate' | 'email' | 'acceptTerms' | 'parentAgreed';
   message: string;
 }
-
-/** UTC−12, the furthest-behind time zone. */
-const LATEST_UTC_OFFSET_MS = 12 * 60 * 60 * 1000;
-
-/** Count a birthday only once it has started in every time zone. */
-export const signupAgeOn = (birthDate: string, today = new Date()) =>
-  ageOn(birthDate, new Date(today.getTime() - LATEST_UTC_OFFSET_MS));
 
 const refuse = (field: SignupRefusal['field'], message: string): SignupRefusal => ({
   field,
@@ -104,7 +97,7 @@ export const checkSelfSignup = (
       'Kids under 13 join through a parent or guardian, who runs their profile.',
     );
   }
-  if (age > MAX_AGE) return refuse('birthDate', 'Check your birth date.');
+  if (age > MAX_SIGNUP_AGE) return refuse('birthDate', 'Check your birth date.');
 
   if (band === 'teen') {
     if (input.accountType !== 'teen') {

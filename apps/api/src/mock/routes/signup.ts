@@ -16,17 +16,16 @@ import {
   Recruiter,
   RecruiterSignupRequest,
   RecruiterSignupResult,
-  signupRequestWithAgeCheck,
+  MAX_SIGNUP_AGE,
+  signupAgeOn,
+  SignupRequest,
 } from '@team-impact/contracts';
-import { signupAgeOn } from '../../identity/signup-rules';
 import { inviteAcceptance, scanAnswersRequest } from '../../policy';
 import type { ZodApp } from '../../zod';
 import { summaryOf } from '../fixtures';
 import { acceptCoachInvite, redeemQrCode, usableInvite, usableQrCode } from '../team';
 import type { MockUser, MockWorld } from '../world';
 import { httpError, SESSION_COOKIE, type Guards } from './context';
-
-const MockSignupRequest = signupRequestWithAgeCheck(signupAgeOn);
 
 /**
  * Sign-up and joining without a coach's approval step: open sign-up, team QR codes, coach invites
@@ -85,11 +84,14 @@ export const registerSignupRoutes = (
 
   app.post(
     '/auth/sign-up',
-    { schema: { body: MockSignupRequest, response: { 201: Me } } },
+    { schema: { body: SignupRequest, response: { 201: Me } } },
     async (request, reply) => {
       const body = request.body;
       if (emailTaken(body.email)) throw httpError(409, 'That email already has an account');
-      // Request validation checks the birth date, which isn't kept by the mock.
+      // Request validation checks the minimum age; the mock refuses a typo'd year like the real API.
+      if (signupAgeOn(body.birthDate) > MAX_SIGNUP_AGE) {
+        throw httpError(400, 'Check your birth date.');
+      }
       const u = createUser({
         firstName: body.firstName,
         lastName: body.lastName,

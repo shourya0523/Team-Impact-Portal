@@ -52,6 +52,19 @@ describe('sign-up rules: age gate', () => {
     expect(checkSelfSignup({ ...adult, ...teen }, new Date('2026-10-23T12:00:00Z'))).toBeNull();
   });
 
+  it('waits for the 18th birthday to begin in every time zone before the adult account', () => {
+    const adultInput = { birthDate: '2008-10-23' };
+    const asAthlete = { ...adult, ...adultInput };
+    const asTeen = { ...asAthlete, accountType: 'teen', parentAgreed: true };
+    // Before noon UTC the 18th birthday hasn't begun at UTC−12: still a teen, not an adult.
+    const early = new Date('2026-10-23T11:59:00Z');
+    expect(checkSelfSignup(asAthlete, early)).toMatchObject({ field: 'accountType' });
+    expect(checkSelfSignup(asTeen, early)).toBeNull();
+    const noon = new Date('2026-10-23T12:00:00Z');
+    expect(checkSelfSignup(asAthlete, noon)).toBeNull();
+    expect(checkSelfSignup(asTeen, noon)).toMatchObject({ field: 'accountType' });
+  });
+
   it('makes 13 to 17 year olds teens, who must confirm a parent agreed', () => {
     const fifteen = bornYearsAgo(15);
     expect(check({ birthDate: fifteen, accountType: 'athlete' })).toMatchObject({

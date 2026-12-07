@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { CalendarDate, Email, PersonName, Token } from './common';
 import { emailDomain, isPersonalEmailDomain } from './companies';
 import { CurrentTermsVersionSchema, LEGAL_DOCUMENT_NAMES, TermsVersion } from './legal';
-import { ageBand, ageOn, SelfSignupRole } from './roles';
+import { ageBand, SelfSignupRole, signupAgeOn } from './roles';
 
 const Password = z.string().min(12, 'Use at least 12 characters');
 const AcceptTerms = z.literal(true, { error: `Agree to the ${LEGAL_DOCUMENT_NAMES} to continue` });
@@ -71,7 +71,7 @@ export const signupRequestWithAgeCheck = (ageAtSignup: (birthDate: string) => nu
         });
       }
     });
-export const SignupRequest = signupRequestWithAgeCheck(ageOn);
+export const SignupRequest = signupRequestWithAgeCheck(signupAgeOn);
 export type SignupRequest = z.infer<typeof SignupRequest>;
 
 /**

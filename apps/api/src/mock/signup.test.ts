@@ -89,6 +89,15 @@ describeBackends('signup', 'sign-up', (h) => {
     }
   });
 
+  h.itMockOnly('refuses a birth date over 120 years ago, like the real API', async () => {
+    const { call } = await client(h);
+    const res = await call('POST', '/auth/sign-up', signup({ birthDate: bornYearsAgo(121) }));
+    expect(res.status).toBe(400);
+    expect(
+      (await call('POST', '/auth/sign-up', signup({ birthDate: bornYearsAgo(119) }))).status,
+    ).toBe(201);
+  });
+
   h.itMockOnly('creates an adult account and signs it in', async () => {
     const { call } = await client(h);
     const res = await call('POST', '/auth/sign-up', signup());

@@ -28,7 +28,7 @@ import {
 } from '../db/schema';
 import { track } from '../events-log';
 import { DECK_NOT_ELIGIBLE, deckDecisionProblem, listAccess, listNameKey } from '../policy';
-import { INVALID_CURSOR } from './paginate';
+import { INVALID_CURSOR, isUuid } from './paginate';
 import type { ZodApp } from '../zod';
 import { httpError, type Viewer } from './context';
 import type { RealRouteDeps } from './deps';
@@ -63,7 +63,6 @@ import {
 const NAME_TAKEN = 'Your company has a list by that name';
 /** The deck's page size when none is asked for (the contract's default page). */
 const DECK_LIMIT = 20;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** The unique index on a company's list names (migration 0010). */
 const NAME_INDEX = 'shortlists_org_name_key';
 
@@ -376,7 +375,7 @@ export const registerListRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
       const u = await recruiter(request);
       const list = await companyList(db, u, request.params.id);
       const { cursor, limit = DECK_LIMIT } = request.query;
-      if (cursor !== undefined && !UUID.test(cursor)) throw httpError(400, INVALID_CURSOR);
+      if (cursor !== undefined && !isUuid(cursor)) throw httpError(400, INVALID_CURSOR);
       const rows = await db
         .select({ id: users.id })
         .from(cards)

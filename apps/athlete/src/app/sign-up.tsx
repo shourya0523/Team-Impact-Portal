@@ -3,13 +3,13 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import {
   ageBand,
-  ageOn,
   CURRENT_TERMS_VERSION,
   LEGAL_DOCUMENT_IDS,
   LEGAL_DOCUMENT_NAMES,
   LEGAL_DOCUMENTS,
   type SelfSignupRole,
   type SignupRequest,
+  signupAgeOn,
 } from '@team-impact/contracts';
 import { spacing } from '@team-impact/ui-tokens';
 import { NAME_MAX } from '@/components/limits';
@@ -97,7 +97,7 @@ export default function SignUp() {
       setError(problem);
       return;
     }
-    const band = ageBand(ageOn(birthDate));
+    const band = ageBand(signupAgeOn(birthDate));
     if (band === 'child') {
       // No account under 13, and nothing typed is kept.
       setBirthDate('');
