@@ -132,10 +132,10 @@ export default function Me() {
   const rows: Row[] = [{ icon: 'edit', title: 'Edit my profile', href: '/me/edit' }];
   if (role === 'athlete')
     rows.push({ icon: 'shield', title: 'Contacts and recruiting', href: '/me/recruiting' });
-  if (role !== 'recruiter') {
+  if (role !== 'recruiter')
     rows.push({ icon: 'eye', title: 'Privacy and search', href: '/me/privacy' });
-    rows.push({ icon: 'people', title: 'My communities', href: '/me/communities' });
-  }
+  // Everyone, recruiters included, joins and starts communities.
+  rows.push({ icon: 'people', title: 'My communities', href: '/me/communities' });
   // The people directory replaces "Browse alumni"; recruiters use search and lists instead.
   if (role !== 'recruiter')
     rows.push({

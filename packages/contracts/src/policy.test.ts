@@ -236,7 +236,7 @@ describe('recruiters', () => {
     expect(can(r, 'community.join', { kind: 'interest' })).toBe(true);
     expect(can(r, 'community.join', { kind: 'team_impact' })).toBe(false);
     expect(can(r, 'community.join', { kind: 'team' })).toBe(false);
-    expect(can(r, 'community.create', { kind: 'interest' })).toBe(false);
+    expect(can(r, 'community.create', { kind: 'interest' })).toBe(true);
     expect(membersDenial(r, community({ official: true, isMember: true }))).toBe('recruiter');
   });
 });
@@ -269,12 +269,10 @@ describe('communities', () => {
 
   it('creating follows the role', () => {
     const create = (role: Role) => can(actor(role), 'community.create', { kind: 'interest' });
-    for (const role of ['athlete', 'coach', 'member', 'staff'] as const) {
+    for (const role of ['athlete', 'coach', 'member', 'staff', 'parent', 'recruiter'] as const) {
       expect(create(role), role).toBe(true);
     }
-    for (const role of ['parent', 'teen', 'recruiter'] as const) {
-      expect(create(role), role).toBe(false);
-    }
+    expect(create('teen')).toBe(false);
   });
 
   it('teens are listed only in their team community', () => {
