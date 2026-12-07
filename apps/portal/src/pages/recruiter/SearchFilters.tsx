@@ -9,7 +9,7 @@ import { regionName } from '../../athleteCard';
 import { api } from '../../api';
 import { useSession } from '../../session';
 import { Async, Icon, InfoPill, Input, Pill, Select, Text } from '../../ui';
-import { useApi } from '../../useApi';
+import { type Loadable, useApi } from '../../useApi';
 
 export const FILTER_KEYS = [
   'region',
@@ -86,14 +86,15 @@ export const toSearchFilters = (
 };
 
 /** Official interest communities (either category) while identity search is on; none otherwise. */
-export const useOfficialCommunities = () => {
+export const useOfficialCommunities = (enabled = true) => {
   const { flags } = useSession();
+  const show = enabled && flags?.identitySearch;
   return useApi(
     () =>
-      flags?.identitySearch
+      show
         ? api.communities().then((all) => all.filter((c) => c.kind === 'interest' && c.official))
         : Promise.resolve([] as Community[]),
-    [flags?.identitySearch],
+    [show],
   );
 };
 
@@ -135,18 +136,19 @@ export const describeFilters = (filters: RecruiterSearchFilters, communities: Co
  */
 export const SearchFilterFields = ({
   values,
+  communities,
   onChange,
   commit = 'change',
   problems = {},
 }: {
   values: FilterValues;
+  communities: Loadable<Community[]>;
   onChange: (key: FilterKey, value: string) => void;
   commit?: 'blur' | 'change';
   /** Hints to show under fields, e.g. a grad year that isn't a year. */
   problems?: FilterProblems;
 }) => {
   const { flags } = useSession();
-  const officialCommunities = useOfficialCommunities();
 
   const text = (k: FilterKey, placeholder: string) =>
     commit === 'blur' ? (
@@ -216,7 +218,7 @@ export const SearchFilterFields = ({
             <Pill label="Opt-in" />
             <Pill label="Logged" />
           </div>
-          <Async state={officialCommunities.state}>
+          <Async state={communities}>
             {(communities) => (
               <Select
                 label={LABEL.communityId}

@@ -15,7 +15,12 @@ import {
 } from '../../ui';
 import { useApi } from '../../useApi';
 import { AlumPill } from './AlumPill';
-import { type FilterKey, fromSearchParams, SearchFilterFields } from './SearchFilters';
+import {
+  type FilterKey,
+  fromSearchParams,
+  SearchFilterFields,
+  useOfficialCommunities,
+} from './SearchFilters';
 
 /**
  * R2–R4: dense results grid with a persistent filter rail. Filters live in the URL, so a search
@@ -28,6 +33,7 @@ export const SearchPage = () => {
   const { values, filters, problems } = fromSearchParams(params);
   const key = params.toString();
 
+  const communities = useOfficialCommunities();
   const results = useApi(() => api.searchAthletes(filters), [key]);
   const set = (k: FilterKey, value: string) => {
     const next = new URLSearchParams(params);
@@ -77,7 +83,13 @@ export const SearchPage = () => {
                 />
               )}
             </div>
-            <SearchFilterFields values={values} problems={problems} onChange={set} commit="blur" />
+            <SearchFilterFields
+              values={values}
+              communities={communities.state}
+              problems={problems}
+              onChange={set}
+              commit="blur"
+            />
           </form>
         </Card>
 

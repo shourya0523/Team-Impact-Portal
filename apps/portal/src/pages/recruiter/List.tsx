@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import type {
+  Community,
   RecruiterList,
   RecruiterListDetail,
   RecruiterListEntry,
@@ -24,7 +25,7 @@ import {
   Table,
   Text,
 } from '../../ui';
-import { useApi } from '../../useApi';
+import { type Loadable, useApi } from '../../useApi';
 import { AlumPill } from './AlumPill';
 import {
   describeFilters,
@@ -76,7 +77,15 @@ const ListSettings = ({ list, onDone }: { list: RecruiterListDetail; onDone: () 
 };
 
 /** Change what the list screens for. Saving replaces its filters as a whole. */
-const ListFilters = ({ list, onDone }: { list: RecruiterListDetail; onDone: () => void }) => {
+const ListFilters = ({
+  list,
+  communities,
+  onDone,
+}: {
+  list: RecruiterListDetail;
+  communities: Loadable<Community[]>;
+  onDone: () => void;
+}) => {
   const { busy, error, setError, run } = useAction();
   const [values, setValues] = useState<FilterValues>(() => toFilterValues(list.filters));
   const submit = () => {
@@ -91,6 +100,7 @@ const ListFilters = ({ list, onDone }: { list: RecruiterListDetail; onDone: () =
       </InfoPill>
       <SearchFilterFields
         values={values}
+        communities={communities}
         onChange={(k, v) => setValues((f) => ({ ...f, [k]: v }))}
       />
       <FormError>{error}</FormError>
@@ -103,10 +113,14 @@ const ListFilters = ({ list, onDone }: { list: RecruiterListDetail; onDone: () =
 };
 
 /** The list's saved filters, one pill each. */
-const FilterSummary = ({ list }: { list: RecruiterListDetail }) => {
-  const communities = useOfficialCommunities();
-  const known = communities.state.status === 'ready' ? communities.state.data : [];
-  const lines = describeFilters(list.filters, known);
+const FilterSummary = ({
+  list,
+  communities,
+}: {
+  list: RecruiterListDetail;
+  communities: Community[];
+}) => {
+  const lines = describeFilters(list.filters, communities);
   return (
     <section className="ti-row" aria-label="List filters">
       <Text as="span" weight="semibold" color="secondary">
@@ -191,8 +205,13 @@ export const ListPage = () => {
   const { me } = useSession();
   const navigate = useNavigate();
   const { state, reload } = useApi(() => api.list(id), [id]);
+  const communities = useOfficialCommunities();
   const [open, setOpen] = useState<Open>(null);
   const action = useAction();
+  const cancel = () => {
+    action.setError(null);
+    setOpen(null);
+  };
   const done = () => {
     setOpen(null);
     reload();
@@ -247,8 +266,10 @@ export const ListPage = () => {
                   )
                 }
               />
-              <FilterSummary list={list} />
-              <FormError>{action.error}</FormError>
+              <FilterSummary
+                list={list}
+                communities={communities.state.status === 'ready' ? communities.state.data : []}
+              />
               <Table
                 rows={list.entries}
                 rowKey={(e) => e.id}
@@ -339,13 +360,15 @@ export const ListPage = () => {
                 title="Edit filters"
                 onClose={() => setOpen(null)}
               >
-                {open?.kind === 'filters' && <ListFilters list={list} onDone={done} />}
+                {open?.kind === 'filters' && (
+                  <ListFilters list={list} communities={communities.state} onDone={done} />
+                )}
               </Drawer>
               <DeleteList
                 list={open?.kind === 'delete' ? list : null}
                 busy={action.busy}
                 error={action.error}
-                onCancel={() => setOpen(null)}
+                onCancel={cancel}
                 onConfirm={() =>
                   action.run(
                     () => api.deleteList(list.id),
@@ -374,7 +397,7 @@ export const ListPage = () => {
                   },
                   { tone: 'note', text: 'Other lists aren’t changed.' },
                 ]}
-                onCancel={() => setOpen(null)}
+                onCancel={cancel}
                 onConfirm={() =>
                   open?.kind === 'remove' &&
                   action.run(() => api.removeFromList(list.id, open.entry.id), done)

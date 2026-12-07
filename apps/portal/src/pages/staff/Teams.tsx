@@ -207,6 +207,7 @@ const TeamLogo = ({ team, onChanged }: { team: Team; onChanged: () => void }) =>
   const input = useRef<HTMLInputElement>(null);
   const hintId = useId();
   const { busy, error, setError, run } = useAction();
+  const remove = useAction();
   const [logoUrl, setLogoUrl] = useState(team.logoUrl);
   const [preview, setPreview] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -247,7 +248,7 @@ const TeamLogo = ({ team, onChanged }: { team: Team; onChanged: () => void }) =>
           label={logoUrl ? 'Replace logo' : 'Upload logo'}
           variant="secondary"
           size="sm"
-          disabled={busy}
+          disabled={busy || remove.busy}
           aria-describedby={hintId}
           onClick={() => input.current?.click()}
         />
@@ -256,8 +257,11 @@ const TeamLogo = ({ team, onChanged }: { team: Team; onChanged: () => void }) =>
             label="Remove logo"
             variant="ghost"
             size="sm"
-            disabled={busy}
-            onClick={() => setConfirming(true)}
+            disabled={busy || remove.busy}
+            onClick={() => {
+              remove.setError(null);
+              setConfirming(true);
+            }}
           />
         )}
         <input
@@ -277,8 +281,8 @@ const TeamLogo = ({ team, onChanged }: { team: Team; onChanged: () => void }) =>
         open={confirming}
         title={`Remove the ${team.name} logo?`}
         confirmLabel="Remove logo"
-        busy={busy}
-        error={error}
+        busy={remove.busy}
+        error={remove.error}
         effects={[
           { tone: 'lose', text: 'The logo is deleted for good.' },
           {
@@ -286,9 +290,12 @@ const TeamLogo = ({ team, onChanged }: { team: Team; onChanged: () => void }) =>
             text: 'The team’s avatar goes back to its colour and initials.',
           },
         ]}
-        onCancel={() => setConfirming(false)}
+        onCancel={() => {
+          remove.setError(null);
+          setConfirming(false);
+        }}
         onConfirm={() =>
-          void run(
+          void remove.run(
             async () => {
               await api.staff.removeTeamLogo(team.id);
               await reread();
@@ -473,6 +480,8 @@ const inviteState = (i: CoachInvite) =>
 const Coaches = ({ team }: { team: Team }) => {
   const { state, reload } = useApi(() => api.staff.coaches(team.id), [team.id]);
   const { busy, error, setError, run } = useAction();
+  const confirmation = useAction();
+  const actionBusy = busy || confirmation.busy;
   const [email, setEmail] = useState('');
   const [asking, setAsking] = useState<
     { kind: 'remove'; coach: UserSummary } | { kind: 'revoke'; invite: CoachInvite } | null
@@ -481,7 +490,12 @@ const Coaches = ({ team }: { team: Team }) => {
   const ruleId = useId();
   const ask = (next: NonNullable<typeof asking>) => {
     setError(null);
+    confirmation.setError(null);
     setAsking(next);
+  };
+  const cancel = () => {
+    confirmation.setError(null);
+    setAsking(null);
   };
   const confirmed = () => {
     setAsking(null);
@@ -515,7 +529,7 @@ const Coaches = ({ team }: { team: Team }) => {
                         label="Remove…"
                         variant="ghost"
                         size="sm"
-                        disabled={busy || lastActive}
+                        disabled={actionBusy || lastActive}
                         title={lastActive ? 'Add another coach first' : undefined}
                         aria-describedby={lastActive ? ruleId : undefined}
                         aria-label={`Remove ${fullName(c.user)} as a coach`}
@@ -555,7 +569,7 @@ const Coaches = ({ team }: { team: Team }) => {
                         label="Resend"
                         variant="ghost"
                         size="sm"
-                        disabled={busy}
+                        disabled={actionBusy}
                         aria-label={`Resend the invite to ${i.email}`}
                         onClick={() => run(() => api.staff.resendInvite(i.id), reload)}
                       />
@@ -565,7 +579,7 @@ const Coaches = ({ team }: { team: Team }) => {
                         label="Revoke…"
                         variant="ghost"
                         size="sm"
-                        disabled={busy}
+                        disabled={actionBusy}
                         aria-label={`Revoke the invite to ${i.email}`}
                         onClick={() => ask({ kind: 'revoke', invite: i })}
                       />
@@ -596,7 +610,7 @@ const Coaches = ({ team }: { team: Team }) => {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
           />
-          <Button type="submit" label="Send invite" variant="secondary" disabled={busy} />
+          <Button type="submit" label="Send invite" variant="secondary" disabled={actionBusy} />
         </Form>
       )}
       <Confirm
@@ -607,8 +621,8 @@ const Coaches = ({ team }: { team: Team }) => {
             : 'Remove coach?'
         }
         confirmLabel="Remove coach"
-        busy={busy}
-        error={error}
+        busy={actionBusy}
+        error={confirmation.error}
         effects={[
           {
             tone: 'lose',
@@ -616,10 +630,10 @@ const Coaches = ({ team }: { team: Team }) => {
           },
           { tone: 'keep', text: 'Their account and Impact Card stay. You can invite them again.' },
         ]}
-        onCancel={() => setAsking(null)}
+        onCancel={cancel}
         onConfirm={() =>
           asking?.kind === 'remove' &&
-          run(() => api.staff.removeCoach(team.id, asking.coach.id), confirmed)
+          confirmation.run(() => api.staff.removeCoach(team.id, asking.coach.id), confirmed)
         }
       />
       <Confirm
@@ -630,16 +644,16 @@ const Coaches = ({ team }: { team: Team }) => {
             : 'Revoke invite?'
         }
         confirmLabel="Revoke invite"
-        busy={busy}
-        error={error}
+        busy={actionBusy}
+        error={confirmation.error}
         effects={[
           { tone: 'lose', text: 'The link in their invite email stops working.' },
           { tone: 'keep', text: 'You can send them a new invite later.' },
         ]}
-        onCancel={() => setAsking(null)}
+        onCancel={cancel}
         onConfirm={() =>
           asking?.kind === 'revoke' &&
-          run(() => api.staff.revokeInvite(asking.invite.id), confirmed)
+          confirmation.run(() => api.staff.revokeInvite(asking.invite.id), confirmed)
         }
       />
     </>
@@ -653,6 +667,7 @@ export const TeamsPage = () => {
   const { state, reload } = useApi(() => api.staff.teams());
   const [open, setOpen] = useState<Open>(null);
   const { busy, error, run } = useAction();
+  const archive = useAction();
   const teams = state.status === 'ready' ? state.data : [];
   const close = () => setOpen(null);
   const done = () => {
@@ -719,14 +734,18 @@ export const TeamsPage = () => {
                           ? {
                               label: 'Restore',
                               name: `Restore ${t.name}`,
-                              disabled: busy,
+                              disabled: busy || archive.busy,
                               onSelect: () =>
                                 run(() => api.staff.updateTeam(t.id, { archived: false }), reload),
                             }
                           : {
                               label: 'Archive…',
                               name: `Archive ${t.name}`,
-                              onSelect: () => setOpen({ kind: 'archive', team: t }),
+                              disabled: busy || archive.busy,
+                              onSelect: () => {
+                                archive.setError(null);
+                                setOpen({ kind: 'archive', team: t });
+                              },
                             },
                       ]}
                     />
@@ -774,8 +793,8 @@ export const TeamsPage = () => {
         open={open?.kind === 'archive'}
         title={sheetTeam ? `Archive ${sheetTeam.name}?` : 'Archive team?'}
         confirmLabel="Archive team"
-        busy={busy}
-        error={error}
+        busy={archive.busy}
+        error={archive.error}
         effects={[
           {
             tone: 'note',
@@ -790,8 +809,11 @@ export const TeamsPage = () => {
           },
           { tone: 'keep', text: 'Members keep the team, its community and its roster.' },
         ]}
-        onCancel={close}
-        onConfirm={() => sheetTeam && run(() => api.staff.archiveTeam(sheetTeam.id), done)}
+        onCancel={() => {
+          archive.setError(null);
+          close();
+        }}
+        onConfirm={() => sheetTeam && archive.run(() => api.staff.archiveTeam(sheetTeam.id), done)}
       />
     </>
   );

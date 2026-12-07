@@ -35,6 +35,10 @@ export const RecruitersPage = () => {
   );
   const decide = useAction();
   const access = useAction();
+  const decline = useAction();
+  const suspend = useAction();
+  const decisionBusy = decide.busy || decline.busy;
+  const accessBusy = access.busy || suspend.busy;
   const [declining, setDeclining] = useState<PendingRecruiter | null>(null);
   const [suspending, setSuspending] = useState<Recruiter | null>(null);
 
@@ -80,9 +84,10 @@ export const RecruitersPage = () => {
                       label="Decline…"
                       variant="ghost"
                       size="sm"
-                      disabled={decide.busy}
+                      disabled={decisionBusy}
                       onClick={() => {
                         decide.setError(null);
+                        decline.setError(null);
                         setDeclining(r);
                       }}
                     />
@@ -91,7 +96,7 @@ export const RecruitersPage = () => {
                       variant="secondary"
                       icon="check"
                       size="sm"
-                      disabled={decide.busy}
+                      disabled={decisionBusy}
                       onClick={() => decide.run(() => api.staff.approveRecruiter(r.id), reloadAll)}
                     />
                   </Actions>
@@ -146,7 +151,7 @@ export const RecruitersPage = () => {
                               label="Restore"
                               variant="secondary"
                               size="sm"
-                              disabled={access.busy}
+                              disabled={accessBusy}
                               onClick={() =>
                                 access.run(
                                   () => api.staff.restoreRecruiter(r.user.id),
@@ -159,9 +164,10 @@ export const RecruitersPage = () => {
                               label="Suspend…"
                               variant="secondary"
                               size="sm"
-                              disabled={access.busy}
+                              disabled={accessBusy}
                               onClick={() => {
                                 access.setError(null);
+                                suspend.setError(null);
                                 setSuspending(r);
                               }}
                             />
@@ -179,16 +185,19 @@ export const RecruitersPage = () => {
         open={declining !== null}
         title={declining ? `Decline ${fullName(declining)}?` : 'Decline sign-up?'}
         confirmLabel="Decline sign-up"
-        busy={decide.busy}
-        error={decide.error}
+        busy={decisionBusy}
+        error={decline.error}
         effects={[
           { tone: 'lose', text: 'Their request is dropped and they don’t get recruiter access.' },
           { tone: 'note', text: 'No account was made, so there is nothing else to remove.' },
         ]}
-        onCancel={() => setDeclining(null)}
+        onCancel={() => {
+          decline.setError(null);
+          setDeclining(null);
+        }}
         onConfirm={() =>
           declining &&
-          decide.run(
+          decline.run(
             () => api.staff.declineRecruiter(declining.id),
             () => {
               setDeclining(null);
@@ -201,16 +210,19 @@ export const RecruitersPage = () => {
         open={suspending !== null}
         title={suspending ? `Suspend ${fullName(suspending.user)}?` : 'Suspend recruiter?'}
         confirmLabel="Suspend recruiter"
-        busy={access.busy}
-        error={access.error}
+        busy={accessBusy}
+        error={suspend.error}
         effects={[
           { tone: 'lose', text: 'They are locked out of the portal until you restore them.' },
           { tone: 'keep', text: 'Their lists and notes are kept.' },
         ]}
-        onCancel={() => setSuspending(null)}
+        onCancel={() => {
+          suspend.setError(null);
+          setSuspending(null);
+        }}
         onConfirm={() =>
           suspending &&
-          access.run(
+          suspend.run(
             () => api.staff.suspendRecruiter(suspending.user.id),
             () => {
               setSuspending(null);
