@@ -7,7 +7,9 @@ const FOCUSABLE =
 
 /**
  * Open drawers, oldest first. A confirm can open over a drawer, and only the one on top answers
- * Esc, Tab and scrim clicks.
+ * Esc and Tab: otherwise Esc would close both and the lower one's focus trap would pull focus
+ * back. Only the top drawer's scrim closes it too, so a click on the outer scrim does nothing
+ * while another drawer is open over it.
  */
 const openDrawers: string[] = [];
 const isTop = (me: string) => openDrawers[openDrawers.length - 1] === me;

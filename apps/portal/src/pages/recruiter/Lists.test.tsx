@@ -120,4 +120,19 @@ describe('lists page', () => {
     const drawer = within(await screen.findByRole('dialog', { name: 'New list' }));
     await drawer.findByLabelText('Official community');
   });
+
+  it('fetches the communities once, however often the create drawer opens', async () => {
+    fakeApi(true);
+    renderPage();
+    for (let i = 0; i < 3; i++) {
+      fireEvent.click(await screen.findByRole('button', { name: 'New list' }));
+      const drawer = within(await screen.findByRole('dialog', { name: 'New list' }));
+      await drawer.findByLabelText('Official community');
+      fireEvent.keyDown(document, { key: 'Escape' });
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    }
+    expect(vi.mocked(fetch).mock.calls.filter(([url]) => url === '/api/communities')).toHaveLength(
+      1,
+    );
+  });
 });

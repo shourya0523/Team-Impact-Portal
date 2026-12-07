@@ -178,8 +178,7 @@ export const CollegesPage = () => {
                   : 'Merge colleges?'
               }
               confirmLabel="Merge colleges"
-              busy={merge.busy}
-              error={merge.error}
+              action={merge}
               effects={
                 open?.kind === 'confirmMerge'
                   ? [
@@ -199,7 +198,6 @@ export const CollegesPage = () => {
                   : []
               }
               onCancel={() => {
-                merge.setError(null);
                 if (open?.kind === 'confirmMerge')
                   setOpen({ kind: 'merge', college: open.college });
               }}

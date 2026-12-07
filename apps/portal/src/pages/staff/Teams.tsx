@@ -281,8 +281,7 @@ const TeamLogo = ({ team, onChanged }: { team: Team; onChanged: () => void }) =>
         open={confirming}
         title={`Remove the ${team.name} logo?`}
         confirmLabel="Remove logo"
-        busy={remove.busy}
-        error={remove.error}
+        action={remove}
         effects={[
           { tone: 'lose', text: 'The logo is deleted for good.' },
           {
@@ -290,10 +289,7 @@ const TeamLogo = ({ team, onChanged }: { team: Team; onChanged: () => void }) =>
             text: 'The team’s avatar goes back to its colour and initials.',
           },
         ]}
-        onCancel={() => {
-          remove.setError(null);
-          setConfirming(false);
-        }}
+        onCancel={() => setConfirming(false)}
         onConfirm={() =>
           void remove.run(
             async () => {
@@ -493,10 +489,7 @@ const Coaches = ({ team }: { team: Team }) => {
     confirmation.setError(null);
     setAsking(next);
   };
-  const cancel = () => {
-    confirmation.setError(null);
-    setAsking(null);
-  };
+  const cancel = () => setAsking(null);
   const confirmed = () => {
     setAsking(null);
     reload();
@@ -622,7 +615,7 @@ const Coaches = ({ team }: { team: Team }) => {
         }
         confirmLabel="Remove coach"
         busy={actionBusy}
-        error={confirmation.error}
+        action={confirmation}
         effects={[
           {
             tone: 'lose',
@@ -645,7 +638,7 @@ const Coaches = ({ team }: { team: Team }) => {
         }
         confirmLabel="Revoke invite"
         busy={actionBusy}
-        error={confirmation.error}
+        action={confirmation}
         effects={[
           { tone: 'lose', text: 'The link in their invite email stops working.' },
           { tone: 'keep', text: 'You can send them a new invite later.' },
@@ -793,8 +786,7 @@ export const TeamsPage = () => {
         open={open?.kind === 'archive'}
         title={sheetTeam ? `Archive ${sheetTeam.name}?` : 'Archive team?'}
         confirmLabel="Archive team"
-        busy={archive.busy}
-        error={archive.error}
+        action={archive}
         effects={[
           {
             tone: 'note',
@@ -809,10 +801,7 @@ export const TeamsPage = () => {
           },
           { tone: 'keep', text: 'Members keep the team, its community and its roster.' },
         ]}
-        onCancel={() => {
-          archive.setError(null);
-          close();
-        }}
+        onCancel={close}
         onConfirm={() => sheetTeam && archive.run(() => api.staff.archiveTeam(sheetTeam.id), done)}
       />
     </>

@@ -117,7 +117,7 @@ export const CompaniesPage = () => {
         title={suspending ? `Suspend ${suspending.name}?` : 'Suspend company?'}
         confirmLabel="Suspend company"
         busy={statusBusy}
-        error={suspend.error}
+        action={suspend}
         effects={[
           {
             tone: 'lose',
@@ -128,10 +128,7 @@ export const CompaniesPage = () => {
             text: 'Their lists and notes are kept, and restoring lets them back in.',
           },
         ]}
-        onCancel={() => {
-          suspend.setError(null);
-          setSuspending(null);
-        }}
+        onCancel={() => setSuspending(null)}
         onConfirm={() =>
           suspending &&
           suspend.run(

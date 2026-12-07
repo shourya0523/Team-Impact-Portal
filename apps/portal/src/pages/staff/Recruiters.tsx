@@ -186,15 +186,12 @@ export const RecruitersPage = () => {
         title={declining ? `Decline ${fullName(declining)}?` : 'Decline sign-up?'}
         confirmLabel="Decline sign-up"
         busy={decisionBusy}
-        error={decline.error}
+        action={decline}
         effects={[
           { tone: 'lose', text: 'Their request is dropped and they don’t get recruiter access.' },
           { tone: 'note', text: 'No account was made, so there is nothing else to remove.' },
         ]}
-        onCancel={() => {
-          decline.setError(null);
-          setDeclining(null);
-        }}
+        onCancel={() => setDeclining(null)}
         onConfirm={() =>
           declining &&
           decline.run(
@@ -211,15 +208,12 @@ export const RecruitersPage = () => {
         title={suspending ? `Suspend ${fullName(suspending.user)}?` : 'Suspend recruiter?'}
         confirmLabel="Suspend recruiter"
         busy={accessBusy}
-        error={suspend.error}
+        action={suspend}
         effects={[
           { tone: 'lose', text: 'They are locked out of the portal until you restore them.' },
           { tone: 'keep', text: 'Their lists and notes are kept.' },
         ]}
-        onCancel={() => {
-          suspend.setError(null);
-          setSuspending(null);
-        }}
+        onCancel={() => setSuspending(null)}
         onConfirm={() =>
           suspending &&
           suspend.run(

@@ -12,6 +12,7 @@ import { useSession } from '../../session';
 import {
   Async,
   Confirm,
+  type ConfirmProps,
   Button,
   CardThumb,
   formatDate,
@@ -170,14 +171,12 @@ const NoteForm = ({
 /** The one "delete this list?" question, asked from the lists table and from the list itself. */
 export const DeleteList = ({
   list,
-  busy,
-  error,
+  action,
   onCancel,
   onConfirm,
 }: {
   list: Pick<RecruiterList, 'id' | 'name'> | null;
-  busy: boolean;
-  error: string | null;
+  action: NonNullable<ConfirmProps['action']>;
   onCancel: () => void;
   onConfirm: (list: Pick<RecruiterList, 'id' | 'name'>) => void;
 }) => (
@@ -185,8 +184,7 @@ export const DeleteList = ({
     open={!!list}
     title={`Delete ${list?.name ?? 'list'}?`}
     confirmLabel="Delete list"
-    busy={busy}
-    error={error}
+    action={action}
     effects={[
       { tone: 'lose', icon: 'trash', text: 'The list is deleted for everyone at your company.' },
       { tone: 'keep', text: 'Notes on its athletes are kept.' },
@@ -208,10 +206,7 @@ export const ListPage = () => {
   const communities = useOfficialCommunities();
   const [open, setOpen] = useState<Open>(null);
   const action = useAction();
-  const cancel = () => {
-    action.setError(null);
-    setOpen(null);
-  };
+  const cancel = () => setOpen(null);
   const done = () => {
     setOpen(null);
     reload();
@@ -366,8 +361,7 @@ export const ListPage = () => {
               </Drawer>
               <DeleteList
                 list={open?.kind === 'delete' ? list : null}
-                busy={action.busy}
-                error={action.error}
+                action={action}
                 onCancel={cancel}
                 onConfirm={() =>
                   action.run(
@@ -385,8 +379,7 @@ export const ListPage = () => {
                     : `Remove from ${list.name}?`
                 }
                 confirmLabel="Remove"
-                busy={action.busy}
-                error={action.error}
+                action={action}
                 effects={[
                   {
                     tone: 'lose',

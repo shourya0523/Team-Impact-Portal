@@ -32,7 +32,7 @@ export const ListsPage = () => {
   const { state, reload } = useApi(() => api.lists());
   const [deleting, setDeleting] = useState<{ id: string; name: string } | null>(null);
   const [creating, setCreating] = useState(false);
-  const communities = useOfficialCommunities(creating);
+  const communities = useOfficialCommunities();
   const [name, setName] = useState('');
   const [note, setNote] = useState('');
   const [color, setColor] = useState<string>(LIST_COLORS[0]!.value);
@@ -74,12 +74,8 @@ export const ListsPage = () => {
       />
       <DeleteList
         list={deleting}
-        busy={remove.busy}
-        error={remove.error}
-        onCancel={() => {
-          remove.setError(null);
-          setDeleting(null);
-        }}
+        action={remove}
+        onCancel={() => setDeleting(null)}
         onConfirm={(l) =>
           remove.run(
             () => api.deleteList(l.id),

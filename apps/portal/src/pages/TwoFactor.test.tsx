@@ -188,8 +188,10 @@ describe('the sign-in code step', () => {
     expect(resend().textContent).toBe('Resend code in 30s');
     expect(resend().disabled).toBe(true);
 
-    // A second at a time, as the countdown ticks.
-    for (let i = 0; i < 30; i++) {
+    // A second at a time, as the countdown ticks. Each tick re-arms the next timeout on render,
+    // and the clock also creeps forward in real time, so a fixed 30 advances can fall one tick
+    // short: keep going until the label changes, with a cap so a stuck countdown still fails.
+    for (let i = 0; i < 40 && resend().textContent !== 'Resend code'; i++) {
       await act(async () => {
         vi.advanceTimersByTime(1000);
       });
