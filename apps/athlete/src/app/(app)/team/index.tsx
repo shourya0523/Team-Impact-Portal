@@ -1,4 +1,4 @@
-import { router, useFocusEffect } from 'expo-router';
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import type {
@@ -27,7 +27,7 @@ import {
 import { StatusNote } from '@/components/stage';
 import { PersonLine, ToolTile } from '@/components/team/kit';
 import { Async, ErrorText, Gutter, Screen, SectionLabel, Segmented } from '@/components/ui';
-import { useApi } from '@/hooks/useApi';
+import { useApi, useFocusedApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
 import { Button, Icon, LitBorder, makeStyles, Pill, Text, useLightTeam, useTheme } from '@/ui';
 
@@ -355,11 +355,15 @@ export default function TeamScreen() {
   const { role } = useRole();
   const teamId = useTeamId();
   const [tab, setTab] = useState<Tab>('athletes');
-  const roster = useApi(() => (teamId ? api.roster(teamId) : Promise.resolve(null)), [teamId]);
+  // Refresh after removing someone, editing the team or changing what an athlete shares.
+  const roster = useFocusedApi(
+    () => (teamId ? api.roster(teamId) : Promise.resolve(null)),
+    [teamId],
+  );
   // Athletes' family contacts come from their own route, for parents only: the roster itself
   // never carries them, so nobody else (teens included) is ever sent one.
   const parent = role === 'parent';
-  const contacts = useApi(
+  const contacts = useFocusedApi(
     () =>
       teamId && parent
         ? api
@@ -368,9 +372,6 @@ export default function TeamScreen() {
         : Promise.resolve(null),
     [teamId, parent],
   );
-  // Back from removing someone or editing the team, or after an athlete changed what they share.
-  useFocusEffect(roster.reload);
-  useFocusEffect(contacts.reload);
   // Shown only once loaded: while loading, or if loading fails, the roster shows without them
   // rather than wrongly saying an athlete shares nothing.
   const familyContacts = contacts.state.status === 'ready' ? contacts.state.data : null;

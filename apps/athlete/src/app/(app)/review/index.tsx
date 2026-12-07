@@ -1,10 +1,10 @@
-import { router, useFocusEffect } from 'expo-router';
+import { router } from 'expo-router';
 import { View } from 'react-native';
 import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { ListRow, openDeck } from '@/components/lists/kit';
 import { Async, EmptyState, Gutter, Info, Screen, SectionLabel } from '@/components/ui';
-import { useApi } from '@/hooks/useApi';
+import { useFocusedApi } from '@/hooks/useApi';
 import { Button, makeStyles } from '@/ui';
 
 /**
@@ -14,9 +14,8 @@ import { Button, makeStyles } from '@/ui';
  */
 export default function QuickReview() {
   const styles = useStyles();
-  const { state, reload } = useApi(() => api.lists());
   // Back from a deck or a new list: counts and lists may have changed.
-  useFocusEffect(reload);
+  const { state, reload } = useFocusedApi(() => api.lists());
   const newList = () => router.push({ pathname: '/lists/new', params: { then: 'review' } });
   return (
     <Screen

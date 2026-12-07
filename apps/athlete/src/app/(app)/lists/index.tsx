@@ -1,10 +1,10 @@
-import { router, useFocusEffect } from 'expo-router';
+import { router } from 'expo-router';
 import { View } from 'react-native';
 import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
 import { ListRow } from '@/components/lists/kit';
 import { Async, EmptyState, Gutter, Screen, SectionLabel } from '@/components/ui';
-import { useApi } from '@/hooks/useApi';
+import { useFocusedApi } from '@/hooks/useApi';
 import { Button, makeStyles } from '@/ui';
 
 /**
@@ -13,8 +13,7 @@ import { Button, makeStyles } from '@/ui';
  */
 export default function RecruiterLists() {
   const styles = useStyles();
-  const { state, reload } = useApi(() => api.lists());
-  useFocusEffect(reload);
+  const { state, reload } = useFocusedApi(() => api.lists());
   const newList = () => router.push('/lists/new');
   return (
     <Screen

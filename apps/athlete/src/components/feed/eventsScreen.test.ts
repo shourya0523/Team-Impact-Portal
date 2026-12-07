@@ -8,6 +8,7 @@ import EventDetail from '../../app/(app)/events/[id]';
 const mocks = vi.hoisted(() => ({
   events: vi.fn(),
   focus: vi.fn<(reload: () => void) => void>(),
+  focused: vi.fn(),
   reload: vi.fn(),
   rsvp: vi.fn(),
   answer: vi.fn<(value: 'going' | 'not_going') => void>(),
@@ -39,6 +40,13 @@ vi.mock('@/hooks/useApi', () => ({
     state: { status: 'ready', data: deps ? mocks.event : [...mocks.otherEvents, mocks.event] },
     reload: mocks.reload,
   }),
+  useFocusedApi: (...args: unknown[]) => {
+    mocks.focused(...args);
+    return {
+      state: { status: 'ready', data: [...mocks.otherEvents, mocks.event] },
+      reload: mocks.reload,
+    };
+  },
 }));
 vi.mock('@/navigation/role', () => ({ useRole: () => ({ role: 'parent' }) }));
 vi.mock('@/ui', () => ({
@@ -113,13 +121,9 @@ it('shows a pending event in the list without hero RSVP controls or a Going badg
   expect(mocks.answer.getMockImplementation()).toBeUndefined();
 });
 
-it('reloads Events each time the list gets focus', () => {
+it('loads Events through the focus-aware hook so opening it fetches once', () => {
   renderToStaticMarkup(createElement(Events));
-  expect(mocks.focus).toHaveBeenCalledWith(expect.any(Function));
-  const reloadOnFocus = mocks.focus.mock.calls[0]![0];
-  reloadOnFocus();
-  reloadOnFocus();
-  expect(mocks.reload).toHaveBeenCalledTimes(2);
+  expect(mocks.focused).toHaveBeenCalledTimes(1);
 });
 
 afterEach(() => vi.useRealTimers());
