@@ -39,7 +39,14 @@ const useApiState = <T>(load: () => Promise<T>, deps: unknown[], loadOnMount: bo
 export const useApi = <T>(load: () => Promise<T>, deps: unknown[] = []) =>
   useApiState(load, deps, true);
 
-/** Loads on initial focus and every return to the screen. */
+/**
+ * Loads on initial focus and every return to the screen, instead of on mount, so a screen that
+ * refreshes when focused fetches once per visit rather than twice.
+ *
+ * It needs a navigator: expo-router's `useFocusEffect` throws outside one, and inside one it
+ * only waits for navigation to finish loading, then runs on the first focus. A mount fallback
+ * would fire before that and bring the double fetch back, so there is none.
+ */
 export const useFocusedApi = <T>(load: () => Promise<T>, deps: unknown[] = []) => {
   const result = useApiState(load, deps, false);
   useFocusEffect(result.reload);
