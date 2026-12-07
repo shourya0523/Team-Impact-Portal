@@ -264,38 +264,46 @@ export const eraseDeletedAccounts = async (
     now?: Date;
     days?: number;
     deleteFiles?: (keys: string[]) => Promise<void>;
-    /** Where a failed file delete is reported (the account waits for the next run). */
+    /** Where an account that couldn't be erased is reported (it waits for the next run). */
     log?: Pick<FastifyBaseLogger, 'error'>;
   } = {},
 ): Promise<ErasureResult> => {
   const cutoff = new Date(now.getTime() - days * DAY_MS);
-  const due = await db.select({ id: schema.users.id }).from(schema.users).where(dueBy(cutoff));
+  const due = await db
+    .select({ id: schema.users.id })
+    .from(schema.users)
+    .where(dueBy(cutoff))
+    .orderBy(asc(schema.users.deletedAt), asc(schema.users.id));
   const result: ErasureResult = { count: 0, storageKeys: [] };
 
+  // One account's failure (its files, a query, the delete) never holds up the others: it is
+  // reported and left for the next daily run.
   for (const { id } of due) {
-    const keys = await storageKeysOf(db, id);
-    if (deleteFiles && keys.length) {
-      try {
-        await deleteFiles(keys);
-      } catch (error) {
-        log?.error({ err: error, userId: id }, 'Deleting an erased account’s files failed');
-        continue;
-      }
+    try {
+      const keys = await storageKeysOf(db, id);
+      if (deleteFiles && keys.length) await deleteFiles(keys);
+      const erased = await db.transaction(async (tx) => {
+        // Still due (nothing brought it back meanwhile), and locked while it goes.
+        const [still] = await tx
+          .select({ id: schema.users.id })
+          .from(schema.users)
+          .where(and(eq(schema.users.id, id), dueBy(cutoff)))
+          .for('update');
+        if (!still) return false;
+        // A file that landed since the keys were read would lose its only record to the cascade:
+        // leave the account for the next run, which deletes it with the rest. None can land after
+        // this read: a media insert needs a key-share lock on the users row locked above.
+        const current = await storageKeysOf(tx, id);
+        if (current.some((k) => !keys.includes(k))) return false;
+        await eraseRows(tx, [id]);
+        return true;
+      });
+      if (!erased) continue;
+      result.count += 1;
+      result.storageKeys.push(...keys);
+    } catch (error) {
+      log?.error({ err: error, userId: id }, 'Erasing a deleted account failed; next run retries');
     }
-    const erased = await db.transaction(async (tx) => {
-      // Still due (nothing brought it back meanwhile), and locked while it goes.
-      const [still] = await tx
-        .select({ id: schema.users.id })
-        .from(schema.users)
-        .where(and(eq(schema.users.id, id), dueBy(cutoff)))
-        .for('update');
-      if (!still) return false;
-      await eraseRows(tx, [id]);
-      return true;
-    });
-    if (!erased) continue;
-    result.count += 1;
-    result.storageKeys.push(...keys);
   }
   return result;
 };
