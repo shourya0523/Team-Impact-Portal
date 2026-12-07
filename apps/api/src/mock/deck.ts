@@ -28,6 +28,7 @@ export const deckFacts = (world: MockWorld, card: MockCard, viewer: MockUser): D
         (c) =>
           c.kind === 'interest' &&
           c.official &&
+          c.moderation === 'approved' &&
           c.members.some((m) => m.userId === card.face.athleteId && m.recruiterSearchOptIn),
       )
       .map((c) => c.id),

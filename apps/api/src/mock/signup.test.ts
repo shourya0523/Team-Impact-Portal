@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { CURRENT_TERMS_VERSION, type JoinRequest, type Role } from '@team-impact/contracts';
 import { eq } from 'drizzle-orm';
 import * as schema from '../db/schema';
@@ -53,6 +53,53 @@ const signup = (over: object = {}) => ({
 
 // Open sign-up is the mock's: the real API signs people up through Better Auth (src/identity).
 describeBackends('signup', 'sign-up', (h) => {
+  h.itMockOnly('F10 waits for the 13th birthday in UTC−12', async () => {
+    const { call } = await client(h);
+    const body = signup({ birthDate: '2013-06-15', role: 'teen', parentAgreed: true });
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-06-15T11:59:59Z'));
+      expect((await call('POST', '/auth/sign-up', body)).status).toBe(400);
+      vi.setSystemTime(new Date('2026-06-15T12:00:00Z'));
+      expect((await call('POST', '/auth/sign-up', body)).status).toBe(201);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  h.itMockOnly('F10 keeps the teen role until the 18th birthday in UTC−12', async () => {
+    const { call } = await client(h);
+    const body = signup({ birthDate: '2008-06-15' });
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-06-15T11:59:59Z'));
+      expect((await call('POST', '/auth/sign-up', body)).status).toBe(400);
+      expect(
+        (
+          await call('POST', '/auth/sign-up', {
+            ...body,
+            email: 'teen@example.org',
+            role: 'teen',
+            parentAgreed: true,
+          })
+        ).status,
+      ).toBe(201);
+      vi.setSystemTime(new Date('2026-06-15T12:00:00Z'));
+      expect((await call('POST', '/auth/sign-up', body)).status).toBe(201);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  h.itMockOnly('refuses a birth date over 120 years ago, like the real API', async () => {
+    const { call } = await client(h);
+    const res = await call('POST', '/auth/sign-up', signup({ birthDate: bornYearsAgo(121) }));
+    expect(res.status).toBe(400);
+    expect(
+      (await call('POST', '/auth/sign-up', signup({ birthDate: bornYearsAgo(119) }))).status,
+    ).toBe(201);
+  });
+
   h.itMockOnly('creates an adult account and signs it in', async () => {
     const { call } = await client(h);
     const res = await call('POST', '/auth/sign-up', signup());

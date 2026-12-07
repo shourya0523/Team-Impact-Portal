@@ -17,6 +17,7 @@ const seedMateoPhoto = async (app: BackendApp): Promise<string> => {
   if (app.world) {
     app.world.uploads.push({
       id: mediaId,
+      token: randomUUID(),
       ownerId: USERS.lisa.id,
       purpose: 'child_photo',
       childId: MATEO,

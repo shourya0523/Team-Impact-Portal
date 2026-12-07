@@ -11,6 +11,7 @@ import {
   RecruiterList,
   RecruiterListDetail,
   RecruiterNote,
+  searchFilters,
   SetListNoteRequest,
   UpdateListRequest,
 } from '@team-impact/contracts';
@@ -19,6 +20,7 @@ import type { ZodApp } from '../../zod';
 import { deckPage, inDeck, listFiltersProblem } from '../deck';
 import { type MockList, summaryOf } from '../fixtures';
 import type { MockUser, MockWorld } from '../world';
+import { INVALID_CURSOR, isUuid } from '../../routes/paginate';
 import { httpError, type Guards } from './context';
 
 /**
@@ -197,13 +199,36 @@ export const registerListRoutes = (app: ZodApp, world: MockWorld, { requireRole 
 
   // Quick review: the list's deck (open community §6) -------------------------------------------
 
+  const logDeckSearch = (u: MockUser, list: MockList, resultCount: number) => {
+    const { communityId } = list.filters;
+    if (!world.flags.identitySearch || !communityId) return;
+    world.track(u.id, {
+      name: 'search.identity_filter',
+      properties: {
+        searchId: world.newId(),
+        filters: searchFilters(list.filters),
+        resultCount,
+        communityId,
+        companyId: list.companyId,
+      },
+    });
+  };
+
   /** The next cards to review: recruiter-visible, matching the list's filters, not yet decided. */
   app.get(
     '/lists/:id/deck',
     { schema: { params: IdParams, querystring: DeckQuery, response: { 200: DeckPage } } },
     async (request) => {
       const u = recruiter(request);
-      return deckPage(world, listOf(u, request.params.id), u, request.query);
+      const list = listOf(u, request.params.id);
+      // Refused before anything is logged, like the real API: a cursor is an athlete id.
+      const { cursor } = request.query;
+      if (cursor !== undefined && !isUuid(cursor)) {
+        throw httpError(400, INVALID_CURSOR);
+      }
+      const page = deckPage(world, list, u, request.query);
+      logDeckSearch(u, list, page.items.length);
+      return page;
     },
   );
 
@@ -222,20 +247,23 @@ export const registerListRoutes = (app: ZodApp, world: MockWorld, { requireRole 
       const access = list
         ? listAccess(u, { companyId: list.companyId, ownerId: list.ownerId })
         : 'none';
-      const problem = deckDecisionProblem(access, !!list && inDeck(world, list, athleteId, u));
+      if (!list || access === 'none') throw httpError(404, 'No such list');
+      const eligible = inDeck(world, list, athleteId, u);
+      logDeckSearch(u, list, Number(eligible));
+      const problem = deckDecisionProblem(access, eligible);
       if (problem) throw httpError(problem.status, problem.message);
-      const now = new Date().toISOString();
-      if (request.body.decision === 'save') {
-        list!.entries.push({ id: world.newId(), athleteId, addedById: u.id, addedAt: now });
-        touch(list!);
-      } else {
-        list!.passes.push({ athleteId, recruiterId: u.id, createdAt: now });
-      }
       world.track(u.id, {
         name: request.body.decision === 'save' ? 'list.athlete_saved' : 'list.athlete_passed',
         subjectId: athleteId,
         properties: { listId: id },
       });
+      const now = new Date().toISOString();
+      if (request.body.decision === 'save') {
+        list.entries.push({ id: world.newId(), athleteId, addedById: u.id, addedAt: now });
+        touch(list);
+      } else {
+        list.passes.push({ athleteId, recruiterId: u.id, createdAt: now });
+      }
       return reply.status(204).send();
     },
   );

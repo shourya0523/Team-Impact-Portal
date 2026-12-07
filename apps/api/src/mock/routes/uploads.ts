@@ -1,5 +1,6 @@
 import { IdParams, UPLOAD_LIMITS, UploadRequest, UploadResponse } from '@team-impact/contracts';
 import type { FastifyRequest } from 'fastify';
+import { z } from 'zod';
 import type { ZodApp } from '../../zod';
 import { canViewUpload, completeUpload, receiveFile, startUpload } from '../uploads';
 import type { MockWorld } from '../world';
@@ -29,7 +30,7 @@ export const registerUploadRoutes = (app: ZodApp, world: MockWorld, { viewer }: 
       if ('error' in result) throw httpError(result.status, result.error);
       return reply.status(201).send({
         mediaId: result.id,
-        url: `${origin(request)}/mock-storage/${result.id}`,
+        url: `${origin(request)}/mock-storage/${result.id}?token=${result.token}`,
         method: 'PUT' as const,
         headers: { 'content-type': result.mimeType },
         expiresAt: new Date(result.expiresAt).toISOString(),
@@ -38,13 +39,23 @@ export const registerUploadRoutes = (app: ZodApp, world: MockWorld, { viewer }: 
   );
 
   // The mock's stand-in for a presigned bucket URL: the link itself is the permission.
-  app.put('/mock-storage/:id', { schema: { params: IdParams } }, async (request, reply) => {
-    const bytes = request.body;
-    if (!Buffer.isBuffer(bytes)) throw httpError(415, 'Send the file itself');
-    const error = receiveFile(world, request.params.id, request.headers['content-type'], bytes);
-    if (error) throw httpError(error.status, error.error);
-    return reply.status(200).send();
-  });
+  app.put(
+    '/mock-storage/:id',
+    { schema: { params: IdParams, querystring: z.object({ token: z.string().optional() }) } },
+    async (request, reply) => {
+      const bytes = request.body;
+      if (!Buffer.isBuffer(bytes)) throw httpError(415, 'Send the file itself');
+      const error = receiveFile(
+        world,
+        request.params.id,
+        request.query.token,
+        request.headers['content-type'],
+        bytes,
+      );
+      if (error) throw httpError(error.status, error.error);
+      return reply.status(200).send();
+    },
+  );
 
   app.post('/uploads/:id/complete', { schema: { params: IdParams } }, async (request, reply) => {
     const u = viewer(request);

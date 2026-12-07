@@ -71,13 +71,31 @@ const uploadMateoPhoto = async (w: Awaited<ReturnType<typeof world>>) => {
   expect(asked.status).toBe(201);
   const { mediaId, url, method, headers } = asked.body;
   expect(method).toBe('PUT');
-  const put = await w.raw('PUT', new URL(url).pathname, PHOTO, headers['content-type']);
+  const put = await w.raw('PUT', url, PHOTO, headers['content-type']);
   expect(put.statusCode).toBe(200);
   expect((await lisa.post(`/uploads/${mediaId}/complete`)).status).toBe(204);
   return { lisa, mediaId: mediaId as string };
 };
 
 describe('child photos: uploading', () => {
+  it('F11 requires the token issued for this upload', async () => {
+    const w = await world();
+    const lisa = await w.as('parent');
+    const asked = await lisa.post('/uploads', childPhoto());
+    const other = await lisa.post('/uploads', childPhoto());
+    expect(asked.status).toBe(201);
+    expect(other.status).toBe(201);
+    const url = new URL(asked.body.url);
+    const wrong = new URL(other.body.url);
+    const send = (target: string) =>
+      w.raw('PUT', target, PHOTO, asked.body.headers['content-type']);
+    expect((await send(url.pathname)).statusCode).toBe(403);
+    expect((await send(url.pathname + wrong.search)).statusCode).toBe(403);
+    expect((await lisa.post(`/uploads/${asked.body.mediaId}/complete`)).status).toBe(409);
+    expect((await send(url.pathname + url.search)).statusCode).toBe(200);
+    expect((await lisa.post(`/uploads/${asked.body.mediaId}/complete`)).status).toBe(204);
+  });
+
   it('a parent uploads their child’s photo, and the profile shows it', async () => {
     const w = await world();
     const { lisa, mediaId } = await uploadMateoPhoto(w);
@@ -132,11 +150,10 @@ describe('child photos: uploading', () => {
     const w = await world();
     const lisa = await w.as('parent');
     const { mediaId, url } = (await lisa.post('/uploads', childPhoto())).body;
-    const path = new URL(url).pathname;
-    expect((await w.raw('PUT', path, Buffer.concat([PHOTO, PHOTO]), 'image/jpeg')).statusCode).toBe(
+    expect((await w.raw('PUT', url, Buffer.concat([PHOTO, PHOTO]), 'image/jpeg')).statusCode).toBe(
       403,
     );
-    expect((await w.raw('PUT', path, PHOTO, 'image/png')).statusCode).toBe(403);
+    expect((await w.raw('PUT', url, PHOTO, 'image/png')).statusCode).toBe(403);
     // Confirming before the file arrived is refused; the photo isn't set.
     expect((await lisa.post(`/uploads/${mediaId}/complete`)).status).toBe(409);
     expect((await lisa.get(`/profiles/${MATEO.id}`)).body.photoUrl).toBeNull();
@@ -146,7 +163,7 @@ describe('child photos: uploading', () => {
     const w = await world();
     const lisa = await w.as('parent');
     const { mediaId, url } = (await lisa.post('/uploads', childPhoto())).body;
-    await w.raw('PUT', new URL(url).pathname, PHOTO, 'image/jpeg');
+    expect((await w.raw('PUT', url, PHOTO, 'image/jpeg')).statusCode).toBe(200);
     expect((await lisa.get(`/media/${mediaId}`)).status).toBe(404); // not confirmed yet
     expect((await (await w.as('coach')).post(`/uploads/${mediaId}/complete`)).status).toBe(404);
   });
@@ -169,11 +186,13 @@ describe('child photos: uploading', () => {
     );
     if ('error' in upload) throw new Error(upload.error);
     expect(
-      receiveFile(w, upload.id, 'image/jpeg', PHOTO, now + UPLOAD_URL_TTL_MS + 1),
+      receiveFile(w, upload.id, upload.token, 'image/jpeg', PHOTO, now + UPLOAD_URL_TTL_MS + 1),
     ).toMatchObject({
       status: 403,
     });
-    expect(receiveFile(w, upload.id, 'image/jpeg', PHOTO, now + UPLOAD_URL_TTL_MS - 1)).toBeNull();
+    expect(
+      receiveFile(w, upload.id, upload.token, 'image/jpeg', PHOTO, now + UPLOAD_URL_TTL_MS - 1),
+    ).toBeNull();
   });
 });
 
@@ -226,7 +245,7 @@ describe('team logos', () => {
     });
     expect(asked.status).toBe(201);
     const { mediaId, url, headers } = asked.body;
-    const put = await w.raw('PUT', new URL(url).pathname, PNG, headers['content-type']);
+    const put = await w.raw('PUT', url, PNG, headers['content-type']);
     expect(put.statusCode).toBe(200);
     expect((await who.post(`/uploads/${mediaId}/complete`)).status).toBe(204);
     return { who, mediaId: mediaId as string };

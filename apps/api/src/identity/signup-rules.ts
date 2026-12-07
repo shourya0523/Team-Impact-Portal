@@ -14,7 +14,8 @@
 // =============================================================================================
 import {
   ageBand,
-  ageOn,
+  MAX_SIGNUP_AGE,
+  signupAgeOn,
   CalendarDate,
   emailDomain,
   isPersonalEmailDomain,
@@ -33,7 +34,6 @@ export const SELF_SIGNUP_TYPES = [
 ] as const satisfies readonly AccountType[];
 
 /** Oldest birth date accepted as real; anything older is almost certainly a typo. */
-const MAX_AGE = 120;
 
 /** What a sign-up request sends (body keys), before anything is trusted. */
 export interface SignupInput {
@@ -56,9 +56,6 @@ export interface SignupRefusal {
   field: 'accountType' | 'birthDate' | 'email' | 'acceptTerms' | 'parentAgreed';
   message: string;
 }
-
-/** UTC−12, the furthest-behind time zone. */
-const LATEST_UTC_OFFSET_MS = 12 * 60 * 60 * 1000;
 
 const refuse = (field: SignupRefusal['field'], message: string): SignupRefusal => ({
   field,
@@ -92,10 +89,7 @@ export const checkSelfSignup = (
   const dob = CalendarDate.safeParse(input.birthDate);
   if (!dob.success) return refuse('birthDate', 'Enter your birth date.');
 
-  // A birthday starts at local midnight, and the last place to reach it is UTC−12. Counting age
-  // there means nobody passes the 13+ gate (or the 18 line) before their birthday has begun
-  // everywhere, so a 12-year-old in, say, Los Angeles can't sign up on the UTC date of their birthday.
-  const age = ageOn(dob.data, new Date(today.getTime() - LATEST_UTC_OFFSET_MS));
+  const age = signupAgeOn(dob.data, today);
   const band = ageBand(age);
   if (band === 'child') {
     return refuse(
@@ -103,7 +97,7 @@ export const checkSelfSignup = (
       'Kids under 13 join through a parent or guardian, who runs their profile.',
     );
   }
-  if (age > MAX_AGE) return refuse('birthDate', 'Check your birth date.');
+  if (age > MAX_SIGNUP_AGE) return refuse('birthDate', 'Check your birth date.');
 
   if (band === 'teen') {
     if (input.accountType !== 'teen') {

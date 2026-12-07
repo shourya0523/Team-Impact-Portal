@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { MediaPurpose, UploadRequest } from '@team-impact/contracts';
 import { canSeeChild } from './profiles';
 import { canManageTeam } from './team';
@@ -25,6 +26,7 @@ export const UPLOAD_URL_TTL_MS = 5 * 60 * 1000;
 
 export interface MockUpload {
   id: string;
+  token: string;
   ownerId: string;
   purpose: MediaPurpose;
   childId: string | null;
@@ -58,6 +60,7 @@ export const startUpload = (
   }
   const upload: MockUpload = {
     id: world.newId(),
+    token: randomUUID(),
     ownerId: u.id,
     purpose: body.purpose,
     childId,
@@ -81,12 +84,16 @@ export const startUpload = (
 export const receiveFile = (
   world: MockWorld,
   id: string,
+  token: string | undefined,
   contentType: string | undefined,
   bytes: Buffer,
   now = Date.now(),
 ): { status: number; error: string } | null => {
   const upload = world.uploads.find((x) => x.id === id);
-  if (!upload || upload.status !== 'pending' || now > upload.expiresAt) {
+  if (!upload || token !== upload.token) {
+    return { status: 403, error: 'This upload link is invalid' };
+  }
+  if (upload.status !== 'pending' || now > upload.expiresAt) {
     return { status: 403, error: 'This upload link has expired' };
   }
   if (contentType !== upload.mimeType || bytes.length !== upload.sizeBytes) {

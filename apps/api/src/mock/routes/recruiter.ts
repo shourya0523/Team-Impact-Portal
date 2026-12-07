@@ -12,7 +12,6 @@ import {
 } from '@team-impact/contracts';
 import { identityFilterRefusal } from '../../policy';
 import type { ZodApp } from '../../zod';
-import { summaryOf } from '../fixtures';
 import type { MockWorld } from '../world';
 import { httpError, paginate, type Guards } from './context';
 
@@ -52,13 +51,6 @@ export const registerRecruiterRoutes = (
         );
         cards = cards.filter((card) => findable.has(card.face.athleteId));
         const company = world.companies.find((co) => co.id === u.companyId)!;
-        world.identitySearches.push({
-          id: world.newId(),
-          recruiter: summaryOf(u),
-          company: { id: company.id, name: company.name },
-          community: { id: c.id, name: c.name },
-          searchedAt: new Date().toISOString(),
-        });
         identity = { communityId: c.id, companyId: company.id };
       }
 
