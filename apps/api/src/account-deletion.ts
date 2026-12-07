@@ -127,6 +127,19 @@ export const deleteAccount = async (
     await tx.delete(schema.authSessions).where(eq(schema.authSessions.userId, userId));
     await tx.delete(schema.deviceTokens).where(eq(schema.deviceTokens.userId, userId));
     await handOverCommunities(tx, [userId]);
+    // Requests still waiting on a coach are withdrawn, a parent's waiting children with them, as
+    // if the person had withdrawn them first: no coach can approve them now.
+    const waiting = await tx
+      .select({ id: schema.joinRequests.id })
+      .from(schema.joinRequests)
+      .where(
+        and(eq(schema.joinRequests.userId, userId), eq(schema.joinRequests.status, 'pending')),
+      );
+    if (waiting.length) {
+      const ids = waiting.map((r) => r.id);
+      await tx.delete(schema.children).where(inArray(schema.children.joinRequestId, ids));
+      await tx.delete(schema.joinRequests).where(inArray(schema.joinRequests.id, ids));
+    }
   });
   return null;
 };

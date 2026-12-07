@@ -90,12 +90,19 @@ export const blockedAmong = async (db: Db, userId: string, others: readonly stri
   return new Set(rows.map((r) => (r.blockerId === userId ? r.blockedId : r.blockerId)));
 };
 
+/**
+ * A join request whose requester still has an account. A deleted account's requests go with it at
+ * once (docs/account-deletion.md), a parent's waiting children included: the coach never sees or
+ * approves them, even before the erase job removes the rows.
+ */
+const requesterLive = sql`exists (select 1 from ${users} where ${users.id} = ${joinRequests.userId} and ${users.deletedAt} is null)`;
+
 /** Join requests waiting on the team's coaches, oldest first. */
 const pendingRequestRows = (db: Db, teamId: string) =>
   db
     .select()
     .from(joinRequests)
-    .where(and(eq(joinRequests.teamId, teamId), eq(joinRequests.status, 'pending')))
+    .where(and(eq(joinRequests.teamId, teamId), eq(joinRequests.status, 'pending'), requesterLive))
     .orderBy(asc(joinRequests.requestedAt), asc(joinRequests.id));
 
 /** Coaches on the team who can act for it: not suspended, not deleted. */
@@ -235,7 +242,13 @@ export const registerTeamRoutes = (
         ? db
             .select({ n: sql<number>`count(*)::int` })
             .from(joinRequests)
-            .where(and(eq(joinRequests.teamId, teamId), eq(joinRequests.status, 'pending')))
+            .where(
+              and(
+                eq(joinRequests.teamId, teamId),
+                eq(joinRequests.status, 'pending'),
+                requesterLive,
+              ),
+            )
         : [],
     ]);
     const person = new Map(people.map((p) => [p.id, p]));
@@ -454,7 +467,7 @@ export const registerTeamRoutes = (
       const [row] = await db
         .select()
         .from(joinRequests)
-        .where(eq(joinRequests.id, request.params.id));
+        .where(and(eq(joinRequests.id, request.params.id), requesterLive));
       if (!row) throw httpError(404, 'No such request');
       const actor = await actorOf(db, u);
       const refused = decisionProblem({

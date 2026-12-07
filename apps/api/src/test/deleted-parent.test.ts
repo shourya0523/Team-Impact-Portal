@@ -5,10 +5,13 @@ import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { expect, it } from 'vitest';
 import * as schema from '../db/schema';
-import { CHILDREN, USERS } from '../mock/fixtures';
+import { CHILDREN, id, USERS } from '../mock/fixtures';
+import { deleteAccount } from '../mock/safety';
+import type { Agent } from './agents';
 import { type BackendApp, describeBackends } from './backends';
 
 const MATEO = CHILDREN[0]!.id; // Lisa's son, on the soccer team
+const SOCCER = id(201); // the coach's team
 
 /** A finished photo of Mateo, uploaded by Lisa, as if she had gone through the upload flow. */
 const seedMateoPhoto = async (app: BackendApp): Promise<string> => {
@@ -51,7 +54,7 @@ const seedMateoPhoto = async (app: BackendApp): Promise<string> => {
 };
 
 describeBackends(
-  ['uploads', 'profiles', 'safety'],
+  ['uploads', 'profiles', 'safety', 'join', 'team'],
   'a deleted parent’s child disappears at once',
   (h) => {
     it('hides the child’s photo, profile and report target from teammates', async () => {
@@ -83,5 +86,64 @@ describeBackends(
         expect(report.status).toBe(404);
       }
     });
+
+    // Through DELETE /me, which withdraws the request; and an account marked deleted with its
+    // request still in the table (deleted before withdrawing existed), which the reads must hide.
+    for (const [how, remove] of [
+      [
+        'when they delete their account',
+        async (_app: BackendApp, rosa: Agent) => {
+          expect((await rosa.delete('/me')).status).toBe(204);
+        },
+      ],
+      [
+        'even if the request was never withdrawn',
+        async (app: BackendApp) => {
+          if (app.world)
+            expect(deleteAccount(app.world, app.world.user(USERS.rosa.id)!)).toBeNull();
+          else
+            await app
+              .db!.db.update(schema.users)
+              .set({ deletedAt: new Date() })
+              .where(eq(schema.users.id, USERS.rosa.id));
+        },
+      ],
+    ] as const) {
+      it(`hides their waiting join request from the coach ${how}, and it can’t be approved`, async () => {
+        const app = await h.start();
+        const rosa = await app.signInAs('parent', { newcomer: true });
+        const coach = await app.signInAs('coach');
+        const birth = new Date();
+        birth.setUTCFullYear(birth.getUTCFullYear() - 8);
+        const asked = await rosa.post('/join-requests', {
+          role: 'parent',
+          teamId: SOCCER,
+          relationship: 'parent',
+          children: [
+            { firstName: 'Lucia', lastInitial: 'D', birthDate: birth.toISOString().slice(0, 10) },
+          ],
+        });
+        expect(asked.status).toBe(201);
+        const requestId = asked.body.id as string;
+        const waiting = async () =>
+          ((await coach.get(`/teams/${SOCCER}/join-requests`)).body as { id: string }[]).map(
+            (r) => r.id,
+          );
+        expect(await waiting()).toContain(requestId);
+        const before = (await coach.get(`/teams/${SOCCER}/members`)).body.pendingRequestCount;
+
+        await remove(app, rosa);
+
+        expect(await waiting()).not.toContain(requestId);
+        expect((await coach.get(`/teams/${SOCCER}/members`)).body.pendingRequestCount).toBe(
+          before - 1,
+        );
+        const approve = await coach.post(`/join-requests/${requestId}/decision`, {
+          decision: 'approve',
+        });
+        expect(approve.status).toBe(404);
+        expect(approve.body.error.message).toBe('No such request');
+      });
+    }
   },
 );
