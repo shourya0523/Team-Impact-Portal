@@ -32,12 +32,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const fakeApi = () =>
+const fakeApi = (tickets: ModerationTicket[] = TICKETS) =>
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string) => {
       const path = url.replace(/^\/api/, '');
-      const body = path === '/staff/moderation/tickets' ? TICKETS : [];
+      const body = path === '/staff/moderation/tickets' ? tickets : [];
       return new Response(JSON.stringify(body), {
         status: 200,
         headers: { 'content-type': 'application/json' },
@@ -50,6 +50,14 @@ const queue = async () => within(await screen.findByRole('list', { name: 'Report
 const pick = async (preview: string) =>
   fireEvent.click((await queue()).getByText(preview).closest('button')!);
 const item = () => within(screen.getByLabelText('Selected report'));
+
+/** `n` open reports, "Report 1" to "Report n". */
+const reports = (n: number) =>
+  Array.from({ length: n }, (_, i) => ({
+    ...ticket(1, {}),
+    id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
+    preview: `Report ${i + 1}`,
+  }));
 
 describe('moderation page', () => {
   it('says why each ticket is here: reports, the screen’s flags, or new', async () => {
@@ -73,7 +81,8 @@ describe('moderation page', () => {
     const primaries = () =>
       [...document.querySelectorAll('.ti-button--primary')].map((b) => b.textContent);
     expect(primaries()).toEqual(['Keep']);
-    fireEvent.click(item().getByRole('button', { name: 'Remove…' }));
+    fireEvent.click(item().getByRole('button', { name: 'Remove, warn or suspend…' }));
+    expect(item().queryByRole('button', { name: 'Remove…' })).toBeNull();
     expect(primaries()).toEqual(['Save decision']);
     expect(screen.getByLabelText('The item')).toBeTruthy();
   });
@@ -89,5 +98,58 @@ describe('moderation page', () => {
     fireEvent.click(item().getByRole('button', { name: 'Warn or suspend…' }));
     expect(screen.getByLabelText('Its author')).toBeTruthy();
     expect(screen.queryByLabelText('The item')).toBeNull();
+  });
+
+  it('pages a long queue eight at a time, by the arrows or a typed page', async () => {
+    fakeApi(reports(20));
+    render(<ModerationPage />);
+    const shownReports = async () =>
+      (await queue()).getAllByRole('button').map((b) => b.textContent?.match(/Report \d+/)?.[0]);
+    expect(await shownReports()).toHaveLength(8);
+    expect((await queue()).getByText('Report 1')).toBeTruthy();
+    screen.getByText('1–8 of 20');
+    const pager = within(screen.getByRole('navigation', { name: 'Reports pages' }));
+    expect(
+      (pager.getByRole('button', { name: 'Previous page' }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+
+    fireEvent.click(pager.getByRole('button', { name: 'Next page' }));
+    screen.getByText('9–16 of 20');
+    item().getByText('Report 9');
+
+    const box = pager.getByLabelText('Page number, of 3');
+    fireEvent.change(box, { target: { value: '99' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    screen.getByText('17–20 of 20');
+    expect((box as HTMLInputElement).value).toBe('3');
+    expect((pager.getByRole('button', { name: 'Next page' }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+  });
+
+  it('shows no pager while the queue fits on one page', async () => {
+    fakeApi();
+    render(<ModerationPage />);
+    await queue();
+    expect(screen.queryByRole('navigation', { name: 'Reports pages' })).toBeNull();
+  });
+
+  it('pages the Blocked and Decided tabs the same way', async () => {
+    const closed = (n: number, over: Partial<ModerationTicket>) =>
+      reports(n).map((t, i) => ({ ...t, ...over, preview: `${over.resolution} ${i + 1}` }));
+    fakeApi(
+      [
+        ...closed(12, { status: 'resolved', resolution: 'remove', flags: ['harassment'] }),
+        ...closed(20, { status: 'resolved', resolution: 'dismiss' }),
+      ].map((t, i) => ({ ...t, id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}` })),
+    );
+    render(<ModerationPage />);
+    await queue();
+    tab(/Blocked/);
+    screen.getByText('1–8 of 12');
+    screen.getByLabelText('Page number, of 2');
+    tab(/Decided/);
+    screen.getByText('1–8 of 20');
+    screen.getByLabelText('Page number, of 3');
   });
 });
