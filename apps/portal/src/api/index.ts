@@ -1,4 +1,5 @@
 import { lists } from './lists';
+import { media } from './media';
 import { recruiter } from './recruiter';
 import { session } from './session';
 import { signup, staffSignup } from './signup';
@@ -13,6 +14,7 @@ export const api = {
   ...session,
   ...recruiter,
   ...lists,
+  ...media,
 
   ...signup,
   staff: { ...staff, ...staffSignup, ...staffAdmin, ...staffTools },

@@ -144,6 +144,8 @@ function themeTextPairs(t: Theme): ColorPair[] {
     text(`${n}: label on attention fill (bottom)`, t.attention.fill.on, t.attention.fill.bottom),
     text(`${n}: field text`, t.text.primary, s.field),
     text(`${n}: field placeholder`, t.field.placeholder, s.field),
+    // A note in a field-filled frame, e.g. a missing post photo under review.
+    text(`${n}: muted text on a field`, t.text.muted, s.field),
     text(`${n}: pill text`, t.text.primary, s.pill),
     text(`${n}: table header text`, t.text.muted, s.header),
     text(`${n}: text on a selected row`, t.text.primary, s.selected),

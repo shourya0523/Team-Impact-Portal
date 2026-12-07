@@ -27,6 +27,7 @@ import {
   Text,
 } from '../../ui';
 import { useApi } from '../../useApi';
+import { HeldPhoto } from './HeldPhoto';
 
 const KIND_LABEL: Record<ModerationLogEntry['target']['kind'], string> = {
   post: 'Post',
@@ -226,6 +227,7 @@ const Item = ({
           </Text>
         )}
         <blockquote className="ti-quote">{ticket.preview}</blockquote>
+        {ticket.imageMediaId && <HeldPhoto mediaId={ticket.imageMediaId} />}
         <dl className="ti-facts">
           <dt>Why</dt>
           <dd>{whyOf(ticket)}</dd>
@@ -380,6 +382,12 @@ const Triage = ({
                   <span className="ti-row ti-row--nowrap">
                     <span className="ti-kind">{KIND_LABEL[t.target.kind]}</span>
                     <Pill tone={why.tone} label={why.label} />
+                    {t.imageMediaId && (
+                      <span className="ti-color--muted">
+                        <Icon name="image" size={14} />
+                        <span className="ti-visually-hidden">Has a photo</span>
+                      </span>
+                    )}
                     <span className="ti-grow" />
                     <span className="ti-color--muted">{formatDate(t.createdAt)}</span>
                   </span>

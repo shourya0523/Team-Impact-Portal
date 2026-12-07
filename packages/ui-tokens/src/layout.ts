@@ -19,6 +19,8 @@ export const layout = {
   navWidth: 216,
   topBar: 56,
   panelWidth: 440,
+  /** Tallest a post photo shows in a portal panel (moderation), so it never stretches the panel. */
+  reviewPhoto: 320,
   /** Signed-out form column. */
   formWidth: 480,
   /** App chrome. */
