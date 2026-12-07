@@ -38,10 +38,11 @@ import {
   users,
 } from '../db/schema';
 import { notifyPublished } from '../community/publish';
+import { teamIdsFor } from '../community/rows';
 import { notify } from '../notify';
 import { isLastActiveCoach, suspensionRefusal, teenOutsideTeam } from '../policy';
 import { httpError } from '../zod';
-import { teamIdsOf, type Viewer } from './context';
+import type { Viewer } from './context';
 import { mediaUrl } from './media-url';
 
 /** The database's moderation states as the contract names them (`pending` is `in_review`). */
@@ -705,10 +706,11 @@ export const readableItems = async (
   const author = new Map(authors.map((a) => [a.id, a]));
   const blockedWith = new Set(blocked.map((b) => (b.a === viewer.id ? b.b : b.a)));
   const reportedIds = new Set(reported.map((r) => r.id));
-  const authorTeams = new Map<string, string[]>();
-  for (const a of authors) {
-    if (a.role === 'teen') authorTeams.set(a.id, await teamIdsOf(db, a.id));
-  }
+  // The teen rule needs teen authors' teams: one query for all of them.
+  const authorTeams = await teamIdsFor(
+    db,
+    authors.filter((a) => a.role === 'teen').map((a) => a.id),
+  );
   const visible = new Set<string>();
   for (const i of items) {
     const a = author.get(i.authorId);
