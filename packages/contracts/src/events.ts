@@ -44,7 +44,8 @@ const endsAfterStart = (e: { startsAt: string; endsAt?: string | undefined }) =>
   !e.endsAt || Date.parse(e.endsAt) > Date.parse(e.startsAt);
 const endsAfterStartIssue = { path: ['endsAt'], message: 'End after it starts.' };
 
-const START_GRACE_MS = 5 * 60_000;
+/** How far in the past a new event's start may be, to allow for typing time and clock drift. */
+export const START_GRACE_MS = 5 * 60_000;
 
 /** Only creation checks the start against the current time. */
 const newEventFields = eventFields.refine(
