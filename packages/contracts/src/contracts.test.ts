@@ -620,12 +620,10 @@ describe('communities', () => {
   });
 
   it('follows the PRD §5 table for who creates which kind', () => {
-    for (const role of ['staff', 'coach', 'athlete', 'member'] as const) {
+    for (const role of ['staff', 'coach', 'athlete', 'member', 'parent', 'recruiter'] as const) {
       expect(canCreateCommunity(role, 'interest'), role).toBe(true);
     }
-    for (const role of ['parent', 'teen', 'recruiter'] as const) {
-      expect(canCreateCommunity(role, 'interest'), role).toBe(false);
-    }
+    expect(canCreateCommunity('teen', 'interest')).toBe(false);
   });
 
   it('opens every interest community to every role; recruiters only read Team Impact', () => {

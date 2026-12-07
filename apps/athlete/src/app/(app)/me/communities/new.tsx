@@ -18,8 +18,8 @@ const CATEGORY_HINT: Record<CommunityCategory, string> = {
 /**
  * "/me/communities/new": an interest community, in one of two categories (General or Care &
  * resources). Every community is open: anyone joins in one tap and members are listed (open
- * community §5). Who can make one follows `community.create` (teens, parents and recruiters
- * can't). Name and description wait for review; names are unique per kind.
+ * community §5). Who can make one follows `community.create` (everyone but
+ * teens). Name and description wait for review; names are unique per kind.
  */
 export default function CreateCommunity() {
   const styles = useStyles();

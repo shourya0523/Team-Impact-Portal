@@ -29,7 +29,7 @@ Run typecheck, lint and test before pushing.
 - Every account except staff has an Impact Card (`hasImpactCard(role) = role !== 'staff'`). Teen cards are visible only to their own team (plus staff and themselves) and never in search, the people directory, recruiter views or card exports. Recruiters only ever see published, open-to-recruiting cards of `athlete` owners (current or alumni)
 - Every interest community is open: anyone joins in one tap, members are listed, membership shows on profiles and is searchable. There are no private communities and no join requests. Team communities still need team membership
 - "Care & resources" (`category = 'care_resources'`) is an ordinary interest-community category, not a separate kind: same rules as any interest community (teens and recruiters can join, staff can make one official, an official one is a recruiter filter like any other). There is no medical-community feature switch. No health or diagnosis data is ever asked for; what members post about health is voluntary (Terms §11)
-- Recruiters may join and read interest communities but never post, comment or Rally
+- Anyone but a teen can create an interest community, in either category (recruiters and parents included). Recruiters may join and read interest communities but never post, comment or Rally
 - Athletes without open-to-recruiting don't appear on the employer portal at all
 - Identity search (official-community filter) sits behind one feature flag, is opt-in, and every such search is logged. Only official interest communities (either category) are filters; team communities never are
 - Extracted resume text is untrusted data; nothing extracted is shown until the athlete confirms it

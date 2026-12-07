@@ -35,11 +35,11 @@ describe('community rules', () => {
     expect(skipsScreening('coach')).toBe(false);
   });
 
-  it('refuses parents, teens and recruiters starting a community (403)', () => {
-    expect(createRefusal(actor('athlete'), 'interest')).toBeNull();
-    for (const role of ['parent', 'teen', 'recruiter'] as const) {
-      expect(createRefusal(actor(role), 'interest')?.status, role).toBe(403);
+  it('lets anyone but a teen start a community; teens get 403', () => {
+    for (const role of ['athlete', 'parent', 'recruiter', 'staff'] as const) {
+      expect(createRefusal(actor(role), 'interest'), role).toBeNull();
     }
+    expect(createRefusal(actor('teen'), 'interest')?.status).toBe(403);
   });
 
   it('joins any approved interest community in one tap, teens and recruiters included', () => {

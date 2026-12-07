@@ -76,6 +76,9 @@ team to stay connected; a fast way for recruiters to screen candidates.
   recruiter filter like any other official community.
 - The medical-communities feature switch (PRD §11) is removed everywhere (env, flags endpoint,
   clients).
+- Anyone but a teen can create an interest community, in either category: athletes, coaches,
+  parents, members, recruiters and staff (decided 7 Dec 2026). Category never changes who can
+  create, join or read.
 - Recruiters may join interest communities and read them; recruiters still can't post, comment or
   Rally (read-only, as before). Team communities still need team membership.
 - Moderation is unchanged. Terms cover voluntary sharing of health information (§7).

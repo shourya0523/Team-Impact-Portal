@@ -1035,10 +1035,12 @@ describeBackends(AREAS, 'activity', (harness) => {
       const made = await (await as('athlete')).post('/communities', care);
       expect(made.status).toBe(201);
       expect(made.body).toMatchObject({ kind: 'interest', category: 'care_resources' });
-      // Parents, teens and recruiters start neither category, as for any interest community.
-      for (const role of ['parent', 'teen', 'recruiter'] as const) {
-        expect((await (await as(role)).post('/communities', care)).status, role).toBe(403);
+      // The category changes nothing: anyone but a teen starts one, parents and recruiters included.
+      for (const role of ['parent', 'recruiter'] as const) {
+        const res = await (await as(role)).post('/communities', { ...care, name: `Stays ${role}` });
+        expect(res.status, role).toBe(201);
       }
+      expect((await (await as('teen')).post('/communities', care)).status).toBe(403);
       const medical = { kind: 'medical', name: 'X', about: 'Y.' };
       expect((await (await as('parent')).post('/communities', medical)).status).toBe(400);
     });

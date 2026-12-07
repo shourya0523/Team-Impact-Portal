@@ -30,9 +30,9 @@ export const COMMUNITY_CATEGORIES = ['general', 'care_resources'] as const;
 export const CommunityCategory = z.enum(COMMUNITY_CATEGORIES);
 export type CommunityCategory = z.infer<typeof CommunityCategory>;
 
-/** Recruiters, parents and teens can't create interest communities. */
+/** Anyone but a teen can create an interest community, in either category (recruiters included). */
 export const canCreateCommunity = (role: Role, kind: CreatableCommunityKind): boolean =>
-  kind === 'interest' && role !== 'recruiter' && role !== 'parent' && role !== 'teen';
+  kind === 'interest' && role !== 'teen';
 
 /**
  * Whether a role may join a kind at all. Team communities follow team membership instead, and
