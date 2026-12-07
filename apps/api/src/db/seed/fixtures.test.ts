@@ -11,6 +11,18 @@ const ids = (table: string) => rows[table]!.map((r) => r.id);
 const byId = (table: string) => new Map(rows[table]!.map((r) => [r.id, r]));
 
 describe('fixture seed', () => {
+  it('schedules events relative to the seed clock', () => {
+    const now = Date.parse('2035-12-30T23:00:00Z');
+    const [, seededEvents] = fixtureRows(now).find(([table]) => getTableName(table) === 'events')!;
+    expect(seededEvents).toContainEqual(
+      expect.objectContaining({
+        title: 'Home game vs Bates',
+        startsAt: new Date('2036-01-01T17:00:00Z'),
+        endsAt: new Date('2036-01-01T19:00:00Z'),
+      }),
+    );
+  });
+
   it('seeds the same world the mock serves, with the same ids', () => {
     expect(ids('users')).toEqual(fx.ALL_USERS.map((u) => u.id));
     expect(ids('teams')).toEqual(fx.TEAMS.map((t) => t.id));

@@ -210,7 +210,7 @@ export default function EventDetail() {
                   </View>
                 </View>
                 <Text color="muted" style={styles.going}>
-                  {e.goingCount} {ended ? 'said they were going' : 'going'}
+                  {e.goingCount} {ended ? 'went' : 'going'}
                 </Text>
               </View>
               {ended && (

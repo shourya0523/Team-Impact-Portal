@@ -44,7 +44,7 @@ const COLLEGE_OF_ATHLETES = fx.COLLEGES[0]!.id;
 
 const cardOf = (userId: string) => fx.CARDS.find((c) => c.face.athleteId === userId);
 
-/** Builds every fixture row. `now` anchors QR codes and invites, which the mock keeps relative. */
+/** Builds every fixture row. `now` anchors QR codes, invites and events. */
 export const fixtureRows = (now = Date.now()) => {
   const qrCodes = initialQrCodes(now);
   const liveCode = qrCodes[0]!;
@@ -330,7 +330,7 @@ export const fixtureRows = (now = Date.now()) => {
 
   // `goingCount` and `likeCount` are fixture numbers, not real RSVPs or rallies, so they seed the
   // counters and no rsvps or reactions rows.
-  const events: Row<typeof schema.events>[] = fx.eventFixtures().map((e) => ({
+  const events: Row<typeof schema.events>[] = fx.eventFixtures(new Date(now)).map((e) => ({
     id: e.id,
     communityId: e.communityId,
     hostId: e.hostId,

@@ -970,7 +970,7 @@ describeBackends(AREAS, 'activity', (harness) => {
     });
 
     for (const withEnd of [true, false]) {
-      it(`refuses to change an RSVP once an event ${withEnd ? 'ends' : 'without an end starts'}`, async () => {
+      it(`closes RSVPs at ${withEnd ? 'the explicit end' : 'two hours after the start without an end'}`, async () => {
         const { as } = await world();
         const staff = await as('staff');
         const parent = await as('parent');
@@ -983,14 +983,14 @@ describeBackends(AREAS, 'activity', (harness) => {
         });
         expect(created.status).toBe(201);
         const path = `/events/${created.body.id}`;
-        vi.useFakeTimers({ toFake: ['Date'], now: starts - 1 });
+        const cutoff = withEnd ? ends : starts + 2 * 60 * 60_000;
+        vi.useFakeTimers({ toFake: ['Date'], now: cutoff - 1 });
         try {
-          if (withEnd) vi.setSystemTime(ends - 1);
           const going = await parent.put(`${path}/rsvp`, { status: 'going' });
           expect(going.status).toBe(200);
           expect(going.body.myRsvp).toBe('going');
 
-          vi.setSystemTime(withEnd ? ends : starts);
+          vi.setSystemTime(cutoff);
           const change = await parent.put(`${path}/rsvp`, { status: 'not_going' });
           expect(change.status).toBe(409);
           expect(change.body.error.message).toBe('This event has already happened.');

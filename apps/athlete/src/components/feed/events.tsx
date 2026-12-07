@@ -123,7 +123,7 @@ export function EventRow({ event, past = false }: { event: CalendarEvent; past?:
   const styles = useStyles();
   const theme = useTheme();
   const d = monthDay(event.startsAt);
-  const going = !past && event.myRsvp === 'going';
+  const going = !past && event.moderation === 'approved' && event.myRsvp === 'going';
   return (
     <Pressable
       onPress={() => open(event)}
@@ -143,7 +143,7 @@ export function EventRow({ event, past = false }: { event: CalendarEvent; past?:
           {d.weekday} · {d.time} · {event.location}
         </Text>
         <Text variant="small" color="muted">
-          {byline(event)} · {event.goingCount} {past ? 'said they were going' : 'going'}
+          {byline(event)} · {event.goingCount} {past ? 'went' : 'going'}
         </Text>
       </View>
       {going && <Pill label="Going" tone="good" caps={false} style={styles.center} />}

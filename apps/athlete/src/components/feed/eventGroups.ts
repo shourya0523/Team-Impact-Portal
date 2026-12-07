@@ -12,7 +12,7 @@ export function groupEvents(events: readonly CalendarEvent[], show: EventFilter,
   }
   const isTeam = (event: CalendarEvent) => event.community.kind === 'team';
   return {
-    hero: upcoming[0],
+    hero: upcoming.find((event) => event.moderation === 'approved'),
     upcoming:
       show === 'going'
         ? upcoming.filter((event) => event.myRsvp === 'going')

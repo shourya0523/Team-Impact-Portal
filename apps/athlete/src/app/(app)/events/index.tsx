@@ -45,6 +45,7 @@ export default function Events() {
       setSaved(await api.rsvp(event.id, status));
     } catch (error) {
       setRsvpError(describeError(error));
+      reload();
     } finally {
       saving.current = false;
     }
@@ -81,11 +82,11 @@ export default function Events() {
                   timing={nextEventTiming(hero, now)}
                   onRsvp={(status) => void saveRsvp(hero, status)}
                 />
-              ) : (
+              ) : upcoming.length === 0 ? (
                 <Gutter>
                   <Text color="muted">No upcoming events.</Text>
                 </Gutter>
-              )}
+              ) : null}
               {rsvpError && (
                 <Gutter>
                   <ErrorText>{rsvpError}</ErrorText>

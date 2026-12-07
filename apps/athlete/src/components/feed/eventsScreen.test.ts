@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { CalendarEvent } from '@team-impact/contracts';
 import Events from '../../app/(app)/events';
+import EventDetail from '../../app/(app)/events/[id]';
 
 const mocks = vi.hoisted(() => ({
   events: vi.fn(),
@@ -17,6 +18,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('expo-router', () => ({
   router: { push: vi.fn() },
   useFocusEffect: mocks.focus,
+  useLocalSearchParams: () => ({ id: mocks.event?.id }),
 }));
 const childrenOnly = vi.hoisted(
   () =>
@@ -26,12 +28,15 @@ const childrenOnly = vi.hoisted(
 vi.mock('react-native', () => ({ Pressable: childrenOnly, View: childrenOnly }));
 vi.mock('@/api', () => ({ api: { events: mocks.events, rsvp: mocks.rsvp } }));
 vi.mock('@/api/errors', () => ({ describeError: String }));
+vi.mock('@/components/activity', () => ({ HeldNote: () => null }));
 vi.mock('@/components/feed/eventGroups', () => import('./eventGroups'));
 vi.mock('@/components/feed/events', () => import('./events'));
 vi.mock('@/components/format', () => import('../format'));
+vi.mock('@/components/Report', () => ({ blockable: () => null, ReportButton: () => null }));
+vi.mock('@/components/stage', () => ({ Ticket: () => null }));
 vi.mock('@/hooks/useApi', () => ({
-  useApi: () => ({
-    state: { status: 'ready', data: [...mocks.otherEvents, mocks.event] },
+  useApi: (_load: unknown, deps?: unknown[]) => ({
+    state: { status: 'ready', data: deps ? mocks.event : [...mocks.otherEvents, mocks.event] },
     reload: mocks.reload,
   }),
 }));
@@ -40,7 +45,9 @@ vi.mock('@/ui', () => ({
   Button: () => null,
   Icon: () => null,
   LitBorder: childrenOnly,
-  Pill: () => null,
+  LitEdge: () => null,
+  Pill: ({ label }: { label: string }) => createElement('span', null, label),
+  RingAvatar: () => null,
   Text: childrenOnly,
   makeStyles: () => () => ({}),
   useTheme: () => ({ tint: {}, text: {} }),
@@ -51,13 +58,13 @@ vi.mock('@/components/ui', () => ({
     state,
     children,
   }: {
-    state: { data: CalendarEvent[] };
-    children: (events: CalendarEvent[]) => ReactNode;
+    state: { data: unknown };
+    children: (data: unknown) => ReactNode;
   }) => children(state.data),
   EmptyState: () => null,
   ErrorText: 'span',
   Gutter: 'div',
-  Screen: ({ eyebrow, children }: { eyebrow: string; children: ReactNode }) => [eyebrow, children],
+  Screen: childrenOnly,
   SectionLabel: childrenOnly,
   Segmented: ({ label, onChange }: { label: string; onChange: typeof mocks.answer }) => {
     if (label === 'Are you going?') mocks.answer.mockImplementation(onChange);
@@ -73,11 +80,13 @@ beforeEach(() => {
     id: 'event-1',
     title: 'Team dinner',
     startsAt: '2028-03-01T18:30:00.000Z',
+    endsAt: null,
     location: 'Gym',
     host: { firstName: 'Ada', lastName: 'Smith', role: 'coach' },
     community: { kind: 'team', name: 'Soccer' },
     myRsvp: 'going',
     goingCount: 3,
+    moderation: 'approved',
   } as CalendarEvent;
 });
 
@@ -86,6 +95,22 @@ it('saves a change from Going through the Events hero', async () => {
   renderToStaticMarkup(createElement(Events));
   await mocks.answer('not_going');
   expect(mocks.rsvp).toHaveBeenCalledWith('event-1', 'not_going');
+});
+
+it('reloads the list after the server rejects a hero RSVP', async () => {
+  mocks.rsvp.mockRejectedValue(new Error('This event has already happened.'));
+  renderToStaticMarkup(createElement(Events));
+  await mocks.answer('not_going');
+  expect(mocks.reload).toHaveBeenCalledOnce();
+});
+
+it('shows a pending event in the list without hero RSVP controls or a Going badge', () => {
+  mocks.event!.moderation = 'in_review';
+  const screen = renderToStaticMarkup(createElement(Events));
+  expect(screen).toMatch(/Upcoming.*Team dinner/);
+  expect(screen).not.toContain('<span>Going</span>');
+  expect(screen).not.toContain('No upcoming events.');
+  expect(mocks.answer.getMockImplementation()).toBeUndefined();
 });
 
 it('reloads Events each time the list gets focus', () => {
@@ -122,9 +147,19 @@ it('shows the first event that has not ended above separate Upcoming and Past li
 });
 
 it('shows a plain empty line and no hero RSVP when all events have ended', () => {
-  mocks.event!.startsAt = '2028-02-28T18:00:00Z';
+  mocks.event!.startsAt = '2028-02-28T16:30:00Z';
   const screen = renderToStaticMarkup(createElement(Events));
   expect(screen).toContain('No upcoming events.');
   expect(screen).toMatch(/Past.*Team dinner/);
   expect(mocks.answer.getMockImplementation()).toBeUndefined();
+});
+
+it('uses "went" for the count on past event rows', () => {
+  mocks.event!.startsAt = '2028-02-28T16:30:00Z';
+  expect(renderToStaticMarkup(createElement(Events))).toContain('3 went');
+});
+
+it('uses "went" for the count on the past event detail', () => {
+  mocks.event!.startsAt = '2028-02-28T16:30:00Z';
+  expect(renderToStaticMarkup(createElement(EventDetail))).toContain('3 went');
 });

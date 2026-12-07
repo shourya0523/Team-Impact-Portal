@@ -8,7 +8,9 @@ const event = (
   endsAt: string | null = null,
   myRsvp: CalendarEvent['myRsvp'] = 'going',
   kind: CalendarEvent['community']['kind'] = 'team',
-): CalendarEvent => ({ startsAt, endsAt, myRsvp, community: { kind } }) as CalendarEvent;
+  moderation: CalendarEvent['moderation'] = 'approved',
+): CalendarEvent =>
+  ({ startsAt, endsAt, myRsvp, moderation, community: { kind } }) as CalendarEvent;
 
 it('puts the first event still happening or yet to start first and sorts past events newest first', () => {
   const oldest = event('2026-12-02T18:00:00Z');
@@ -27,12 +29,27 @@ it('puts the first event still happening or yet to start first and sorts past ev
   expect(nextEventTiming(underway, now)).toBe('now');
 });
 
-it('uses the start as the cutoff when there is no end and returns no hero for an all-past list', () => {
-  const past = event(now.toISOString());
-  expect(groupEvents([past], 'all', now.getTime())).toEqual({
+it('moves an event without an end from upcoming to past two hours after its start', () => {
+  const open = event('2026-12-07T16:00:00Z');
+  expect(groupEvents([open], 'all', now.getTime() - 1)).toEqual({
+    hero: open,
+    upcoming: [open],
+    past: [],
+  });
+  expect(groupEvents([open], 'all', now.getTime())).toEqual({
     hero: undefined,
     upcoming: [],
-    past: [past],
+    past: [open],
+  });
+});
+
+it('keeps pending events in the list and picks the first approved event as the hero', () => {
+  const pending = event('2026-12-08T18:00:00Z', null, 'going', 'team', 'in_review');
+  const approved = event('2026-12-09T18:00:00Z');
+  expect(groupEvents([approved, pending], 'all', now.getTime())).toEqual({
+    hero: approved,
+    upcoming: [pending, approved],
+    past: [],
   });
 });
 

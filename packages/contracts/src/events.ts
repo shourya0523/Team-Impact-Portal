@@ -32,11 +32,19 @@ export const CalendarEvent = z.object({
 });
 export type CalendarEvent = z.infer<typeof CalendarEvent>;
 
-/** Without an end time, the start time closes RSVPs. */
+/** Time from the start to the RSVP cutoff for events without an explicit end. */
+export const DEFAULT_EVENT_DURATION_MS = 2 * 60 * 60_000;
+
 export const isEventEnded = (
-  event: { startsAt: string | Date; endsAt: string | Date | null },
+  { startsAt, endsAt }: { startsAt: string | Date; endsAt: string | Date | null },
   now = Date.now(),
-): boolean => new Date(event.endsAt ?? event.startsAt).getTime() <= now;
+): boolean => {
+  const end =
+    endsAt == null
+      ? new Date(startsAt).getTime() + DEFAULT_EVENT_DURATION_MS
+      : new Date(endsAt).getTime();
+  return end <= now;
+};
 
 const eventFields = z.object({
   title: z.string().trim().min(1).max(120),
