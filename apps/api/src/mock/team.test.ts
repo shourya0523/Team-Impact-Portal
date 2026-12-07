@@ -287,6 +287,23 @@ describeBackends(['team'], 'team: roster', (h) => {
   });
 });
 
+describeBackends(['team', 'safety'], 'team: approving a deleted requester', (h) => {
+  it('answers 404 when the requester deleted their account first', async () => {
+    const app = await h.start();
+    const kai = await app.signInAs(USERS.kai);
+    expect((await kai.delete('/me')).status).toBe(204);
+    const coach = await app.signInAs('coach');
+    const res = await coach.post(`/join-requests/${KAI_REQUEST}/decision`, {
+      decision: 'approve',
+    });
+    expect(res.status).toBe(404);
+    expect(res.body.error.message).toBe('No such request');
+    const roster = await coach.get(`/teams/${TEAM}/members`);
+    expect(roster.status).toBe(200);
+    expect(roster.text).not.toContain(USERS.kai.id);
+  });
+});
+
 describeBackends(['team'], 'team: removing members', (h) => {
   it('removing a parent also takes their under-13 child off the team', async () => {
     const { call } = await h.signInAs('coach');
