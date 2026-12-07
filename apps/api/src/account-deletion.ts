@@ -12,7 +12,7 @@
 //
 // Backups age out on their own; see docs/account-deletion.md for the windows.
 // =============================================================================================
-import { and, asc, eq, inArray, isNotNull, isNull, lte, ne, or } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, lte, ne, or, sql } from 'drizzle-orm';
 import type { FastifyBaseLogger } from 'fastify';
 import type { Db } from './db/client';
 import * as schema from './db/schema';
@@ -278,6 +278,18 @@ const eraseRows = async (tx: Db, ids: string[]) => {
     .delete(schema.communities)
     .where(
       and(inArray(schema.communities.createdBy, ids), eq(schema.communities.kind, 'interest')),
+    );
+
+  // Notifications they caused outlive them (actor_id goes null) but keep their text, which starts
+  // with their name: it becomes "Someone", as the list already shows it (routes/notifications.ts).
+  const { notifications: n, users: u } = schema;
+  const name = sql`${u.firstName} || ' ' || ${u.lastName}`;
+  await tx
+    .update(n)
+    .set({ text: sql`'Someone' || substr(${n.text}, length(${name}) + 1)` })
+    .from(u)
+    .where(
+      and(eq(u.id, n.actorId), inArray(u.id, ids), sql`left(${n.text}, length(${name})) = ${name}`),
     );
 
   await tx.delete(schema.users).where(inArray(schema.users.id, ids));

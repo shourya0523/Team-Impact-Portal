@@ -19,6 +19,15 @@ import type { RealRouteDeps } from './deps';
 import { meOf } from './session';
 
 /**
+ * A notification's text with its actor's name (the start of every text that has one: "Lisa Gomez
+ * replied to your post") as "Someone", for an account that has been deleted.
+ */
+export const withoutName = (text: string, actor: { firstName: string; lastName: string }) => {
+  const name = `${actor.firstName} ${actor.lastName}`;
+  return text.startsWith(name) ? `Someone${text.slice(name.length)}` : text;
+};
+
+/**
  * Real routes for this area (migration phase 6, docs/real-api-migration.md): notifications,
  * preferences, devices. Twin of `src/mock/routes/notifications.ts`: same paths, contracts, status
  * codes and messages. Rows are written by `notify` (src/notify.ts) and pushed to the phones
@@ -65,6 +74,7 @@ export const registerNotificationRoutes = (app: ZodApp, deps: RealRouteDeps): vo
               lastName: actorUser.lastName,
               role: actorUser.userType,
               image: actorUser.image,
+              deletedAt: actorUser.deletedAt,
             },
             cursorKey,
           })
@@ -76,16 +86,18 @@ export const registerNotificationRoutes = (app: ZodApp, deps: RealRouteDeps): vo
       map: ({ n, actor: a }) => ({
         id: n.id,
         kind: n.kind,
-        actor: a
-          ? {
-              id: a.id,
-              firstName: a.firstName,
-              lastName: a.lastName,
-              role: a.role,
-              avatarUrl: avatarUrlOf(a.image),
-            }
-          : null,
-        text: n.text,
+        // A deleted account shows as nobody: no summary, and "Someone" in place of their name.
+        actor:
+          a && !a.deletedAt
+            ? {
+                id: a.id,
+                firstName: a.firstName,
+                lastName: a.lastName,
+                role: a.role,
+                avatarUrl: avatarUrlOf(a.image),
+              }
+            : null,
+        text: a?.deletedAt ? withoutName(n.text, a) : n.text,
         target: { kind: n.targetKind, id: n.targetId },
         read: n.read,
         createdAt: n.createdAt.toISOString(),

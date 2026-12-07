@@ -454,6 +454,30 @@ describe('erasing deleted accounts after 30 days', () => {
     expect([...bucket]).toEqual([]);
   });
 
+  it('leaves no name in the notifications the person caused', async () => {
+    const maya = await addUser('Maya', 'athlete');
+    const bob = await addUser('Bob', 'athlete');
+    const { community } = await addTeam([
+      [maya, 'member'],
+      [bob, 'member'],
+    ]);
+    await db.insert(schema.notifications).values({
+      userId: bob.id,
+      kind: 'reply',
+      actorId: maya.id,
+      text: 'Maya Test replied to your post',
+      targetKind: 'post',
+      targetId: community.id,
+      communityId: community.id,
+    });
+    await deleteAccount(db, maya.id, new Date(Date.now() - 31 * DAY));
+    await eraseDeletedAccounts(db);
+    const rows = await db
+      .select({ actorId: schema.notifications.actorId, text: schema.notifications.text })
+      .from(schema.notifications);
+    expect(rows).toEqual([{ actorId: null, text: 'Someone replied to your post' }]);
+  });
+
   it('keeps the photo of a child still waiting on a coach, so the erase deletes the file', async () => {
     const coach = await addUser('Casey', 'coach');
     const lisa = await addUser('Lisa', 'parent');
