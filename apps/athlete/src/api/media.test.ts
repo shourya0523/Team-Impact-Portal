@@ -161,13 +161,47 @@ describe('createLinkCache', () => {
     expect(fetchLink).toHaveBeenCalledTimes(2);
   });
 
+  const A = { cookie: 'ti.session_token=secret-a' };
+  const B = { cookie: 'ti.session_token=secret-b' };
+
   it('never hands one session’s link to another', async () => {
     const { cache, fetchLink } = setup();
-    const mine = await cache.get(ID, { scope: 'session-a' });
-    const theirs = await cache.get(ID, { scope: 'session-b' });
+    const mine = await cache.get(ID, { session: A });
+    const theirs = await cache.get(ID, { session: B });
     expect(theirs.url).not.toBe(mine.url);
-    expect((await cache.get(ID, { scope: 'session-a' })).url).toBe(mine.url);
+    expect((await cache.get(ID, { session: A })).url).toBe(mine.url);
     expect(fetchLink).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks with exactly the session it keeps the link under', async () => {
+    const { cache, fetchLink } = setup();
+    await cache.get(ID, { session: A });
+    await cache.get(ID, { session: B, fresh: true });
+    expect(fetchLink.mock.calls).toEqual([
+      [ID, A],
+      [ID, B],
+    ]);
+  });
+
+  it('keeps no session token in its keys', async () => {
+    const { cache } = setup();
+    await cache.get(ID, { session: A });
+    expect(cache.keys()).toHaveLength(1);
+    expect(cache.keys().join()).not.toContain('secret');
+  });
+
+  it('drops expired links when it is next read, and everything on sign-out', async () => {
+    const { cache, advance } = setup();
+    const OTHER = '00000000-0000-4000-8000-000000000456';
+    await cache.get(ID, { session: A });
+    await cache.get(OTHER, { session: A });
+    expect(cache.keys()).toHaveLength(2);
+    advance(60_000);
+    await cache.get(ID, { session: A });
+    // OTHER's link expired and was swept; ID has a new one.
+    expect(cache.keys()).toHaveLength(1);
+    cache.clear();
+    expect(cache.keys()).toHaveLength(0);
   });
 
   it('does not keep a link without a usable expiry', async () => {

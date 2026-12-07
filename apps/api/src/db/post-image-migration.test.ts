@@ -97,6 +97,29 @@ describe('migration 0017: post photos', () => {
     ]);
   });
 
+  it('puts linked photos back in the payload when rolled back, and up again links them again', async () => {
+    // Where the last test left it: 0017 applied, posts 1 and 3 linked.
+    await exec(`update posts set payload = payload - 'imageMediaId' where id = '${P(1)}'`);
+    await down();
+    const rows = await t.rows(
+      sql.raw(`select id, payload->>'imageMediaId' as media from posts order by id`),
+    );
+    // Post 1 had lost its payload id (as posts made after 0017 never have one): it comes back.
+    expect(rows.slice(0, 3)).toEqual([
+      { id: P(1), media: M(1) },
+      { id: P(2), media: M(2) },
+      { id: P(3), media: M(2) },
+    ]);
+    await up();
+    const linked = await t.rows(
+      sql.raw(`select id, image_media_id from posts where image_media_id is not null order by id`),
+    );
+    expect(linked).toEqual([
+      { id: P(1), image_media_id: M(1) },
+      { id: P(3), image_media_id: M(2) },
+    ]);
+  });
+
   it('applies to an empty database too', async () => {
     await exec('delete from posts');
     await down();

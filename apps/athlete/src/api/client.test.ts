@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { request, setSessionHeaders } from './client';
+import { request, requestWith, setSessionHeaders } from './client';
 
 const seen = () => {
   const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(
@@ -33,5 +33,14 @@ describe('session on API calls', () => {
       cookie: 'ti.session_token=abc',
       'content-type': 'application/json',
     });
+  });
+
+  it('sends exactly the session it is given, whatever is stored by then', async () => {
+    const fetch = seen();
+    setSessionHeaders(async () => ({ cookie: 'ti.session_token=now' }));
+    await requestWith('/media/x/link', { cookie: 'ti.session_token=then' });
+    const init = fetch.mock.calls[0]![1]!;
+    expect(init.credentials).toBe('omit');
+    expect(init.headers).toMatchObject({ cookie: 'ti.session_token=then' });
   });
 });

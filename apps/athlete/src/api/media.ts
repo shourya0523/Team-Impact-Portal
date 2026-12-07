@@ -1,5 +1,5 @@
 import type { MediaLink } from '@team-impact/contracts';
-import { currentSessionHeaders, request } from './client';
+import { currentSessionHeaders, requestWith } from './client';
 import { API_URL } from './config';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -86,17 +86,40 @@ export const resolveImageSource = async (
 /** How long before a link's `expiresAt` it stops being handed out, so it can still load. */
 export const LINK_EXPIRY_MARGIN_MS = 10_000;
 
+type Session = Record<string, string> | null;
+
 export interface LinkCacheDeps {
-  fetchLink: (mediaId: string) => Promise<MediaLink>;
+  /** `GET /media/:id/link` sent with exactly `session`, the one the link is kept under. */
+  fetchLink: (mediaId: string, session: Session) => Promise<MediaLink>;
   now?: () => number;
   marginMs?: number;
 }
+
+/**
+ * A short, stable, non-secret name for a session (cyrb53, 53 bits): the cache's keys never hold the
+ * token itself. Not for security on its own; it only keeps one person's links apart from the next.
+ */
+const sessionKey = (session: Session) => {
+  if (!session) return 'none';
+  const text = JSON.stringify(Object.entries(session).sort(([a], [b]) => a.localeCompare(b)));
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < text.length; i += 1) {
+    const c = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 2654435761);
+    h2 = Math.imul(h2 ^ c, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+};
 
 /**
  * Bucket links by session and file id, so the same photo on many rows (an avatar down a feed) asks
  * the API once, not once per row, and a link one person was given is never reused for whoever
  * signs in next. A link is reused until `marginMs` before it expires; images asking at the same
  * time share one request; a failed request, or a link without a readable expiry, is not kept.
+ * Expired links are dropped whenever the cache is read; `clear` (sign-out) drops everything.
  * `fresh` drops the kept link first (it failed to load).
  */
 export const createLinkCache = ({
@@ -107,12 +130,14 @@ export const createLinkCache = ({
   const kept = new Map<string, { link: Promise<MediaLink>; usableUntil: number }>();
   const get = (
     mediaId: string,
-    { fresh = false, scope = '' }: { fresh?: boolean; scope?: string } = {},
+    { fresh = false, session = null }: { fresh?: boolean; session?: Session } = {},
   ) => {
-    const key = `${scope}\n${mediaId}`;
+    const at = now();
+    for (const [k, e] of kept) if (at >= e.usableUntil) kept.delete(k);
+    const key = `${sessionKey(session)}:${mediaId}`;
     const hit = kept.get(key);
-    if (hit && !fresh && now() < hit.usableUntil) return hit.link;
-    const entry = { link: fetchLink(mediaId), usableUntil: Infinity };
+    if (hit && !fresh) return hit.link;
+    const entry = { link: fetchLink(mediaId, session), usableUntil: Infinity };
     kept.set(key, entry);
     entry.link.then(
       (link) => {
@@ -126,12 +151,15 @@ export const createLinkCache = ({
     );
     return entry.link;
   };
-  return { get };
+  return { get, clear: () => kept.clear(), keys: () => [...kept.keys()] };
 };
 
 const links = createLinkCache({
-  fetchLink: (mediaId) => request<MediaLink>(`/media/${mediaId}/link`),
+  fetchLink: (mediaId, session) => requestWith<MediaLink>(`/media/${mediaId}/link`, session),
 });
+
+/** Forgets every kept file link (on sign-out). */
+export const forgetImageLinks = () => links.clear();
 
 /** `resolveImageSource` against this app's API, with links kept across images. */
 export const imageSource = (uri: string | null | undefined, options?: { fresh?: boolean }) =>
@@ -140,8 +168,7 @@ export const imageSource = (uri: string | null | undefined, options?: { fresh?: 
     {
       apiUrl: API_URL,
       session: currentSessionHeaders,
-      link: (mediaId, { fresh, session }) =>
-        links.get(mediaId, { fresh, scope: JSON.stringify(session) }),
+      link: (mediaId, { fresh, session }) => links.get(mediaId, { fresh, session }),
     },
     options,
   );

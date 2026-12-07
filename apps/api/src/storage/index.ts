@@ -99,8 +99,17 @@ export const createS3Storage = ({
       return object.Body ? await object.Body.transformToByteArray() : new Uint8Array();
     },
 
+    // The bucket's answer says no cache keeps it, as the API's own media reads do.
     presignGet: (key, expiresIn) =>
-      getSignedUrl(client, new GetObjectCommand({ Bucket: bucket, Key: key }), { expiresIn }),
+      getSignedUrl(
+        client,
+        new GetObjectCommand({
+          Bucket: bucket,
+          Key: key,
+          ResponseCacheControl: 'private, no-store',
+        }),
+        { expiresIn },
+      ),
 
     async delete(key) {
       await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
