@@ -160,13 +160,22 @@ export { DISCREET_PUSH_TEXT } from '../policy';
 
 /**
  * Whether `userId` may be told about something in `communityId`, by any channel. The in-app list
- * and push both ask this, so they can't drift apart: a suspended account, or a community the
- * reader can no longer see (removed, or a team they left), gets nothing.
+ * and push both ask this, so they can't drift apart: a suspended account (or a recruiter at a
+ * suspended company), or a community the reader can no longer see (removed, or a team they left),
+ * gets nothing.
  */
 export const canReceive = (world: MockWorld, userId: string, communityId: string) => {
   const u = world.user(userId);
   const c = world.communities.find((x) => x.id === communityId);
-  return !!u && !!c && !isSuspended(world, userId) && world.canSeeCommunity(c, u);
+  // A suspended company's recruiters are locked out like a suspended account (the session guard).
+  const company = u?.companyId ? world.companies.find((x) => x.id === u.companyId) : undefined;
+  return (
+    !!u &&
+    !!c &&
+    !isSuspended(world, userId) &&
+    company?.status !== 'suspended' &&
+    world.canSeeCommunity(c, u)
+  );
 };
 
 /**

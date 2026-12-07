@@ -2,7 +2,7 @@
 // The mock's push log has its own tests in mock/activity.test.ts and mock/team.test.ts.
 import { and, eq } from 'drizzle-orm';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
-import { blocks, deviceTokens, notifications, users } from '../db/schema';
+import { blocks, deviceTokens, notifications, orgs, users } from '../db/schema';
 import { USERS, id } from '../mock/fixtures';
 import { notify } from '../notify';
 import { type Agent, backendHarness, type BackendApp } from '../test/backends';
@@ -11,6 +11,7 @@ import { drainPushes, MAX_PUSH_ATTEMPTS, PUSH_TITLE } from './outbox';
 import type { PushMessage, PushSender, PushTicket } from './sender';
 
 const JORDAN_PHONE = 'ExponentPushToken[jordan-phone]';
+const ELENA_PHONE = 'ExponentPushToken[elena-phone]';
 const TEAM_IMPACT = id(302);
 const CARE = id(303); // care & resources; Jordan is a member
 const POST = id(401);
@@ -122,6 +123,40 @@ describe('push outbox [real]', { timeout: DB_TIMEOUT_MS }, () => {
     });
     await drain();
     expect(forJordan(fake)).toEqual([]);
+  });
+
+  it('does not push across a block made after the push was queued, either way', async () => {
+    for (const [blockerId, blockedId] of [
+      [USERS.jordan.id, USERS.lisa.id],
+      [USERS.lisa.id, USERS.jordan.id],
+    ] as const) {
+      const { fake, db, drain } = await setUp();
+      await notify(db, {
+        userId: USERS.jordan.id,
+        kind: 'reply',
+        actorId: USERS.lisa.id,
+        text: 'Lisa replied to your post',
+        target: { kind: 'post', id: POST },
+        communityId: TEAM_IMPACT,
+      });
+      await db.insert(blocks).values({ blockerId, blockedId });
+      await drain();
+      expect(forJordan(fake), `${blockerId} blocked ${blockedId}`).toEqual([]);
+    }
+  });
+
+  it('does not push to a recruiter whose company was suspended after it was queued', async () => {
+    const { fake, staff, db, drain } = await setUp();
+    const elena = await staff.app.signInAs('recruiter');
+    expect((await elena.post('/me/devices', { token: ELENA_PHONE, platform: 'ios' })).status).toBe(
+      204,
+    );
+    expect((await announce(staff)).status).toBe(201);
+    await db.update(orgs).set({ status: 'suspended' }).where(eq(orgs.id, USERS.elena.companyId));
+    await drain();
+    expect(fake.sent.filter((m) => m.to === ELENA_PHONE)).toEqual([]);
+    // Everyone else still gets theirs.
+    expect(forJordan(fake)).toHaveLength(1);
   });
 
   it('does not push to someone who chose email', async () => {

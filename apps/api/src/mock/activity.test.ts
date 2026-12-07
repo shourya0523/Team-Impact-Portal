@@ -1395,6 +1395,31 @@ describe('who gets a push', () => {
     expect(w.pushOutbox).toEqual([]);
   });
 
+  it('sends nothing to a recruiter whose company is suspended', () => {
+    const w = new MockWorld({ identitySearch: true });
+    w.devices.push({
+      userId: USERS.elena.id,
+      token: 'elena-phone',
+      platform: 'ios',
+      createdAt: new Date().toISOString(),
+    });
+    const tellElena = () =>
+      notify(w, {
+        userId: USERS.elena.id,
+        kind: 'announcement',
+        actorId: null,
+        text: 'Team Impact: Gala tickets',
+        target: { kind: 'community', id: TEAM_IMPACT },
+        communityId: TEAM_IMPACT,
+      });
+    tellElena();
+    expect(w.pushOutbox.map((p) => p.token)).toEqual(['elena-phone']);
+    w.companies.find((c) => c.id === USERS.elena.companyId)!.status = 'suspended';
+    tellElena();
+    expect(w.pushOutbox).toHaveLength(1);
+    expect(canReceive(w, USERS.elena.id, TEAM_IMPACT)).toBe(false);
+  });
+
   it('sends nothing about a community the reader can’t see', () => {
     const removed = withPhone();
     removed.communities.find((c) => c.id === FINANCE)!.moderation = 'removed';
