@@ -6,6 +6,7 @@ import { agentFor } from '../test/agents';
 import { futureEventStart } from '../test/events';
 import { type Agent, describeBackends, type Harness } from '../test/backends';
 import type { ZodApp } from '../zod';
+import { ALLOWED } from '../moderation';
 import { announce, canReceive, commentsFor, DEFAULT_PREFS, notify } from './activity';
 import { id, type MockUser, USERS } from './fixtures';
 import { suspend, warn } from './staff-tools';
@@ -345,6 +346,28 @@ describeBackends(AREAS, 'activity', (harness) => {
         const held = await coach.post(`/posts/${post.body.id}/comments`, { text: 'Nice' });
         expect(held.body.moderation).toBe('in_review');
         expect(await openTickets(staff, held.body.id)).toHaveLength(1);
+      },
+    );
+
+    harness.itNeeds(['notifications', 'team'])(
+      'drops a teen’s reply notification from the list once they leave the team',
+      async () => {
+        const app = await h.start({ screen: async () => ALLOWED });
+        const teen = await app.signInAs('teen');
+        const coach = await app.signInAs('coach');
+        const comment = await teen.post(`/posts/${COACH_POST}/comments`, { text: 'See you there' });
+        expect(comment.status).toBe(201);
+        expect(comment.body.moderation).toBe('approved');
+        const before = await coach.get('/notifications');
+        expect(before.status).toBe(200);
+        expect(before.text).toContain(USERS.noah.id);
+
+        expect((await coach.delete(`/teams/${SOCCER}/members/${USERS.noah.id}`)).status).toBe(200);
+        const after = await coach.get('/notifications');
+        expect(after.status).toBe(200);
+        expect(after.text).not.toContain(USERS.noah.id);
+        expect(after.text).not.toContain('Noah');
+        expect(after.body.unreadCount).toBe(before.body.unreadCount - 1);
       },
     );
 

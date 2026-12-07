@@ -10,8 +10,10 @@ import {
   NotificationQuery,
 } from '@team-impact/contracts';
 import { alias } from 'drizzle-orm/pg-core';
-import { blocks, deviceTokens, notifications, users } from '../db/schema';
+import { teamIdsFor } from '../community/rows';
+import { blocks, communities, deviceTokens, notifications, users } from '../db/schema';
 import { SILENCED_BY_BLOCKS, visibleCommunities } from '../notify';
+import { teenOutsideTeam } from '../policy';
 import type { ZodApp } from '../zod';
 import { actorOf, httpError, paginate, type Viewer } from './context';
 import type { RealRouteDeps } from './deps';
@@ -43,10 +45,38 @@ export const registerNotificationRoutes = (app: ZodApp, deps: RealRouteDeps): vo
       select 1 from ${blocks} b where
         (b.blocker_id = ${u.id} and b.blocked_id = ${notifications.actorId}) or
         (b.blocked_id = ${u.id} and b.blocker_id = ${notifications.actorId})))`;
+    // A teen's name only shows in a team they're on now: a reply they sent while on the team goes
+    // once they leave it (`teenOutsideTeam`).
+    const teenReplies = await db
+      .selectDistinct({
+        actorId: notifications.actorId,
+        communityId: notifications.communityId,
+        kind: communities.kind,
+        teamId: communities.teamId,
+      })
+      .from(notifications)
+      .innerJoin(users, eq(users.id, notifications.actorId))
+      .innerJoin(communities, eq(communities.id, notifications.communityId))
+      .where(
+        and(
+          eq(notifications.userId, u.id),
+          eq(notifications.kind, 'reply'),
+          eq(users.userType, 'teen'),
+        ),
+      );
+    const teenTeams = await teamIdsFor(db, [...new Set(teenReplies.map((r) => r.actorId!))]);
+    const formerTeen = teenReplies
+      .filter((r) => teenOutsideTeam({ role: 'teen', teamIds: teenTeams.get(r.actorId!) ?? [] }, r))
+      .map(
+        (r) =>
+          sql`(${notifications.kind} = 'reply' and ${notifications.actorId} = ${r.actorId} and ${notifications.communityId} = ${r.communityId})`,
+      );
+
     const mine = and(
       eq(notifications.userId, u.id),
       hidden.length ? notInArray(notifications.communityId, hidden) : undefined,
       sql`not ${silenced}`,
+      formerTeen.length ? sql`not (${sql.join(formerTeen, sql` or `)})` : undefined,
     );
 
     const actorUser = alias(users, 'actor_user');

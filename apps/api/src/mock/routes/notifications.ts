@@ -24,6 +24,12 @@ export const registerNotificationRoutes = (app: ZodApp, world: MockWorld, { view
    * arriving between pages can't repeat or skip one (the real API's keyset cursor behaves the same).
    * `unreadCount` covers every page.
    */
+  /** A teen's reply sent while on the team goes once they leave it (`teenOutsideTeam`). */
+  const formerTeenReply = (n: { kind: string; actorId: string | null; communityId: string }) => {
+    const c = world.communities.find((x) => x.id === n.communityId);
+    return n.kind === 'reply' && !!n.actorId && !!c && world.teenOutsideTeam(n.actorId, c);
+  };
+
   const listFor = (
     u: MockUser,
     { cursor, limit = 20 }: NotificationQuery = {},
@@ -31,7 +37,10 @@ export const registerNotificationRoutes = (app: ZodApp, world: MockWorld, { view
     const mine = world.notifications
       .filter(
         (n) =>
-          n.userId === u.id && canReceive(world, u.id, n.communityId) && !silencedByBlock(world, n),
+          n.userId === u.id &&
+          canReceive(world, u.id, n.communityId) &&
+          !silencedByBlock(world, n) &&
+          !formerTeenReply(n),
       )
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
     let rest = mine;
