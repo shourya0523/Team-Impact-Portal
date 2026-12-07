@@ -51,6 +51,18 @@ describeBackends(
       },
     );
 
+    itReal('serves no picture from an old email sign-up, even a working https link', async () => {
+      const app = await h.start();
+      const tracker = 'https://tracker.example/x.png';
+      await setImage(app, USERS.lisa.id, tracker);
+      const coach = await app.signInAs('coach');
+      const roster = await coach.get(`/teams/${SOCCER}/members`);
+      expect(roster.status).toBe(200);
+      const profile = await coach.get(`/profiles/${USERS.lisa.id}`);
+      expect(profile.status).toBe(200);
+      for (const res of [roster, profile]) expect(res.text).not.toContain(tracker);
+    });
+
     itReal('serves a provider’s https picture as it is', async () => {
       const app = await h.start();
       const picture = 'https://lh3.googleusercontent.com/a/lisa';
