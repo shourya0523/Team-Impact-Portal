@@ -4,6 +4,7 @@ import { View } from 'react-native';
 import { RESUME_UPLOAD_LIMITS } from '@team-impact/contracts';
 import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
+import { describeError } from '@/api/errors';
 import { BigChoice, InfoRow } from '@/components/cardflows/rows';
 import { pickResume, type PickedResume, type ResumeKind } from '@/components/resumeFile';
 import { ErrorText, Gutter, IconButton, Info, Screen, SectionLabel } from '@/components/ui';
@@ -37,9 +38,9 @@ export default function UploadResume() {
     setError(null);
     api.uploadResume(body).then(
       () => router.replace('/card/review'),
-      (e: Error) => {
+      (e: unknown) => {
         setBusy(false);
-        setError(e.message);
+        setError(describeError(e));
       },
     );
   };

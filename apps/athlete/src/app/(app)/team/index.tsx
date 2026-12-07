@@ -10,6 +10,7 @@ import type {
 } from '@team-impact/contracts';
 import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
+import { describeError } from '@/api/errors';
 import { ContactLinks, hasContact } from '@/components/contact';
 import { ROLE_LABEL, shortDate } from '@/components/format';
 import {
@@ -88,8 +89,8 @@ function Approvals({
         reload();
         onChange();
       },
-      (e: Error) => {
-        setError(e.message);
+      (e: unknown) => {
+        setError(describeError(e));
         setDeciding(null);
       },
     );

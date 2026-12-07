@@ -15,6 +15,7 @@ import {
 } from '@team-impact/contracts';
 import { radius, spacing } from '@team-impact/ui-tokens';
 import { api, ApiRequestError } from '@/api';
+import { describeError } from '@/api/errors';
 import { faceKindOf, FIELD_LABEL, type CardFaceKind } from '@/components/cardData';
 import {
   Async,
@@ -285,7 +286,7 @@ function Editor({
     setPhotoChanged(true);
   };
 
-  const fail = (e: Error) => {
+  const fail = (e: unknown) => {
     setBusy(false);
     if (e instanceof ApiRequestError && e.body.error.issues) {
       // Keyed by field ("major") and by full path ("experience.0.role") for the entry rows.
@@ -298,7 +299,7 @@ function Editor({
         ),
       );
     }
-    setError(e.message);
+    setError(describeError(e));
   };
 
   const save = (thenPublish: boolean) => {
@@ -397,8 +398,16 @@ function Editor({
         </View>
         {issues.photoUrl && <ErrorText>{issues.photoUrl}</ErrorText>}
         <Pair>
-          {field('firstName', { autoComplete: 'given-name', textContentType: 'givenName' })}
-          {field('lastName', { autoComplete: 'family-name', textContentType: 'familyName' })}
+          {field('firstName', {
+            autoComplete: 'given-name',
+            textContentType: 'givenName',
+            maxLength: 80,
+          })}
+          {field('lastName', {
+            autoComplete: 'family-name',
+            textContentType: 'familyName',
+            maxLength: 80,
+          })}
         </Pair>
         {kind === 'athlete' || role === 'teen' ? (
           <Pair>

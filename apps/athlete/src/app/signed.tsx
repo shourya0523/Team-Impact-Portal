@@ -10,6 +10,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { duration, radius, spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
+import { describeError } from '@/api/errors';
 import { shortDate } from '@/components/format';
 import { BrandRow, Col, FlowTitle, StepBars, useTone } from '@/components/start/kit';
 import { useApi } from '@/hooks/useApi';
@@ -194,7 +195,7 @@ export default function Signed() {
           {roster.state.status === 'error' && (
             <Col>
               <StatusNote icon="warn" tone="attention">
-                Couldn’t load the team: {roster.state.error.message}
+                Couldn’t load the team: {describeError(roster.state.error)}
               </StatusNote>
             </Col>
           )}

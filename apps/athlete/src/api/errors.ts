@@ -2,15 +2,28 @@ import { ApiRequestError } from './client';
 
 const OFFLINE = 'You seem to be offline. Check your connection and try again.';
 const SERVER = 'Something went wrong on our side. Try again in a moment.';
+const VALIDATION = 'Check what you entered and try again.';
 
 /**
- * A failed request in words for people. The API's own 4xx messages already are ("No such
- * community"), so they pass through; `fetch` failing to connect throws a bare `TypeError`
- * ("Failed to fetch", "Network request failed"); anything else (a 5xx, a response that isn't
- * JSON) gets a generic line rather than a stack-trace word.
+ * A failed request in words for people. Validation errors carry the field's own message in
+ * `issues[0]`; other 4xx messages already read plainly ("No such community"), so they pass
+ * through; `fetch` failing to connect throws a bare `TypeError` ("Failed to fetch", "Network
+ * request failed"); anything else (a 5xx, a response that isn't JSON) gets a generic line rather
+ * than a stack-trace word.
  */
 export const describeError = (error: unknown): string => {
-  if (error instanceof ApiRequestError) return error.status >= 500 ? SERVER : error.message;
+  if (error instanceof ApiRequestError) {
+    if (error.status >= 500) return SERVER;
+    const issue = error.body.error.issues?.[0]?.message;
+    if (issue) return issue;
+    if (
+      error.body.error.code === 'validation_error' ||
+      error.message === 'Request validation failed'
+    ) {
+      return VALIDATION;
+    }
+    return error.message;
+  }
   if (error instanceof TypeError) return OFFLINE;
   return SERVER;
 };

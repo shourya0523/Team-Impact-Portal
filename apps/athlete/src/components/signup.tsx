@@ -1,6 +1,7 @@
 import { Pressable, View } from 'react-native';
 import { colors, layout, radius, spacing } from '@team-impact/ui-tokens';
 import { ApiRequestError } from '@/api';
+import { describeError } from '@/api/errors';
 import { Icon, Text, makeStyles } from '@/ui';
 
 /** Composites for sign-up, joining by QR and accepting a coach invite (mock-up `check`, `radio`). */
@@ -82,18 +83,12 @@ export function OptionRow({
 export const errorMessage = (e: unknown): string => {
   if (e instanceof ApiRequestError) {
     const issues = e.body.error.issues?.map((i) => i.message) ?? [];
-    return issues.length ? issues.join(' ') : e.message;
+    return issues.length ? issues.join(' ') : describeError(e);
   }
-  return e instanceof Error ? e.message : 'Something went wrong';
+  return describeError(e);
 };
 
-/** `YYYY-MM-DD` from what people type: digits only, dashes added as they go. */
-export const formatDateInput = (raw: string) => {
-  const digits = raw.replace(/\D/g, '').slice(0, 8);
-  return [digits.slice(0, 4), digits.slice(4, 6), digits.slice(6, 8)].filter(Boolean).join('-');
-};
-
-export const isCompleteDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value);
+export { birthDateProblem, formatDateInput, isCompleteDate, parseNewChild } from './birthDate';
 
 const useStyles = makeStyles((t) => ({
   grow: { flex: 1 },

@@ -4,6 +4,7 @@ import { View } from 'react-native';
 import type { CalendarEvent, RsvpStatus } from '@team-impact/contracts';
 import { layout, spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
+import { describeError } from '@/api/errors';
 import { HeldNote } from '@/components/activity';
 import { monthDay, ROLE_LABEL } from '@/components/format';
 import { blockable, ReportButton } from '@/components/Report';
@@ -129,8 +130,10 @@ export default function EventDetail() {
   const [override, setOverride] = useState<CalendarEvent | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const answer = (status: RsvpStatus) =>
-    api.rsvp(id, status).then(setOverride, (e: Error) => setError(e.message));
+  const answer = (status: RsvpStatus) => {
+    setError(null);
+    api.rsvp(id, status).then(setOverride, (e: unknown) => setError(describeError(e)));
+  };
 
   const loaded = state.status === 'ready' ? (override ?? state.data) : null;
   const isHost = !!me && !!loaded && loaded.host.id === me.id;

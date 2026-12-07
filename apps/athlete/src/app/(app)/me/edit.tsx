@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { spacing } from '@team-impact/ui-tokens';
-import { api, ApiRequestError } from '@/api';
+import { api } from '@/api';
+import { describeError } from '@/api/errors';
 import { ROLE_LABEL } from '@/components/format';
 import { StatusNote } from '@/components/stage';
 import { openProfile } from '@/components/team';
@@ -37,13 +38,7 @@ export default function EditProfileScreen() {
           setMe(updated);
           setSaved(true);
         },
-        (e: Error) =>
-          setError(
-            // Show the field's own message (e.g. "Too small") instead of a generic failure.
-            e instanceof ApiRequestError && e.body.error.issues?.[0]
-              ? e.body.error.issues[0].message
-              : e.message,
-          ),
+        (e: unknown) => setError(describeError(e)),
       )
       .finally(() => setBusy(false));
   };
@@ -75,6 +70,7 @@ export default function EditProfileScreen() {
             setSaved(false);
           }}
           autoComplete="given-name"
+          maxLength={80}
         />
         <Input
           label="Last name"
@@ -84,6 +80,7 @@ export default function EditProfileScreen() {
             setSaved(false);
           }}
           autoComplete="family-name"
+          maxLength={80}
         />
         {error && <ErrorText>{error}</ErrorText>}
         {saved && <StatusNote>Saved. Your team sees the new name now.</StatusNote>}

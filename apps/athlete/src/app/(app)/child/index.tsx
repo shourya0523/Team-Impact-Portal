@@ -2,9 +2,11 @@ import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
-import { HEALTH_TEXT_MESSAGE, mentionsHealth, type ChildProfile } from '@team-impact/contracts';
+import type { ChildProfile } from '@team-impact/contracts';
 import { layout, spacing } from '@team-impact/ui-tokens';
 import { api, ApiRequestError, uploadPhoto, UploadProblem } from '@/api';
+import { describeError } from '@/api/errors';
+import { validateChildProfile } from '@/components/childProfile';
 import { CheckRow } from '@/components/signup';
 import { Async, ErrorText, Gutter, Info, Screen, SectionLabel } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
@@ -67,8 +69,8 @@ function ChildPhoto({
       setError(
         e instanceof UploadProblem
           ? e.message
-          : e instanceof ApiRequestError && e.body.error.issues?.[0]
-            ? e.body.error.issues[0].message
+          : e instanceof ApiRequestError
+            ? describeError(e)
             : 'The photo didn’t upload. Try again.',
       );
     } finally {
@@ -132,33 +134,29 @@ function ChildCard({ child }: { child: ChildProfile }) {
   const [firstName, setFirstName] = useState(child.firstName);
   const [age, setAge] = useState(String(child.age));
   const [bio, setBio] = useState(child.bio ?? '');
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const save = () => {
-    // Checked here too, so health details never leave the phone; the API refuses them as well.
-    if (mentionsHealth(bio)) {
-      setError(HEALTH_TEXT_MESSAGE);
+    if (busy) return;
+    // Checked here too, so health details and invalid values never leave the phone.
+    const checked = validateChildProfile({ firstName, age, bio });
+    if (!checked.ok) {
+      setError(checked.error);
       return;
     }
+    setBusy(true);
+    setError(null);
     return api
-      .updateChild(child.id, {
-        firstName: firstName.trim(),
-        age: Number(age),
-        bio: bio.trim() || null,
-      })
+      .updateChild(child.id, checked.data)
       .then(
         (c) => {
           setCurrent(c);
           setEditing(false);
-          setError(null);
         },
-        (e: Error) =>
-          setError(
-            e instanceof ApiRequestError && e.body.error.issues?.[0]
-              ? e.body.error.issues[0].message
-              : e.message,
-          ),
-      );
+        (e: unknown) => setError(describeError(e)),
+      )
+      .finally(() => setBusy(false));
   };
 
   const cancel = () => {
@@ -235,17 +233,36 @@ function ChildCard({ child }: { child: ChildProfile }) {
           <Gutter>
             <View style={styles.pair}>
               <View style={styles.grow}>
-                <Input label="First name" value={firstName} onChangeText={setFirstName} />
+                <Input
+                  label="First name"
+                  value={firstName}
+                  onChangeText={(v) => {
+                    setFirstName(v);
+                    setError(null);
+                  }}
+                  maxLength={80}
+                />
               </View>
               <View style={styles.grow}>
-                <Input label="Age" value={age} onChangeText={setAge} keyboardType="number-pad" />
+                <Input
+                  label="Age"
+                  value={age}
+                  onChangeText={(v) => {
+                    setAge(v);
+                    setError(null);
+                  }}
+                  keyboardType="number-pad"
+                />
               </View>
             </View>
             <View style={styles.field}>
               <Input
                 label="Interests (optional)"
                 value={bio}
-                onChangeText={setBio}
+                onChangeText={(v) => {
+                  setBio(v);
+                  setError(null);
+                }}
                 multiline
                 textAlignVertical="top"
                 maxLength={300}
@@ -257,8 +274,21 @@ function ChildCard({ child }: { child: ChildProfile }) {
             </View>
             {error && <ErrorText>{error}</ErrorText>}
             <View style={styles.buttons}>
-              <Button label="Cancel" variant="secondary" size="sm" stretch onPress={cancel} />
-              <Button label="Save" size="sm" stretch onPress={save} />
+              <Button
+                label="Cancel"
+                variant="secondary"
+                size="sm"
+                stretch
+                disabled={busy}
+                onPress={cancel}
+              />
+              <Button
+                label={busy ? 'Saving…' : 'Save'}
+                size="sm"
+                stretch
+                disabled={busy}
+                onPress={save}
+              />
             </View>
           </Gutter>
         </>

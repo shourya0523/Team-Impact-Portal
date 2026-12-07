@@ -2,10 +2,36 @@ import { describe, expect, it } from 'vitest';
 import { ApiRequestError } from './client';
 import { describeError, isNotFound } from './errors';
 
-const apiError = (status: number, message: string) =>
-  new ApiRequestError(status, { error: { code: 'x', message } } as never);
+const apiError = (
+  status: number,
+  message: string,
+  extra?: { code?: string; issues?: { path: (string | number)[]; message: string }[] },
+) =>
+  new ApiRequestError(status, {
+    error: { code: extra?.code ?? 'bad_request', message, issues: extra?.issues },
+  } as never);
 
 describe('describeError', () => {
+  it('prefers the first validation issue’s plain message over "Request validation failed"', () => {
+    const err = apiError(400, 'Request validation failed', {
+      code: 'validation_error',
+      issues: [
+        { path: ['body', 'about'], message: 'Say what the community is for.' },
+        { path: ['body', 'name'], message: 'Add a name.' },
+      ],
+    });
+    expect(describeError(err)).toBe('Say what the community is for.');
+  });
+
+  it('never passes raw "Request validation failed" through when issues are empty', () => {
+    const err = apiError(400, 'Request validation failed', {
+      code: 'validation_error',
+      issues: [],
+    });
+    expect(describeError(err)).not.toContain('Request validation failed');
+    expect(describeError(err)).toMatch(/check what you entered/i);
+  });
+
   it('passes the API’s own message through for a 4xx', () => {
     expect(describeError(apiError(404, 'No such community'))).toBe('No such community');
     expect(describeError(apiError(403, 'Teens post only to their team'))).toBe(

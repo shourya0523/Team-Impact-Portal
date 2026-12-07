@@ -162,6 +162,7 @@ function Accept({ token, invite }: { token: string; invite: CoachInvitePreview }
                   value={firstName}
                   onChangeText={setFirstName}
                   autoComplete="given-name"
+                  maxLength={80}
                   style={styles.grow}
                 />
                 <Field
@@ -169,6 +170,7 @@ function Accept({ token, invite }: { token: string; invite: CoachInvitePreview }
                   value={lastName}
                   onChangeText={setLastName}
                   autoComplete="family-name"
+                  maxLength={80}
                   style={styles.grow}
                 />
               </Half>
