@@ -8,7 +8,7 @@ import { Icon, LitBorder, makeStyles, Pill, Text, useStage, useTheme } from '@/u
 
 /** The events tab's pieces (mock-up HfEvents): the next-up hero and the dated rows under it. */
 
-export type Rsvp = Record<string, 'going' | 'not_going'>;
+export type HeroRsvp = 'going' | 'not_going';
 
 const DATE_TILE = layout.app.tile - spacing.xs;
 
@@ -44,18 +44,15 @@ function HeroTitle({ title }: { title: string }) {
  */
 export function NextUp({
   event,
-  rsvp,
-  setRsvp,
+  onRsvp,
 }: {
   event: CalendarEvent;
-  rsvp: Rsvp;
-  setRsvp: (r: Rsvp) => void;
+  onRsvp: (status: HeroRsvp) => void;
 }) {
   const styles = useStyles();
   const theme = useTheme();
   const d = monthDay(event.startsAt);
-  const answer = rsvp[event.id] ?? event.myRsvp;
-  const going = event.goingCount + (answer === 'going' && event.myRsvp !== 'going' ? 1 : 0);
+  const answer = event.myRsvp;
   return (
     <LitBorder style={styles.hero} contentStyle={styles.heroIn}>
       <Text variant="decor" size="lg" style={[styles.heroDay, { color: theme.tint.pressed }]}>
@@ -84,13 +81,15 @@ export function NextUp({
           </Text>
         </View>
         <Text color="muted">
-          {going} going · {byline(event)}
+          {event.goingCount} going · {byline(event)}
         </Text>
       </Pressable>
       <Segmented
         label="Are you going?"
-        value={answer === 'going' || answer === 'not_going' ? answer : ('' as 'going')}
-        onChange={(v) => setRsvp({ ...rsvp, [event.id]: v })}
+        value={answer === 'going' || answer === 'not_going' ? answer : ''}
+        onChange={(status) => {
+          if (status && status !== answer) onRsvp(status);
+        }}
         options={[
           { value: 'going', label: 'Going' },
           { value: 'not_going', label: 'Can’t make it' },

@@ -44,14 +44,22 @@ const endsAfterStart = (e: { startsAt: string; endsAt?: string | undefined }) =>
   !e.endsAt || Date.parse(e.endsAt) > Date.parse(e.startsAt);
 const endsAfterStartIssue = { path: ['endsAt'], message: 'End after it starts.' };
 
+const START_GRACE_MS = 5 * 60_000;
+
+/** Only creation checks the start against the current time. */
+const newEventFields = eventFields.refine(
+  ({ startsAt }) => !(Date.parse(startsAt) < Date.now() - START_GRACE_MS),
+  { path: ['startsAt'], message: "Pick a start time that hasn't passed." },
+);
+
 /** Parents and teens can't create events; everyone else can. The host is RSVP'd going. */
-export const CreateEventRequest = eventFields
-  .extend({ communityId: Id })
+export const CreateEventRequest = newEventFields
+  .safeExtend({ communityId: Id })
   .refine(endsAfterStart, endsAfterStartIssue);
 export type CreateEventRequest = z.infer<typeof CreateEventRequest>;
 
 /** Body of `POST /communities/:id/events`: the community is in the path. */
-export const NewEventRequest = eventFields.refine(endsAfterStart, endsAfterStartIssue);
+export const NewEventRequest = newEventFields.refine(endsAfterStart, endsAfterStartIssue);
 export type NewEventRequest = z.infer<typeof NewEventRequest>;
 
 /**
