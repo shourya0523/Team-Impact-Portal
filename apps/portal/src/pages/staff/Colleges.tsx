@@ -15,11 +15,13 @@ import {
 } from '../../ui';
 import { useApi } from '../../useApi';
 
-/** What a merge does to the duplicate's teams, in words. */
-const moving = (n: number, into: string) =>
-  n === 0
-    ? 'It has no teams to move.'
-    : `Its ${n === 1 ? 'team moves' : `${n} teams move`} to ${into}.`;
+/** What a merge does to the duplicate's teams, in words. `n` is undefined until teams load. */
+const moving = (n: number | undefined, into: string) =>
+  n === undefined
+    ? `Its teams move to ${into}.`
+    : n === 0
+      ? 'It has no teams to move.'
+      : `Its ${n === 1 ? 'team moves' : `${n} teams move`} to ${into}.`;
 
 type Open =
   | { kind: 'new' }
@@ -187,7 +189,10 @@ export const CollegesPage = () => {
                       },
                       {
                         tone: 'note',
-                        text: moving(teamCount(open.college.id), open.into.name),
+                        text: moving(
+                          teams.state.status === 'ready' ? teamCount(open.college.id) : undefined,
+                          open.into.name,
+                        ),
                       },
                       { tone: 'keep', text: 'Teams keep their members, communities and rosters.' },
                     ]

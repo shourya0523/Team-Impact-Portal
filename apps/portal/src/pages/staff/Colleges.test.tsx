@@ -12,18 +12,24 @@ afterEach(() => {
 });
 
 /** A fake staff API that records writes and applies a merge. */
-const fakeApi = () => {
+const fakeApi = ({ teamsFail = false }: { teamsFail?: boolean } = {}) => {
   let colleges = [tufts, dupe];
   const writes: { path: string; body: unknown }[] = [];
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
       const path = url.replace(/^\/api/, '');
-      const json = (body: unknown) =>
-        new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
+      const json = (body: unknown, status = 200) =>
+        new Response(JSON.stringify(body), {
+          status,
+          headers: { 'content-type': 'application/json' },
+        });
       if (init?.method === 'POST') writes.push({ path, body: JSON.parse(String(init.body)) });
       if (path === '/staff/colleges') return json(colleges);
-      if (path === '/staff/teams') return json([]);
+      if (path === '/staff/teams')
+        return teamsFail
+          ? json({ error: { code: 'internal', message: 'Something went wrong' } }, 500)
+          : json([]);
       if (path.endsWith('/merge')) {
         colleges = [tufts];
         return json(tufts);
@@ -57,6 +63,20 @@ describe('staff colleges page: merging', () => {
     const sheet = within(screen.getByRole('dialog', { name: 'Merge a duplicate' }));
     expect((sheet.getByLabelText('Keep this college') as HTMLSelectElement).value).toBe(tufts.id);
     expect(writes).toEqual([]);
+  });
+
+  it('says how many teams move only once it knows', async () => {
+    fakeApi();
+    await pickTarget();
+    const loaded = within(await screen.findByRole('dialog', { name: /^Merge Tufts Univ\./ }));
+    expect(loaded.getByText('It has no teams to move.')).toBeTruthy();
+    cleanup();
+
+    fakeApi({ teamsFail: true });
+    await pickTarget();
+    const unknown = within(await screen.findByRole('dialog', { name: /^Merge Tufts Univ\./ }));
+    expect(unknown.queryByText('It has no teams to move.')).toBeNull();
+    expect(unknown.getByText('Its teams move to Tufts University.')).toBeTruthy();
   });
 
   it('merges once confirmed', async () => {
