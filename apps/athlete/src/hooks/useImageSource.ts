@@ -1,16 +1,18 @@
 import { useEffect, useState } from 'react';
-import { imageSource } from '@/api/media';
+import { API_URL } from '@/api/config';
+import { imageSource, initialImageSource } from '@/api/media';
 
 /**
- * The `<Image>` source for a photo link from the API (`post.imageUrl`), or null while it's being
+ * The `<Image>` source for an image link from the API (post photos, child photos, team logos,
+ * avatars), or null while it's being
  * worked out or when it can't be shown. See `resolveImageSource`: the session never rides on the
  * image request itself.
  */
 export const useImageSource = (uri: string | null | undefined) => {
-  const [source, setSource] = useState<{ uri: string } | null>(null);
+  const [source, setSource] = useState(() => initialImageSource(uri, API_URL));
   useEffect(() => {
     let live = true;
-    setSource(null);
+    setSource(initialImageSource(uri, API_URL));
     void imageSource(uri).then((s) => {
       if (live) setSource(s);
     });

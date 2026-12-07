@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { mediaIdOn, resolveImageSource } from './media';
+import { initialImageSource, mediaIdOn, resolveImageSource } from './media';
 
 const API = 'https://api.example.test/api';
 const ID = '00000000-0000-4000-8000-000000000123';
@@ -50,5 +50,19 @@ describe('resolveImageSource', () => {
     d.link.mockRejectedValueOnce(new Error('404'));
     expect(await resolveImageSource(OURS, d)).toBeNull();
     expect(await resolveImageSource(null, d)).toBeNull();
+  });
+});
+
+describe('initialImageSource', () => {
+  it('shows other images at once (avatars, data-URL card photos) and waits only for our files', () => {
+    expect(initialImageSource('https://cdn.example.test/me.jpg', API)).toEqual({
+      uri: 'https://cdn.example.test/me.jpg',
+    });
+    expect(initialImageSource('data:image/jpeg;base64,AAAA', API)).toEqual({
+      uri: 'data:image/jpeg;base64,AAAA',
+    });
+    expect(initialImageSource(OURS, API)).toBeNull();
+    expect(initialImageSource(null, API)).toBeNull();
+    expect(initialImageSource('', API)).toBeNull();
   });
 });

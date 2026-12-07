@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Image, View } from 'react-native';
+import { useImageSource } from '@/hooks/useImageSource';
 import { alpha, colors, radius, spacing } from '@team-impact/ui-tokens';
 import { gradient, Icon, LitEdge, Logo, makeStyles, Text, useStage } from '@/ui';
 
@@ -83,6 +84,7 @@ export function MiniCard({
 }) {
   const styles = useStyles();
   const foil = useFoil();
+  const photo = useImageSource(photoUrl);
   const big = width > BIG_MINI;
   return (
     <View
@@ -90,9 +92,7 @@ export function MiniCard({
       style={[styles.mini, foil.frame, { width, height: Math.round(width * CARD_RATIO) }]}
     >
       <View style={styles.miniFace}>
-        {photoUrl && (
-          <Image source={{ uri: photoUrl }} style={styles.fill} accessibilityIgnoresInvertColors />
-        )}
+        {photo && <Image source={photo} style={styles.fill} accessibilityIgnoresInvertColors />}
         <View
           style={[
             styles.fill,

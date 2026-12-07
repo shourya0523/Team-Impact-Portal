@@ -12,6 +12,15 @@ export const mediaIdOn = (uri: string, apiUrl: string): string | null => {
   return UUID.test(id) ? id : null;
 };
 
+/**
+ * What an `<Image>` can show before anything is fetched: any image but this API's own files
+ * (avatars elsewhere, data-URL card photos), which `resolveImageSource` works out. Null: wait.
+ */
+export const initialImageSource = (
+  uri: string | null | undefined,
+  apiUrl: string,
+): { uri: string } | null => (uri && !mediaIdOn(uri, apiUrl) ? { uri } : null);
+
 export interface ImageSourceDeps {
   apiUrl: string;
   /** The native session headers, or null where the platform's cookies carry the session. */

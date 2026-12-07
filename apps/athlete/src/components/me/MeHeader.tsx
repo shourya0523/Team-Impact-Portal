@@ -1,4 +1,5 @@
 import { Image, View } from 'react-native';
+import { useImageSource } from '@/hooks/useImageSource';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { alpha, colors, spacing } from '@team-impact/ui-tokens';
 import { gradient, LitEdge, makeStyles, Pill, Text, useTheme } from '@/ui';
@@ -31,13 +32,14 @@ export function MeHeader({
   const styles = useStyles();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const onPhoto = !!photoUrl;
+  const photo = useImageSource(photoUrl);
+  const onPhoto = !!photo;
   return (
     <View style={[styles.header, { height: PHOTO_HEIGHT + insets.top }]}>
-      {photoUrl && (
+      {photo && (
         <>
           <Image
-            source={{ uri: photoUrl }}
+            source={photo}
             style={styles.fill}
             resizeMode="cover"
             accessibilityIgnoresInvertColors
@@ -52,7 +54,7 @@ export function MeHeader({
           />
         </>
       )}
-      {!photoUrl && (
+      {!photo && (
         // No photo: a soft fade into the ground under the name, so the lettering sits on the stage.
         <View
           style={[
