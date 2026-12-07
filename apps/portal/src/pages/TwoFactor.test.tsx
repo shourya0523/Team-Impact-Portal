@@ -188,15 +188,19 @@ describe('the sign-in code step', () => {
     expect(resend().textContent).toBe('Resend code in 30s');
     expect(resend().disabled).toBe(true);
 
-    // A second at a time, as the countdown ticks. Each tick re-arms the next timeout on render,
-    // and the clock also creeps forward in real time, so a fixed 30 advances can fall one tick
-    // short: keep going until the label changes, with a cap so a stuck countdown still fails.
-    for (let i = 0; i < 40 && resend().textContent !== 'Resend code'; i++) {
-      await act(async () => {
+    // A second at a time, as the countdown ticks. After 28 seconds it must still be counting.
+    const tick = () =>
+      act(async () => {
         vi.advanceTimersByTime(1000);
       });
-    }
+    for (let i = 0; i < 28; i++) await tick();
+    expect(resend().textContent).toMatch(/^Resend code in \d+s$/);
+    expect(resend().disabled).toBe(true);
+    // Each tick re-arms the next timeout on render and the clock also creeps forward in real
+    // time, so allow up to 3 more seconds to absorb a tick: the wait is 30s, not 35s.
+    for (let i = 0; i < 3 && resend().textContent !== 'Resend code'; i++) await tick();
     expect(resend().textContent).toBe('Resend code');
+    expect(resend().disabled).toBe(false);
     fireEvent.click(resend());
     // The API says not yet: the button counts down from its answer.
     expect(await screen.findByRole('button', { name: 'Resend code in 12s' })).toBeTruthy();
