@@ -145,6 +145,14 @@ describe('sign-up', () => {
     expect(res.json().user).not.toHaveProperty('dob');
   });
 
+  it('stores no profile picture from an email sign-up, whatever the request sends', async () => {
+    for (const [i, image] of ['https://tracker.example/me.png', 'javascript:alert(1)'].entries()) {
+      const email = `maya${i}@tufts.edu`;
+      expect((await signUp({ email, image })).statusCode).toBe(200);
+      expect((await userByEmail(email))!.image).toBeNull();
+    }
+  });
+
   it('refuses under-13s and stores nothing', async () => {
     const res = await signUp({ birthDate: '2016-01-01' });
     expect(res.statusCode).toBe(400);
@@ -513,12 +521,17 @@ describe('attack: reading tokens out of the server logs', () => {
 describe('attack: choosing or changing your own account type or birth date', () => {
   it('can’t be done through Better Auth’s update-user endpoint, which is switched off', async () => {
     const cookie = await verifiedSignIn();
-    for (const change of [{ userType: 'staff' }, { userType: 'coach' }, { dob: '1990-01-01' }]) {
+    for (const change of [
+      { userType: 'staff' },
+      { userType: 'coach' },
+      { dob: '1990-01-01' },
+      { image: 'https://tracker.example/me.png' },
+    ]) {
       const res = await post('/api/auth/update-user', change, { cookie });
       expect(res.statusCode, JSON.stringify(change)).toBe(404);
     }
     const user = await userByEmail('maya@tufts.edu');
-    expect(user).toMatchObject({ userType: 'athlete', dob: '2004-03-14' });
+    expect(user).toMatchObject({ userType: 'athlete', dob: '2004-03-14', image: null });
     expect((await whoami(cookie)).json().userType).toBe('athlete');
   });
 

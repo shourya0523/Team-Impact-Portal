@@ -30,6 +30,7 @@ import {
   users,
 } from '../db/schema';
 import { inTeamImpact, isUserMade, seesModerated, teenOutsideTeam } from '../policy';
+import { avatarUrlOf } from '../routes/avatar-url';
 import { actorOf, type Viewer } from '../routes/context';
 import { httpError } from '../zod';
 
@@ -62,8 +63,6 @@ export const dbStatusOf = (m: ModerationStatus): DbStatus =>
 
 // People -------------------------------------------------------------------------------------------
 
-const HTTP_URL = /^https?:\/\//i;
-
 export const summaryColumns = {
   id: users.id,
   firstName: users.firstName,
@@ -79,7 +78,7 @@ export const toSummary = (u: SummaryRow & { image?: string | null }): UserSummar
   firstName: u.firstName,
   lastName: u.lastName,
   role: u.role,
-  avatarUrl: u.image && HTTP_URL.test(u.image) ? u.image : null,
+  avatarUrl: avatarUrlOf(u.image),
 });
 
 /** Summaries of live (not deleted) accounts, by id. */

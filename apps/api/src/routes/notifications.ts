@@ -13,6 +13,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import { blocks, deviceTokens, notifications, users } from '../db/schema';
 import { SILENCED_BY_BLOCKS, visibleCommunities } from '../notify';
 import type { ZodApp } from '../zod';
+import { avatarUrlOf } from './avatar-url';
 import { actorOf, httpError, paginate, type Viewer } from './context';
 import type { RealRouteDeps } from './deps';
 import { meOf } from './session';
@@ -81,7 +82,7 @@ export const registerNotificationRoutes = (app: ZodApp, deps: RealRouteDeps): vo
               firstName: a.firstName,
               lastName: a.lastName,
               role: a.role,
-              avatarUrl: a.image,
+              avatarUrl: avatarUrlOf(a.image),
             }
           : null,
         text: n.text,
