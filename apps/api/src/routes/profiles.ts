@@ -46,6 +46,7 @@ import {
   contactSharing,
   faceOf,
   liveCards,
+  liveChild,
   mediaUrl,
   payloadOf,
   recordConsent,
@@ -163,7 +164,8 @@ export const registerProfileRoutes = (app: ZodApp, deps: RealRouteDeps): void =>
       // Same answer for "doesn't exist" and "not yours to see", so a child's id leaks nothing.
       const notFound = () => httpError(404, 'No such profile');
 
-      const [child] = await db.select().from(children).where(eq(children.id, id));
+      // A deleted parent's children are gone with them, as if they never existed.
+      const child = await liveChild(db, id);
       if (child) {
         const allowed = can(actor, 'child.read', {
           parentId: child.parentUserId,

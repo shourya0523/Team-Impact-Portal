@@ -16,6 +16,7 @@ import { and, asc, eq, inArray, isNotNull, isNull, lte, ne, or } from 'drizzle-o
 import type { FastifyBaseLogger } from 'fastify';
 import type { Db } from './db/client';
 import * as schema from './db/schema';
+import { deleteWaitingChildren } from './waiting-children';
 
 /** How long a deleted account is kept, hidden, before it is erased (PRD §9). */
 export const ERASE_AFTER_DAYS = 30;
@@ -122,11 +123,36 @@ export const deleteAccount = async (
   }
 
   await db.transaction(async (tx) => {
-    await tx.update(schema.users).set({ deletedAt: now }).where(eq(schema.users.id, userId));
+    // Only the first deletion sets the time: two at once can't push the 30 days later. Updating
+    // the row also locks it, so a join request being made now either lands first (and is
+    // withdrawn below) or sees the account deleted (join.ts).
+    const [marked] = await tx
+      .update(schema.users)
+      .set({ deletedAt: now })
+      .where(and(eq(schema.users.id, userId), isNull(schema.users.deletedAt)))
+      .returning({ id: schema.users.id });
+    if (!marked) return; // deleted by a request a moment ago
     // Signed out everywhere, and no more pushes: these would otherwise last until the erase.
     await tx.delete(schema.authSessions).where(eq(schema.authSessions.userId, userId));
     await tx.delete(schema.deviceTokens).where(eq(schema.deviceTokens.userId, userId));
     await handOverCommunities(tx, [userId]);
+    // Requests still waiting on a coach are withdrawn, a parent's waiting children with them, as
+    // if the person had withdrawn them first: no coach can approve them now. Locked, so a coach's
+    // decision either lands first (and stands) or finds the request gone.
+    const waiting = await tx
+      .select({ id: schema.joinRequests.id })
+      .from(schema.joinRequests)
+      .where(and(eq(schema.joinRequests.userId, userId), eq(schema.joinRequests.status, 'pending')))
+      .for('update');
+    const ids = waiting.map((r) => r.id);
+    await deleteWaitingChildren(tx, ids);
+    if (ids.length) {
+      await tx
+        .delete(schema.joinRequests)
+        .where(
+          and(inArray(schema.joinRequests.id, ids), eq(schema.joinRequests.status, 'pending')),
+        );
+    }
   });
   return null;
 };

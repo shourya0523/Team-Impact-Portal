@@ -9,7 +9,7 @@ import type { Storage } from '../storage';
 import { matchesSignature, SIGNATURE_BYTES } from '../storage/sniff';
 import { httpError, type ZodTypeProvider } from '../zod';
 import { teamIdsOf } from './context';
-import { blockedBetween } from './profile-data';
+import { blockedBetween, liveChild } from './profile-data';
 
 const UPLOAD_URL_TTL_SECONDS = 5 * 60;
 const READ_URL_TTL_SECONDS = 60;
@@ -60,10 +60,8 @@ export const mediaRoutes = async (
     if (row.purpose === 'team_logo') return Boolean(row.teamId);
     if (row.purpose !== 'child_photo') return row.ownerUserId === user.id;
     if (!row.childId) return false;
-    const [child] = await db
-      .select({ parentUserId: children.parentUserId, teamId: children.teamId })
-      .from(children)
-      .where(eq(children.id, row.childId));
+    // Gone with a deleted parent, as the child's profile is.
+    const child = await liveChild(db, row.childId);
     if (!child) return false;
     if (child.parentUserId === user.id) return true;
     if (!child.teamId) return false;
@@ -171,6 +169,9 @@ export const mediaRoutes = async (
     if (!row || row.ownerUserId !== user.id || row.status === 'taken_down') {
       throw httpError(404, 'Upload not found');
     }
+    // A photo of a child who is gone (a withdrawn or declined join request's waiting child) has
+    // no child left: no copy is made that nobody could ever read.
+    if (row.purpose === 'child_photo' && !row.childId) throw httpError(404, 'Upload not found');
 
     // A coach removed from the team since asking for the URL can no longer set its logo.
     if (row.teamId && row.status === 'pending') await requireTeamManager(user, row.teamId);
@@ -205,10 +206,27 @@ export const mediaRoutes = async (
     // Only a still-pending upload takes the key, so a concurrent completion can't replace it.
     let replacedLogo: string | null = null;
     const completed = await db.transaction(async (tx) => {
+      // The child first, then the photo: the same order as deleting waiting children
+      // (waiting-children.ts), so the two can't deadlock. A child deleted since the read above
+      // (its photo detached) leaves nothing to complete.
+      if (row.childId) {
+        const [child] = await tx
+          .select({ id: children.id })
+          .from(children)
+          .where(eq(children.id, row.childId))
+          .for('update');
+        if (!child) return false;
+      }
       const [updated] = await tx
         .update(media)
         .set({ status: 'ready', finalKey })
-        .where(and(eq(media.id, row.id), eq(media.status, 'pending')))
+        .where(
+          and(
+            eq(media.id, row.id),
+            eq(media.status, 'pending'),
+            ...(row.childId ? [eq(media.childId, row.childId)] : []),
+          ),
+        )
         .returning({ id: media.id });
       if (!updated) return false;
       if (row.childId) {
