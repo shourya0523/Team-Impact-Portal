@@ -991,7 +991,10 @@ export const registerStaffAdminRoutes = (app: ZodApp, deps: RealRouteDeps): void
         .where(eq(communities.kind, 'team_impact'));
       if (!home) throw httpError(404, 'No such community');
       // One transaction: the post, its log line and everyone's notifications land together, or
-      // none of them does.
+      // none of them does. At scale this is one long write transaction: each notification's
+      // foreign keys take key-share locks on its reader's users row (and the post) until commit,
+      // so updates to those rows wait for it. Fine at pilot size; past that, insert the post first
+      // and fan out from a job.
       const post = await db.transaction(async (tx) => {
         // Official, and past review: staff content is never screened (PRD §5, v2.4).
         const [stored] = await tx
