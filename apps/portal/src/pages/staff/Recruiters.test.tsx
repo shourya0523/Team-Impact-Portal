@@ -77,20 +77,57 @@ const fakeApi = () => {
 };
 
 describe('staff recruiters page', () => {
-  it('declines a pending sign-up and suspends one approved recruiter', async () => {
+  it('declines a pending sign-up and suspends one approved recruiter, each after a confirm', async () => {
     const writes = fakeApi();
     render(<RecruitersPage />);
 
     expect(await screen.findByText('casey.new@northbeam.com')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Decline' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Decline…' }));
+    const decline = within(await screen.findByRole('dialog', { name: 'Decline Casey New?' }));
+    expect(writes).toEqual([]);
+    fireEvent.click(decline.getByRole('button', { name: 'Decline sign-up' }));
     expect(await screen.findByText('No one is waiting.')).toBeTruthy();
-    expect(writes).toContain(`/staff/recruiter-sign-ups/${pending.id}/decline`);
+    expect(writes).toEqual([`/staff/recruiter-sign-ups/${pending.id}/decline`]);
 
     const northbeam = within(await screen.findByRole('region', { name: 'Northbeam Capital' }));
     expect(northbeam.getByText('Elena Ward')).toBeTruthy();
-    fireEvent.click(northbeam.getByRole('button', { name: 'Suspend' }));
+    fireEvent.click(northbeam.getByRole('button', { name: 'Suspend…' }));
+    const suspend = within(await screen.findByRole('dialog', { name: 'Suspend Elena Ward?' }));
+    expect(writes).toHaveLength(1);
+    fireEvent.click(suspend.getByRole('button', { name: 'Suspend recruiter' }));
     expect(await northbeam.findByRole('button', { name: 'Restore' })).toBeTruthy();
     expect(northbeam.getByText('Suspended')).toBeTruthy();
     expect(writes).toContain(`/staff/recruiters/${elena.user.id}/suspend`);
+  });
+
+  it('cancelling a decline or suspend sends nothing', async () => {
+    const writes = fakeApi();
+    render(<RecruitersPage />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Decline…' }));
+    fireEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }),
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    const northbeam = within(await screen.findByRole('region', { name: 'Northbeam Capital' }));
+    fireEvent.click(northbeam.getByRole('button', { name: 'Suspend…' }));
+    fireEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }),
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByText('casey.new@northbeam.com')).toBeTruthy();
+    expect(writes).toEqual([]);
+  });
+
+  it('approves in one click', async () => {
+    const writes = fakeApi();
+    render(<RecruitersPage />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Approve' }));
+    await vi.waitFor(() =>
+      expect(writes).toEqual([`/staff/recruiter-sign-ups/${pending.id}/approve`]),
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
