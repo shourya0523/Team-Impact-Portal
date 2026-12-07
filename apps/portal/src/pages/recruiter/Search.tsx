@@ -77,12 +77,7 @@ export const SearchPage = () => {
                 />
               )}
             </div>
-            <SearchFilterFields
-              values={values}
-              problems={problems}
-              onChange={set}
-              commit="blur"
-            />
+            <SearchFilterFields values={values} problems={problems} onChange={set} commit="blur" />
           </form>
         </Card>
 

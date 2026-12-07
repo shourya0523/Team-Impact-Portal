@@ -120,7 +120,10 @@ export const CompaniesPage = () => {
             tone: 'lose',
             text: 'Its recruiters are locked out of the portal until you restore the company.',
           },
-          { tone: 'keep', text: 'Their lists and notes are kept, and restoring lets them back in.' },
+          {
+            tone: 'keep',
+            text: 'Their lists and notes are kept, and restoring lets them back in.',
+          },
         ]}
         onCancel={() => setSuspending(null)}
         onConfirm={() =>

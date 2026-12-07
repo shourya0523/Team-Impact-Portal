@@ -638,7 +638,8 @@ const Coaches = ({ team }: { team: Team }) => {
         ]}
         onCancel={() => setAsking(null)}
         onConfirm={() =>
-          asking?.kind === 'revoke' && run(() => api.staff.revokeInvite(asking.invite.id), confirmed)
+          asking?.kind === 'revoke' &&
+          run(() => api.staff.revokeInvite(asking.invite.id), confirmed)
         }
       />
     </>

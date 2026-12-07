@@ -17,8 +17,18 @@ const OFFICIAL = '00000000-0000-4000-8000-000000000306';
 
 const COMMUNITIES = [
   { id: OFFICIAL, name: 'First-Gen Athletes', kind: 'interest', official: true },
-  { id: '00000000-0000-4000-8000-000000000307', name: 'Book Club', kind: 'interest', official: false },
-  { id: '00000000-0000-4000-8000-000000000301', name: 'Tufts Soccer', kind: 'team', official: false },
+  {
+    id: '00000000-0000-4000-8000-000000000307',
+    name: 'Book Club',
+    kind: 'interest',
+    official: false,
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000301',
+    name: 'Tufts Soccer',
+    kind: 'team',
+    official: false,
+  },
   {
     id: '00000000-0000-4000-8000-000000000303',
     name: 'Heart Families',
