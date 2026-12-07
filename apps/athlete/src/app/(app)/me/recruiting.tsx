@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import type { ContactSharing, MySettings, UpdateMySettingsRequest } from '@team-impact/contracts';
 import { spacing } from '@team-impact/ui-tokens';
-import { api, ApiRequestError } from '@/api';
+import { api } from '@/api';
+import { describeError } from '@/api/errors';
 import { GhostCard } from '@/components/card-stage';
 import { SectionTitle } from '@/components/stage';
 import { SwitchRow } from '@/components/SwitchRow';
@@ -122,12 +123,7 @@ export default function Recruiting() {
         setError(null);
         setOverride(s);
       },
-      (e: Error) =>
-        setError(
-          e instanceof ApiRequestError && e.body.error.issues?.[0]
-            ? e.body.error.issues[0].message
-            : e.message,
-        ),
+      (e: unknown) => setError(describeError(e)),
     );
 
   return (

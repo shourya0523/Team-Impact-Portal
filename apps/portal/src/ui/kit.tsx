@@ -1,5 +1,6 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import type { Loadable } from '../useApi';
+import { IconButton } from './Button';
 import { Card } from './Card';
 import { Text } from './Text';
 
@@ -148,6 +149,71 @@ export const Async = <T,>({
     );
   }
   return <>{children(state.data)}</>;
+};
+
+/** Number of pages for `count` items, `size` to a page. An empty list still has one page. */
+export const pageCount = (count: number, size: number) => Math.max(1, Math.ceil(count / size));
+
+/**
+ * Pages through a long list: back, "Page [n] of N", next. Typing a number jumps there on Enter or
+ * when the box loses focus; out-of-range numbers land on the first or last page, Esc puts it back.
+ */
+export const Pager = ({
+  page,
+  pages,
+  onPage,
+  label,
+}: {
+  /** 1-based. */
+  page: number;
+  pages: number;
+  onPage: (page: number) => void;
+  /** Names the pager, e.g. "Reports pages". */
+  label: string;
+}) => {
+  const [draft, setDraft] = useState<string | null>(null);
+  const go = (p: number) => onPage(Math.min(pages, Math.max(1, p)));
+  const commit = () => {
+    if (draft === null) return;
+    const n = Number.parseInt(draft, 10);
+    if (Number.isFinite(n)) go(n);
+    setDraft(null);
+  };
+  return (
+    <nav className="ti-pager" aria-label={label}>
+      <IconButton
+        icon="back"
+        label="Previous page"
+        disabled={page <= 1}
+        onClick={() => go(page - 1)}
+      />
+      <span>Page</span>
+      <input
+        className="ti-input ti-pager__input"
+        inputMode="numeric"
+        aria-label={`Page number, of ${pages}`}
+        value={draft ?? String(page)}
+        onChange={(e) => setDraft(e.target.value.replace(/\D/g, ''))}
+        onFocus={(e) => e.target.select()}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            commit();
+          } else if (e.key === 'Escape') {
+            setDraft(null);
+          }
+        }}
+      />
+      <span>of {pages}</span>
+      <IconButton
+        icon="next"
+        label="Next page"
+        disabled={page >= pages}
+        onClick={() => go(page + 1)}
+      />
+    </nav>
+  );
 };
 
 export const fullName = (p: { firstName: string; lastName: string }) =>

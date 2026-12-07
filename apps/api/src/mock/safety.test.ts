@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Role } from '@team-impact/contracts';
+import { futureEventStart } from '../test/events';
 import { buildApp } from '../app';
 import { id, USERS } from './fixtures';
 import { deleteAccount } from './safety';
@@ -162,7 +163,7 @@ describe('blocking', () => {
     const inside = await staff.call('POST', `/communities/${TEAM_IMPACT}/posts`, { text: 'Hi' });
     const event = await staff.call('POST', `/communities/${FINANCE}/events`, {
       title: 'Mixer',
-      startsAt: '2026-11-20T23:00:00.000Z',
+      startsAt: futureEventStart(),
       location: 'Online',
     });
     const announced = await staff.call('POST', '/staff/announcements', {

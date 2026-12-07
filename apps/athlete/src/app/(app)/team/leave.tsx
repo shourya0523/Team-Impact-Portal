@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
+import { describeError } from '@/api/errors';
 import { StatusNote } from '@/components/stage';
 import { nameList, NoTeam, useTeamId } from '@/components/team';
 import { Async, ErrorText, Gutter, Screen, useHideTabBar } from '@/components/ui';
@@ -38,9 +39,9 @@ export default function LeaveTeam() {
           // Back to the Team tab, which offers "Join a team" now there is none: joining is optional.
           router.replace('/team');
         },
-        (e: Error) => {
+        (e: unknown) => {
           setBusy(false);
-          setError(e.message);
+          setError(describeError(e));
         },
       );
   };

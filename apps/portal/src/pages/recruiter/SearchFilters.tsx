@@ -3,7 +3,7 @@ import {
   type Community,
   DIVISIONS,
   REGIONS,
-  type RecruiterSearchFilters,
+  RecruiterSearchFilters,
 } from '@team-impact/contracts';
 import { regionName } from '../../athleteCard';
 import { api } from '../../api';
@@ -26,6 +26,39 @@ export type FilterKey = (typeof FILTER_KEYS)[number];
 /** The filters as the controls hold them: text, as in the search URL. Empty means "any". */
 export type FilterValues = Partial<Record<FilterKey, string>>;
 
+/** What a grad year that isn't a year shows under the field. */
+const YEAR_PROBLEM = 'Grad year should be a year, e.g. 2027.';
+
+/** A field's problem to show under it, e.g. a grad year that isn't a year. */
+export type FilterProblems = Partial<Record<FilterKey, string>>;
+
+/**
+ * The search URL → what the controls show, the filters to send and problems to show. The URL can
+ * be typed or edited, so each value is checked against the contract: a region, division or
+ * community that isn't a real choice is dropped, and a grad year that isn't a year stays in its
+ * box with a hint instead of being sent.
+ */
+export const fromSearchParams = (
+  params: URLSearchParams,
+): { values: FilterValues; filters: RecruiterSearchFilters; problems: FilterProblems } => {
+  const values: FilterValues = {};
+  const filters: Record<string, string | number> = {};
+  const problems: FilterProblems = {};
+  for (const k of FILTER_KEYS) {
+    const raw = params.get(k)?.trim();
+    if (!raw) continue;
+    const parsed = RecruiterSearchFilters.shape[k].safeParse(raw);
+    if (parsed.success && parsed.data !== undefined) {
+      values[k] = raw;
+      filters[k] = parsed.data;
+    } else if (k === 'classYear') {
+      values[k] = raw;
+      problems[k] = YEAR_PROBLEM;
+    }
+  }
+  return { values, filters: filters as RecruiterSearchFilters, problems };
+};
+
 /** Saved filters (a list's) → the controls' text values. */
 export const toFilterValues = (filters: RecruiterSearchFilters): FilterValues =>
   Object.fromEntries(
@@ -45,8 +78,7 @@ export const toSearchFilters = (
     if (!v) continue;
     if (k === 'classYear') {
       const year = Number(v);
-      if (!ClassYear.safeParse(year).success)
-        return { problem: 'Grad year should be a year, e.g. 2027.' };
+      if (!ClassYear.safeParse(year).success) return { problem: YEAR_PROBLEM };
       filters[k] = year;
     } else filters[k] = v;
   }
@@ -105,10 +137,13 @@ export const SearchFilterFields = ({
   values,
   onChange,
   commit = 'change',
+  problems = {},
 }: {
   values: FilterValues;
   onChange: (key: FilterKey, value: string) => void;
   commit?: 'blur' | 'change';
+  /** Hints to show under fields, e.g. a grad year that isn't a year. */
+  problems?: FilterProblems;
 }) => {
   const { flags } = useSession();
   const officialCommunities = useOfficialCommunities();
@@ -119,6 +154,9 @@ export const SearchFilterFields = ({
         label={LABEL[k]}
         defaultValue={values[k] ?? ''}
         placeholder={placeholder}
+        error={problems[k]}
+        // The grad year is a year: a number pad on touch screens.
+        inputMode={k === 'classYear' ? 'numeric' : undefined}
         onBlur={(e) => onChange(k, e.target.value.trim())}
         onKeyDown={(e) => e.key === 'Enter' && onChange(k, e.currentTarget.value.trim())}
       />
@@ -127,6 +165,8 @@ export const SearchFilterFields = ({
         label={LABEL[k]}
         value={values[k] ?? ''}
         placeholder={placeholder}
+        error={problems[k]}
+        inputMode={k === 'classYear' ? 'numeric' : undefined}
         onChange={(e) => onChange(k, e.target.value)}
       />
     );

@@ -1,9 +1,10 @@
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 import { canJoinCommunity, type Community } from '@team-impact/contracts';
 import { alpha, layout, radius, spacing, typography } from '@team-impact/ui-tokens';
 import { api } from '@/api';
+import { describeError } from '@/api/errors';
 import { CATEGORY_LABEL, communityLabel, creatableKinds } from '@/components/format';
 import { Async, Chip, ErrorText, Gutter, Screen, SectionLabel } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
@@ -127,6 +128,7 @@ export default function Communities() {
   const theme = useTheme();
   const { role, me } = useRole();
   const { state, reload } = useApi(() => api.communities());
+  useFocusEffect(reload);
   const kinds = creatableKinds(me);
   const [query, setQuery] = useState('');
   const [joining, setJoining] = useState<string | null>(null);
@@ -137,7 +139,7 @@ export default function Communities() {
     setError(null);
     api
       .joinCommunity(id)
-      .then(reload, (e: Error) => setError(e.message))
+      .then(reload, (e: unknown) => setError(describeError(e)))
       .finally(() => setJoining(null));
   };
 

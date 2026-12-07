@@ -3,6 +3,7 @@ import { type FeatureFlags, NOTIFICATION_KINDS, type Role } from '@team-impact/c
 import { buildApp } from '../app';
 import type { Area } from '../routes';
 import { agentFor } from '../test/agents';
+import { futureEventStart } from '../test/events';
 import { type Agent, describeBackends, type Harness } from '../test/backends';
 import type { ZodApp } from '../zod';
 import { announce, canReceive, commentsFor, DEFAULT_PREFS, notify } from './activity';
@@ -360,7 +361,7 @@ describeBackends(AREAS, 'activity', (harness) => {
     it('needs membership like everyone else: no posting or events outside staff’s communities', async () => {
       const { as } = await world();
       const staff = await as('staff');
-      const event = { title: 'Mixer', startsAt: '2026-11-20T23:00:00.000Z', location: 'Online' };
+      const event = { title: 'Mixer', startsAt: futureEventStart(), location: 'Online' };
       expect((await staff.post(`/communities/${FINANCE}/posts`, { text: 'Hi' })).status).toBe(403);
       expect((await staff.post(`/communities/${TEAM}/posts`, { text: 'Hi' })).status).toBe(403);
       expect((await staff.post(`/communities/${TEAM}/events`, event)).status).toBe(403);
@@ -377,7 +378,7 @@ describeBackends(AREAS, 'activity', (harness) => {
         const { as } = await world();
         const staff = await as('staff');
         const athlete = await as('athlete');
-        const event = { title: 'Mixer', startsAt: '2026-11-20T23:00:00.000Z', location: 'Online' };
+        const event = { title: 'Mixer', startsAt: futureEventStart(), location: 'Online' };
         const mine = await staff.post(`/communities/${TEAM_IMPACT}/posts`, { text: 'Welcome!' });
         const hosted = await staff.post(`/communities/${TEAM_IMPACT}/events`, event);
         const theirs = await athlete.post(`/communities/${TEAM_IMPACT}/posts`, { text: 'Hi all' });
@@ -483,7 +484,7 @@ describeBackends(AREAS, 'activity', (harness) => {
         const parent = await as('parent');
         const created = await staff.post(`/communities/${TEAM_IMPACT}/events`, {
           title: 'Gala',
-          startsAt: '2026-12-05T23:00:00.000Z',
+          startsAt: futureEventStart(),
           location: 'Boston',
         });
         expect(created.status).toBe(201);
@@ -892,9 +893,22 @@ describeBackends(AREAS, 'activity', (harness) => {
   describe('events', () => {
     const event = {
       title: 'Team dinner',
-      startsAt: '2026-11-01T23:00:00.000Z',
+      startsAt: futureEventStart(),
       location: 'Dewick',
     };
+
+    it('rejects a new event whose start time has passed', async () => {
+      const { as } = await world();
+      const coach = await as('coach');
+      const res = await coach.post(`/communities/${TEAM}/events`, {
+        ...event,
+        startsAt: '2000-01-01T00:00:00.000Z',
+      });
+      expect(res.status).toBe(400);
+      expect(res.body.error.issues).toEqual([
+        { path: ['body', 'startsAt'], message: "Pick a start time that hasn't passed." },
+      ]);
+    });
 
     harness.itNeeds(['staff', 'notifications'])(
       'holds a new event until approved, then notifies the community',
@@ -994,7 +1008,7 @@ describeBackends(AREAS, 'activity', (harness) => {
         const at = `/communities/${created.body.id}`;
         const event = {
           title: 'Study hall',
-          startsAt: '2026-11-20T23:00:00.000Z',
+          startsAt: futureEventStart(),
           location: 'Online',
         };
         expect((await athlete.post(`${at}/posts`, { text: 'Hi' })).status).toBe(409);
@@ -1111,7 +1125,7 @@ describeBackends(AREAS, 'activity', (harness) => {
       const jordan = await as('athlete'); // a member
       const created = await coach.post(`/communities/${CAPTAINS}/events`, {
         title: 'Captains lunch',
-        startsAt: '2026-11-02T17:00:00.000Z',
+        startsAt: futureEventStart(),
         location: 'Carmichael',
       });
       await approve(await as('staff'), created.body.id);
@@ -1122,7 +1136,7 @@ describeBackends(AREAS, 'activity', (harness) => {
       expect((await outsider.get(`/communities/${CAPTAINS}/posts`)).body.items).toHaveLength(0);
       const post = (await jordan.get(`/communities/${CAPTAINS}/posts`)).body.items[0];
       expect((await outsider.get(`/posts/${post.id}`)).status).toBe(404);
-      const event = { title: 'x', startsAt: '2026-11-02T17:00:00.000Z', location: 'y' };
+      const event = { title: 'x', startsAt: futureEventStart(), location: 'y' };
       expect((await outsider.post(`/communities/${CAPTAINS}/events`, event)).status).toBe(403);
 
       // One tap in, and everything is there.
@@ -1186,7 +1200,7 @@ describeBackends(AREAS, 'activity', (harness) => {
         const athlete = await as('athlete'); // Jordan is a member
         const hosted = await athlete.post(`/communities/${CARE}/events`, {
           title: 'Meal train',
-          startsAt: '2026-11-03T17:00:00.000Z',
+          startsAt: futureEventStart(),
           location: 'Online',
         });
         expect(hosted.status).toBe(201);

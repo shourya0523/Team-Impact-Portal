@@ -10,6 +10,7 @@ import {
   spacing,
 } from '@team-impact/ui-tokens';
 import { api } from '@/api';
+import { describeError } from '@/api/errors';
 import { SectionTitle } from '@/components/stage';
 import { NoTeam, useTeamId } from '@/components/team';
 import { ColourPicker } from '@/components/team/ColourPicker';
@@ -43,6 +44,7 @@ function EditForm({ team }: { team: Team }) {
   const save = () => {
     if (colorError || nameError) return;
     setBusy(true);
+    setError(null);
     api
       .updateTeam(team.id, {
         name: name.trim(),
@@ -51,9 +53,9 @@ function EditForm({ team }: { team: Team }) {
       })
       .then(
         () => router.back(),
-        (e: Error) => {
+        (e: unknown) => {
           setBusy(false);
-          setError(e.message);
+          setError(describeError(e));
         },
       );
   };

@@ -4,6 +4,7 @@ import { View } from 'react-native';
 import type { MyReport } from '@team-impact/contracts';
 import { layout, spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
+import { describeError } from '@/api/errors';
 import { ROLE_LABEL, shortDate } from '@/components/format';
 import { REASON_LABEL } from '@/components/Report';
 import { Async, ErrorText, Gutter, Screen, SectionLabel } from '@/components/ui';
@@ -25,7 +26,7 @@ function Blocked() {
   const { state, reload } = useApi(() => api.blocks());
   const [error, setError] = useState<string | null>(null);
   const unblock = (userId: string) =>
-    api.unblock(userId).then(reload, (e: Error) => setError(e.message));
+    api.unblock(userId).then(reload, (e: unknown) => setError(describeError(e)));
   return (
     <Async state={state}>
       {(blocks) => (
@@ -133,8 +134,8 @@ function DeleteAccount() {
         setRole(null);
         router.replace('/welcome');
       },
-      (e: Error) => {
-        setError(e.message);
+      (e: unknown) => {
+        setError(describeError(e));
         setBusy(false);
       },
     );

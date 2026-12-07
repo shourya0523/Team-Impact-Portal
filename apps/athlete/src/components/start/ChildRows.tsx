@@ -3,11 +3,16 @@ import { Pressable, View } from 'react-native';
 import {
   ageOn,
   MAX_CHILDREN_PER_REQUEST,
-  NewChild,
   type NewChild as NewChildInput,
 } from '@team-impact/contracts';
 import { layout, spacing } from '@team-impact/ui-tokens';
-import { formatDateInput, isCompleteDate } from '@/components/signup';
+import {
+  birthDateProblem,
+  formatDateInput,
+  isCompleteDate,
+  parseNewChild,
+} from '@/components/signup';
+import { NAME_MAX } from '@/components/limits';
 import { Field } from '@/components/start/controls';
 import { Col, FlowSubtitle, Half } from '@/components/start/kit';
 import { ErrorText, Info } from '@/components/ui';
@@ -35,10 +40,13 @@ export function ChildRows({
   const [error, setError] = useState<string | undefined>();
   const full = value.length >= MAX_CHILDREN_PER_REQUEST;
 
+  const dateProblem = isCompleteDate(birthDate) ? birthDateProblem(birthDate) : null;
+  const shownError = dateProblem ?? error;
+
   const add = () => {
-    const parsed = NewChild.safeParse({ firstName, lastInitial, birthDate });
-    if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message);
+    const parsed = parseNewChild({ firstName, lastInitial, birthDate });
+    if (!parsed.ok) {
+      setError(parsed.error);
       return;
     }
     onChange([...value, parsed.data]);
@@ -91,13 +99,20 @@ export function ChildRows({
             <Field
               label="First name"
               value={firstName}
-              onChangeText={setFirstName}
+              onChangeText={(v) => {
+                setFirstName(v);
+                setError(undefined);
+              }}
+              maxLength={NAME_MAX}
               style={styles.grow}
             />
             <Field
               label="Last initial"
               value={lastInitial}
-              onChangeText={(v) => setLastInitial(v.slice(0, 1))}
+              onChangeText={(v) => {
+                setLastInitial(v.slice(0, 1));
+                setError(undefined);
+              }}
               autoCapitalize="characters"
               maxLength={1}
               style={styles.initial}
@@ -106,18 +121,26 @@ export function ChildRows({
           <Field
             label="Birth date (YYYY-MM-DD)"
             value={birthDate}
-            onChangeText={(v) => setBirthDate(formatDateInput(v))}
+            onChangeText={(v) => {
+              setBirthDate(formatDateInput(v));
+              setError(undefined);
+            }}
             placeholder="2017-06-02"
             keyboardType="number-pad"
             maxLength={10}
-            state={error ? 'error' : undefined}
+            state={shownError ? 'error' : undefined}
           />
-          {error && <ErrorText>{error}</ErrorText>}
+          {shownError && <ErrorText>{shownError}</ErrorText>}
           <Button
             label="Add child"
             variant="secondary"
             icon="plus"
-            disabled={!firstName.trim() || !lastInitial.trim() || !isCompleteDate(birthDate)}
+            disabled={
+              !firstName.trim() ||
+              !lastInitial.trim() ||
+              !isCompleteDate(birthDate) ||
+              dateProblem !== null
+            }
             onPress={add}
           />
         </Col>

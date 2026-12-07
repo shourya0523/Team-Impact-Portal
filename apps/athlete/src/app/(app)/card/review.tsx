@@ -4,6 +4,7 @@ import { View } from 'react-native';
 import type { ResumeExtraction, UpdateCardRequest } from '@team-impact/contracts';
 import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
+import { describeError } from '@/api/errors';
 import { entryText, FIELD_LABEL, fieldText } from '@/components/cardData';
 import { AcceptRow } from '@/components/cardflows/rows';
 import {
@@ -61,8 +62,8 @@ function Review({ extraction }: { extraction: ResumeExtraction }) {
     setBusy(true);
     api.confirmResume({ draftId: extraction.id, fields }).then(
       () => router.replace('/card/editor'),
-      (e: Error) => {
-        setError(e.message);
+      (e: unknown) => {
+        setError(describeError(e));
         setBusy(false);
       },
     );
@@ -78,8 +79,8 @@ function Review({ extraction }: { extraction: ResumeExtraction }) {
     setBusy(true);
     api.discardResume().then(
       () => router.replace('/card'),
-      (e: Error) => {
-        setError(e.message);
+      (e: unknown) => {
+        setError(describeError(e));
         setBusy(false);
       },
     );
@@ -176,7 +177,7 @@ function Failed({ extraction }: { extraction: ResumeExtraction }) {
   const leave = (to: '/card/editor' | '/card/upload') =>
     api.discardResume().then(
       () => router.replace(to),
-      (e: Error) => setError(e.message),
+      (e: unknown) => setError(describeError(e)),
     );
   return (
     <Screen

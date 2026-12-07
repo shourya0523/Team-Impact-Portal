@@ -14,6 +14,7 @@ import {
   type Team,
   type TeamGender,
   type TeamStatus,
+  type UserSummary,
 } from '@team-impact/contracts';
 import { colors, isReadableTeamColor } from '@team-impact/ui-tokens';
 import { api } from '../../api';
@@ -471,10 +472,21 @@ const inviteState = (i: CoachInvite) =>
 /** S8: a team's coaches and invites. Invites are single-use and expire after 7 days. */
 const Coaches = ({ team }: { team: Team }) => {
   const { state, reload } = useApi(() => api.staff.coaches(team.id), [team.id]);
-  const { busy, error, run } = useAction();
+  const { busy, error, setError, run } = useAction();
   const [email, setEmail] = useState('');
+  const [asking, setAsking] = useState<
+    { kind: 'remove'; coach: UserSummary } | { kind: 'revoke'; invite: CoachInvite } | null
+  >(null);
   const archived = team.status === 'archived';
   const ruleId = useId();
+  const ask = (next: NonNullable<typeof asking>) => {
+    setError(null);
+    setAsking(next);
+  };
+  const confirmed = () => {
+    setAsking(null);
+    reload();
+  };
   return (
     <>
       <FormError>{error}</FormError>
@@ -500,14 +512,14 @@ const Coaches = ({ team }: { team: Team }) => {
                       </Text>
                       {c.suspended && <Pill tone="attention" label="Suspended" />}
                       <Button
-                        label="Remove"
+                        label="Remove…"
                         variant="ghost"
                         size="sm"
                         disabled={busy || lastActive}
                         title={lastActive ? 'Add another coach first' : undefined}
                         aria-describedby={lastActive ? ruleId : undefined}
                         aria-label={`Remove ${fullName(c.user)} as a coach`}
-                        onClick={() => run(() => api.staff.removeCoach(team.id, c.user.id), reload)}
+                        onClick={() => ask({ kind: 'remove', coach: c.user })}
                       />
                     </div>
                   );
@@ -550,12 +562,12 @@ const Coaches = ({ team }: { team: Team }) => {
                     )}
                     {s === 'Pending' && (
                       <Button
-                        label="Revoke"
+                        label="Revoke…"
                         variant="ghost"
                         size="sm"
                         disabled={busy}
                         aria-label={`Revoke the invite to ${i.email}`}
-                        onClick={() => run(() => api.staff.revokeInvite(i.id), reload)}
+                        onClick={() => ask({ kind: 'revoke', invite: i })}
                       />
                     )}
                   </div>
@@ -587,6 +599,49 @@ const Coaches = ({ team }: { team: Team }) => {
           <Button type="submit" label="Send invite" variant="secondary" disabled={busy} />
         </Form>
       )}
+      <Confirm
+        open={asking?.kind === 'remove'}
+        title={
+          asking?.kind === 'remove'
+            ? `Remove ${fullName(asking.coach)} as a coach?`
+            : 'Remove coach?'
+        }
+        confirmLabel="Remove coach"
+        busy={busy}
+        error={error}
+        effects={[
+          {
+            tone: 'lose',
+            text: `They leave ${team.name}: its community, roster and coach tools.`,
+          },
+          { tone: 'keep', text: 'Their account and Impact Card stay. You can invite them again.' },
+        ]}
+        onCancel={() => setAsking(null)}
+        onConfirm={() =>
+          asking?.kind === 'remove' &&
+          run(() => api.staff.removeCoach(team.id, asking.coach.id), confirmed)
+        }
+      />
+      <Confirm
+        open={asking?.kind === 'revoke'}
+        title={
+          asking?.kind === 'revoke'
+            ? `Revoke the invite to ${asking.invite.email}?`
+            : 'Revoke invite?'
+        }
+        confirmLabel="Revoke invite"
+        busy={busy}
+        error={error}
+        effects={[
+          { tone: 'lose', text: 'The link in their invite email stops working.' },
+          { tone: 'keep', text: 'You can send them a new invite later.' },
+        ]}
+        onCancel={() => setAsking(null)}
+        onConfirm={() =>
+          asking?.kind === 'revoke' &&
+          run(() => api.staff.revokeInvite(asking.invite.id), confirmed)
+        }
+      />
     </>
   );
 };

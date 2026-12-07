@@ -2,10 +2,33 @@ import { useState } from 'react';
 import type { College } from '@team-impact/contracts';
 import { api } from '../../api';
 import { Actions, Form, FormError, useAction } from '../../forms';
-import { Async, Button, Input, InfoPill, PageHeader, Select, Drawer, Table } from '../../ui';
+import {
+  Async,
+  Button,
+  Confirm,
+  Input,
+  InfoPill,
+  PageHeader,
+  Select,
+  Drawer,
+  Table,
+} from '../../ui';
 import { useApi } from '../../useApi';
 
-type Open = { kind: 'new' } | { kind: 'rename' | 'merge'; college: College } | null;
+/** What a merge does to the duplicate's teams, in words. `n` is undefined until teams load. */
+const moving = (n: number | undefined, into: string) =>
+  n === undefined
+    ? `Its teams move to ${into}.`
+    : n === 0
+      ? 'It has no teams to move.'
+      : `Its ${n === 1 ? 'team moves' : `${n} teams move`} to ${into}.`;
+
+type Open =
+  | { kind: 'new' }
+  | { kind: 'rename' | 'merge'; college: College }
+  /** The merge's last step: `into` was picked in the merge drawer. */
+  | { kind: 'confirmMerge'; college: College; into: College }
+  | null;
 
 /** S6: one name per college, so team creation and the join search never split a college. */
 export const CollegesPage = () => {
@@ -115,7 +138,12 @@ export const CollegesPage = () => {
             >
               {open?.kind === 'merge' && (
                 <Form
-                  onSubmit={() => run(() => api.staff.mergeCollege(open.college.id, into), done)}
+                  onSubmit={() => {
+                    const target = list.find((c) => c.id === into);
+                    if (!target) return;
+                    setError(null);
+                    setOpen({ kind: 'confirmMerge', college: open.college, into: target });
+                  }}
                 >
                   <InfoPill label="What a merge does">
                     {open.college.name}’s teams move to the college you pick, and{' '}
@@ -137,10 +165,47 @@ export const CollegesPage = () => {
                       ))}
                   </Select>
                   <FormError>{error}</FormError>
-                  <Button type="submit" label="Merge" disabled={busy || !into} />
+                  <Button type="submit" label="Merge…" disabled={busy || !into} />
                 </Form>
               )}
             </Drawer>
+            {/* A merge can't be undone, so it asks first; Cancel goes back to the pick. */}
+            <Confirm
+              open={open?.kind === 'confirmMerge'}
+              title={
+                open?.kind === 'confirmMerge'
+                  ? `Merge ${open.college.name} into ${open.into.name}?`
+                  : 'Merge colleges?'
+              }
+              confirmLabel="Merge colleges"
+              busy={busy}
+              error={error}
+              effects={
+                open?.kind === 'confirmMerge'
+                  ? [
+                      {
+                        tone: 'lose',
+                        text: `${open.college.name} leaves the list for good: a merge can’t be undone.`,
+                      },
+                      {
+                        tone: 'note',
+                        text: moving(
+                          teams.state.status === 'ready' ? teamCount(open.college.id) : undefined,
+                          open.into.name,
+                        ),
+                      },
+                      { tone: 'keep', text: 'Teams keep their members, communities and rosters.' },
+                    ]
+                  : []
+              }
+              onCancel={() =>
+                open?.kind === 'confirmMerge' && setOpen({ kind: 'merge', college: open.college })
+              }
+              onConfirm={() =>
+                open?.kind === 'confirmMerge' &&
+                run(() => api.staff.mergeCollege(open.college.id, open.into.id), done)
+              }
+            />
           </>
         )}
       </Async>

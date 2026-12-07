@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { TrackedEvent, TrackedEventName } from '@team-impact/contracts';
 
+export const futureEventStart = () => new Date(Date.now() + 24 * 60 * 60_000).toISOString();
+
 /**
  * The only events a client may send through `POST /events`. Written out rather than read from
  * the catalog, so marking another event `client` fails a test instead of quietly opening the

@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import type { MySettings } from '@team-impact/contracts';
 import { spacing } from '@team-impact/ui-tokens';
-import { api, ApiRequestError } from '@/api';
+import { api } from '@/api';
+import { describeError } from '@/api/errors';
 import { SectionTitle } from '@/components/stage';
 import { SwitchRow } from '@/components/SwitchRow';
 import { Async, ErrorText, Gutter, Info, Screen } from '@/components/ui';
@@ -38,12 +39,7 @@ export default function Privacy() {
         setError(null);
         setOverride(s);
       },
-      (e: Error) =>
-        setError(
-          e instanceof ApiRequestError && e.body.error.issues?.[0]
-            ? e.body.error.issues[0].message
-            : e.message,
-        ),
+      (e: unknown) => setError(describeError(e)),
     );
 
   return (
