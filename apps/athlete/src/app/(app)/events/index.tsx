@@ -1,5 +1,5 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import type { CalendarEvent } from '@team-impact/contracts';
 import { spacing } from '@team-impact/ui-tokens';
@@ -27,8 +27,11 @@ export default function Events() {
   const saving = useRef(false);
   const canCreate = role !== 'parent' && role !== 'teen';
 
+  // Keep the saved answer on screen until the reloaded list arrives.
+  const loaded = state.status === 'ready' ? state.data : undefined;
+  useEffect(() => setSaved(null), [loaded]);
+
   const refresh = useCallback(() => {
-    setSaved(null);
     setRsvpError(null);
     return reload();
   }, [reload]);
@@ -65,10 +68,10 @@ export default function Events() {
       }
     >
       <Async state={state} onRetry={refresh}>
-        {(loaded) => {
+        {(rows) => {
           const events = saved
-            ? loaded.map((event) => (event.id === saved.id ? saved : event))
-            : loaded;
+            ? rows.map((event) => (event.id === saved.id ? saved : event))
+            : rows;
           if (!events.length) {
             return (
               <Gutter>

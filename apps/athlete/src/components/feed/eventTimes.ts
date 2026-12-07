@@ -1,4 +1,4 @@
-import { CalendarDate } from '@team-impact/contracts';
+import { CalendarDate, START_GRACE_MS } from '@team-impact/contracts';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME = /^([01]?\d|2[0-3]):[0-5]\d$/;
@@ -23,6 +23,9 @@ export const eventTimes = (date: string, start: string, end: string): EventTimes
   }
   const startsAt = toInstant(day, start.trim());
   if (!startsAt) return { field: 'start', error: 'Use a start time like 18:30.' };
+  if (startsAt.getTime() < Date.now() - START_GRACE_MS) {
+    return { field: 'start', error: "Pick a start time that hasn't passed." };
+  }
   const endsAt = end.trim() ? toInstant(day, end.trim()) : undefined;
   if (endsAt === null) return { field: 'end', error: 'Use an end time like 20:00.' };
   if (endsAt && endsAt.getTime() <= startsAt.getTime()) {

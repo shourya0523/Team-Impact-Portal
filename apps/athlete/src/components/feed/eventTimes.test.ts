@@ -1,3 +1,4 @@
+import { START_GRACE_MS } from '@team-impact/contracts';
 import { describe, expect, it } from 'vitest';
 import { eventTimes } from './eventTimes';
 
@@ -27,5 +28,23 @@ describe('event times', () => {
       startsAt: new Date(2028, 1, 29, 18, 30).toISOString(),
       endsAt: new Date(2028, 1, 29, 20).toISOString(),
     });
+  });
+
+  it('rejects a start that has passed but allows the grace period', () => {
+    const at = (offset: number) => {
+      const d = new Date(Date.now() + offset);
+      const pad = (n: number) => String(n).padStart(2, '0');
+      return [
+        `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`,
+        `${pad(d.getHours())}:${pad(d.getMinutes())}`,
+      ] as const;
+    };
+    const [pastDate, pastTime] = at(-START_GRACE_MS - 120_000);
+    expect(eventTimes(pastDate, pastTime, '')).toEqual({
+      field: 'start',
+      error: "Pick a start time that hasn't passed.",
+    });
+    const [okDate, okTime] = at(-60_000);
+    expect('error' in eventTimes(okDate, okTime, '')).toBe(false);
   });
 });
