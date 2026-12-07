@@ -20,6 +20,7 @@ const FINANCE = id(305); // open interest, Priya made it
 const CAPTAINS = id(307); // open interest, the coach made it; the coach and Jordan are in it
 const COACH_POST = id(401); // approved, in the team community
 const SAM_POST = id(403); // approved, in First Gen
+const HOME_GAME = id(501); // approved, the soccer team's, the coach hosts it
 const FAMILY_NIGHT = id(502); // approved, Team Impact's
 
 let close: (() => Promise<void>) | undefined;
@@ -1025,6 +1026,27 @@ describeBackends(AREAS, 'activity', (harness) => {
       );
       const list = await (await as('staff')).get(`/events/${FAMILY_NIGHT}/rsvps`);
       expect(list.text).not.toContain(USERS.noah.id);
+    });
+
+    it('stops naming a teen on their old team’s attendee list once they leave it', async () => {
+      const { as } = await world();
+      const teen = await as('teen');
+      const rsvp = await teen.put(`/events/${HOME_GAME}/rsvp`, { status: 'going' });
+      expect(rsvp.status).toBe(200);
+      const coach = await as('coach');
+      const before = await coach.get(`/events/${HOME_GAME}/rsvps`);
+      expect(before.status).toBe(200);
+      expect(before.text).toContain(USERS.noah.id);
+
+      expect((await coach.delete(`/teams/${SOCCER}/members/${USERS.noah.id}`)).status).toBe(200);
+      const after = await coach.get(`/events/${HOME_GAME}/rsvps`);
+      expect(after.status).toBe(200);
+      expect(after.text).not.toContain(USERS.noah.id);
+      expect(after.text).not.toContain('Noah');
+      // Like any unnamed attendee, the RSVP still counts.
+      const detail = await coach.get(`/events/${HOME_GAME}`);
+      expect(detail.status).toBe(200);
+      expect(detail.body.goingCount).toBe(rsvp.body.goingCount);
     });
   });
 
