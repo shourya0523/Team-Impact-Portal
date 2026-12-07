@@ -398,9 +398,60 @@ describe('erasing deleted accounts after 30 days', () => {
     });
     // The upload object and the served copy both go.
     expect(storageKeys).toEqual(['child_photo/mateo', 'files/child_photo/mateo/1']);
-    expect(deleted).toEqual([storageKeys]); // handed over for deletion, after commit
+    expect(deleted).toEqual([storageKeys]); // handed over for deletion before the rows go
     const left = await db.select({ name: schema.children.firstName }).from(schema.children);
     expect(left).toEqual([{ name: 'Ollie' }]);
+  });
+
+  it('deletes the files first, and keeps an account whose files the bucket failed on for the next run', async () => {
+    const maya = await addUser('Maya', 'athlete');
+    const bob = await addUser('Bob', 'athlete');
+    await db.insert(schema.media).values(
+      [
+        [maya, 'photo/maya'],
+        [bob, 'photo/bob'],
+      ].map(([u, key]) => ({
+        ownerUserId: (u as { id: string }).id,
+        purpose: 'card_photo' as const,
+        storageKey: key as string,
+        finalKey: `files/${key as string}`,
+        mimeType: 'image/jpeg',
+        sizeBytes: 1000,
+      })),
+    );
+    for (const u of [maya, bob]) await deleteAccount(db, u.id, new Date(Date.now() - 31 * DAY));
+
+    // The bucket is down for Bob's files on the first run.
+    const bucket = new Set(['photo/maya', 'files/photo/maya', 'photo/bob', 'files/photo/bob']);
+    let bobFails = true;
+    const deleteFiles = async (keys: string[]) => {
+      for (const key of keys) {
+        // Rows are still there when the files go: the keys are never lost.
+        expect(
+          await db
+            .select()
+            .from(schema.media)
+            .where(eq(schema.media.storageKey, key.replace('files/', ''))),
+        ).toHaveLength(1);
+        if (bobFails && key.includes('bob')) throw new Error('bucket unavailable');
+        bucket.delete(key);
+      }
+    };
+
+    const first = await eraseDeletedAccounts(db, { deleteFiles });
+    expect(first.count).toBe(1);
+    expect(first.storageKeys).toEqual(['photo/maya', 'files/photo/maya']);
+    expect(await userRow(maya.id)).toBeUndefined();
+    expect(await userRow(bob.id)).toBeDefined();
+    expect(
+      await db.select().from(schema.media).where(eq(schema.media.ownerUserId, bob.id)),
+    ).toHaveLength(1);
+
+    bobFails = false;
+    const second = await eraseDeletedAccounts(db, { deleteFiles });
+    expect(second.count).toBe(1);
+    expect(await userRow(bob.id)).toBeUndefined();
+    expect([...bucket]).toEqual([]);
   });
 
   it('keeps the photo of a child still waiting on a coach, so the erase deletes the file', async () => {

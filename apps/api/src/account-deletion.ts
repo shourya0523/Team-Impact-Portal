@@ -162,16 +162,49 @@ export interface ErasureResult {
   count: number;
   /**
    * Storage keys of the files those accounts owned (photos, resumes, children's photos): each
-   * file's upload key and its final key. Their rows are gone; the files themselves are deleted by
-   * `deleteFiles` (the bucket, in server.ts).
+   * file's upload key and its final key. Their rows are gone, and `deleteFiles` (the bucket, in
+   * server.ts) deleted the files before them.
    */
   storageKeys: string[];
 }
 
 /**
- * Erases every account deleted at least `days` before `now`, in one transaction, then hands the
- * files they owned to `deleteFiles`. Safe to run again, and on several instances at once: an
- * account already erased simply isn't found.
+ * Storage keys of an account's files: its own, and every photo of its children (which go with it).
+ * Child photos are owned by the parent who uploaded them, but match on the child too so none is
+ * left behind. Both keys: the served copy, and the upload object (a signed PUT may have written it
+ * again). Files from before the upload path have one key for both.
+ */
+const storageKeysOf = async (db: Db, userId: string) => {
+  const media = await db
+    .select({ uploadKey: schema.media.storageKey, finalKey: schema.media.finalKey })
+    .from(schema.media)
+    .where(
+      or(
+        eq(schema.media.ownerUserId, userId),
+        inArray(
+          schema.media.childId,
+          db
+            .select({ id: schema.children.id })
+            .from(schema.children)
+            .where(eq(schema.children.parentUserId, userId)),
+        ),
+      ),
+    );
+  return [
+    ...new Set(media.flatMap((m) => (m.finalKey ? [m.uploadKey, m.finalKey] : [m.uploadKey]))),
+  ];
+};
+
+/** Deleted at or before `cutoff`: due to be erased. */
+const dueBy = (cutoff: Date) =>
+  and(isNotNull(schema.users.deletedAt), lte(schema.users.deletedAt, cutoff));
+
+/**
+ * Erases every account deleted at least `days` before `now`, one account at a time. Its files go
+ * first: the media rows are the only record of the keys, so they are kept until `deleteFiles` has
+ * succeeded. If the bucket fails, that account is left as it is (rows and all) and the next daily
+ * run tries again; deleting a key that is already gone is fine. Safe to run twice: an account
+ * already erased simply isn't found.
  */
 export const eraseDeletedAccounts = async (
   db: Db,
@@ -179,73 +212,75 @@ export const eraseDeletedAccounts = async (
     now = new Date(),
     days = ERASE_AFTER_DAYS,
     deleteFiles,
-  }: { now?: Date; days?: number; deleteFiles?: (keys: string[]) => Promise<void> } = {},
+    log,
+  }: {
+    now?: Date;
+    days?: number;
+    deleteFiles?: (keys: string[]) => Promise<void>;
+    /** Where a failed file delete is reported (the account waits for the next run). */
+    log?: Pick<FastifyBaseLogger, 'error'>;
+  } = {},
 ): Promise<ErasureResult> => {
   const cutoff = new Date(now.getTime() - days * DAY_MS);
-  const result = await db.transaction(async (tx): Promise<ErasureResult> => {
-    const due = await tx
-      .select({ id: schema.users.id })
-      .from(schema.users)
-      .where(and(isNotNull(schema.users.deletedAt), lte(schema.users.deletedAt, cutoff)));
-    const ids = due.map((u) => u.id);
-    if (ids.length === 0) return { count: 0, storageKeys: [] };
+  const due = await db.select({ id: schema.users.id }).from(schema.users).where(dueBy(cutoff));
+  const result: ErasureResult = { count: 0, storageKeys: [] };
 
-    // Their own files, and every photo of their children (which go with them). Child photos are
-    // owned by the parent who uploaded them, but match on the child too so none is left behind.
-    // Both keys: the served copy, and the upload object (a signed PUT may have written it again).
-    const media = await tx
-      .select({ uploadKey: schema.media.storageKey, finalKey: schema.media.finalKey })
-      .from(schema.media)
-      .where(
-        or(
-          inArray(schema.media.ownerUserId, ids),
-          inArray(
-            schema.media.childId,
-            tx
-              .select({ id: schema.children.id })
-              .from(schema.children)
-              .where(inArray(schema.children.parentUserId, ids)),
-          ),
-        ),
-      );
-
-    // On recruiters' lists the athlete becomes "profile withdrawn" (athlete_id goes null with the
-    // erase), and what recruiters wrote about them goes: it is about the person being erased.
-    const entries = await tx
-      .update(schema.shortlistEntries)
-      .set({ status: 'withdrawn' })
-      .where(inArray(schema.shortlistEntries.athleteId, ids))
-      .returning({ id: schema.shortlistEntries.id });
-    if (entries.length) {
-      await tx.delete(schema.shortlistNotes).where(
-        inArray(
-          schema.shortlistNotes.shortlistEntryId,
-          entries.map((e) => e.id),
-        ),
-      );
+  for (const { id } of due) {
+    const keys = await storageKeysOf(db, id);
+    if (deleteFiles && keys.length) {
+      try {
+        await deleteFiles(keys);
+      } catch (error) {
+        log?.error({ err: error, userId: id }, 'Deleting an erased account’s files failed');
+        continue;
+      }
     }
-
-    // A community still theirs gets one last chance at an heir (someone may have joined since);
-    // otherwise it is erased with them, posts and all.
-    await handOverCommunities(tx, ids);
-    await tx
-      .delete(schema.communities)
-      .where(
-        and(inArray(schema.communities.createdBy, ids), eq(schema.communities.kind, 'interest')),
-      );
-
-    await tx.delete(schema.users).where(inArray(schema.users.id, ids));
-    return {
-      count: ids.length,
-      // Files from before the upload path have one key for both.
-      storageKeys: [
-        ...new Set(media.flatMap((m) => (m.finalKey ? [m.uploadKey, m.finalKey] : [m.uploadKey]))),
-      ],
-    };
-  });
-  // After the commit: a file deleted for a rolled-back erase couldn't be brought back.
-  if (deleteFiles && result.storageKeys.length) await deleteFiles(result.storageKeys);
+    const erased = await db.transaction(async (tx) => {
+      // Still due (nothing brought it back meanwhile), and locked while it goes.
+      const [still] = await tx
+        .select({ id: schema.users.id })
+        .from(schema.users)
+        .where(and(eq(schema.users.id, id), dueBy(cutoff)))
+        .for('update');
+      if (!still) return false;
+      await eraseRows(tx, [id]);
+      return true;
+    });
+    if (!erased) continue;
+    result.count += 1;
+    result.storageKeys.push(...keys);
+  }
   return result;
+};
+
+/** Everything of `ids` that the erase removes or changes, then the accounts themselves. */
+const eraseRows = async (tx: Db, ids: string[]) => {
+  // On recruiters' lists the athlete becomes "profile withdrawn" (athlete_id goes null with the
+  // erase), and what recruiters wrote about them goes: it is about the person being erased.
+  const entries = await tx
+    .update(schema.shortlistEntries)
+    .set({ status: 'withdrawn' })
+    .where(inArray(schema.shortlistEntries.athleteId, ids))
+    .returning({ id: schema.shortlistEntries.id });
+  if (entries.length) {
+    await tx.delete(schema.shortlistNotes).where(
+      inArray(
+        schema.shortlistNotes.shortlistEntryId,
+        entries.map((e) => e.id),
+      ),
+    );
+  }
+
+  // A community still theirs gets one last chance at an heir (someone may have joined since);
+  // otherwise it is erased with them, posts and all.
+  await handOverCommunities(tx, ids);
+  await tx
+    .delete(schema.communities)
+    .where(
+      and(inArray(schema.communities.createdBy, ids), eq(schema.communities.kind, 'interest')),
+    );
+
+  await tx.delete(schema.users).where(inArray(schema.users.id, ids));
 };
 
 /**
@@ -257,7 +292,7 @@ export const scheduleAccountErasure = (
   { log, deleteFiles }: { log: FastifyBaseLogger; deleteFiles?: (keys: string[]) => Promise<void> },
 ): (() => void) => {
   const run = () =>
-    eraseDeletedAccounts(db, { deleteFiles }).then(
+    eraseDeletedAccounts(db, { deleteFiles, log }).then(
       ({ count, storageKeys }) => {
         log.info({ count }, 'Erased deleted accounts');
         // Without a bucket there's nothing to delete from; say so rather than drop it silently.
