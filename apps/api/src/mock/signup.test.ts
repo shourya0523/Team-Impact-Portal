@@ -11,6 +11,7 @@ const SOCCER = id(201);
 const LACROSSE = id(202);
 const BASKETBALL = id(210);
 const TUFTS = id(701);
+const KAI_REQUEST = id(1101); // Kai's request to join soccer, waiting on the coach
 
 type Method = 'GET' | 'POST' | 'PUT';
 
@@ -373,6 +374,24 @@ describeBackends(['signup', 'session'], 'team QR codes', (h) => {
     }
     expect((await call('GET', '/qr/not-a-real-team-code-123')).status).toBe(404);
     expect((await call('GET', '/me')).body.teamIds).toEqual([]);
+  });
+
+  it('answers the scanner’s waiting request when they scan in, so no coach can decide it', async () => {
+    const app = await h.start();
+    const kai = await app.signInAs(USERS.kai);
+    const coach = await app.signInAs('coach');
+    const before = await coach.get(`/teams/${SOCCER}/join-requests`);
+    expect(before.status).toBe(200);
+    expect(before.text).toContain(USERS.kai.id);
+    expect((await kai.post(`/qr/${QR_TOKENS.live}/join`)).status).toBe(201);
+    const after = await coach.get(`/teams/${SOCCER}/join-requests`);
+    expect(after.status).toBe(200);
+    expect(after.text).not.toContain(USERS.kai.id);
+    const decide = await coach.post(`/join-requests/${KAI_REQUEST}/decision`, {
+      decision: 'approve',
+    });
+    expect(decide.status).toBe(409);
+    expect((await kai.get('/me')).body.teamIds).toEqual([SOCCER]);
   });
 
   it('only lets people who could ask to join scan in', async () => {
