@@ -79,7 +79,28 @@ export const PostsPage = () => {
             rowKey={(p) => p.id}
             empty="No posts yet."
             columns={[
-              { header: 'Post', cell: (p) => p.text, width: '55%' },
+              {
+                header: 'Post',
+                width: '55%',
+                cell: (post) => {
+                  const photos = post.images ?? (post.imageUrl ? [{ url: post.imageUrl }] : []);
+                  if (!photos.length) return post.text;
+                  return (
+                    <div className="ti-stack ti-stack--tight">
+                      <span>{post.text}</span>
+                      {photos.map(({ url }, index) => (
+                        <figure key={url} className="ti-photo">
+                          <img
+                            src={url}
+                            alt={`Photo ${index + 1} of ${photos.length}`}
+                            loading="lazy"
+                          />
+                        </figure>
+                      ))}
+                    </div>
+                  );
+                },
+              },
               { header: 'Community', cell: (p) => p.community.name },
               { header: 'Rallies', cell: (p) => p.likeCount, align: 'right', width: 88 },
               { header: 'Posted', cell: (p) => formatDate(p.createdAt), width: 128 },

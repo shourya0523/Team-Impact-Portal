@@ -227,7 +227,9 @@ const Item = ({
           </Text>
         )}
         <blockquote className="ti-quote">{ticket.preview}</blockquote>
-        {ticket.imageMediaId && <HeldPhoto mediaId={ticket.imageMediaId} />}
+        {ticket.imageMediaIds.map((id) => (
+          <HeldPhoto key={id} mediaId={id} />
+        ))}
         <dl className="ti-facts">
           <dt>Why</dt>
           <dd>{whyOf(ticket)}</dd>
@@ -382,7 +384,7 @@ const Triage = ({
                   <span className="ti-row ti-row--nowrap">
                     <span className="ti-kind">{KIND_LABEL[t.target.kind]}</span>
                     <Pill tone={why.tone} label={why.label} />
-                    {t.imageMediaId && (
+                    {t.imageMediaIds.length > 0 && (
                       <span className="ti-color--muted">
                         <Icon name="image" size={14} />
                         <span className="ti-visually-hidden">Has a photo</span>

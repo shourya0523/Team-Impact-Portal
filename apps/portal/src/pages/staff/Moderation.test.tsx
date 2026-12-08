@@ -7,7 +7,7 @@ const ticket = (n: number, over: Partial<ModerationTicket>): ModerationTicket =>
   id: `00000000-0000-4000-8000-00000000500${n}`,
   target: { kind: 'post', id: `00000000-0000-4000-8000-00000000600${n}` },
   preview: `Post ${n}`,
-  imageMediaId: null,
+  imageMediaIds: [],
   reasons: [],
   reportCount: 0,
   flags: [],
@@ -198,7 +198,7 @@ describe('moderation page', () => {
     const PHOTO = '00000000-0000-4000-8000-000000007001';
     const LINK = 'https://storage.test/files/post_image/a?sig=1';
     const FRESH = 'https://storage.test/files/post_image/a?sig=2';
-    const withPhoto = [ticket(1, { flags: ['violence'], imageMediaId: PHOTO })];
+    const withPhoto = [ticket(1, { flags: ['violence'], imageMediaIds: [PHOTO] })];
     const panel = async () => within(await screen.findByLabelText('Selected report'));
     const photo = async () =>
       (await panel()).findByRole('img', { name: 'Photo attached to this post' });
@@ -210,6 +210,41 @@ describe('moderation page', () => {
       expect(api.linkCalls).toEqual([{ path: `/media/${PHOTO}/link`, credentials: 'include' }]);
       // The signed link lives only on the image: never kept where it would outlast the page.
       expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain('sig=');
+    });
+
+    const photos = [
+      PHOTO,
+      '00000000-0000-4000-8000-000000007002',
+      '00000000-0000-4000-8000-000000007003',
+    ];
+    const withPhotos = [ticket(1, { imageMediaIds: photos })];
+    const links = [LINK, LINK.replace('/a?', '/b?'), LINK.replace('/a?', '/c?')];
+
+    it('shows all three photos in ticket order', async () => {
+      const api = fakeApi(withPhotos, [...links]);
+      render(<ModerationPage />);
+      const selected = await panel();
+      await waitFor(() => {
+        expect(selected.queryAllByRole('img').map((image) => image.getAttribute('src'))).toEqual(
+          links,
+        );
+      });
+      expect(api.linkCalls.map(({ path }) => path)).toEqual(
+        photos.map((id) => `/media/${id}/link`),
+      );
+    });
+
+    it('shows a link failure beside the other photos', async () => {
+      fakeApi(withPhotos, [links[0]!, 500, links[2]!]);
+      render(<ModerationPage />);
+      const selected = await panel();
+      await waitFor(() => {
+        expect(selected.getByRole('status').textContent).toBe('The photo couldn’t be loaded.');
+        expect(selected.getAllByRole('img').map((image) => image.getAttribute('src'))).toEqual([
+          links[0],
+          links[2],
+        ]);
+      });
     });
 
     it('marks the queue row of a post with a photo', async () => {
