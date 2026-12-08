@@ -8,6 +8,7 @@ import {
   Button,
   Card,
   formatDate,
+  Icon,
   InfoPill,
   PageHeader,
   Table,
@@ -15,6 +16,23 @@ import {
 } from '../../ui';
 import { useApi } from '../../useApi';
 import { CommunitySelect, useCommunityChoice } from './CommunitySelect';
+
+const PostedPhoto = ({ url, alt }: { url: string; alt: string }) => {
+  const [failed, setFailed] = useState(false);
+
+  return (
+    <figure className="ti-photo">
+      {failed ? (
+        <figcaption className="ti-photo__note" role="status">
+          <Icon name="image" />
+          The photo couldn’t be loaded.
+        </figcaption>
+      ) : (
+        <img src={url} alt={alt} loading="lazy" onError={() => setFailed(true)} />
+      )}
+    </figure>
+  );
+};
 
 /**
  * S1: a plain post into a community staff belong to, under the staff member's name with a Staff
@@ -89,13 +107,11 @@ export const PostsPage = () => {
                     <div className="ti-stack ti-stack--tight">
                       <span>{post.text}</span>
                       {photos.map(({ url }, index) => (
-                        <figure key={url} className="ti-photo">
-                          <img
-                            src={url}
-                            alt={`Photo ${index + 1} of ${photos.length}`}
-                            loading="lazy"
-                          />
-                        </figure>
+                        <PostedPhoto
+                          key={`${index}:${url}`}
+                          url={url}
+                          alt={`Photo ${index + 1} of ${photos.length}`}
+                        />
                       ))}
                     </div>
                   );

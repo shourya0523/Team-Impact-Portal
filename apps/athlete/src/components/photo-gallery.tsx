@@ -1,11 +1,14 @@
 import { useRef, useState } from 'react';
-import { Image, Pressable, ScrollView, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import type { Post } from '@team-impact/contracts';
 import { alpha, colors, layout, spacing } from '@team-impact/ui-tokens';
 import { useImageSource } from '@/hooks/useImageSource';
 import { gradient, LitEdge, makeStyles, useReducedMotion, useTheme } from '@/ui';
 
-export const postPhotos = ({ images, imageUrl }: Pick<Post, 'images' | 'imageUrl'>) =>
+export const postPhotos = ({
+  images,
+  imageUrl,
+}: Pick<Post, 'imageUrl'> & Partial<Pick<Post, 'images'>>) =>
   images ?? (imageUrl ? [{ url: imageUrl }] : []);
 
 function PhotoPage({ url, width, label }: { url: string; width: number | '100%'; label: string }) {
@@ -65,7 +68,7 @@ export function PhotoGallery({
             >
               {photos.map(({ url }, index) => (
                 <PhotoPage
-                  key={url}
+                  key={`${index}:${url}`}
                   url={url}
                   width={width}
                   label={`Post photo ${index + 1} of ${photos.length}`}
@@ -94,7 +97,7 @@ export function PhotoGallery({
         <View style={styles.dots}>
           {photos.map(({ url }, index) => (
             <Pressable
-              key={url}
+              key={`${index}:${url}`}
               style={styles.dotTarget}
               accessibilityRole="button"
               accessibilityLabel={`Show photo ${index + 1} of ${photos.length}`}
@@ -129,7 +132,7 @@ const useStyles = makeStyles((theme) => ({
     width: layout.dot,
     height: layout.dot,
     borderRadius: layout.dot / 2,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: theme.text.secondary,
   },
   selected: { backgroundColor: theme.text.secondary },

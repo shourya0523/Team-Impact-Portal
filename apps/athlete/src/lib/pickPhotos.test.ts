@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { addPicked } from './pickPhotos';
+import { addPicked, postPhotoMediaIds } from './pickPhotos';
 
 describe('addPicked', () => {
   it('keeps selection order, limiting five existing plus three new photos to six', () => {
@@ -28,5 +28,30 @@ describe('addPicked', () => {
       skippedDuplicates: 1,
       skippedOverLimit: 0,
     });
+  });
+});
+
+describe('postPhotoMediaIds', () => {
+  it('uses only the current selection in order when retrying after a removal and replacement', () => {
+    const original = { selectionId: 1, uri: 'reused-uri' };
+    const kept = { selectionId: 2, uri: 'kept-uri' };
+    const removed = { selectionId: 3, uri: 'removed-uri' };
+    const replacement = { selectionId: 4, uri: original.uri };
+    const uploaded = new Map([
+      [original.selectionId, 'old-upload'],
+      [kept.selectionId, 'kept-upload'],
+      [removed.selectionId, 'removed-upload'],
+    ]);
+
+    expect(() => postPhotoMediaIds([replacement, kept], uploaded)).toThrow(
+      'A selected photo has not been uploaded.',
+    );
+
+    uploaded.set(replacement.selectionId, 'replacement-upload');
+    expect(postPhotoMediaIds([replacement, kept], uploaded)).toEqual([
+      'replacement-upload',
+      'kept-upload',
+    ]);
+    expect(postPhotoMediaIds([], uploaded)).toEqual([]);
   });
 });

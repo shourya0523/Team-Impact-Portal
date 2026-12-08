@@ -170,6 +170,19 @@ describe('Posts page', () => {
     );
   });
 
+  it('replaces only the photo that fails to load with a status message', async () => {
+    const images = ['a', 'b', 'c'].map((key) => ({ url: `https://storage.test/${key}.jpg` }));
+    fakeApi(undefined, [staffPost('Clinic photos', teamImpact, 1, images)]);
+    render(<PostsPage />);
+
+    fireEvent.error(await screen.findByRole('img', { name: 'Photo 2 of 3' }));
+
+    expect(screen.queryByRole('img', { name: 'Photo 2 of 3' })).toBeNull();
+    expect(screen.getByRole('status').textContent).toBe('The photo couldn’t be loaded.');
+    expect(screen.getByRole('img', { name: 'Photo 1 of 3' })).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'Photo 3 of 3' })).toBeTruthy();
+  });
+
   it('shows the API’s error and keeps the text', async () => {
     fakeApi(
       () =>

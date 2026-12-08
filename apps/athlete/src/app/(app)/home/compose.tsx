@@ -11,7 +11,7 @@ import { CheckRow } from '@/components/signup';
 import { Async, ErrorText, Gutter, Info, Screen } from '@/components/ui';
 import { markPostsChanged } from '@/hooks/postsChanged';
 import { useApi } from '@/hooks/useApi';
-import { addPicked, type Picked } from '@/lib/pickPhotos';
+import { addPicked, postPhotoMediaIds, type Picked } from '@/lib/pickPhotos';
 import { useRole } from '@/navigation/role';
 import { Button, Input, Text } from '@/ui';
 
@@ -19,7 +19,7 @@ import { Button, Input, Text } from '@/ui';
 const PHOTO_MAX_WIDTH = 1600;
 const PHOTO_QUALITY = 0.8;
 
-type PostPhoto = Picked & { width: number; mediaId?: string };
+type PostPhoto = Picked & { width: number; selectionId: number };
 
 async function uploadPostPhoto({ uri, width }: PostPhoto): Promise<string> {
   const image = await ImageManipulator.manipulate(uri)
@@ -47,6 +47,8 @@ export default function Compose() {
   const [picked, setPicked] = useState<string | null>(params.communityId ?? null);
   const [text, setText] = useState('');
   const [photos, setPhotos] = useState<PostPhoto[]>([]);
+  const nextSelectionId = useRef(0);
+  const uploadedPhotos = useRef(new Map<number, string>());
   const [rights, setRights] = useState(false);
   const [phase, setPhase] = useState<'picking' | 'uploading' | 'posting' | null>(null);
   const inFlight = useRef(false);
@@ -81,7 +83,12 @@ export default function Compose() {
       if (result.canceled) return;
       const added = addPicked(
         photos,
-        result.assets.map(({ uri, assetId, width }) => ({ uri, assetId, width })),
+        result.assets.map(({ uri, assetId, width }) => ({
+          uri,
+          assetId,
+          width,
+          selectionId: nextSelectionId.current++,
+        })),
       );
       setPhotos(added.photos);
       if (added.photos.length > photos.length) setRights(false);
@@ -104,15 +111,14 @@ export default function Compose() {
     setPhase(photos.length ? 'uploading' : 'posting');
     setError(null);
     try {
-      const imageMediaIds: string[] = [];
+      const uploads = uploadedPhotos.current;
       for (const photo of photos) {
-        const mediaId = photo.mediaId ?? (await uploadPostPhoto(photo));
-        imageMediaIds.push(mediaId);
         // Keep finished uploads if a later upload or the post request fails.
-        if (!photo.mediaId) {
-          setPhotos((current) => current.map((p) => (p.uri === photo.uri ? { ...p, mediaId } : p)));
+        if (!uploads.has(photo.selectionId)) {
+          uploads.set(photo.selectionId, await uploadPostPhoto(photo));
         }
       }
+      const imageMediaIds = postPhotoMediaIds(photos, uploads);
       setPhase('posting');
       try {
         const post = await api.createPost(communityId, newPostBody(text, imageMediaIds));
@@ -121,6 +127,7 @@ export default function Compose() {
       } catch (e) {
         const failure = postFailure(e, photos.length > 0);
         if (failure.dropPhoto) {
+          uploads.clear();
           setPhotos([]);
           setRights(false);
         }
@@ -198,7 +205,7 @@ export default function Compose() {
                   <>
                     <View style={styles.thumbnails}>
                       {photos.map((photo, index) => (
-                        <View key={photo.uri} style={styles.thumbnail}>
+                        <View key={photo.selectionId} style={styles.thumbnail}>
                           <Image
                             source={{ uri: photo.uri }}
                             style={styles.preview}
@@ -214,7 +221,10 @@ export default function Compose() {
                             disabled={busy}
                             onPress={() => {
                               if (inFlight.current) return;
-                              setPhotos((current) => current.filter((p) => p.uri !== photo.uri));
+                              uploadedPhotos.current.delete(photo.selectionId);
+                              setPhotos((current) =>
+                                current.filter((p) => p.selectionId !== photo.selectionId),
+                              );
                               setPhotoNotice('');
                               setError(null);
                             }}

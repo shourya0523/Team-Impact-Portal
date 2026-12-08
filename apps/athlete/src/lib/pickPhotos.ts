@@ -22,3 +22,14 @@ export function addPicked<T extends Picked>(
 
   return { photos, skippedDuplicates, skippedOverLimit };
 }
+
+export function postPhotoMediaIds(
+  photos: readonly { selectionId: number }[],
+  uploads: ReadonlyMap<number, string>,
+): string[] {
+  return photos.map(({ selectionId }) => {
+    const mediaId = uploads.get(selectionId);
+    if (mediaId === undefined) throw new Error('A selected photo has not been uploaded.');
+    return mediaId;
+  });
+}

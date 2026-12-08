@@ -200,13 +200,14 @@ describe('moderation page', () => {
     const FRESH = 'https://storage.test/files/post_image/a?sig=2';
     const withPhoto = [ticket(1, { flags: ['violence'], imageMediaIds: [PHOTO] })];
     const panel = async () => within(await screen.findByLabelText('Selected report'));
-    const photo = async () =>
-      (await panel()).findByRole('img', { name: 'Photo attached to this post' });
+    const photo = async () => (await panel()).findByRole('img');
 
     it('shows it beside the text, through a short-lived link fetched with the staff session', async () => {
       const api = fakeApi(withPhoto, [LINK]);
       render(<ModerationPage />);
-      expect((await photo()).getAttribute('src')).toBe(LINK);
+      const image = await photo();
+      expect(image.getAttribute('src')).toBe(LINK);
+      expect(image.getAttribute('alt')).toBe('Photo 1 of 1 attached to this post');
       expect(api.linkCalls).toEqual([{ path: `/media/${PHOTO}/link`, credentials: 'include' }]);
       // The signed link lives only on the image: never kept where it would outlast the page.
       expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain('sig=');
@@ -225,10 +226,15 @@ describe('moderation page', () => {
       render(<ModerationPage />);
       const selected = await panel();
       await waitFor(() => {
-        expect(selected.queryAllByRole('img').map((image) => image.getAttribute('src'))).toEqual(
+        expect(selected.getAllByRole('img').map((image) => image.getAttribute('src'))).toEqual(
           links,
         );
       });
+      expect(selected.getAllByRole('img').map((image) => image.getAttribute('alt'))).toEqual([
+        'Photo 1 of 3 attached to this post',
+        'Photo 2 of 3 attached to this post',
+        'Photo 3 of 3 attached to this post',
+      ]);
       expect(api.linkCalls.map(({ path }) => path)).toEqual(
         photos.map((id) => `/media/${id}/link`),
       );

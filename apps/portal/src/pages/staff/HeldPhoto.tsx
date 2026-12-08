@@ -20,7 +20,7 @@ const NOTE: Record<Exclude<State['status'], 'shown'>, string> = {
  * state: never stored or logged. A link that has expired by the time the image loads gets one
  * fresh fetch; a second failure says so instead of retrying forever.
  */
-export const HeldPhoto = ({ mediaId }: { mediaId: string }) => {
+export const HeldPhoto = ({ mediaId, alt }: { mediaId: string; alt: string }) => {
   const [state, setState] = useState<State>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
 
@@ -49,7 +49,7 @@ export const HeldPhoto = ({ mediaId }: { mediaId: string }) => {
   return (
     <figure className="ti-photo" aria-busy={state.status === 'loading'}>
       {state.status === 'shown' ? (
-        <img src={state.url} alt="Photo attached to this post" onError={retryOnce} />
+        <img src={state.url} alt={alt} onError={retryOnce} />
       ) : (
         <figcaption className="ti-photo__note" role="status">
           <Icon name="image" />

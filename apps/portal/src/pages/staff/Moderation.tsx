@@ -227,8 +227,12 @@ const Item = ({
           </Text>
         )}
         <blockquote className="ti-quote">{ticket.preview}</blockquote>
-        {ticket.imageMediaIds.map((id) => (
-          <HeldPhoto key={id} mediaId={id} />
+        {ticket.imageMediaIds.map((id, index) => (
+          <HeldPhoto
+            key={id}
+            mediaId={id}
+            alt={`Photo ${index + 1} of ${ticket.imageMediaIds.length} attached to this post`}
+          />
         ))}
         <dl className="ti-facts">
           <dt>Why</dt>
