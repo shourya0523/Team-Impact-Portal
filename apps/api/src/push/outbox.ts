@@ -29,7 +29,7 @@ import { blocks, communities, deviceTokens, notifications, orgs, users } from '.
 import { signInBlock } from '../identity/auth';
 import { visibleCommunities } from '../notify';
 import { teamIdsFor } from '../community/rows';
-import { formerTeenReply, pushTextFor, silencedByBlock } from '../policy';
+import { formerTeenReply, notificationTextFor, pushTextFor, silencedByBlock } from '../policy';
 import { teamIdsOf } from '../routes/context';
 import type { PushMessage, PushSender, PushTicket } from './sender';
 
@@ -170,12 +170,22 @@ export const drainPushes = async (
   const placeOf = new Map(places.map((c) => [c.id, c]));
   // Teen actors and the teams they're on now: a teen's reply goes once they've left the team, as
   // in the in-app list (`formerTeenReply`).
-  const teenActors = actorIds.length
+  // Actors as they are now: a teen's teams (below), and a deleted account's name, which the push
+  // leaves out as the in-app list does (`notificationTextFor`).
+  const actors = actorIds.length
     ? await db
-        .select({ id: users.id })
+        .select({
+          id: users.id,
+          userType: users.userType,
+          firstName: users.firstName,
+          lastName: users.lastName,
+          deletedAt: users.deletedAt,
+        })
         .from(users)
-        .where(and(inArray(users.id, actorIds), eq(users.userType, 'teen')))
+        .where(inArray(users.id, actorIds))
     : [];
+  const actorOf = new Map(actors.map((a) => [a.id, a]));
+  const teenActors = actors.filter((a) => a.userType === 'teen');
   const teenTeams = await teamIdsFor(
     db,
     teenActors.map((t) => t.id),
@@ -225,7 +235,8 @@ export const drainPushes = async (
       skipped.push(r.id);
       continue;
     }
-    const body = pushTextFor(r.text, placeOf.get(r.communityId!) ?? null);
+    const text = notificationTextFor(r.text, (r.actorId && actorOf.get(r.actorId)) || null);
+    const body = pushTextFor(text, placeOf.get(r.communityId!) ?? null);
     for (const to of tokens) {
       messages.push({
         to,

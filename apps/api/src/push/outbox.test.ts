@@ -4,6 +4,7 @@ import { and, eq } from 'drizzle-orm';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { blocks, deviceTokens, notifications, orgs, users } from '../db/schema';
 import { USERS, id } from '../mock/fixtures';
+import { deleteAccount } from '../account-deletion';
 import { notify } from '../notify';
 import { type Agent, backendHarness, type BackendApp } from '../test/backends';
 import { DB_TIMEOUT_MS } from '../test/db';
@@ -165,6 +166,23 @@ describe('push outbox [real]', { timeout: DB_TIMEOUT_MS }, () => {
     const toCoach = fake.sent.filter((m) => m.to === COACH_PHONE);
     expect(toCoach.map((m) => m.body).join('\n')).not.toContain('Noah');
     expect(toCoach).toEqual([]);
+  });
+
+  it('never names an account deleted since the push was queued, as the in-app list', async () => {
+    const { fake, db, drain } = await setUp();
+    await notify(db, {
+      userId: USERS.jordan.id,
+      kind: 'reply',
+      actorId: USERS.lisa.id,
+      text: 'Lisa Gomez replied to your post',
+      target: { kind: 'post', id: POST },
+      communityId: TEAM_IMPACT,
+    });
+    expect(await deleteAccount(db, USERS.lisa.id)).toBeNull();
+    await drain();
+    const mine = forJordan(fake);
+    expect(mine).toHaveLength(1);
+    expect(mine[0]!.body).toBe('Someone replied to your post');
   });
 
   it('does not push to a recruiter whose company was suspended after it was queued', async () => {
