@@ -4,20 +4,46 @@ import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
- * A stand-in for expo-router's focus effect: it runs once when the screen first gets focus (on
- * mount) and again each time `refocus()` is called, like returning to the screen.
+ * A stand-in for expo-router's focus effect. It runs while the screen is focused
+ * and cleans up on blur, callback replacement, or unmount.
  */
-const nav = vi.hoisted(() => ({ listeners: new Set<() => void>() }));
+const nav = vi.hoisted(() => ({
+  focused: true,
+  listeners: new Set<{ focus: () => void; blur: () => void }>(),
+}));
 vi.mock('expo-router', () => ({
-  useFocusEffect: (effect: () => void) => {
+  useFocusEffect: (effect: () => void | (() => void)) => {
     useEffect(() => {
-      effect();
-      nav.listeners.add(effect);
-      return () => void nav.listeners.delete(effect);
+      let cleanup: ReturnType<typeof effect>;
+      const listener = {
+        focus: () => {
+          cleanup = effect();
+        },
+        blur: () => {
+          cleanup?.();
+          cleanup = undefined;
+        },
+      };
+      if (nav.focused) listener.focus();
+      nav.listeners.add(listener);
+      return () => {
+        listener.blur();
+        nav.listeners.delete(listener);
+      };
     }, [effect]);
   },
 }));
-const refocus = () => act(() => nav.listeners.forEach((run) => run()));
+const blur = () =>
+  act(() => {
+    nav.focused = false;
+    nav.listeners.forEach((listener) => listener.blur());
+  });
+const refocus = () =>
+  act(() => {
+    if (nav.focused) return;
+    nav.focused = true;
+    nav.listeners.forEach((listener) => listener.focus());
+  });
 
 import { useApi, useFocusedApi } from './useApi';
 
@@ -32,7 +58,10 @@ const deferred = <T,>(): Deferred<T> => {
   return { promise, resolve, reject };
 };
 
-beforeEach(() => nav.listeners.clear());
+beforeEach(() => {
+  nav.focused = true;
+  nav.listeners.clear();
+});
 afterEach(cleanup);
 
 describe.each([
@@ -82,7 +111,6 @@ describe.each([
         return d.promise;
       }),
     );
-    // useFocusedApi starts its first load on focus, useApi on mount: either way the first is calls[0].
     act(() => void result.current.reload());
     const [older, newer] = [calls[calls.length - 2]!, calls[calls.length - 1]!];
     await act(async () => newer.resolve('new'));
@@ -133,12 +161,50 @@ describe('useApi loading', () => {
     const load = vi.fn(() => Promise.resolve('x'));
     renderHook(() => useApi(load));
     await act(async () => {});
+    blur();
     refocus();
     expect(load).toHaveBeenCalledTimes(1);
   });
 });
 
 describe('useFocusedApi loading', () => {
+  it('loads on mount even if the screen never gets focus', async () => {
+    nav.focused = false;
+    const load = vi.fn(() => Promise.resolve('one'));
+    const { result } = renderHook(() => useFocusedApi(load));
+
+    await act(async () => {});
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(result.current.state).toEqual({ status: 'ready', data: 'one' });
+  });
+
+  it('uses the pending mount load when the screen first gets focus', async () => {
+    nav.focused = false;
+    const pending = deferred<string>();
+    const load = vi.fn(() => pending.promise);
+    const { result } = renderHook(() => useFocusedApi(load));
+
+    expect(load).toHaveBeenCalledTimes(1);
+    refocus();
+    expect(load).toHaveBeenCalledTimes(1);
+    await act(async () => pending.resolve('one'));
+    expect(result.current.state).toEqual({ status: 'ready', data: 'one' });
+  });
+
+  it('refreshes on first focus after the mount load settles and keeps the old data', async () => {
+    nav.focused = false;
+    const pending = deferred<string>();
+    const load = vi.fn(() => pending.promise).mockResolvedValueOnce('one');
+    const { result } = renderHook(() => useFocusedApi(load));
+
+    await act(async () => {});
+    refocus();
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(result.current.state).toEqual({ status: 'ready', data: 'one' });
+    await act(async () => pending.resolve('two'));
+    expect(result.current.state).toEqual({ status: 'ready', data: 'two' });
+  });
+
   it('fetches once on the first focus, not twice', async () => {
     const load = vi.fn(() => Promise.resolve('x'));
     const { result } = renderHook(() => useFocusedApi(load));
@@ -157,10 +223,75 @@ describe('useFocusedApi loading', () => {
       }),
     );
     await act(async () => calls[0]!.resolve('one'));
+    blur();
     refocus();
     expect(calls).toHaveLength(2);
     expect(result.current.state).toEqual({ status: 'ready', data: 'one' });
     await act(async () => calls[1]!.resolve('two'));
     expect(result.current.state).toEqual({ status: 'ready', data: 'two' });
+  });
+
+  it('ignores a refresh canceled by blur and keeps the previous data until refocus refreshes it', async () => {
+    nav.focused = false;
+    const canceled = deferred<string>();
+    const latest = deferred<string>();
+    const load = vi
+      .fn(() => latest.promise)
+      .mockResolvedValueOnce('one')
+      .mockReturnValueOnce(canceled.promise);
+    const { result } = renderHook(() => useFocusedApi(load));
+
+    await act(async () => {});
+    expect(result.current.state).toEqual({ status: 'ready', data: 'one' });
+    refocus();
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(result.current.state).toEqual({ status: 'ready', data: 'one' });
+
+    blur();
+    expect(result.current.state).toEqual({ status: 'ready', data: 'one' });
+    await act(async () => canceled.resolve('canceled answer'));
+    expect(result.current.state).toEqual({ status: 'ready', data: 'one' });
+
+    refocus();
+    expect(load).toHaveBeenCalledTimes(3);
+    expect(result.current.state).toEqual({ status: 'ready', data: 'one' });
+    await act(async () => latest.resolve('two'));
+    expect(result.current.state).toEqual({ status: 'ready', data: 'two' });
+  });
+
+  it('recovers from a mount load error on refocus', async () => {
+    const error = new Error('mount load failed');
+    const pending = deferred<string>();
+    const load = vi.fn(() => pending.promise).mockRejectedValueOnce(error);
+    const { result } = renderHook(() => useFocusedApi(load));
+
+    await act(async () => {});
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(result.current.state).toEqual({ status: 'error', error });
+
+    blur();
+    refocus();
+    expect(load).toHaveBeenCalledTimes(2);
+    await act(async () => pending.resolve('recovered'));
+    expect(result.current.state).toEqual({ status: 'ready', data: 'recovered' });
+  });
+
+  it('keeps the newest answer when inputs change while focused and the older answer arrives last', async () => {
+    const older = deferred<string>();
+    const newer = deferred<string>();
+    const load = vi.fn((id: string) => (id === 'a' ? older.promise : newer.promise));
+    const { result, rerender } = renderHook(({ id }) => useFocusedApi(() => load(id), [id]), {
+      initialProps: { id: 'a' },
+    });
+
+    expect(load.mock.calls).toEqual([['a']]);
+    rerender({ id: 'b' });
+    expect(load.mock.calls).toEqual([['a'], ['b']]);
+    expect(result.current.state).toEqual({ status: 'loading' });
+
+    await act(async () => newer.resolve('answer for b'));
+    expect(result.current.state).toEqual({ status: 'ready', data: 'answer for b' });
+    await act(async () => older.resolve('answer for a'));
+    expect(result.current.state).toEqual({ status: 'ready', data: 'answer for b' });
   });
 });

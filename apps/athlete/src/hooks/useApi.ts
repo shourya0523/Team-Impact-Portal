@@ -9,18 +9,26 @@ const useApiState = <T>(load: () => Promise<T>, deps: unknown[], loadOnMount: bo
   const [state, setState] = useState<Loadable<T>>({ status: 'loading' });
   const run = useCallback(load, deps);
   const latest = useRef(0);
+  const inFlight = useRef(false);
 
   const reload = useCallback(() => {
     const request = trackRequest(latest);
+    inFlight.current = true;
+
+    const settle = (next: Loadable<T>) => {
+      if (!request.isCurrent()) return;
+      inFlight.current = false;
+      setState(next);
+    };
     run().then(
-      (data) => {
-        if (request.isCurrent()) setState({ status: 'ready', data });
-      },
-      (error: Error) => {
-        if (request.isCurrent()) setState({ status: 'error', error });
-      },
+      (data) => settle({ status: 'ready', data }),
+      (error: Error) => settle({ status: 'error', error }),
     );
-    return request.cancel;
+    return () => {
+      if (!request.isCurrent()) return;
+      inFlight.current = false;
+      request.cancel();
+    };
   }, [run]);
 
   // New inputs reset to loading. Manual reloads and repeat focuses keep the previous answer.
@@ -29,26 +37,29 @@ const useApiState = <T>(load: () => Promise<T>, deps: unknown[], loadOnMount: bo
     if (loadOnMount) reload();
     return () => {
       latest.current++;
+      inFlight.current = false;
     };
   }, [reload, loadOnMount]);
 
-  return { state, reload };
+  return { state, reload, inFlight };
 };
 
 /** Loads on mount and input changes. Call `reload` to refresh after a write or pull to refresh. */
-export const useApi = <T>(load: () => Promise<T>, deps: unknown[] = []) =>
-  useApiState(load, deps, true);
+export const useApi = <T>(load: () => Promise<T>, deps: unknown[] = []) => {
+  const { state, reload } = useApiState(load, deps, true);
+  return { state, reload };
+};
 
 /**
- * Loads on initial focus and every return to the screen, instead of on mount, so a screen that
- * refreshes when focused fetches once per visit rather than twice.
- *
- * It needs a navigator: expo-router's `useFocusEffect` throws outside one, and inside one it
- * only waits for navigation to finish loading, then runs on the first focus. A mount fallback
- * would fire before that and bring the double fetch back, so there is none.
+ * Loads on mount and input changes, even when the screen is unfocused. Focus refreshes the data
+ * unless a request is already in flight for the current inputs. Manual reloads always start a request.
  */
 export const useFocusedApi = <T>(load: () => Promise<T>, deps: unknown[] = []) => {
-  const result = useApiState(load, deps, false);
-  useFocusEffect(result.reload);
-  return result;
+  const { state, reload, inFlight } = useApiState(load, deps, true);
+  useFocusEffect(
+    useCallback(() => {
+      if (!inFlight.current) return reload();
+    }, [inFlight, reload]),
+  );
+  return { state, reload };
 };
