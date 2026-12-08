@@ -223,6 +223,24 @@ describeBackends('staff-admin', 'teams and coaches', (h) => {
     expect(await logged(staff.app)).toEqual(['team.archived', 'team.restored']);
   });
 
+  it('refuses a join request to a team archived while the join screen was open', async () => {
+    const app = await h.start();
+    const leo = await app.signInAs('athlete', { newcomer: true });
+    expect((await leo.get(`/teams/${SOCCER}`)).status).toBe(200);
+    const staff = await app.signInAs('staff');
+    expect((await staff.post(`/staff/teams/${SOCCER}/archive`)).status).toBe(200);
+    const ask = () =>
+      leo.post('/join-requests', {
+        role: 'athlete',
+        teamId: SOCCER,
+        classYear: new Date().getUTCFullYear() + 2,
+      });
+    expect((await ask()).status).toBe(404);
+    // Nothing was left waiting: once the team is restored, Leo can ask afresh.
+    expect((await staff.patch(`/staff/teams/${SOCCER}`, { archived: false })).status).toBe(200);
+    expect((await ask()).status).toBe(201);
+  });
+
   // Only the database keeps a request's waiting children as rows of their own (the mock keeps
   // them inside the request, as it does for any declined request).
   (h.backend === 'real' ? it : it.skip)(

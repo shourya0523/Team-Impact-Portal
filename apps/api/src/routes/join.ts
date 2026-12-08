@@ -214,6 +214,15 @@ export const registerJoinRoutes = (app: ZodApp, { db, guards, links }: RealRoute
           .where(and(eq(users.id, u.id), isNull(users.deletedAt)))
           .for('share');
         if (!live) throw httpError(401, GUARD_MESSAGES.signIn);
+        // Then the team row, read again under a share lock: archiving updates it before it
+        // declines the team's waiting requests (staff-admin.ts `archiveTeam`), so an archive
+        // running now either commits first (refused here) or waits, then declines this request.
+        const [still] = await tx
+          .select({ status: teams.status })
+          .from(teams)
+          .where(eq(teams.id, body.teamId))
+          .for('share');
+        if (still?.status !== 'live') throw httpError(404, 'No such team');
         const [row] = await tx
           .insert(joinRequests)
           .values({
