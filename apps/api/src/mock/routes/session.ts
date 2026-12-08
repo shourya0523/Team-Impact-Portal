@@ -119,7 +119,7 @@ export const registerSessionRoutes = (app: ZodApp, world: MockWorld, { viewer }:
       // Their notifications follow the new name, as on the real API (`renameInNotifications`).
       const newName = `${u.firstName} ${u.lastName}`;
       for (const n of world.notifications) {
-        if (n.actorId === u.id && n.text.startsWith(oldName)) {
+        if (n.actorId === u.id && n.text.startsWith(`${oldName} `)) {
           n.text = newName + n.text.slice(oldName.length);
         }
       }

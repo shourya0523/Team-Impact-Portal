@@ -182,5 +182,6 @@ export const notificationTextFor = (
 ) => {
   if (!actor?.deletedAt) return text;
   const name = `${actor.firstName} ${actor.lastName}`;
-  return text.startsWith(name) ? `Someone${text.slice(name.length)}` : text;
+  // The whole name and the space after it, never the start of a longer one.
+  return text.startsWith(`${name} `) ? `Someone${text.slice(name.length)}` : text;
 };

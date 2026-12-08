@@ -2,13 +2,16 @@ import { expect, it } from 'vitest';
 import { id, USERS } from '../mock/fixtures';
 import { drainPushes } from '../push/outbox';
 import type { PushMessage, PushSender } from '../push/sender';
-import { describeBackends } from './backends';
+import { notify as mockNotify } from '../mock/activity';
+import { notify } from '../notify';
+import { type Agent, type BackendApp, describeBackends } from './backends';
 
 const COACH_POST = id(401);
 const HELD = id(306); // in review: staff and its creator only
 const FINANCE = id(305); // open interest
 const MATEO = id(150); // Lisa's child
 const NOAH_POST = id(406);
+const CARE = id(303); // Heart warriors families: Lisa and Jordan
 
 const postIds = (body: { items: { id: string }[] }) => body.items.map((p) => p.id);
 
@@ -284,6 +287,46 @@ describeBackends(
   (h) => {
     const LISA_POST = id(404); // in Heart warriors families, which Jordan is in
     const allow = async () => ({ outcome: 'allow' as const, flags: [] });
+
+    /** Stores a reply notification for Lisa from Jordan with exactly `text`, on either backend. */
+    const storeReply = async (app: BackendApp, text: string) => {
+      const n = {
+        userId: USERS.lisa.id,
+        kind: 'reply' as const,
+        actorId: USERS.jordan.id,
+        text,
+        target: { kind: 'post' as const, id: LISA_POST },
+        communityId: CARE,
+      };
+      if (app.world) mockNotify(app.world, n, { push: false });
+      else await notify(app.db!.db, n);
+    };
+    const textsFor = async (lisa: Agent) => {
+      const list = await lisa.get('/notifications');
+      expect(list.status).toBe(200);
+      return (list.body.items as { text: string }[]).map((n) => n.text);
+    };
+
+    it('renames a name outside the basic plane without garbling the text', async () => {
+      const lisa = await h.signInAs('parent');
+      const jordan = await lisa.app.signInAs('athlete');
+      expect((await jordan.patch('/me', { firstName: 'A𠮷', lastName: 'Lee' })).status).toBe(200);
+      await storeReply(lisa.app, 'A𠮷 Lee replied to your post');
+      expect((await jordan.patch('/me', { firstName: 'Jo', lastName: 'Lee' })).status).toBe(200);
+      expect(await textsFor(lisa)).toContain('Jo Lee replied to your post');
+    });
+
+    it('renames only the whole old name, never the start of a longer one', async () => {
+      const lisa = await h.signInAs('parent');
+      const jordan = await lisa.app.signInAs('athlete');
+      expect((await jordan.patch('/me', { firstName: 'Al', lastName: 'Gomez' })).status).toBe(200);
+      // A stale text naming someone longer (a name stored before an earlier rename).
+      await storeReply(lisa.app, 'Al Gomezo replied to your post');
+      expect((await jordan.patch('/me', { firstName: 'Sam', lastName: 'Lee' })).status).toBe(200);
+      const texts = await textsFor(lisa);
+      expect(texts).toContain('Al Gomezo replied to your post');
+      expect(texts.join('\n')).not.toContain('Sam Leeo');
+    });
 
     it('shows "Someone" for an actor who renamed, then deleted their account', async () => {
       const sent: PushMessage[] = [];

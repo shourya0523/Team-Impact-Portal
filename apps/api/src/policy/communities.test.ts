@@ -8,6 +8,7 @@ import {
   leaveProblem,
   listsAttendee,
   prefersNotification,
+  notificationTextFor,
   pushTextFor,
   DISCREET_PUSH_TEXT,
   seesModerated,
@@ -100,5 +101,24 @@ describe('community rules', () => {
     expect(prefersNotification('warning', { ...off, approvals: false })).toBe(true);
     expect(silencedByBlock('reply', true)).toBe(true);
     expect(silencedByBlock('join_approved', true)).toBe(false);
+  });
+});
+
+describe('notificationTextFor', () => {
+  const gone = { firstName: 'Al', lastName: 'Gomez', deletedAt: new Date() };
+  it('leaves out a deleted actor’s whole name, never part of a longer one', () => {
+    expect(notificationTextFor('Al Gomez replied to your post', gone)).toBe(
+      'Someone replied to your post',
+    );
+    expect(notificationTextFor('Al Gomezo replied to your post', gone)).toBe(
+      'Al Gomezo replied to your post',
+    );
+  });
+
+  it('handles names outside the basic plane', () => {
+    const astral = { firstName: 'A𠮷', lastName: 'Lee', deletedAt: new Date() };
+    expect(notificationTextFor('A𠮷 Lee replied to your post', astral)).toBe(
+      'Someone replied to your post',
+    );
   });
 });

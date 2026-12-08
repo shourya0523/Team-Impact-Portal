@@ -154,8 +154,15 @@ export const renameInNotifications = async (
   if (oldName === newName) return;
   await db
     .update(notifications)
-    .set({ text: sql`${newName} || substr(${notifications.text}, ${oldName.length + 1})` })
+    // The whole name and the space after it, never the start of a longer one; lengths counted by
+    // Postgres in characters (a JS length counts UTF-16 units, which differ past the basic plane).
+    .set({
+      text: sql`${newName} || substr(${notifications.text}, char_length(${oldName}) + 1)`,
+    })
     .where(
-      and(eq(notifications.actorId, userId), sql`starts_with(${notifications.text}, ${oldName})`),
+      and(
+        eq(notifications.actorId, userId),
+        sql`starts_with(${notifications.text}, ${`${oldName} `})`,
+      ),
     );
 };
