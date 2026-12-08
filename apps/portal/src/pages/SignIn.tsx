@@ -59,15 +59,13 @@ const DevSignInPage = () => {
       label="Sign in"
     >
       <div className="ti-form-body">
-        <div className="ti-row ti-row--nowrap">
-          <Text as="h2" variant="display" size="md" className="ti-grow">
-            Sign in as
-          </Text>
-          <InfoPill label="Mock data · no password">
-            While the API runs on mocks there are no passwords: pick a role and you are signed in as
-            its sample user.
-          </InfoPill>
-        </div>
+        <Text as="h2" variant="display" size="md">
+          Sign in as
+        </Text>
+        <InfoPill label="Mock data · no password">
+          While the API runs on mocks there are no passwords: pick a role and you are signed in as
+          its sample user.
+        </InfoPill>
         {CHOICES.map((c) => (
           <button
             key={c.role}

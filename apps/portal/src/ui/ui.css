@@ -710,6 +710,25 @@ select.ti-input {
   color: var(--ti-text-muted);
   font-size: var(--ti-type-caption-size);
 }
+/* Pager: back, "Page [n] of N", next; at the right of a footbar. */
+.ti-pager {
+  display: flex;
+  align-items: center;
+  gap: var(--ti-space-tight);
+  margin-left: auto;
+  white-space: nowrap;
+}
+.ti-pager__input {
+  width: 5ch;
+  height: var(--ti-size-control-sm);
+  padding: 0 var(--ti-space-tight);
+  text-align: center;
+  font-size: var(--ti-type-caption-size);
+}
+.ti-icon-button:disabled {
+  opacity: var(--ti-disabled-opacity);
+  cursor: not-allowed;
+}
 .ti-toolbar {
   display: flex;
   align-items: center;
@@ -823,6 +842,24 @@ select.ti-input {
   display: flex;
   align-items: flex-start;
   gap: var(--ti-space-sm);
+}
+/* An info pill pushed to the right of its row stays put when it opens: its body widens the box to
+   the left, so the pill is pinned to the box's right edge. */
+.ti-page-head__side .ti-info > summary,
+.ti-row--between > .ti-info > summary {
+  display: flex;
+  width: fit-content;
+  margin-left: auto;
+}
+/* Opening an info pill adds height under it. Its row aligns to the top and the other items take the
+   pill's height, so nothing re-centres when it opens. */
+.ti-row:has(> .ti-info) {
+  align-items: flex-start;
+}
+.ti-row:has(> .ti-info) > :not(.ti-info) {
+  display: flex;
+  align-items: center;
+  min-height: var(--ti-size-pill-info);
 }
 .ti-menu {
   position: absolute;
