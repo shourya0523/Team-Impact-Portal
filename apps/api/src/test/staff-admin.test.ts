@@ -223,6 +223,8 @@ describeBackends('staff-admin', 'teams and coaches', (h) => {
     expect(await logged(staff.app)).toEqual(['team.archived', 'team.restored']);
   });
 
+  // Pins the rule only: PGlite runs one transaction at a time, so the archive lands before the
+  // request starts. The check inside the transaction is exercised in recheck-in-transaction.test.ts.
   it('refuses a join request to a team archived while the join screen was open', async () => {
     const app = await h.start();
     const leo = await app.signInAs('athlete', { newcomer: true });
