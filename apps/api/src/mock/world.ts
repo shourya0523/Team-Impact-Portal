@@ -361,15 +361,17 @@ export class MockWorld {
     c: MockCommunity,
     { commentCounts, rallied }: ReturnType<MockWorld['engagement']>,
   ): Post => {
-    const { authorId, communityId, opportunity, imageMediaId, ...rest } = p;
+    const { authorId, communityId, opportunity, imageMediaIds = [], ...rest } = p;
     void authorId;
     void communityId;
+    const images = imageMediaIds.map((id) => ({ url: mockMediaUrl(id) }));
     const shared = {
       ...rest,
       author: fx.summaryOf(this.user(p.authorId)!),
       community: { id: c.id, name: c.name, kind: c.kind },
       // Only the author's own upload, served here: never a link to another site.
-      imageUrl: imageMediaId ? mockMediaUrl(imageMediaId) : null,
+      images,
+      imageUrl: images[0]?.url ?? null,
       commentCount: commentCounts.get(p.id) ?? 0,
       likedByMe: rallied.has(p.id),
     };

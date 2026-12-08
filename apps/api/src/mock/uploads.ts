@@ -1,5 +1,6 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { MediaPurpose, UploadRequest } from '@team-impact/contracts';
+import { matchesSignature } from '../storage/sniff';
 import { canSeeChild } from './profiles';
 import { canManageTeam } from './team';
 import type { MockUser, MockWorld } from './world';
@@ -34,7 +35,8 @@ export interface MockUpload {
   mimeType: string;
   sizeBytes: number;
   rightsAffirmedAt: string | null;
-  status: 'pending' | 'ready';
+  status: 'pending' | 'ready' | 'taken_down';
+  contentHash: string | null;
   expiresAt: number;
   /** The file, once PUT. */
   bytes: Buffer | null;
@@ -69,6 +71,7 @@ export const startUpload = (
     sizeBytes: body.sizeBytes,
     rightsAffirmedAt: 'rightsAffirmed' in body ? new Date(now).toISOString() : null,
     status: 'pending',
+    contentHash: null,
     expiresAt: now + UPLOAD_URL_TTL_MS,
     bytes: null,
   };
@@ -118,9 +121,18 @@ export const completeUpload = (
   mediaUrl: string,
 ): { status: number; error: string } | null => {
   const upload = world.uploads.find((x) => x.id === id);
-  if (!upload || upload.ownerId !== u.id) return { status: 404, error: 'Upload not found' };
+  if (!upload || upload.ownerId !== u.id || upload.status === 'taken_down') {
+    return { status: 404, error: 'Upload not found' };
+  }
   if (upload.status === 'ready') return null; // confirming twice is harmless
   if (!upload.bytes) return { status: 409, error: 'The file has not been uploaded yet' };
+  if (upload.purpose === 'post_image') {
+    if (!matchesSignature(upload.mimeType, upload.bytes)) {
+      upload.bytes = null;
+      return { status: 400, error: 'The uploaded file isn’t the file that was signed for' };
+    }
+    upload.contentHash = createHash('sha256').update(upload.bytes).digest('hex');
+  }
   upload.status = 'ready';
   if (upload.childId) {
     const child = world.children.find((c) => c.id === upload.childId);
@@ -160,31 +172,44 @@ export const canViewUpload = (world: MockWorld, u: MockUser, upload: MockUpload)
  * Who sees a post photo. Before it's on a post: its owner. Once it is: exactly the post's readers
  * (approved, or the author's own while held; never across a block, never a team's to outsiders),
  * so its owner too loses it with the post. Staff see every post photo, since they moderate every
- * post. A photo is on one post at most (as `posts.image_media_id` on the real API).
+ * post. A photo is on one post at most (as `post_images.media_id` on the real API).
  */
 const readsPostPhoto = (world: MockWorld, u: MockUser, upload: MockUpload) => {
-  const p = world.posts.find((x) => x.imageMediaId === upload.id);
+  const p = world.posts.find((x) => x.imageMediaIds?.includes(upload.id));
   if (!p) return upload.ownerId === u.id;
   if (u.role === 'staff') return true;
   const c = world.communities.find((x) => x.id === p.communityId);
   return !!c && world.readsCommunity(c, u) && !!world.postView(p, c, u);
 };
 
-/**
- * The author's own finished `post_image` upload that no post carries yet, or null: never someone
- * else's, never another kind of file (a child's photo stays with the child), never one still
- * waiting for its file, and never a second post's (one photo, one audience).
- */
-export const ownPostPhoto = (world: MockWorld, u: MockUser, mediaId: string) => {
-  const upload = world.uploads.find((x) => x.id === mediaId);
-  if (
-    !upload?.bytes ||
-    upload.ownerId !== u.id ||
-    upload.purpose !== 'post_image' ||
-    upload.status !== 'ready' ||
-    world.posts.some((p) => p.imageMediaId === upload.id)
-  ) {
-    return null;
+/** The author's available post photos in request order, or null if any is unavailable. */
+export const ownPostPhotos = (world: MockWorld, u: MockUser, mediaIds: string[]) => {
+  const photos = [];
+  for (const mediaId of mediaIds) {
+    const upload = world.uploads.find((x) => x.id === mediaId);
+    if (
+      !upload?.bytes ||
+      upload.ownerId !== u.id ||
+      upload.purpose !== 'post_image' ||
+      upload.status !== 'ready' ||
+      world.posts.some((p) => p.imageMediaIds?.includes(mediaId))
+    ) {
+      return null;
+    }
+    photos.push({ ...upload, bytes: upload.bytes });
   }
-  return { ...upload, bytes: upload.bytes };
+  return photos;
+};
+
+export const takeDownUpload = (world: MockWorld, upload: MockUpload) => {
+  upload.status = 'taken_down';
+  upload.bytes = null;
+  const post = world.posts.find((p) => p.imageMediaIds?.includes(upload.id));
+  if (post) post.imageMediaIds = post.imageMediaIds!.filter((id) => id !== upload.id);
+  for (const child of world.children) {
+    if (child.photoUrl?.endsWith(`/media/${upload.id}`)) child.photoUrl = null;
+  }
+  for (const team of world.teams) {
+    if (team.logoUrl?.endsWith(`/media/${upload.id}`)) team.logoUrl = null;
+  }
 };

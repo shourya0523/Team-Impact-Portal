@@ -26,6 +26,7 @@ const seedMateoPhoto = async (app: BackendApp): Promise<string> => {
       sizeBytes: 4,
       rightsAffirmedAt: new Date().toISOString(),
       status: 'ready',
+      contentHash: null,
       expiresAt: 0,
       bytes: Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
     });

@@ -389,8 +389,8 @@ export interface MockPost {
   authorId: string;
   communityId: string;
   text: string;
-  /** The photo: the author's own `post_image` upload, on this post only (served at `/media/:id`). */
-  imageMediaId?: string | null;
+  /** The author’s own `post_image` uploads in display order, served at `/media/:id`. */
+  imageMediaIds?: string[];
   official: boolean;
   likeCount: number;
   commentCount: number;
@@ -743,7 +743,7 @@ export const LISTS: MockList[] = [
  * A stored ticket. Its post's photo isn't kept on it: the staff routes read it off the post as it
  * is now (`ticketOut`), as the real API does.
  */
-export type MockTicket = Omit<ModerationTicket, 'imageMediaId'>;
+export type MockTicket = Omit<ModerationTicket, 'imageMediaIds'>;
 
 export const TICKETS: MockTicket[] = [
   {

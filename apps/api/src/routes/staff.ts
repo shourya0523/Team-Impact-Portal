@@ -12,6 +12,7 @@ import {
   StaffCommunity,
   Team,
 } from '@team-impact/contracts';
+import { postImageIdsByPost } from '../community/post-images';
 import {
   communities,
   eventsLog,
@@ -19,7 +20,6 @@ import {
   moderationTickets,
   orgDomains,
   orgs,
-  posts,
   reports,
   users,
 } from '../db/schema';
@@ -72,13 +72,7 @@ export const registerStaffRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
   const toTickets = async (rows: Ticket[]) => {
     if (rows.length === 0) return [];
     const postIds = rows.filter((t) => t.targetType === 'post').map((t) => t.targetId);
-    const photos = postIds.length
-      ? await db
-          .select({ id: posts.id, imageMediaId: posts.imageMediaId })
-          .from(posts)
-          .where(and(inArray(posts.id, postIds), isNotNull(posts.imageMediaId)))
-      : [];
-    const photoOf = new Map(photos.map((p) => [p.id, p.imageMediaId]));
+    const imageIdsByPost = await postImageIdsByPost(db, postIds);
     const filed = await db
       .select({ ticketId: reports.ticketId, reason: reports.reason })
       .from(reports)
@@ -101,7 +95,7 @@ export const registerStaffRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
           id: t.id,
           target: { kind, id: t.targetId },
           preview: t.preview,
-          imageMediaId: (kind === 'post' && photoOf.get(t.targetId)) || null,
+          imageMediaIds: kind === 'post' ? (imageIdsByPost.get(t.targetId) ?? []) : [],
           reasons: [
             ...new Set(all.filter((r) => REASONS.includes(r))),
           ] as ModerationTicket['reasons'],

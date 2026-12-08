@@ -37,6 +37,7 @@ import {
   teams,
   users,
 } from '../db/schema';
+import { postGallery, postImageIdsByPost } from '../community/post-images';
 import { notifyPublished } from '../community/publish';
 import { teamIdsFor } from '../community/rows';
 import { notify } from '../notify';
@@ -750,7 +751,8 @@ export const toPosts = async (
 ): Promise<Post[]> => {
   if (rows.length === 0) return [];
   const postIds = rows.map((p) => p.id);
-  const [who, commentCounts, likes, mine] = await Promise.all([
+  const [imagesByPost, who, commentCounts, likes, mine] = await Promise.all([
+    postImageIdsByPost(db, postIds),
     summaries(
       db,
       rows.map((p) => p.authorId),
@@ -789,9 +791,7 @@ export const toPosts = async (
       author,
       community: { id: p.communityId, name: c.name, kind: c.kind },
       text: payload.text ?? '',
-      // Only the author's own upload, served here: never a link to another site, whatever an old
-      // row stored.
-      imageUrl: mediaUrl(apiUrl, p.imageMediaId),
+      ...postGallery(apiUrl, imagesByPost.get(p.id) ?? []),
       official: payload.official ?? false,
       likeCount: likeCount.get(p.id) ?? 0,
       commentCount: commentCount.get(p.id) ?? 0,

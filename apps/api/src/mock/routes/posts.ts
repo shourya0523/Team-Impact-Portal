@@ -5,11 +5,14 @@ import {
   canPostIn,
   Comment,
   CreateCommentRequest,
+  DUPLICATE_PHOTO_MESSAGE,
   IdParams,
   NewPostRequest,
   Post,
   POST_PHOTO_REFUSED,
 } from '@team-impact/contracts';
+import { hasDuplicatePhotoContent } from '../../community/post-images';
+import { worstVerdict } from '../../moderation';
 import type { ZodApp } from '../../zod';
 import {
   BLOCKED_MESSAGE,
@@ -20,7 +23,7 @@ import {
   toComment,
 } from '../activity';
 import type { MockCommunity, MockUser } from '../fixtures';
-import { ownPostPhoto } from '../uploads';
+import { ownPostPhotos } from '../uploads';
 import type { MockWorld } from '../world';
 import { httpError, type Guards } from './context';
 
@@ -74,26 +77,36 @@ export const registerPostRoutes = (app: ZodApp, world: MockWorld, { viewer }: Gu
       // they can still be reported, and blocked outside Team Impact (`content.read`).
       // A photo is only ever the author's own upload, served from here (`GET /media/:id`): a link
       // elsewhere could be swapped after moderation and would tell that site who reads the post.
-      const { text, imageMediaId = null } = request.body;
-      const photo = imageMediaId ? ownPostPhoto(world, u, imageMediaId) : null;
-      if (imageMediaId && !photo) throw httpError(400, POST_PHOTO_REFUSED);
-      // The screen sees the photo itself: this API's link needs a session, and the file never
-      // changes once confirmed.
-      const verdict = await screenNew(world, u, {
-        text,
-        imageUrl: photo ? `data:${photo.mimeType};base64,${photo.bytes.toString('base64')}` : null,
-      });
-      // Checked again: the photo may have gone onto another post while the screen ran.
-      if (photo && ownPostPhoto(world, u, photo.id)?.bytes !== photo.bytes) {
+      const { text, imageMediaIds = [] } = request.body;
+      const ids = imageMediaIds.map((id) => id.toLowerCase());
+      const photos = ownPostPhotos(world, u, ids);
+      if (!photos) throw httpError(400, POST_PHOTO_REFUSED);
+      if (hasDuplicatePhotoContent(photos)) throw httpError(400, DUPLICATE_PHOTO_MESSAGE);
+
+      // The screen sees the immutable bytes since this API's own media links need a session.
+      const screenUrls = photos.map(
+        ({ mimeType, bytes }) => `data:${mimeType};base64,${bytes.toString('base64')}`,
+      );
+      const verdict = worstVerdict(
+        await Promise.all(
+          (screenUrls.length ? screenUrls : [null]).map((imageUrl) =>
+            screenNew(world, u, { text, imageUrl }),
+          ),
+        ),
+      );
+      // Recheck and claim without yielding, so a takedown or another post can't slip in.
+      const still = ownPostPhotos(world, u, ids);
+      if (!still || still.some((photo, i) => photo.bytes !== photos[i]!.bytes)) {
         throw httpError(400, POST_PHOTO_REFUSED);
       }
+      if (hasDuplicatePhotoContent(still)) throw httpError(400, DUPLICATE_PHOTO_MESSAGE);
       const created = {
         id: world.newId(),
         kind: 'post' as const,
         authorId: u.id,
         communityId: c.id,
         text,
-        imageMediaId: photo?.id ?? null,
+        imageMediaIds: ids,
         official: false,
         likeCount: 0,
         commentCount: 0,

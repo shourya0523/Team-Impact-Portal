@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import {
@@ -11,7 +11,7 @@ import {
 } from '@team-impact/contracts';
 import { ctxFor, readablePost } from '../community/rows';
 import type { Db } from '../db/client';
-import { children, communities, media, memberships, posts, teams } from '../db/schema';
+import { children, communities, media, memberships, postImages, teams } from '../db/schema';
 import { type Authenticate, type SessionUser, TWO_FACTOR_REQUIRED } from '../identity/session';
 import type { Storage } from '../storage';
 import { matchesSignature, SIGNATURE_BYTES } from '../storage/sniff';
@@ -112,19 +112,19 @@ export const mediaRoutes = async (
    * Who sees a post photo. Before it's on a post: its owner. Once it is: exactly the post's
    * readers (`readablePost`: approved, or the author's own while held; never across a block, never
    * a team's to outsiders), so its owner too loses it with the post. Staff see every post photo,
-   * since they moderate every post. A photo is on one post at most (`posts.image_media_id`). Any
+   * since they moderate every post. A photo is on one post at most (`post_images.media_id`). Any
    * refusal reads as missing; any other failure is an error. The mock's `readsPostPhoto`.
    */
   const readsPostPhoto = async (request: FastifyRequest, user: SessionUser, row: MediaRow) => {
     const [onPost] = await db
-      .select({ id: posts.id })
-      .from(posts)
-      .where(eq(posts.imageMediaId, row.id));
+      .select({ postId: postImages.postId })
+      .from(postImages)
+      .where(eq(postImages.mediaId, row.id));
     if (!onPost) return row.ownerUserId === user.id;
     try {
       const viewer = await guards.viewer(request);
       if (viewer.role === 'staff') return true;
-      await readablePost(await ctxFor(db, viewer, flags, apiUrl), onPost.id);
+      await readablePost(await ctxFor(db, viewer, flags, apiUrl), onPost.postId);
       return true;
     } catch (error) {
       if (isRefusal(error)) return false;
@@ -252,6 +252,18 @@ export const mediaRoutes = async (
       throw httpError(400, 'The uploaded file isn’t the file that was signed for');
     }
 
+    let contentHash: string | null = null;
+    if (row.purpose === 'post_image') {
+      try {
+        contentHash = createHash('sha256')
+          .update(await storage.read(finalKey))
+          .digest('hex');
+      } catch (error) {
+        await storage.delete(finalKey);
+        throw error;
+      }
+    }
+
     // Only a still-pending upload takes the key, so a concurrent completion can't replace it.
     let replacedLogo: string | null = null;
     const completed = await db.transaction(async (tx) => {
@@ -268,7 +280,7 @@ export const mediaRoutes = async (
       }
       const [updated] = await tx
         .update(media)
-        .set({ status: 'ready', finalKey })
+        .set({ status: 'ready', finalKey, contentHash })
         .where(
           and(
             eq(media.id, row.id),
@@ -377,7 +389,7 @@ export const mediaRoutes = async (
             .where(eq(media.id, row.id))
             .returning({ finalKey: media.finalKey });
           await tx.update(teams).set({ logoMediaId: null }).where(eq(teams.logoMediaId, row.id));
-          await tx.update(posts).set({ imageMediaId: null }).where(eq(posts.imageMediaId, row.id));
+          await tx.delete(postImages).where(eq(postImages.mediaId, row.id));
           return updated?.finalKey ?? null;
         });
       }

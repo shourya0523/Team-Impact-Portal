@@ -1,5 +1,6 @@
 // TI-111 on the real API: Better Auth sessions, an in-process Postgres (PGlite) with every
 // migration applied, and an in-memory bucket standing in for Spaces.
+import { createHash } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
 import type { LightMyRequestResponse } from 'fastify';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -12,6 +13,7 @@ import {
   communities,
   media,
   memberships,
+  postImages,
   posts,
   teams,
   users,
@@ -229,6 +231,26 @@ describe('upload', () => {
       ...photo,
     });
     expect(res.statusCode).toBe(403);
+  });
+
+  it('fingerprints only the checked final copy when a PUT changes the upload key', async () => {
+    const row = await startUpload('teammate', { purpose: 'post_image', ...photo });
+    const finalBytes = sampleFile('image/jpeg', row.sizeBytes);
+    const replacement = finalBytes.slice();
+    replacement[replacement.length - 1] = 42;
+    objects.set(row.storageKey, { contentType: row.mimeType, body: finalBytes });
+    const copy = storage.copy;
+    vi.spyOn(storage, 'copy').mockImplementation(async (from, to) => {
+      const copied = await copy(from, to);
+      objects.set(from, { contentType: row.mimeType, body: replacement });
+      return copied;
+    });
+
+    expect((await complete('teammate', row.id)).statusCode).toBe(204);
+    const ready = await rowOf(row.id);
+    expect(ready.status).toBe('ready');
+    expect(ready.contentHash).toBe(createHash('sha256').update(finalBytes).digest('hex'));
+    expect(ready.contentHash).not.toBe(createHash('sha256').update(replacement).digest('hex'));
   });
 
   it('will not complete until the file is in the bucket', async () => {
@@ -678,10 +700,10 @@ describe('post photos through the access layer', () => {
         communityId: open!.id,
         type: 'photo',
         payload: { kind: 'post', text: 'Team photo', official: false },
-        imageMediaId: photoId,
         status: 'approved',
       })
       .returning();
+    await testDb.db.insert(postImages).values({ postId: post!.id, mediaId: photoId, position: 0 });
     expect((await view('outsider', photoId)).statusCode).toBe(302);
 
     // Reading the post fails part-way (its reports can't be read): an error, not a quiet 404.

@@ -8,7 +8,13 @@ import {
 import { z } from 'zod';
 import type { ZodApp } from '../../zod';
 import { originOf } from '../origin';
-import { canViewUpload, completeUpload, receiveFile, startUpload } from '../uploads';
+import {
+  canViewUpload,
+  completeUpload,
+  receiveFile,
+  startUpload,
+  takeDownUpload,
+} from '../uploads';
 import type { MockWorld } from '../world';
 import { httpError, type Guards } from './context';
 
@@ -19,7 +25,11 @@ const MAX_BYTES = Math.max(...Object.values(UPLOAD_LIMITS).map((l) => l.maxBytes
 const NO_STORE = 'private, no-store';
 
 /** Uploads (see ../uploads.ts): the real API's routes, with files kept in memory. */
-export const registerUploadRoutes = (app: ZodApp, world: MockWorld, { viewer }: Guards) => {
+export const registerUploadRoutes = (
+  app: ZodApp,
+  world: MockWorld,
+  { viewer, requireRole }: Guards,
+) => {
   // The signed URL receives the file itself, not JSON.
   app.addContentTypeParser(
     FILE_TYPES,
@@ -70,6 +80,18 @@ export const registerUploadRoutes = (app: ZodApp, world: MockWorld, { viewer }: 
     if (error) throw httpError(error.status, error.error);
     return reply.status(204).send();
   });
+
+  app.post(
+    '/staff/media/:id/takedown',
+    { schema: { params: IdParams } },
+    async (request, reply) => {
+      requireRole(request, 'staff');
+      const upload = world.uploads.find((x) => x.id === request.params.id);
+      if (!upload) throw httpError(404, 'File not found');
+      takeDownUpload(world, upload);
+      return reply.status(204).send();
+    },
+  );
 
   // For clients that send their session in a header (the native app on the real API). The mock's
   // files are served right here, so the link is its own `GET /media/:id`.

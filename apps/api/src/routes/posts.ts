@@ -1,4 +1,4 @@
-import { and, asc, eq, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import {
@@ -6,11 +6,13 @@ import {
   canPostIn,
   Comment,
   CreateCommentRequest,
+  DUPLICATE_PHOTO_MESSAGE,
   IdParams,
   NewPostRequest,
   Post,
   POST_PHOTO_REFUSED,
 } from '@team-impact/contracts';
+import { hasDuplicatePhotoContent } from '../community/post-images';
 import { BLOCKED_MESSAGE, screenNew, settleScreen, statusOf } from '../community/publish';
 import {
   authorFactsOf,
@@ -24,9 +26,10 @@ import {
   shapeCommunity,
   viewOfPost,
 } from '../community/rows';
-import { comments, media, posts, reactions } from '../db/schema';
+import { comments, media, postImages, posts, reactions, users } from '../db/schema';
 import { track } from '../events-log';
-import { holdEverything } from '../moderation';
+import { ALLOWED, holdEverything, worstVerdict } from '../moderation';
+import { skipsScreening } from '../policy';
 import type { ZodApp } from '../zod';
 import { GUARD_MESSAGES, httpError } from './context';
 import type { RealRouteDeps } from './deps';
@@ -45,40 +48,44 @@ export const registerPostRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
   const ctxOf = async (request: FastifyRequest) =>
     ctxFor(db, await guards.viewer(request), flags, deps.links.apiUrl);
 
-  /**
-   * The author's own finished `post_image` upload that no post carries yet, or null: never someone
-   * else's, never another kind of file (a child's photo stays with the child), never one still
-   * waiting for its file or taken down, and never a second post's (one photo, one audience). With
-   * `lock`, inside the post's transaction, the row is locked until the post is stored, so a
-   * takedown or a second post can't slip in between. Without a bucket there are no uploads.
-   */
-  const ownPostPhoto = async (
+  /** Look up the author’s unclaimed, finished uploads and return them in request order. */
+  const ownPostPhotos = async (
     exec: Pick<typeof db, 'select'>,
     authorId: string,
-    mediaId: string,
+    ids: string[],
     { lock = false } = {},
   ) => {
+    if (!ids.length) return [];
     if (!storage) return null;
     const query = exec
-      .select({ id: media.id, finalKey: media.finalKey })
+      .select({ id: media.id, finalKey: media.finalKey, contentHash: media.contentHash })
       .from(media)
       .where(
         and(
-          eq(media.id, mediaId),
+          inArray(media.id, ids),
           eq(media.ownerUserId, authorId),
           eq(media.purpose, 'post_image'),
           eq(media.status, 'ready'),
           isNotNull(media.finalKey),
         ),
-      );
-    const [row] = lock ? await query.for('update') : await query;
-    if (!row?.finalKey) return null;
+      )
+      .orderBy(asc(media.id));
+    const rows = lock ? await query.for('update') : await query;
+    if (rows.length !== ids.length) return null;
+
+    // Read claims in a separate statement after taking the locks, so this sees posts that
+    // committed while the lock query was waiting.
     const [used] = await exec
-      .select({ id: posts.id })
-      .from(posts)
-      .where(eq(posts.imageMediaId, row.id))
+      .select({ id: postImages.mediaId })
+      .from(postImages)
+      .where(inArray(postImages.mediaId, ids))
       .limit(1);
-    return used ? null : { id: row.id, finalKey: row.finalKey };
+    if (used) return null;
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    return ids.map((id) => {
+      const row = byId.get(id)!;
+      return { id, finalKey: row.finalKey!, contentHash: row.contentHash };
+    });
   };
 
   /** Rallies and comments only go on approved posts. */
@@ -105,37 +112,68 @@ export const registerPostRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
       // (`POST /staff/announcements`, TI-146). Not official either.
       // A photo is only ever the author's own upload, served by this API (`GET /media/:id`): a link
       // elsewhere could be swapped after moderation and would tell that site who reads the post.
-      const { text, imageMediaId = null } = request.body;
-      const photo = imageMediaId ? await ownPostPhoto(db, ctx.viewer.id, imageMediaId) : null;
-      if (imageMediaId && !photo) throw httpError(400, POST_PHOTO_REFUSED);
-      // The screen sees the checked copy through a short-lived link (this API's needs a session);
-      // that copy never changes. No link, no screen: the post is held rather than let through.
-      const screenUrl = photo
-        ? await storage!.presignGet(photo.finalKey, SCREEN_URL_TTL_SECONDS).catch(() => null)
-        : null;
-      const verdict = await screenNew(
-        photo && !screenUrl ? holdEverything : screen,
-        ctx.viewer.role,
-        { text, imageUrl: screenUrl },
-      );
+      const { text, imageMediaIds = [] } = request.body;
+      const ids = imageMediaIds.map((id) => id.toLowerCase());
+      const photos = await ownPostPhotos(db, ctx.viewer.id, ids);
+      if (!photos) throw httpError(400, POST_PHOTO_REFUSED);
+      if (hasDuplicatePhotoContent(photos)) throw httpError(400, DUPLICATE_PHOTO_MESSAGE);
+
+      // The screen sees each checked copy through a short-lived link. If any link fails, hold
+      // the post without sending a partial gallery.
+      let verdict = ALLOWED;
+      if (!skipsScreening(ctx.viewer.role)) {
+        const screenUrls = await Promise.all(
+          photos.map(async ({ finalKey }) => storage!.presignGet(finalKey, SCREEN_URL_TTL_SECONDS)),
+        ).catch(() => null);
+        verdict = screenUrls
+          ? worstVerdict(
+              await Promise.all(
+                (screenUrls.length ? screenUrls : [null]).map((imageUrl) =>
+                  screenNew(screen, ctx.viewer.role, { text, imageUrl }),
+                ),
+              ),
+            )
+          : await holdEverything({ text });
+      }
+
       const id = await db.transaction(async (tx) => {
-        // Checked again under a lock: the photo may have been taken down, or put on another post,
-        // while the screen ran. The screened copy must still be the one served.
-        if (photo) {
-          const still = await ownPostPhoto(tx, ctx.viewer.id, photo.id, { lock: true });
-          if (still?.finalKey !== photo.finalKey) throw httpError(400, POST_PHOTO_REFUSED);
+        let claims = photos;
+        if (photos.length) {
+          // The post's author FK needs a user lock. Take it before the media locks, like erasure.
+          const [author] = await tx
+            .select({ id: users.id })
+            .from(users)
+            .where(and(eq(users.id, ctx.viewer.id), isNull(users.deletedAt)))
+            .for('share');
+          if (!author) throw httpError(400, POST_PHOTO_REFUSED);
+
+          const still = await ownPostPhotos(tx, ctx.viewer.id, ids, { lock: true });
+          if (!still || still.some((photo, i) => photo.finalKey !== photos[i]!.finalKey)) {
+            throw httpError(400, POST_PHOTO_REFUSED);
+          }
+          if (hasDuplicatePhotoContent(still)) throw httpError(400, DUPLICATE_PHOTO_MESSAGE);
+          claims = still;
         }
         const [created] = await tx
           .insert(posts)
           .values({
             authorId: ctx.viewer.id,
             communityId: s.row.id,
-            type: photo ? 'photo' : 'text',
+            type: claims.length ? 'photo' : 'text',
             payload: { kind: 'post', text, official: false },
-            imageMediaId: photo?.id ?? null,
             status: statusOf(verdict),
           })
           .returning({ id: posts.id });
+        if (claims.length) {
+          await tx.insert(postImages).values(
+            claims.map(({ id, contentHash }, position) => ({
+              postId: created!.id,
+              mediaId: id,
+              position,
+              contentHash,
+            })),
+          );
+        }
         await settleScreen(tx, flags, { kind: 'post', id: created!.id }, text, verdict);
         return created!.id;
       });

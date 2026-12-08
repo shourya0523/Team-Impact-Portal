@@ -18,12 +18,13 @@ import type { MockTicket } from '../fixtures';
 import type { MockWorld } from '../world';
 import { httpError, type Guards } from './context';
 
-/** A ticket as staff get it: with its post's photo as the post has it now (null otherwise). */
+/** A ticket as staff get it: with the photos currently on its post. */
 const ticketOut = (world: MockWorld, t: MockTicket): ModerationTicket => ({
   ...t,
-  imageMediaId:
-    (t.target.kind === 'post' && world.posts.find((p) => p.id === t.target.id)?.imageMediaId) ||
-    null,
+  imageMediaIds:
+    t.target.kind === 'post'
+      ? (world.posts.find((p) => p.id === t.target.id)?.imageMediaIds ?? [])
+      : [],
 });
 
 /** Staff tools: teams, companies, moderation, communities. */

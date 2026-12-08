@@ -54,6 +54,15 @@ export const holdEverything: Screen = async () => ({ outcome: 'hold', flags: [] 
 /** Staff content, and anything else exempt from screening. */
 export const ALLOWED: Verdict = { outcome: 'allow', flags: [] };
 
+export const worstVerdict = (verdicts: Verdict[]): Verdict => {
+  const outcome = verdicts.some((v) => v.outcome === 'block')
+    ? 'block'
+    : verdicts.some((v) => v.outcome === 'hold')
+      ? 'hold'
+      : 'allow';
+  return { outcome, flags: [...new Set(verdicts.flatMap((v) => v.flags))] };
+};
+
 /**
  * The decision for one OpenAI result: its category scores, and the categories OpenAI itself
  * flagged (`categories`, true when flagged).
