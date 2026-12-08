@@ -13,7 +13,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import { teamIdsFor } from '../community/rows';
 import { blocks, communities, deviceTokens, notifications, users } from '../db/schema';
 import { visibleCommunities } from '../notify';
-import { SILENCED_BY_BLOCKS, teenOutsideTeam } from '../policy';
+import { formerTeenReply, SILENCED_BY_BLOCKS } from '../policy';
 import type { ZodApp } from '../zod';
 import { avatarUrlOf } from './avatar-url';
 import { actorOf, httpError, paginate, type Viewer } from './context';
@@ -56,7 +56,7 @@ export const registerNotificationRoutes = (app: ZodApp, deps: RealRouteDeps): vo
         (b.blocker_id = ${u.id} and b.blocked_id = ${notifications.actorId}) or
         (b.blocked_id = ${u.id} and b.blocker_id = ${notifications.actorId})))`;
     // A teen's name only shows in a team they're on now: a reply they sent while on the team goes
-    // once they leave it (`teenOutsideTeam`).
+    // once they leave it (`formerTeenReply`, also used by the push worker).
     const teenReplies = await db
       .selectDistinct({
         actorId: notifications.actorId,
@@ -76,7 +76,9 @@ export const registerNotificationRoutes = (app: ZodApp, deps: RealRouteDeps): vo
       );
     const teenTeams = await teamIdsFor(db, [...new Set(teenReplies.map((r) => r.actorId!))]);
     const formerTeen = teenReplies
-      .filter((r) => teenOutsideTeam({ role: 'teen', teamIds: teenTeams.get(r.actorId!) ?? [] }, r))
+      .filter((r) =>
+        formerTeenReply('reply', { role: 'teen', teamIds: teenTeams.get(r.actorId!) ?? [] }, r),
+      )
       .map(
         (r) =>
           sql`(${notifications.kind} = 'reply' and ${notifications.actorId} = ${r.actorId} and ${notifications.communityId} = ${r.communityId})`,

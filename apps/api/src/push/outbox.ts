@@ -17,7 +17,8 @@
 // when it pushes: the reader's channel (`channel_preference` push or both), that the account can
 // still hold a session (`signInBlock`: not deleted or suspended, and a recruiter's company not
 // suspended), that no block now stands between the reader and the actor (`silencedByBlock`, as the
-// in-app list), and that the reader can still see the community. A community the worker can't find gets
+// in-app list), that a teen's reply isn't sent once they've left the team (`formerTeenReply`, as
+// the in-app list), and that the reader can still see the community. A community the worker can't find gets
 // a generic text (`pushTextFor`, src/policy).
 // =============================================================================================
 import { and, asc, eq, inArray, lte, or, sql } from 'drizzle-orm';
@@ -27,7 +28,8 @@ import type { Db } from '../db/client';
 import { blocks, communities, deviceTokens, notifications, orgs, users } from '../db/schema';
 import { signInBlock } from '../identity/auth';
 import { visibleCommunities } from '../notify';
-import { pushTextFor, silencedByBlock } from '../policy';
+import { teamIdsFor } from '../community/rows';
+import { formerTeenReply, pushTextFor, silencedByBlock } from '../policy';
 import { teamIdsOf } from '../routes/context';
 import type { PushMessage, PushSender, PushTicket } from './sender';
 
@@ -39,6 +41,9 @@ const LEASE_SECONDS = 120;
 export const MAX_PUSH_ATTEMPTS = 5;
 /** Older than this, a pending push is dropped: a late lock-screen buzz is worse than none. */
 const MAX_AGE_MINUTES = 60;
+
+/** A community the worker can't find: never a team's, so a teen's reply to it isn't sent. */
+const NOWHERE = { kind: 'interest', teamId: null } as const;
 
 /** Lock-screen title of every push. */
 export const PUSH_TITLE = 'Team Impact';
@@ -138,7 +143,7 @@ export const drainPushes = async (
       .where(inArray(users.id, userIds)),
     communityIds.length
       ? db
-          .select({ id: communities.id, kind: communities.kind })
+          .select({ id: communities.id, kind: communities.kind, teamId: communities.teamId })
           .from(communities)
           .where(inArray(communities.id, communityIds))
       : Promise.resolve([]),
@@ -163,6 +168,22 @@ export const drainPushes = async (
     blocked.flatMap((b) => [`${b.blockerId}:${b.blockedId}`, `${b.blockedId}:${b.blockerId}`]),
   );
   const placeOf = new Map(places.map((c) => [c.id, c]));
+  // Teen actors and the teams they're on now: a teen's reply goes once they've left the team, as
+  // in the in-app list (`formerTeenReply`).
+  const teenActors = actorIds.length
+    ? await db
+        .select({ id: users.id })
+        .from(users)
+        .where(and(inArray(users.id, actorIds), eq(users.userType, 'teen')))
+    : [];
+  const teenTeams = await teamIdsFor(
+    db,
+    teenActors.map((t) => t.id),
+  );
+  const actorFacts = (actorId: string | null) =>
+    actorId && teenActors.some((t) => t.id === actorId)
+      ? { role: 'teen' as const, teamIds: teenTeams.get(actorId) ?? [] }
+      : null;
 
   // Which communities each reader can still see, asked once per reader.
   const visibleTo = new Map<string, Set<string>>();
@@ -198,6 +219,7 @@ export const drainPushes = async (
       (u.channel === 'push' || u.channel === 'both') &&
       !!r.communityId &&
       !!visibleTo.get(u.id)?.has(r.communityId) &&
+      !formerTeenReply(r.kind, actorFacts(r.actorId), placeOf.get(r.communityId) ?? NOWHERE) &&
       tokens.length > 0;
     if (!sendable) {
       skipped.push(r.id);
