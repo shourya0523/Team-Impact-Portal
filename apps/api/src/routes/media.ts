@@ -356,15 +356,26 @@ export const mediaRoutes = async (
       let finalKey = row.finalKey;
       if (row.status !== 'taken_down') {
         finalKey = await db.transaction(async (tx) => {
+          // Children before media, the lock order everywhere (deleteWaitingChildren and completion
+          // lock a child, then its photo): the other way round, they can deadlock on one photo.
+          // Lock the upload's own child even before it links the photo: an update that matches no
+          // row locks nothing, so a completion could link it after the clear below.
+          if (row.childId) {
+            await tx
+              .select({ id: children.id })
+              .from(children)
+              .where(eq(children.id, row.childId))
+              .for('update');
+          }
+          await tx
+            .update(children)
+            .set({ photoMediaId: null })
+            .where(eq(children.photoMediaId, row.id));
           const [updated] = await tx
             .update(media)
             .set({ status: 'taken_down', takenDownAt: new Date() })
             .where(eq(media.id, row.id))
             .returning({ finalKey: media.finalKey });
-          await tx
-            .update(children)
-            .set({ photoMediaId: null })
-            .where(eq(children.photoMediaId, row.id));
           await tx.update(teams).set({ logoMediaId: null }).where(eq(teams.logoMediaId, row.id));
           await tx.update(posts).set({ imageMediaId: null }).where(eq(posts.imageMediaId, row.id));
           return updated?.finalKey ?? null;
