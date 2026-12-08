@@ -1,7 +1,11 @@
 -- Reverses 0017_post_image_media.sql. Run with `pnpm --filter @team-impact/api db:rollback`.
--- Each post's photo goes back where the code before 0017 kept it (payload.imageMediaId), so the
--- link isn't lost and running 0017 again restores it.
-UPDATE "posts" SET "payload" = jsonb_set("payload", '{imageMediaId}', to_jsonb("image_media_id"::text)) WHERE "image_media_id" IS NOT NULL;
-DROP INDEX "posts_image_media_id_key";
-ALTER TABLE "posts" DROP CONSTRAINT "posts_image_media_id_media_id_fk";
-ALTER TABLE "posts" DROP COLUMN "image_media_id";
+-- The older code supports a single photo, so put the first remaining photo back in the payload.
+UPDATE "posts" "p" SET "payload" = jsonb_set("p"."payload", '{imageMediaId}', to_jsonb("pick"."media_id"::text))
+FROM (
+  SELECT DISTINCT ON ("post_id") "post_id", "media_id"
+  FROM "post_images"
+  ORDER BY "post_id", "position"
+) "pick"
+WHERE "p"."id" = "pick"."post_id";
+DROP TABLE "post_images";
+ALTER TABLE "media" DROP COLUMN "content_hash";

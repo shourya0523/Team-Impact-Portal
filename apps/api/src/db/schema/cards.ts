@@ -94,6 +94,7 @@ export const media = pgTable(
     // The server-side copy made on completion, at a key no signed URL ever pointed at. Its bytes
     // are the ones that were checked, and it is the only key ever read. Set once, when ready.
     finalKey: text('final_key').unique(),
+    contentHash: text('content_hash'),
     mimeType: text('mime_type').notNull(),
     sizeBytes: integer('size_bytes').notNull(),
     // When the uploader affirmed they have the right to share it. Required on every photo.

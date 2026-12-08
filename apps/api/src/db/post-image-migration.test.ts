@@ -57,6 +57,17 @@ const legacyPost = (n: number, author: number, imageMediaId: string | null, minu
        'approved', ${at(minute)})`,
   );
 
+const linkedPhotos = () =>
+  t.rows(
+    sql.raw(
+      'select post_id, media_id, position, content_hash from post_images order by post_id, position',
+    ),
+  );
+
+const link = (post: number, media: number, position: number, hash: string | null = null) =>
+  exec(`insert into post_images (post_id, media_id, position, content_hash)
+    values ('${P(post)}', '${M(media)}', ${position}, ${hash === null ? 'null' : `'${hash}'`})`);
+
 describe('migration 0017: post photos', () => {
   it('links legacy photo posts to their uploads, skipping anything that cannot be theirs', async () => {
     await down();
@@ -83,17 +94,20 @@ describe('migration 0017: post photos', () => {
 
     await up();
 
-    const rows = await t.rows(sql.raw(`select id, image_media_id from posts order by id`));
+    const columns = await t.rows(
+      sql.raw(`select column_name from information_schema.columns
+      where table_schema = 'public' and table_name = 'post_images' order by ordinal_position`),
+    );
+    expect(columns.map((column) => column.column_name)).toEqual([
+      'post_id',
+      'media_id',
+      'position',
+      'content_hash',
+    ]);
+    const rows = await linkedPhotos();
     expect(rows).toEqual([
-      { id: P(1), image_media_id: M(1) },
-      { id: P(2), image_media_id: null },
-      { id: P(3), image_media_id: M(2) },
-      { id: P(4), image_media_id: null },
-      { id: P(5), image_media_id: null },
-      { id: P(6), image_media_id: null },
-      { id: P(7), image_media_id: null },
-      { id: P(8), image_media_id: null },
-      { id: P(9), image_media_id: null },
+      { post_id: P(1), media_id: M(1), position: 0, content_hash: null },
+      { post_id: P(3), media_id: M(2), position: 0, content_hash: null },
     ]);
   });
 
@@ -111,13 +125,31 @@ describe('migration 0017: post photos', () => {
       { id: P(3), media: M(2) },
     ]);
     await up();
-    const linked = await t.rows(
-      sql.raw(`select id, image_media_id from posts where image_media_id is not null order by id`),
-    );
-    expect(linked).toEqual([
-      { id: P(1), image_media_id: M(1) },
-      { id: P(3), image_media_id: M(2) },
+    expect(await linkedPhotos()).toEqual([
+      { post_id: P(1), media_id: M(1), position: 0, content_hash: null },
+      { post_id: P(3), media_id: M(2), position: 0, content_hash: null },
     ]);
+  });
+
+  it('enforces unique uploads, unique hashes per post and the position range', async () => {
+    await expect(link(2, 1, 0)).rejects.toMatchObject({
+      cause: { code: '23505' },
+    });
+    await upload(6, 1);
+    await upload(7, 1);
+    await upload(8, 1);
+    await link(1, 6, 1);
+    await link(1, 7, 2, 'hash');
+    await expect(link(1, 8, 3, 'hash')).rejects.toMatchObject({ cause: { code: '23505' } });
+    await expect(link(1, 8, 2)).rejects.toMatchObject({ cause: { code: '23505' } });
+    await expect(link(1, 8, 6)).rejects.toMatchObject({ cause: { code: '23514' } });
+    await link(3, 8, 1, 'hash');
+    expect(await linkedPhotos()).toContainEqual({
+      post_id: P(1),
+      media_id: M(6),
+      position: 1,
+      content_hash: null,
+    });
   });
 
   it('applies to an empty database too', async () => {

@@ -6,6 +6,8 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
+  smallint,
   text,
   unique,
   uniqueIndex,
@@ -37,9 +39,6 @@ export const posts = pgTable(
       .references(() => communities.id, { onDelete: 'cascade' }),
     type: postType('type').notNull().default('text'),
     payload: jsonb('payload').notNull(),
-    // The post's photo: the author's own `post_image` upload, on one post only (so its audience is
-    // exactly that post's readers). Erasing the file drops it from the post.
-    imageMediaId: uuid('image_media_id').references(() => media.id, { onDelete: 'set null' }),
     status: moderationStatus('status').notNull().default('pending'),
     // Rallies (`reactions` of kind 'like'), kept in step with them in the same transaction, so the
     // feed can rank a window of posts without counting reactions per post.
@@ -49,8 +48,28 @@ export const posts = pgTable(
   (t) => [
     index('posts_community_created_idx').on(t.communityId, t.createdAt),
     index('posts_author_id_idx').on(t.authorId),
-    uniqueIndex('posts_image_media_id_key').on(t.imageMediaId),
     check('posts_like_count_check', sql`${t.likeCount} >= 0`),
+  ],
+);
+
+/** A post owns each upload exclusively, so its audience is exactly that post’s readers. */
+export const postImages = pgTable(
+  'post_images',
+  {
+    postId: uuid('post_id')
+      .notNull()
+      .references(() => posts.id, { onDelete: 'cascade' }),
+    mediaId: uuid('media_id')
+      .notNull()
+      .references(() => media.id, { onDelete: 'cascade' }),
+    position: smallint('position').notNull(),
+    contentHash: text('content_hash'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.postId, t.position] }),
+    uniqueIndex('post_images_media_id_key').on(t.mediaId),
+    uniqueIndex('post_images_post_id_content_hash_key').on(t.postId, t.contentHash),
+    check('post_images_position_check', sql`${t.position} between 0 and 5`),
   ],
 );
 
