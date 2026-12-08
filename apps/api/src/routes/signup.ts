@@ -31,7 +31,7 @@ import { findCoachInvite } from '../coach-invites';
 import { track } from '../events-log';
 import { inviteAcceptance, qrCodeProblem, scanAnswersRequest, scanRoleProblem } from '../policy';
 import type { ZodApp } from '../zod';
-import { httpError, type Viewer } from './context';
+import { GUARD_MESSAGES, httpError, type Viewer } from './context';
 import type { RealRouteDeps } from './deps';
 import { meOf } from './session';
 import { addTeamMember, teamRow, teamSummaryOf, userSummaries } from './team-rows';
@@ -128,8 +128,18 @@ export const registerSignupRoutes = (app: ZodApp, { db, guards, links }: RealRou
       if (refused) throw httpError(refused.status, refused.message);
       const joinedAt = new Date();
       await db.transaction(async (tx) => {
-        // Lock order, as a coach's approval (team.ts) and deleteAccount: the waiting request
-        // first, then the membership. Already on the team rolls the answer back.
+        // Lock order, as a coach's approval (team.ts) and deleteAccount: the account first, then
+        // the waiting request, then the membership. A share lock on a live account: deleting it
+        // updates `deleted_at`, which this blocks, so a deletion running now either commits first
+        // (refused here) or waits, then takes the person off the team with their account. FOR
+        // SHARE, as approval and join.ts: it doesn't conflict with the membership insert's
+        // foreign-key check. Already on the team rolls the answer back.
+        const [live] = await tx
+          .select({ id: users.id })
+          .from(users)
+          .where(and(eq(users.id, u.id), isNull(users.deletedAt)))
+          .for('share');
+        if (!live) throw httpError(401, GUARD_MESSAGES.signIn);
         await answerWaitingRequest(tx, u, code.teamId, joinedAt);
         const added = await addTeamMember(tx, {
           teamId: code.teamId,
