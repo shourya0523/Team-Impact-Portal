@@ -50,6 +50,8 @@ export interface StartOptions {
   screen?: Screen;
   /** Real backend: the push sender (a fake). The worker never runs on a timer in tests. */
   push?: PushSender;
+  /** Real backend: replaces the bucket's download-link signer, to make it fail. */
+  presignGet?: (key: string, expiresInSeconds: number) => Promise<string>;
 }
 
 export interface SignInOptions {
@@ -199,7 +201,12 @@ const realHarness = (closeLater: (close: () => Promise<void>) => void) => {
     dispose: async () => {
       if (testDb) await (await testDb).close();
     },
-    start: async ({ flags = ALL_ON, screen, push }: StartOptions = {}): Promise<BackendApp> => {
+    start: async ({
+      flags = ALL_ON,
+      screen,
+      push,
+      presignGet,
+    }: StartOptions = {}): Promise<BackendApp> => {
       const db = await database();
       await reseed(db);
       const mailer = createMemoryMailer();
@@ -220,7 +227,7 @@ const realHarness = (closeLater: (close: () => Promise<void>) => void) => {
           mailer,
           production: false,
         },
-        storage: memoryStorage.storage,
+        storage: presignGet ? { ...memoryStorage.storage, presignGet } : memoryStorage.storage,
       });
       closeLater(() => app.close());
       const totpKeys = new Map<string, Buffer>();

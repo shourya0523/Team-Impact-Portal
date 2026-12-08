@@ -366,7 +366,7 @@ export type PostRow = typeof posts.$inferSelect;
 interface PostPayload {
   kind?: Post['kind'];
   text?: string;
-  /** Old rows only: a link to a photo elsewhere. Never shown (`posts.image_media_id` is the photo). */
+  /** Old rows only: a link to a photo elsewhere. Never shown (photos are the `post_images` rows). */
   imageUrl?: string | null;
   official?: boolean;
   opportunity?: Extract<Post, { kind: 'opportunity' }>['opportunity'];

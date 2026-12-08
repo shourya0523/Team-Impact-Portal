@@ -446,6 +446,58 @@ describeBackends(['posts', 'uploads'], 'post photos: own uploads only', (h) => {
     });
   }
 
+  it('holds the whole post for staff when the link for one photo can’t be made', async (ctx) => {
+    let calls = 0;
+    const screen = vi.fn<Screen>(allow);
+    const app = await h.start({
+      screen,
+      presignGet: async (key) => {
+        if (++calls === 2) throw new Error('bucket down');
+        return `https://storage.test/${key}?signature=get`;
+      },
+    });
+    if (app.backend === 'mock') return ctx.skip();
+    const coach = await app.signInAs('coach');
+    const reader = await app.signInAs('athlete');
+    const staff = await app.signInAs('staff');
+    const imageMediaIds = await distinctPhotos(app, coach, 3);
+    const res = await coach.post(`/communities/${TEAM}/posts`, {
+      text: 'Link failure',
+      imageMediaIds,
+    });
+    expect(res.status).toBe(201);
+    expect(res.body.moderation).toBe('in_review');
+    expect(screen).not.toHaveBeenCalled();
+    const tickets = await staff.get('/staff/moderation/tickets');
+    expect(
+      tickets.body.find((t: { preview: string }) => t.preview === 'Link failure'),
+    ).toMatchObject({ imageMediaIds, status: 'open' });
+    for (const mediaId of imageMediaIds) {
+      expect(await reads(reader, mediaId)).toBe(false);
+      expect(await reads(coach, mediaId)).toBe(true);
+    }
+  });
+
+  it('holds the post when the screen fails on one of several photos', async () => {
+    let calls = 0;
+    const screen = vi.fn<Screen>(async () => {
+      if (++calls === 2) throw new Error('screen down');
+      return { outcome: 'allow', flags: [] };
+    });
+    const app = await h.start({ screen });
+    const coach = await app.signInAs('coach');
+    const reader = await app.signInAs('athlete');
+    const imageMediaIds = await distinctPhotos(app, coach, 3);
+    const res = await coach.post(`/communities/${TEAM}/posts`, {
+      text: 'Screen failure',
+      imageMediaIds,
+    });
+    expect(res.status).toBe(201);
+    expect(res.body.moderation).toBe('in_review');
+    expect(screen).toHaveBeenCalledTimes(3);
+    for (const mediaId of imageMediaIds) expect(await reads(reader, mediaId)).toBe(false);
+  });
+
   it('shows the same ordered gallery in the feed, post detail and staff list', async () => {
     const app = await h.start({ screen: allow });
     const staff = await app.signInAs('staff');

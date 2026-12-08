@@ -115,8 +115,19 @@ type Target = CreateReportRequest['target'];
  * The screen's verdict on a new item, before it's stored. Team Impact staff content is exempt: it
  * is never sent out and always publishes at once.
  */
-export const screenNew = (world: MockWorld, author: MockUser, input: ScreenInput) =>
-  skipsScreening(author.role) ? Promise.resolve(ALLOWED) : world.screen(input);
+export const screenNew = async (
+  world: MockWorld,
+  author: MockUser,
+  input: ScreenInput,
+): Promise<Verdict> => {
+  if (skipsScreening(author.role)) return ALLOWED;
+  try {
+    return await world.screen(input);
+  } catch {
+    // Like the real API: a screen error holds, never publishes.
+    return { outcome: 'hold', flags: [] };
+  }
+};
 
 const STATUS_OF = { allow: 'approved', hold: 'in_review', block: 'removed' } as const;
 
