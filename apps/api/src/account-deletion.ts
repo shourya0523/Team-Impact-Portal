@@ -345,10 +345,15 @@ const eraseRows = async (tx: Db, ids: string[]) => {
   const name = sql`${u.firstName} || ' ' || ${u.lastName}`;
   await tx
     .update(n)
-    .set({ text: sql`'Someone' || substr(${n.text}, length(${name}) + 1)` })
+    .set({ text: sql`'Someone' || substr(${n.text}, char_length(${name}) + 1)` })
     .from(u)
     .where(
-      and(eq(u.id, n.actorId), inArray(u.id, ids), sql`left(${n.text}, length(${name})) = ${name}`),
+      and(
+        eq(u.id, n.actorId),
+        inArray(u.id, ids),
+        // The whole name and the space after it, never the start of a longer one.
+        sql`starts_with(${n.text}, ${name} || ' ')`,
+      ),
     );
 
   await tx.delete(schema.users).where(inArray(schema.users.id, ids));
