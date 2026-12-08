@@ -19,6 +19,7 @@ import {
   moderationTickets,
   orgDomains,
   orgs,
+  posts,
   reports,
   users,
 } from '../db/schema';
@@ -64,9 +65,20 @@ export const registerStaffRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
   const { db, flags } = deps;
   const { requireRole } = deps.guards;
 
-  /** Tickets in the contract's shape: reasons and report counts come from their reports. */
+  /**
+   * Tickets in the contract's shape: reasons and report counts come from their reports, and a
+   * post's photo from the post as it is now (a taken-down photo is already off it).
+   */
   const toTickets = async (rows: Ticket[]) => {
     if (rows.length === 0) return [];
+    const postIds = rows.filter((t) => t.targetType === 'post').map((t) => t.targetId);
+    const photos = postIds.length
+      ? await db
+          .select({ id: posts.id, imageMediaId: posts.imageMediaId })
+          .from(posts)
+          .where(and(inArray(posts.id, postIds), isNotNull(posts.imageMediaId)))
+      : [];
+    const photoOf = new Map(photos.map((p) => [p.id, p.imageMediaId]));
     const filed = await db
       .select({ ticketId: reports.ticketId, reason: reports.reason })
       .from(reports)
@@ -89,6 +101,7 @@ export const registerStaffRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
           id: t.id,
           target: { kind, id: t.targetId },
           preview: t.preview,
+          imageMediaId: (kind === 'post' && photoOf.get(t.targetId)) || null,
           reasons: [
             ...new Set(all.filter((r) => REASONS.includes(r))),
           ] as ModerationTicket['reasons'],

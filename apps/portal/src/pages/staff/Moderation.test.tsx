@@ -7,6 +7,7 @@ const ticket = (n: number, over: Partial<ModerationTicket>): ModerationTicket =>
   id: `00000000-0000-4000-8000-00000000500${n}`,
   target: { kind: 'post', id: `00000000-0000-4000-8000-00000000600${n}` },
   preview: `Post ${n}`,
+  imageMediaId: null,
   reasons: [],
   reportCount: 0,
   flags: [],
@@ -32,23 +33,33 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** Serves `tickets` and records every write, with its body. */
-const fakeApi = (tickets: ModerationTicket[] = TICKETS) => {
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+/**
+ * Serves `tickets` and records every write, with its body. `links` answers each
+ * `GET /media/:id/link` in turn: a signed URL, or an error status.
+ */
+const fakeApi = (tickets: ModerationTicket[] = TICKETS, links: (string | number)[] = []) => {
   const writes: { path: string; body: unknown }[] = [];
+  const linkCalls: { path: string; credentials?: RequestCredentials }[] = [];
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
       const path = url.replace(/^\/api/, '');
       if (init?.method && init.method !== 'GET')
         writes.push({ path, body: JSON.parse(String(init.body)) });
-      const body = path === '/staff/moderation/tickets' ? tickets : [];
-      return new Response(JSON.stringify(body), {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-      });
+      if (/^\/media\/[^/]+\/link$/.test(path)) {
+        linkCalls.push({ path, credentials: init?.credentials });
+        const next = links.shift() ?? 404;
+        return typeof next === 'number'
+          ? json({ error: { code: 'not_found', message: 'File not found' } }, next)
+          : json({ url: next, expiresAt: '2026-10-12T12:01:00.000Z' });
+      }
+      return json(path === '/staff/moderation/tickets' ? tickets : []);
     }),
   );
-  return writes;
+  return Object.assign(writes, { linkCalls });
 };
 
 const tab = (name: RegExp) => fireEvent.click(screen.getByRole('tab', { name }));
@@ -181,5 +192,72 @@ describe('moderation page', () => {
     tab(/Decided/);
     screen.getByText('1–8 of 20');
     screen.getByLabelText('Page number, of 3');
+  });
+
+  describe('a held post’s photo', () => {
+    const PHOTO = '00000000-0000-4000-8000-000000007001';
+    const LINK = 'https://storage.test/files/post_image/a?sig=1';
+    const FRESH = 'https://storage.test/files/post_image/a?sig=2';
+    const withPhoto = [ticket(1, { flags: ['violence'], imageMediaId: PHOTO })];
+    const panel = async () => within(await screen.findByLabelText('Selected report'));
+    const photo = async () =>
+      (await panel()).findByRole('img', { name: 'Photo attached to this post' });
+
+    it('shows it beside the text, through a short-lived link fetched with the staff session', async () => {
+      const api = fakeApi(withPhoto, [LINK]);
+      render(<ModerationPage />);
+      expect((await photo()).getAttribute('src')).toBe(LINK);
+      expect(api.linkCalls).toEqual([{ path: `/media/${PHOTO}/link`, credentials: 'include' }]);
+      // The signed link lives only on the image: never kept where it would outlast the page.
+      expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain('sig=');
+    });
+
+    it('marks the queue row of a post with a photo', async () => {
+      fakeApi([...withPhoto, ticket(2, {})], [LINK]);
+      render(<ModerationPage />);
+      const rows = (await queue()).getAllByRole('button');
+      expect(within(rows[0]!).queryByText('Has a photo')).toBeTruthy();
+      expect(within(rows[1]!).queryByText('Has a photo')).toBeNull();
+    });
+
+    it('fetches a fresh link once when the image fails (an expired link), then stops', async () => {
+      const api = fakeApi(withPhoto, [LINK, FRESH]);
+      render(<ModerationPage />);
+      fireEvent.error(await photo());
+      await waitFor(async () => expect((await photo()).getAttribute('src')).toBe(FRESH));
+      fireEvent.error(await photo());
+      await (await panel()).findByText('The photo couldn’t be loaded.');
+      expect(item().queryByRole('img')).toBeNull();
+      expect(api.linkCalls).toHaveLength(2);
+    });
+
+    it('shows a neutral placeholder for a photo taken down or gone missing', async () => {
+      fakeApi(withPhoto, [404]);
+      render(<ModerationPage />);
+      // Announced, not only shown: the note is a live status.
+      expect((await (await panel()).findByRole('status')).textContent).toBe(
+        'This photo is no longer available.',
+      );
+      expect(item().queryByRole('img')).toBeNull();
+    });
+
+    it('says the photo couldn’t be loaded when its link can’t be fetched', async () => {
+      const api = fakeApi(withPhoto, [500]);
+      render(<ModerationPage />);
+      expect((await (await panel()).findByRole('status')).textContent).toBe(
+        'The photo couldn’t be loaded.',
+      );
+      expect(item().queryByRole('img')).toBeNull();
+      expect(api.linkCalls).toHaveLength(1);
+    });
+
+    it('shows no photo area on a post without one', async () => {
+      const api = fakeApi([ticket(1, {})]);
+      render(<ModerationPage />);
+      await queue();
+      expect(item().queryByRole('img')).toBeNull();
+      expect(item().queryByText(/photo/i)).toBeNull();
+      expect(api.linkCalls).toHaveLength(0);
+    });
   });
 });

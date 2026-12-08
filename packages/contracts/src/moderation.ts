@@ -45,6 +45,11 @@ export const ModerationTicket = z.object({
   target: CreateReportRequest.shape.target,
   /** Enough to judge it at a glance: the post text, the community name, the profile's name. */
   preview: z.string(),
+  /**
+   * The photo on a post, for staff to judge with its text (read it through `GET /media/:id/link`).
+   * Null for anything else, a post without one, or a photo since taken down.
+   */
+  imageMediaId: Id.nullable(),
   /** Empty for new content held for its first review. */
   reasons: z.array(ReportReason),
   reportCount: z.number().int().nonnegative(),

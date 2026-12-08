@@ -1,3 +1,4 @@
+import { mockMediaUrl } from './origin';
 import {
   type CalendarEvent,
   can,
@@ -360,14 +361,15 @@ export class MockWorld {
     c: MockCommunity,
     { commentCounts, rallied }: ReturnType<MockWorld['engagement']>,
   ): Post => {
-    const { authorId, communityId, opportunity, ...rest } = p;
+    const { authorId, communityId, opportunity, imageMediaId, ...rest } = p;
     void authorId;
     void communityId;
     const shared = {
       ...rest,
       author: fx.summaryOf(this.user(p.authorId)!),
       community: { id: c.id, name: c.name, kind: c.kind },
-      imageUrl: p.imageUrl ?? null,
+      // Only the author's own upload, served here: never a link to another site.
+      imageUrl: imageMediaId ? mockMediaUrl(imageMediaId) : null,
       commentCount: commentCounts.get(p.id) ?? 0,
       likedByMe: rallied.has(p.id),
     };

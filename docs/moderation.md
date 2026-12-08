@@ -34,12 +34,12 @@ guidelines; staff see the blocked item on the moderation page and can warn or su
 
 Only what is being screened, with no account id, name, email, role, community or other identifier:
 
-| Item      | Sent                                                                     |
-| --------- | ------------------------------------------------------------------------ |
-| Post      | Its text, and its photo's URL when it has one (OpenAI fetches the image) |
-| Comment   | Its text                                                                 |
-| Event     | Its title, details and location, joined into one text                    |
-| Community | Its name and description, joined into one text                           |
+| Item      | Sent                                                                                                                             |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Post      | Its text, and its photo (the author's own upload: a short-lived link to the checked copy on the real API, the bytes on the mock) |
+| Comment   | Its text                                                                                                                         |
+| Event     | Its title, details and location, joined into one text                                                                            |
+| Community | Its name and description, joined into one text                                                                                   |
 
 Nothing is sent for staff content. The request goes to `https://api.openai.com/v1/moderations`
 with the API key from the platform secret store (`OPENAI_API_KEY`). Photo URLs must be publicly

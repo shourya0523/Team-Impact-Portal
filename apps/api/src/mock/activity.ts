@@ -334,7 +334,7 @@ export const announce = (
     authorId: author.id,
     communityId: c.id,
     text: body.text,
-    imageUrl: null,
+    imageMediaId: null,
     official: true,
     likeCount: 0,
     commentCount: 0,

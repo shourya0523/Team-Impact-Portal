@@ -8,8 +8,10 @@ import {
   pgTable,
   text,
   unique,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+import { media } from './cards';
 import { at, createdAt, id } from './columns';
 import {
   moderationStatus,
@@ -35,6 +37,9 @@ export const posts = pgTable(
       .references(() => communities.id, { onDelete: 'cascade' }),
     type: postType('type').notNull().default('text'),
     payload: jsonb('payload').notNull(),
+    // The post's photo: the author's own `post_image` upload, on one post only (so its audience is
+    // exactly that post's readers). Erasing the file drops it from the post.
+    imageMediaId: uuid('image_media_id').references(() => media.id, { onDelete: 'set null' }),
     status: moderationStatus('status').notNull().default('pending'),
     // Rallies (`reactions` of kind 'like'), kept in step with them in the same transaction, so the
     // feed can rank a window of posts without counting reactions per post.
@@ -44,6 +49,7 @@ export const posts = pgTable(
   (t) => [
     index('posts_community_created_idx').on(t.communityId, t.createdAt),
     index('posts_author_id_idx').on(t.authorId),
+    uniqueIndex('posts_image_media_id_key').on(t.imageMediaId),
     check('posts_like_count_check', sql`${t.likeCount} >= 0`),
   ],
 );

@@ -11,6 +11,9 @@ export default defineConfig({
         target: `http://localhost:${process.env.PORT ?? 3000}`,
         rewrite: (path) => path.replace(/^\/api/, ''),
       },
+      // The mock API's file links point at the origin it was reached through (this server), so a
+      // post photo's `/media/:id` must reach it too. The real API's links go to the bucket.
+      '/media': { target: `http://localhost:${process.env.PORT ?? 3000}` },
     },
   },
   test: {

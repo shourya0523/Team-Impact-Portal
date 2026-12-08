@@ -238,20 +238,13 @@ describeBackends(AREAS, 'activity', (harness) => {
       });
     });
 
-    it('keeps an image link on the post', async () => {
+    it('refuses an image link on the post (photos are uploads: test/post-images.test.ts)', async () => {
       const { as } = await world();
       const coach = await as('coach');
-      const url = 'https://cdn.example.org/team.jpg';
-      const created = await coach.post(`/communities/${TEAM}/posts`, {
-        text: 'Team',
-        imageUrl: url,
-      });
-      expect(created.body.imageUrl).toBe(url);
-      const bad = await coach.post(`/communities/${TEAM}/posts`, {
-        text: 'x',
-        imageUrl: 'javascript:alert(1)',
-      });
-      expect(bad.status).toBe(400);
+      for (const imageUrl of ['https://cdn.example.org/team.jpg', 'javascript:alert(1)']) {
+        const res = await coach.post(`/communities/${TEAM}/posts`, { text: 'Team', imageUrl });
+        expect(res.status).toBe(400);
+      }
     });
   });
 

@@ -24,6 +24,7 @@ it('uses the comment counts it is given, and counts only the posts it wasn’t',
     viewer: { id: USERS.jordan.id } as Viewer,
     actor: {} as Actor,
     flags: { identitySearch: true },
+    apiUrl: 'http://localhost:3000',
   } satisfies Ctx;
   // Two posts that have approved comments in the fixtures.
   const commented = await db

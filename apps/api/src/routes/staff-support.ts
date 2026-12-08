@@ -734,7 +734,6 @@ type PostRow = typeof posts.$inferSelect;
 type PostPayload = {
   kind?: 'post' | 'announcement' | 'opportunity';
   text?: string;
-  imageUrl?: string | null;
   official?: boolean;
   opportunity?: Extract<Post, { kind: 'opportunity' }>['opportunity'];
 };
@@ -744,6 +743,7 @@ export const payloadOf = (p: PostRow): PostPayload => (p.payload ?? {}) as PostP
 /** Posts in the contract's shape for `viewer`, with comment and rally counts for these only. */
 export const toPosts = async (
   db: Db,
+  apiUrl: string,
   viewer: Viewer,
   rows: readonly PostRow[],
   place: ReadonlyMap<string, { name: string; kind: Community['kind'] }>,
@@ -789,7 +789,9 @@ export const toPosts = async (
       author,
       community: { id: p.communityId, name: c.name, kind: c.kind },
       text: payload.text ?? '',
-      imageUrl: payload.imageUrl ?? null,
+      // Only the author's own upload, served here: never a link to another site, whatever an old
+      // row stored.
+      imageUrl: mediaUrl(apiUrl, p.imageMediaId),
       official: payload.official ?? false,
       likeCount: likeCount.get(p.id) ?? 0,
       commentCount: commentCount.get(p.id) ?? 0,

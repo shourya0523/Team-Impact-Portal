@@ -14,6 +14,9 @@ export const setSessionHeaders = (provider: SessionHeaders) => {
   sessionHeaders = provider;
 };
 
+/** The native session headers right now, or null (see `setSessionHeaders`). */
+export const currentSessionHeaders = () => sessionHeaders();
+
 /** Any non-2xx response. `body` is the API's shared error shape, so forms can show `issues` inline. */
 export class ApiRequestError extends Error {
   constructor(
@@ -25,8 +28,18 @@ export class ApiRequestError extends Error {
 }
 
 /** Responses are typed by the shared contracts, not re-validated: the API already parses them. */
-export const request = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
-  const session = await sessionHeaders();
+export const request = async <T>(path: string, init: RequestInit = {}): Promise<T> =>
+  requestWith<T>(path, await sessionHeaders(), init);
+
+/**
+ * `request` with exactly `session` (already read by the caller, or null for the platform's cookie
+ * jar), so whatever the caller keys on that session is what the API saw.
+ */
+export const requestWith = async <T>(
+  path: string,
+  session: Record<string, string> | null,
+  init: RequestInit = {},
+): Promise<T> => {
   const res = await fetch(`${API_URL}${path}`, {
     ...init,
     // A stored native session goes in its own header, with the platform's cookie jar left out;

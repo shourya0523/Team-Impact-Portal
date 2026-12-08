@@ -306,11 +306,12 @@ export const fixtureRows = (now = Date.now()) => {
     id: p.id,
     authorId: p.authorId,
     communityId: p.communityId,
-    type: p.kind === 'announcement' ? 'announcement' : p.imageUrl ? 'photo' : 'text',
+    type: p.kind === 'announcement' ? 'announcement' : p.imageMediaId ? 'photo' : 'text',
+    // A photo is only ever an upload (a `media` row); no fixture post has one yet.
+    imageMediaId: p.imageMediaId ?? null,
     payload: {
       kind: p.kind,
       text: p.text,
-      imageUrl: p.imageUrl ?? null,
       official: p.official,
       ...(p.opportunity ? { opportunity: p.opportunity } : {}),
     },

@@ -1,4 +1,5 @@
 import { Image, StyleSheet, View } from 'react-native';
+import { useImageSource } from '@/hooks/useImageSource';
 import type { Role } from '@team-impact/contracts';
 import { colors, layout, onTeamColor, resolveTeamColor } from '@team-impact/ui-tokens';
 import { Text } from './Text';
@@ -42,6 +43,8 @@ function Disc({
   color,
 }: AvatarProps & { background: string; color: string }) {
   const d = layout.avatar[size];
+  // Team logos are this API's files: loaded without the session on the image request.
+  const { source, onError } = useImageSource(uri);
   return (
     <View
       accessibilityRole="image"
@@ -51,8 +54,13 @@ function Disc({
         { width: d, height: d, borderRadius: d / 2, backgroundColor: background },
       ]}
     >
-      {uri ? (
-        <Image source={{ uri }} style={{ width: d, height: d }} accessibilityIgnoresInvertColors />
+      {source ? (
+        <Image
+          source={source}
+          onError={onError}
+          style={{ width: d, height: d }}
+          accessibilityIgnoresInvertColors
+        />
       ) : (
         <Text
           variant={size === 'lg' ? 'body' : size === 'sm' ? 'caption' : 'small'}

@@ -1,10 +1,13 @@
 import {
   UPLOAD_LIMITS,
   type MediaPurpose,
+  type NewPostRequest,
+  POST_PHOTO_REFUSED,
   type UploadRequest,
   type UploadResponse,
 } from '@team-impact/contracts';
-import { post } from './client';
+import { ApiRequestError, post } from './client';
+import { describeError } from './errors';
 
 /**
  * The one upload path (TI-111): ask for a signed URL, PUT the file to it, confirm. The same calls
@@ -60,4 +63,40 @@ export const uploadPhoto = async (
   if (!sent.ok) throw new UploadProblem('The photo didn’t upload. Try again.');
   await uploads.completeUpload(signed.mediaId);
   return signed.mediaId;
+};
+
+const UPLOAD_FAILED = 'The photo didn’t upload. Try again.';
+
+/** A failed photo upload in plain words: the picked file's problem, or the API's own message. */
+export const photoUploadError = (e: unknown): string => {
+  if (e instanceof UploadProblem) return e.message;
+  if (e instanceof ApiRequestError && e.status < 500) {
+    return e.body.error.issues?.[0]?.message ?? e.body.error.message;
+  }
+  return UPLOAD_FAILED;
+};
+
+/** A new post's body. Its photo is only ever an upload of ours (its id), never a link elsewhere. */
+export const newPostBody = (text: string, photoMediaId: string | null): NewPostRequest => ({
+  text,
+  ...(photoMediaId ? { imageMediaId: photoMediaId } : {}),
+});
+
+/** Told when a failed post took its photo with it. */
+export const PHOTO_REMOVED_NOTE = 'The photo was taken off this post: add it again to use it.';
+
+/**
+ * What a failed post means for the person: the error in plain words, and whether its photo is
+ * used up. A photo goes with a post the screen blocked (422), and one the API won't take again
+ * (400 `POST_PHOTO_REFUSED`), so the form drops it rather than send it again.
+ */
+export const postFailure = (e: unknown, hasPhoto: boolean) => {
+  const message = describeError(e);
+  const spent =
+    hasPhoto &&
+    e instanceof ApiRequestError &&
+    (e.status === 422 || (e.status === 400 && e.message === POST_PHOTO_REFUSED));
+  return spent
+    ? { message: `${message} ${PHOTO_REMOVED_NOTE}`, dropPhoto: true }
+    : { message, dropPhoto: false };
 };

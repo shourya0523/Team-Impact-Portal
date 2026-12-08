@@ -1,4 +1,4 @@
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, sql } from 'drizzle-orm';
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import {
@@ -9,6 +9,7 @@ import {
   IdParams,
   NewPostRequest,
   Post,
+  POST_PHOTO_REFUSED,
 } from '@team-impact/contracts';
 import { BLOCKED_MESSAGE, screenNew, settleScreen, statusOf } from '../community/publish';
 import {
@@ -23,11 +24,15 @@ import {
   shapeCommunity,
   viewOfPost,
 } from '../community/rows';
-import { comments, posts, reactions } from '../db/schema';
+import { comments, media, posts, reactions } from '../db/schema';
 import { track } from '../events-log';
+import { holdEverything } from '../moderation';
 import type { ZodApp } from '../zod';
 import { GUARD_MESSAGES, httpError } from './context';
 import type { RealRouteDeps } from './deps';
+
+/** How long the moderation screen's link to a new post's photo works. */
+const SCREEN_URL_TTL_SECONDS = 5 * 60;
 
 /**
  * Real routes for posts, comments and rallies (migration phase 5, docs/real-api-migration.md).
@@ -36,8 +41,45 @@ import type { RealRouteDeps } from './deps';
  * `reactions` of kind `like`, counted in `posts.like_count` in the same transaction.
  */
 export const registerPostRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
-  const { db, flags, guards, screen } = deps;
-  const ctxOf = async (request: FastifyRequest) => ctxFor(db, await guards.viewer(request), flags);
+  const { db, flags, guards, screen, storage } = deps;
+  const ctxOf = async (request: FastifyRequest) =>
+    ctxFor(db, await guards.viewer(request), flags, deps.links.apiUrl);
+
+  /**
+   * The author's own finished `post_image` upload that no post carries yet, or null: never someone
+   * else's, never another kind of file (a child's photo stays with the child), never one still
+   * waiting for its file or taken down, and never a second post's (one photo, one audience). With
+   * `lock`, inside the post's transaction, the row is locked until the post is stored, so a
+   * takedown or a second post can't slip in between. Without a bucket there are no uploads.
+   */
+  const ownPostPhoto = async (
+    exec: Pick<typeof db, 'select'>,
+    authorId: string,
+    mediaId: string,
+    { lock = false } = {},
+  ) => {
+    if (!storage) return null;
+    const query = exec
+      .select({ id: media.id, finalKey: media.finalKey })
+      .from(media)
+      .where(
+        and(
+          eq(media.id, mediaId),
+          eq(media.ownerUserId, authorId),
+          eq(media.purpose, 'post_image'),
+          eq(media.status, 'ready'),
+          isNotNull(media.finalKey),
+        ),
+      );
+    const [row] = lock ? await query.for('update') : await query;
+    if (!row?.finalKey) return null;
+    const [used] = await exec
+      .select({ id: posts.id })
+      .from(posts)
+      .where(eq(posts.imageMediaId, row.id))
+      .limit(1);
+    return used ? null : { id: row.id, finalKey: row.finalKey };
+  };
 
   /** Rallies and comments only go on approved posts. */
   const approvedPost = async (ctx: Ctx, postId: string) => {
@@ -61,16 +103,36 @@ export const registerPostRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
       }
       // Always a plain post, staff's in Team Impact too: announcements come only from the portal
       // (`POST /staff/announcements`, TI-146). Not official either.
-      const { text, imageUrl = null } = request.body;
-      const verdict = await screenNew(screen, ctx.viewer.role, { text, imageUrl });
+      // A photo is only ever the author's own upload, served by this API (`GET /media/:id`): a link
+      // elsewhere could be swapped after moderation and would tell that site who reads the post.
+      const { text, imageMediaId = null } = request.body;
+      const photo = imageMediaId ? await ownPostPhoto(db, ctx.viewer.id, imageMediaId) : null;
+      if (imageMediaId && !photo) throw httpError(400, POST_PHOTO_REFUSED);
+      // The screen sees the checked copy through a short-lived link (this API's needs a session);
+      // that copy never changes. No link, no screen: the post is held rather than let through.
+      const screenUrl = photo
+        ? await storage!.presignGet(photo.finalKey, SCREEN_URL_TTL_SECONDS).catch(() => null)
+        : null;
+      const verdict = await screenNew(
+        photo && !screenUrl ? holdEverything : screen,
+        ctx.viewer.role,
+        { text, imageUrl: screenUrl },
+      );
       const id = await db.transaction(async (tx) => {
+        // Checked again under a lock: the photo may have been taken down, or put on another post,
+        // while the screen ran. The screened copy must still be the one served.
+        if (photo) {
+          const still = await ownPostPhoto(tx, ctx.viewer.id, photo.id, { lock: true });
+          if (still?.finalKey !== photo.finalKey) throw httpError(400, POST_PHOTO_REFUSED);
+        }
         const [created] = await tx
           .insert(posts)
           .values({
             authorId: ctx.viewer.id,
             communityId: s.row.id,
-            type: imageUrl ? 'photo' : 'text',
-            payload: { kind: 'post', text, imageUrl, official: false },
+            type: photo ? 'photo' : 'text',
+            payload: { kind: 'post', text, official: false },
+            imageMediaId: photo?.id ?? null,
             status: statusOf(verdict),
           })
           .returning({ id: posts.id });
