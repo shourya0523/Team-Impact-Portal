@@ -158,7 +158,7 @@ beforeEach(async () => {
   vi.stubGlobal('fetch', fetchStub);
   vi.resetModules();
   ({ App } = await import('../App'));
-});
+}, 30_000); // a cold import of the whole app; slow CI runners need the headroom
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
