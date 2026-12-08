@@ -222,3 +222,45 @@ describeBackends('safety', 'blocking', (h) => {
     expect(list.text).not.toContain('Noah');
   });
 });
+
+describeBackends(
+  ['safety', 'community-create', 'community-members', 'communities'],
+  'account deletion: who takes over a community',
+  (h) => {
+    const allow = async () => ({ outcome: 'allow' as const, flags: [] });
+    /** Priya creates an open community; `joiners` join it in order. */
+    const clubWith = async (...joiners: (typeof USERS)[keyof typeof USERS][]) => {
+      const priya = await h.signInAs(USERS.priya, { screen: allow });
+      const made = await priya.post('/communities', {
+        kind: 'interest',
+        name: 'Chess club',
+        about: 'Weekly games.',
+      });
+      expect(made.status).toBe(201);
+      for (const who of joiners) {
+        const agent = await priya.app.signInAs(who);
+        expect((await agent.post(`/communities/${made.body.id}/join`)).status).toBe(200);
+      }
+      return { priya, club: made.body.id as string };
+    };
+
+    it('never hands a community to a teen, even one who joined first', async () => {
+      const { priya, club } = await clubWith(USERS.noah, USERS.leo);
+      expect((await priya.delete('/me')).status).toBe(204);
+      const chris = await priya.app.signInAs('member');
+      const res = await chris.get(`/communities/${club}`);
+      expect(res.status).toBe(200);
+      expect(res.body.createdBy.id).toBe(USERS.leo.id);
+      expect(res.text).not.toContain('Noah');
+    });
+
+    it('with only teens left, follows the no-heir path and never names the teen', async () => {
+      const { priya, club } = await clubWith(USERS.noah);
+      expect((await priya.delete('/me')).status).toBe(204);
+      const chris = await priya.app.signInAs('member');
+      const res = await chris.get(`/communities/${club}`);
+      expect(res.status).toBe(404);
+      expect(res.text).not.toContain('Noah');
+    });
+  },
+);

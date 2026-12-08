@@ -100,8 +100,10 @@ class Refused extends Error {
 /**
  * Communities `userIds` created pass to their longest-standing remaining member, so an interest
  * community always names a creator who can act for it. Only an active account can inherit:
- * a suspended or deleted member can't act for it. With nobody left, the community stays with its
- * creator: hidden now, erased with them (`eraseDeletedAccounts`).
+ * a suspended or deleted member can't act for it. A teen never does: the creator is shown to
+ * everyone, recruiters included, and a teen's name never shows outside their team (CLAUDE.md).
+ * With nobody left, the community stays with its creator: hidden now, erased with them
+ * (`eraseDeletedAccounts`).
  */
 const handOverCommunities = async (db: Db, userIds: string[]) => {
   const created = await db
@@ -120,6 +122,7 @@ const handOverCommunities = async (db: Db, userIds: string[]) => {
           eq(schema.memberships.communityId, id),
           eq(schema.users.status, 'active'),
           isNull(schema.users.deletedAt),
+          ne(schema.users.userType, 'teen'),
           // Not one of the people leaving (a list of one, or every account erased in a batch).
           ...userIds.map((u) => ne(schema.users.id, u)),
         ),
