@@ -241,8 +241,34 @@ describeBackends('staff-admin', 'teams and coaches', (h) => {
     expect((await ask()).status).toBe(201);
   });
 
-  // Only the database keeps a request's waiting children as rows of their own (the mock keeps
-  // them inside the request, as it does for any declined request).
+  it('deletes the children waiting with the requests it declines', async () => {
+    const app = await h.start();
+    const staff = await app.signInAs('staff');
+    const rosa = await app.signInAs('parent', { newcomer: true });
+    const birth = new Date();
+    birth.setUTCFullYear(birth.getUTCFullYear() - 8);
+    const asked = await rosa.post('/join-requests', {
+      role: 'parent',
+      teamId: SOCCER,
+      relationship: 'parent',
+      children: [
+        { firstName: 'Lucia', lastInitial: 'D', birthDate: birth.toISOString().slice(0, 10) },
+      ],
+    });
+    expect(asked.status).toBe(201);
+    expect((await staff.post(`/staff/teams/${SOCCER}/archive`)).status).toBe(200);
+    const declined = app.world?.joinRequests.find((r) => r.id === asked.body.id);
+    const kept = app.world
+      ? (declined?.role === 'parent' && declined.children) || []
+      : await app
+          .db!.db.select({ id: schema.children.id })
+          .from(schema.children)
+          .where(eq(schema.children.joinRequestId, asked.body.id));
+    expect(kept).toEqual([]);
+  });
+
+  // Only the database keeps a request's waiting children as rows of their own, with photos (the
+  // mock keeps them inside the request, and drops them when it is declined).
   (h.backend === 'real' ? it : it.skip)(
     'deletes the children waiting with the requests it declines, keeping their photo as the parent’s file',
     async () => {

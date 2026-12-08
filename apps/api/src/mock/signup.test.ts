@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 import { CURRENT_TERMS_VERSION, type JoinRequest, type Role } from '@team-impact/contracts';
 import { eq } from 'drizzle-orm';
 import * as schema from '../db/schema';
-import { describeBackends, type Harness } from '../test/backends';
+import { type BackendApp, describeBackends, type Harness } from '../test/backends';
 import { id, summaryOf, USERS } from './fixtures';
 import { applyJoinDecision, INVITE_TOKENS, QR_TOKENS } from './team';
 import { MockWorld } from './world';
@@ -30,6 +30,18 @@ const client = async (h: Harness) => {
     agent = app.anonymous();
   };
   return { call, signInAs, signOut };
+};
+
+/** The children still kept with join request `requestId`, on either backend. */
+const waitingChildren = async (app: BackendApp, requestId: string) => {
+  if (app.world) {
+    const r = app.world.joinRequests.find((x) => x.id === requestId);
+    return (r?.role === 'parent' && r.children) || [];
+  }
+  return app
+    .db!.db.select({ firstName: schema.children.firstName })
+    .from(schema.children)
+    .where(eq(schema.children.joinRequestId, requestId));
 };
 
 /** An ISO date `years` ago (a day earlier, so the birthday has passed). */
@@ -318,6 +330,27 @@ describeBackends(['join', 'team', 'session'], 'parents adding children to a join
     applyJoinDecision(world, request, 'decline');
     expect(world.children).toHaveLength(before);
     expect(world.teamIdsOf(USERS.rosa.id)).toEqual([]);
+  });
+
+  it('declining deletes the children waiting with the request', async () => {
+    const app = await h.start();
+    const rosa = await app.signInAs('parent', { newcomer: true });
+    const sent = await rosa.post('/join-requests', {
+      role: 'parent',
+      teamId: SOCCER,
+      relationship: 'parent',
+      children: [child()],
+    });
+    expect(sent.status).toBe(201);
+    const coach = await app.signInAs('coach');
+    const decided = await coach.post(`/join-requests/${sent.body.id}/decision`, {
+      decision: 'decline',
+    });
+    expect(decided.status).toBe(200);
+    expect(decided.body.status).toBe('declined');
+    expect(decided.body).not.toHaveProperty('children');
+    expect(decided.text).not.toContain('Lucia');
+    expect(await waitingChildren(app, sent.body.id)).toEqual([]);
   });
 
   it('refuses children 13 or over', async () => {
