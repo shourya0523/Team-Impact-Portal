@@ -11,7 +11,7 @@ import { CheckRow } from '@/components/signup';
 import { Async, ErrorText, Gutter, Info, Screen } from '@/components/ui';
 import { markPostsChanged } from '@/hooks/postsChanged';
 import { useApi } from '@/hooks/useApi';
-import { addPicked, postPhotoMediaIds, type Picked } from '@/lib/pickPhotos';
+import { addPicked, uploadSelectedPhotos, type Picked } from '@/lib/pickPhotos';
 import { useRole } from '@/navigation/role';
 import { Button, Input, Text } from '@/ui';
 
@@ -111,23 +111,18 @@ export default function Compose() {
     setPhase(photos.length ? 'uploading' : 'posting');
     setError(null);
     try {
-      const uploads = uploadedPhotos.current;
-      for (const photo of photos) {
-        // Keep finished uploads if a later upload or the post request fails.
-        if (!uploads.has(photo.selectionId)) {
-          uploads.set(photo.selectionId, await uploadPostPhoto(photo));
-        }
-      }
-      const imageMediaIds = postPhotoMediaIds(photos, uploads);
+      const result = await uploadSelectedPhotos(photos, uploadedPhotos.current, uploadPostPhoto);
+      uploadedPhotos.current = result.uploads;
+      if (!result.ok) throw result.error;
       setPhase('posting');
       try {
-        const post = await api.createPost(communityId, newPostBody(text, imageMediaIds));
+        const post = await api.createPost(communityId, newPostBody(text, result.imageMediaIds));
         markPostsChanged();
         router.replace({ pathname: '/home/posts/[id]', params: { id: post.id } });
       } catch (e) {
         const failure = postFailure(e, photos.length > 0);
         if (failure.dropPhoto) {
-          uploads.clear();
+          result.uploads.clear();
           setPhotos([]);
           setRights(false);
         }

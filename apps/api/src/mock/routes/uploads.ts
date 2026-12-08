@@ -86,7 +86,8 @@ export const registerUploadRoutes = (
     { schema: { params: IdParams } },
     async (request, reply) => {
       requireRole(request, 'staff');
-      const upload = world.uploads.find((x) => x.id === request.params.id);
+      const id = request.params.id.toLowerCase();
+      const upload = world.uploads.find((x) => x.id.toLowerCase() === id);
       if (!upload) throw httpError(404, 'File not found');
       takeDownUpload(world, upload);
       return reply.status(204).send();

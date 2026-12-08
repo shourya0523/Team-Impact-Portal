@@ -1,7 +1,7 @@
 // Child photos (PRD §2, F3) through the upload flow of the uploads PR (#8), on the mock API: the
 // parent asks for a signed URL (affirming they may share the photo), PUTs the file, confirms, and
 // the photo is then visible to exactly who may see the child: their team and family.
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Role } from '@team-impact/contracts';
 import { buildApp } from '../app';
 import { CHILDREN, USERS } from './fixtures';
@@ -16,8 +16,13 @@ afterEach(() => close?.());
 
 type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
 
-const world = async () => {
-  const app = await buildApp({ sessionSecret: 'x'.repeat(32), corsOrigins: [], mock: true });
+const world = async (mockWorld?: MockWorld) => {
+  const app = await buildApp({
+    sessionSecret: 'x'.repeat(32),
+    corsOrigins: [],
+    mock: true,
+    world: mockWorld,
+  });
   close = () => app.close();
   const raw = (method: Method, url: string, body: Buffer, contentType: string) =>
     app.inject({ method, url, payload: body, headers: { 'content-type': contentType } });
@@ -229,6 +234,21 @@ describe('child photos: who sees them', () => {
     expect((await w.inject({ method: 'GET', url: `/media/${mediaId}` })).statusCode).toBe(401);
     expect((await lisa.del('/me')).status).toBe(204);
     expect((await (await w.as('coach')).get(`/media/${mediaId}`)).status).toBe(404);
+  });
+});
+
+describe('staff takedown', () => {
+  it('takes down a photo by its uppercase UUID', async () => {
+    const mockWorld = new MockWorld({ identitySearch: true });
+    const w = await world(mockWorld);
+    vi.spyOn(mockWorld, 'newId').mockReturnValueOnce('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+    const { lisa, mediaId } = await uploadMateoPhoto(w);
+    expect(mediaId.toUpperCase()).not.toBe(mediaId);
+    expect((await lisa.get(`/media/${mediaId}`)).status).toBe(200);
+
+    const staff = await w.as('staff');
+    expect((await staff.post(`/staff/media/${mediaId.toUpperCase()}/takedown`)).status).toBe(204);
+    expect((await lisa.get(`/media/${mediaId}`)).status).toBe(404);
   });
 });
 

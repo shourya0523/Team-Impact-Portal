@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiRequestError } from './client';
 import {
   DUPLICATE_PHOTO_MESSAGE,
@@ -10,8 +10,11 @@ import {
   photoUploadError,
   PHOTO_REMOVED_NOTE,
   postFailure,
+  uploadPhoto,
   UploadProblem,
 } from './uploads';
+
+afterEach(() => vi.unstubAllGlobals());
 
 const apiError = (status: number, message: string, issues?: { message: string }[]) =>
   new ApiRequestError(status, {
@@ -29,6 +32,33 @@ describe('newPostBody', () => {
 });
 
 describe('photoUploadError', () => {
+  it('shows a plain-English message when the picked blob is empty', async () => {
+    const blob = new Blob([], { type: 'image/jpeg' });
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(blob))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            error: {
+              code: 'validation_error',
+              message: 'Request validation failed',
+              issues: [
+                { path: ['body', 'sizeBytes'], message: 'Too small: expected number to be >0' },
+              ],
+            },
+          }),
+          { status: 400 },
+        ),
+      );
+    vi.stubGlobal('fetch', fetch);
+
+    const message = await uploadPhoto('file:///empty.jpg', { purpose: 'post_image' }).catch(
+      photoUploadError,
+    );
+    expect(message).toBe('The photo didn’t upload. Try again.');
+  });
+
   it('shows a picked photo’s problem and the API’s plain words', () => {
     expect(photoUploadError(new UploadProblem('Choose a JPEG, PNG or WebP photo.'))).toBe(
       'Choose a JPEG, PNG or WebP photo.',

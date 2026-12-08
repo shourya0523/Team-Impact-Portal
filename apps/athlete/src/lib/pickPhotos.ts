@@ -33,3 +33,26 @@ export function postPhotoMediaIds(
     return mediaId;
   });
 }
+
+type SelectedUploads = {
+  uploads: Map<number, string>;
+} & ({ ok: true; imageMediaIds: string[] } | { ok: false; error: unknown });
+
+/** Returns the upload IDs in selection order and keeps progress if an upload fails. */
+export async function uploadSelectedPhotos<T extends { selectionId: number }>(
+  photos: readonly T[],
+  previousUploads: ReadonlyMap<number, string>,
+  upload: (photo: T) => Promise<string>,
+): Promise<SelectedUploads> {
+  const uploads = new Map(previousUploads);
+  try {
+    for (const photo of photos) {
+      if (!uploads.has(photo.selectionId)) {
+        uploads.set(photo.selectionId, await upload(photo));
+      }
+    }
+    return { ok: true, uploads, imageMediaIds: postPhotoMediaIds(photos, uploads) };
+  } catch (error) {
+    return { ok: false, uploads, error };
+  }
+}

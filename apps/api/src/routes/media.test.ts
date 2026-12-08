@@ -236,21 +236,27 @@ describe('upload', () => {
   it('fingerprints only the checked final copy when a PUT changes the upload key', async () => {
     const row = await startUpload('teammate', { purpose: 'post_image', ...photo });
     const finalBytes = sampleFile('image/jpeg', row.sizeBytes);
-    const replacement = finalBytes.slice();
-    replacement[replacement.length - 1] = 42;
-    objects.set(row.storageKey, { contentType: row.mimeType, body: finalBytes });
+    const uploadBytes = finalBytes.slice();
+    uploadBytes[uploadBytes.length - 1] = 42;
+    const put = (body: Uint8Array) =>
+      objects.set(row.storageKey, { contentType: row.mimeType, body });
+    put(uploadBytes);
     const copy = storage.copy;
     vi.spyOn(storage, 'copy').mockImplementation(async (from, to) => {
+      // The signed upload can be overwritten both before the copy and after it.
+      put(finalBytes);
       const copied = await copy(from, to);
-      objects.set(from, { contentType: row.mimeType, body: replacement });
+      put(uploadBytes);
       return copied;
     });
 
     expect((await complete('teammate', row.id)).statusCode).toBe(204);
     const ready = await rowOf(row.id);
     expect(ready.status).toBe('ready');
-    expect(ready.contentHash).toBe(createHash('sha256').update(finalBytes).digest('hex'));
-    expect(ready.contentHash).not.toBe(createHash('sha256').update(replacement).digest('hex'));
+    const finalCopy = objects.get(ready.finalKey!);
+    expect(finalCopy?.body).toEqual(finalBytes);
+    const finalHash = createHash('sha256').update(finalCopy!.body).digest('hex');
+    expect(ready.contentHash === finalHash).toBe(true);
   });
 
   it('will not complete until the file is in the bucket', async () => {

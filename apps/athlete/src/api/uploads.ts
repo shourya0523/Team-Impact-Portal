@@ -7,7 +7,7 @@ import {
   type UploadResponse,
 } from '@team-impact/contracts';
 import { ApiRequestError, post } from './client';
-import { describeError } from './errors';
+import { describeError, isRawSchemaText } from './errors';
 
 /**
  * The one upload path (TI-111): ask for a signed URL, PUT the file to it, confirm. The same calls
@@ -71,7 +71,8 @@ const UPLOAD_FAILED = 'The photo didn’t upload. Try again.';
 export const photoUploadError = (e: unknown): string => {
   if (e instanceof UploadProblem) return e.message;
   if (e instanceof ApiRequestError && e.status < 500) {
-    return e.body.error.issues?.[0]?.message ?? e.body.error.message;
+    const message = e.body.error.issues?.[0]?.message ?? e.body.error.message;
+    if (!isRawSchemaText(message)) return message;
   }
   return UPLOAD_FAILED;
 };
