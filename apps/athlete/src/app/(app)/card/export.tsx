@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Image, Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { canExportCard, type CardFace } from '@team-impact/contracts';
@@ -104,7 +104,7 @@ function NativeSides({
 
 /** The flat face is the preview and what gets captured, so what you see is what you share. */
 function NativeSide({ data, side, fileName, width }: SideProps & { data: AthleteCardData }) {
-  const face = useRef<View>(null);
+  const face = useRef<ComponentRef<typeof View>>(null);
   const stage = useStage();
   const pulse = useSharePulse();
   const [busy, setBusy] = useState(false);

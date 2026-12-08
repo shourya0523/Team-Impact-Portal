@@ -20,7 +20,8 @@ export const saveThemePreference = (preference: ThemePreference) => {
   try {
     const f = file();
     f.create({ overwrite: true });
-    f.write(preference);
+    // Sync so a failed write lands in this catch (SDK 58 made write() async).
+    f.writeSync(preference);
   } catch {
     // The choice still applies for this run; it just won't be remembered.
   }

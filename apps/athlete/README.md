@@ -1,6 +1,6 @@
 # Athlete app
 
-The athlete app (Expo SDK 57) uses **Expo Router**. It is the mobile app for the whole Team IMPACT
+The athlete app (Expo SDK 58) uses **Expo Router**. It is the mobile app for the whole Team IMPACT
 community (docs/open-community.md): every role but staff signs in here. Screens follow the hi-fi
 wireframes and are built from the design tokens; `components/Placeholder.tsx` is left on only the
 routes that have no real screen yet.
@@ -157,7 +157,7 @@ src/
      `<Tabs.Protected guard={allowed.includes(tab.name)}>`.
    - A tab whose guard is `false` is hidden, and its URL is blocked for that role.
    - If no role is set, the layout redirects to `/welcome`.
-   - Import `Tabs` from `expo-router/js-tabs`. The `expo-router` export is deprecated in SDK 57.
+   - Import `Tabs` from `expo-router/js-tabs`. The `expo-router` export has been deprecated since SDK 57.
 4. **Each tab folder has a `_layout.tsx` returning `<Stack />`**, so screens opened from a tab push
    on top of it with a back button (see [Layouts](#layouts-frames-around-screens)).
 5. **Each tab layout sets `unstable_settings = { anchor: 'index' }`**, and `Placeholder` navigates

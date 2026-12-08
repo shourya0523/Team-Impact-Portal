@@ -13,7 +13,8 @@ export const savePng = async (base64: string, fileName: string) => {
   const file = new File(Paths.cache, fileName);
   // Exporting the same code twice would otherwise fail: create() throws if the file exists.
   file.create({ overwrite: true });
-  file.write(base64, { encoding: 'base64' });
+  // SDK 58: write() is async. Await it, or the share sheet can open on a half-written file.
+  await file.write(base64, { encoding: 'base64' });
   await Sharing.shareAsync(file.uri, {
     mimeType: 'image/png', // Android: which apps can take it
     UTI: 'public.png', // iOS: the same, in Apple's terms

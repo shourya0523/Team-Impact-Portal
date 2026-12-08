@@ -1,6 +1,6 @@
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
-import type { RefObject } from 'react';
+import type { ComponentRef, RefObject } from 'react';
 import type { View } from 'react-native';
 import { captureRef } from 'react-native-view-shot';
 
@@ -9,7 +9,10 @@ import { captureRef } from 'react-native-view-shot';
  * react-native-view-shot, names the file and opens the share sheet. Capture the flat face, never
  * the interactive card, so tilt and shine can't end up in the image. The web uses `cardPng.ts`.
  */
-export async function shareCardFace(face: RefObject<View | null>, fileName: string) {
+export async function shareCardFace(
+  face: RefObject<ComponentRef<typeof View> | null>,
+  fileName: string,
+) {
   if (!(await Sharing.isAvailableAsync())) {
     throw new Error('Sharing isn’t available on this device.');
   }

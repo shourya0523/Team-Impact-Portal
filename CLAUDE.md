@@ -7,7 +7,7 @@ Sprint board.
 ## Stack (decided, don't swap without updating Stack decisions)
 
 - pnpm workspaces + Turborepo monorepo, TypeScript everywhere (TS 6.0; typescript-eslint doesn't support 7 yet)
-- `apps/athlete`: Expo SDK 57. Read `apps/athlete/AGENTS.md` first. Add native deps with `npx expo install`, never `pnpm add`
+- `apps/athlete`: Expo SDK 58 (React Native 0.88, React 19.3). Read `apps/athlete/AGENTS.md` first. Add native deps with `npx expo install`, never `pnpm add`
 - `apps/portal`: React 19 + Vite
 - `apps/api`: Fastify 5 + Drizzle + postgres-js. Auth is Better Auth (TI-101): an open-source library running inside the API, with all data in our Postgres (`users` plus `auth_*` tables), argon2 passwords and HttpOnly cookie sessions. No hosted auth provider. Our product rules (age gate, recruiter domains, suspensions) live in its hooks in `apps/api/src/identity`
 - `packages/contracts`: Zod 4 schemas shared by API and clients. No OpenAPI or codegen
