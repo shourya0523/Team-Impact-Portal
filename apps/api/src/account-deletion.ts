@@ -65,9 +65,10 @@ const isLastCoach = async (db: Db, userId: string) => {
 
 /**
  * Locks the coach memberships of every live team `userId` coaches, in id order, so two coaches of
- * one team deleting at once take turns: the second sees the first gone and is refused.
+ * one team deleting at once take turns: the second sees the first gone and is refused. Taking a
+ * coach off a team (routes/team.ts `removeMember`) takes the same locks in the same order.
  */
-const lockCoachMemberships = async (db: Db, userId: string) => {
+export const lockCoachMemberships = async (db: Db, userId: string) => {
   const { memberships, communities, teams } = schema;
   const theirTeams = db
     .select({ id: memberships.communityId })
@@ -100,8 +101,10 @@ class Refused extends Error {
 /**
  * Communities `userIds` created pass to their longest-standing remaining member, so an interest
  * community always names a creator who can act for it. Only an active account can inherit:
- * a suspended or deleted member can't act for it. With nobody left, the community stays with its
- * creator: hidden now, erased with them (`eraseDeletedAccounts`).
+ * a suspended or deleted member can't act for it. A teen never does: the creator is shown to
+ * everyone, recruiters included, and a teen's name never shows outside their team (CLAUDE.md).
+ * With nobody left, the community stays with its creator: hidden now, erased with them
+ * (`eraseDeletedAccounts`).
  */
 const handOverCommunities = async (db: Db, userIds: string[]) => {
   const created = await db
@@ -120,6 +123,7 @@ const handOverCommunities = async (db: Db, userIds: string[]) => {
           eq(schema.memberships.communityId, id),
           eq(schema.users.status, 'active'),
           isNull(schema.users.deletedAt),
+          ne(schema.users.userType, 'teen'),
           // Not one of the people leaving (a list of one, or every account erased in a batch).
           ...userIds.map((u) => ne(schema.users.id, u)),
         ),

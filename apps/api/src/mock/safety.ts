@@ -4,6 +4,7 @@ import { commentsFor } from './activity';
 import { type MockPost, type MockTicket, summaryOf } from './fixtures';
 import { actorOf, contentFacts } from './policy';
 import { canSeeChild, canSeePerson } from './profiles';
+import { isSuspended } from './staff-tools';
 import { isLastCoach } from './team';
 import type { MockUser, MockWorld } from './world';
 
@@ -229,8 +230,16 @@ export const deleteAccount = (world: MockWorld, u: MockUser): [number, string] |
     c.members = c.members.filter((m) => !gone(m.userId));
     if (c.kind !== 'interest') continue;
     if (!gone(c.createdById)) continue;
-    // The longest-standing member takes over; an empty community goes with its creator.
-    const heir = [...c.members].sort((a, b) => a.joinedAt.localeCompare(b.joinedAt))[0];
+    // The longest-standing member takes over: never a teen (the creator is shown to everyone,
+    // and a teen's name never shows outside their team), nor a suspended account (it can't act
+    // for the community). With nobody else, it goes with its creator.
+    const heir = [...c.members]
+      .filter(
+        (m) =>
+          world.users.find((x) => x.id === m.userId)?.role !== 'teen' &&
+          !isSuspended(world, m.userId),
+      )
+      .sort((a, b) => a.joinedAt.localeCompare(b.joinedAt))[0];
     if (heir) {
       c.createdById = heir.userId;
     } else {

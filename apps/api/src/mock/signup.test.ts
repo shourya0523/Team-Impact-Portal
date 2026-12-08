@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 import { CURRENT_TERMS_VERSION, type JoinRequest, type Role } from '@team-impact/contracts';
 import { eq } from 'drizzle-orm';
 import * as schema from '../db/schema';
-import { describeBackends, type Harness } from '../test/backends';
+import { type BackendApp, describeBackends, type Harness } from '../test/backends';
 import { id, summaryOf, USERS } from './fixtures';
 import { applyJoinDecision, INVITE_TOKENS, QR_TOKENS } from './team';
 import { MockWorld } from './world';
@@ -11,6 +11,7 @@ const SOCCER = id(201);
 const LACROSSE = id(202);
 const BASKETBALL = id(210);
 const TUFTS = id(701);
+const KAI_REQUEST = id(1101); // Kai's request to join soccer, waiting on the coach
 
 type Method = 'GET' | 'POST' | 'PUT';
 
@@ -29,6 +30,18 @@ const client = async (h: Harness) => {
     agent = app.anonymous();
   };
   return { call, signInAs, signOut };
+};
+
+/** The children still kept with join request `requestId`, on either backend. */
+const waitingChildren = async (app: BackendApp, requestId: string) => {
+  if (app.world) {
+    const r = app.world.joinRequests.find((x) => x.id === requestId);
+    return (r?.role === 'parent' && r.children) || [];
+  }
+  return app
+    .db!.db.select({ firstName: schema.children.firstName })
+    .from(schema.children)
+    .where(eq(schema.children.joinRequestId, requestId));
 };
 
 /** An ISO date `years` ago (a day earlier, so the birthday has passed). */
@@ -319,6 +332,27 @@ describeBackends(['join', 'team', 'session'], 'parents adding children to a join
     expect(world.teamIdsOf(USERS.rosa.id)).toEqual([]);
   });
 
+  it('declining deletes the children waiting with the request', async () => {
+    const app = await h.start();
+    const rosa = await app.signInAs('parent', { newcomer: true });
+    const sent = await rosa.post('/join-requests', {
+      role: 'parent',
+      teamId: SOCCER,
+      relationship: 'parent',
+      children: [child()],
+    });
+    expect(sent.status).toBe(201);
+    const coach = await app.signInAs('coach');
+    const decided = await coach.post(`/join-requests/${sent.body.id}/decision`, {
+      decision: 'decline',
+    });
+    expect(decided.status).toBe(200);
+    expect(decided.body.status).toBe('declined');
+    expect(decided.body).not.toHaveProperty('children');
+    expect(decided.text).not.toContain('Lucia');
+    expect(await waitingChildren(app, sent.body.id)).toEqual([]);
+  });
+
   it('refuses children 13 or over', async () => {
     const { call, signInAs } = await client(h);
     await signInAs('parent', true);
@@ -373,6 +407,24 @@ describeBackends(['signup', 'session'], 'team QR codes', (h) => {
     }
     expect((await call('GET', '/qr/not-a-real-team-code-123')).status).toBe(404);
     expect((await call('GET', '/me')).body.teamIds).toEqual([]);
+  });
+
+  it('answers the scanner’s waiting request when they scan in, so no coach can decide it', async () => {
+    const app = await h.start();
+    const kai = await app.signInAs(USERS.kai);
+    const coach = await app.signInAs('coach');
+    const before = await coach.get(`/teams/${SOCCER}/join-requests`);
+    expect(before.status).toBe(200);
+    expect(before.text).toContain(USERS.kai.id);
+    expect((await kai.post(`/qr/${QR_TOKENS.live}/join`)).status).toBe(201);
+    const after = await coach.get(`/teams/${SOCCER}/join-requests`);
+    expect(after.status).toBe(200);
+    expect(after.text).not.toContain(USERS.kai.id);
+    const decide = await coach.post(`/join-requests/${KAI_REQUEST}/decision`, {
+      decision: 'approve',
+    });
+    expect(decide.status).toBe(409);
+    expect((await kai.get('/me')).body.teamIds).toEqual([SOCCER]);
   });
 
   it('only lets people who could ask to join scan in', async () => {

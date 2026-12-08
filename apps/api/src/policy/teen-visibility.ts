@@ -25,3 +25,14 @@ export interface PlaceFacts {
 export const teenOutsideTeam = (author: AuthorFacts, place: PlaceFacts): boolean =>
   author.role === 'teen' &&
   (place.kind !== 'team' || place.teamId === null || !author.teamIds.includes(place.teamId));
+
+/**
+ * True when a stored notification names a teen where their name may no longer show: a reply they
+ * sent while on the team, once they've left it. The in-app list hides it and the push worker
+ * doesn't send it (mock and real). `actor` is null when the notification has no actor.
+ */
+export const formerTeenReply = (
+  kind: string,
+  actor: AuthorFacts | null,
+  place: PlaceFacts,
+): boolean => kind === 'reply' && !!actor && teenOutsideTeam(actor, place);

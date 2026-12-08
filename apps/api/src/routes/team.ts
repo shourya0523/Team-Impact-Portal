@@ -25,6 +25,7 @@ import {
   UpdateTeamRequest,
   isAlumni,
 } from '@team-impact/contracts';
+import { lockCoachMemberships } from '../account-deletion';
 import type { Db } from '../db/client';
 import {
   blocks,
@@ -128,13 +129,22 @@ const activeCoachIds = async (db: Db, teamId: string) => {
 /**
  * Takes someone off the team. A parent's under-13 children leave with them: a child's profile is
  * visible only to its team and family, so it can't stay on a team its parent has left. A team
- * always keeps at least one coach (`isLastActiveCoach`, shared with the mock).
+ * always keeps at least one coach (`isLastActiveCoach`, shared with the mock). Runs inside a
+ * transaction, with the locks account deletion takes, in its order: the person's users row, then
+ * the coach memberships of their live teams. Two coaches leaving at once (taken off, or deleting
+ * their account) take turns, and the second sees the first gone.
  */
 const removeMember = async (
   db: Db,
   teamId: string,
   userId: string,
 ): Promise<{ error: string; status: number } | { removedChildren: RosterChild[] }> => {
+  // FOR NO KEY UPDATE, not FOR UPDATE: it still waits on (and holds off) a deletion's update of
+  // `deleted_at`, but not the key-share lock a foreign-key check takes. Two coaches taking each
+  // other off at once each hold the other's row, then log with an FK to their own (`track`):
+  // under FOR UPDATE that deadlocked.
+  await db.select({ id: users.id }).from(users).where(eq(users.id, userId)).for('no key update');
+  await lockCoachMemberships(db, userId);
   const communityId = await teamCommunityId(db, teamId);
   const [member] = communityId
     ? await db

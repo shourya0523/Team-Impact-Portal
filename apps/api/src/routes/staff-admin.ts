@@ -227,6 +227,8 @@ export const registerStaffAdminRoutes = (app: ZodApp, deps: RealRouteDeps): void
   const archiveTeam = async (teamId: string) =>
     db.transaction(async (tx) => {
       const now = new Date();
+      // The team row first: a join request being made now holds it FOR SHARE (join.ts), so it
+      // either lands before this and is declined below, or waits and sees the team archived.
       await tx.update(teams).set({ status: 'archived' }).where(eq(teams.id, teamId));
       const declined = await tx
         .update(joinRequests)

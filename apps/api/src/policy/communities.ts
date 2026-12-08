@@ -170,3 +170,18 @@ export const DISCREET_PUSH_TEXT = 'You have a new notification in Team Impact';
  */
 export const pushTextFor = (text: string, community: { kind: CommunityKind } | null) =>
   community ? text : DISCREET_PUSH_TEXT;
+
+/**
+ * A notification's text as it may be shown now, in the list or on a lock screen: an actor whose
+ * account has been deleted becomes "Someone" (their name starts every text that has one: "Lisa
+ * Gomez replied to your post"). Shared by the in-app list and the push worker.
+ */
+export const notificationTextFor = (
+  text: string,
+  actor: { firstName: string; lastName: string; deletedAt: Date | null } | null,
+) => {
+  if (!actor?.deletedAt) return text;
+  const name = `${actor.firstName} ${actor.lastName}`;
+  // The whole name and the space after it, never the start of a longer one.
+  return text.startsWith(`${name} `) ? `Someone${text.slice(name.length)}` : text;
+};

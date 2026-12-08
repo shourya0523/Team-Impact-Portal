@@ -13,21 +13,12 @@ import { alias } from 'drizzle-orm/pg-core';
 import { teamIdsFor } from '../community/rows';
 import { blocks, communities, deviceTokens, notifications, users } from '../db/schema';
 import { visibleCommunities } from '../notify';
-import { SILENCED_BY_BLOCKS, teenOutsideTeam } from '../policy';
+import { formerTeenReply, notificationTextFor, SILENCED_BY_BLOCKS } from '../policy';
 import type { ZodApp } from '../zod';
 import { avatarUrlOf } from './avatar-url';
 import { actorOf, httpError, paginate, type Viewer } from './context';
 import type { RealRouteDeps } from './deps';
 import { meOf } from './session';
-
-/**
- * A notification's text with its actor's name (the start of every text that has one: "Lisa Gomez
- * replied to your post") as "Someone", for an account that has been deleted.
- */
-export const withoutName = (text: string, actor: { firstName: string; lastName: string }) => {
-  const name = `${actor.firstName} ${actor.lastName}`;
-  return text.startsWith(name) ? `Someone${text.slice(name.length)}` : text;
-};
 
 /**
  * Real routes for this area (migration phase 6, docs/real-api-migration.md): notifications,
@@ -56,7 +47,7 @@ export const registerNotificationRoutes = (app: ZodApp, deps: RealRouteDeps): vo
         (b.blocker_id = ${u.id} and b.blocked_id = ${notifications.actorId}) or
         (b.blocked_id = ${u.id} and b.blocker_id = ${notifications.actorId})))`;
     // A teen's name only shows in a team they're on now: a reply they sent while on the team goes
-    // once they leave it (`teenOutsideTeam`).
+    // once they leave it (`formerTeenReply`, also used by the push worker).
     const teenReplies = await db
       .selectDistinct({
         actorId: notifications.actorId,
@@ -76,7 +67,9 @@ export const registerNotificationRoutes = (app: ZodApp, deps: RealRouteDeps): vo
       );
     const teenTeams = await teamIdsFor(db, [...new Set(teenReplies.map((r) => r.actorId!))]);
     const formerTeen = teenReplies
-      .filter((r) => teenOutsideTeam({ role: 'teen', teamIds: teenTeams.get(r.actorId!) ?? [] }, r))
+      .filter((r) =>
+        formerTeenReply('reply', { role: 'teen', teamIds: teenTeams.get(r.actorId!) ?? [] }, r),
+      )
       .map(
         (r) =>
           sql`(${notifications.kind} = 'reply' and ${notifications.actorId} = ${r.actorId} and ${notifications.communityId} = ${r.communityId})`,
@@ -127,7 +120,7 @@ export const registerNotificationRoutes = (app: ZodApp, deps: RealRouteDeps): vo
                 avatarUrl: avatarUrlOf(a.image),
               }
             : null,
-        text: a?.deletedAt ? withoutName(n.text, a) : n.text,
+        text: notificationTextFor(n.text, a),
         target: { kind: n.targetKind, id: n.targetId },
         read: n.read,
         createdAt: n.createdAt.toISOString(),

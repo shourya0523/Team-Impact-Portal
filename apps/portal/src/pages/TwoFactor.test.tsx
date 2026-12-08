@@ -2,6 +2,9 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '@team-impact/contracts';
 
+const fetchStub = vi.fn<typeof fetch>();
+let App: typeof import('../App').App;
+
 const TOTP_URI =
   'otpauth://totp/Team%20Impact:elena%40northbeam.com?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=Team%20Impact&digits=6&period=30';
 const BACKUP = Array.from({ length: 10 }, (_, i) => `abcd${i}-efgh${i}`);
@@ -52,88 +55,83 @@ const fakeApi = ({
   let me = recruiter(app);
   let sends = 0;
   const calls: { path: string; body: Record<string, unknown> }[] = [];
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const request = input instanceof Request ? input : null;
-      const url = new URL(request ? request.url : String(input), window.location.origin);
-      const path = url.pathname;
-      const text = request ? await request.clone().text() : init?.body ? String(init.body) : '';
-      const body = (text ? JSON.parse(text) : {}) as Record<string, unknown>;
-      const json = (status: number, payload: unknown) =>
-        new Response(JSON.stringify(payload), {
-          status,
-          headers: { 'content-type': 'application/json' },
-        });
+  fetchStub.mockImplementation(async (input, init) => {
+    const request = input instanceof Request ? input : null;
+    const url = new URL(request ? request.url : String(input), window.location.origin);
+    const path = url.pathname;
+    const text = request ? await request.clone().text() : init?.body ? String(init.body) : '';
+    const body = (text ? JSON.parse(text) : {}) as Record<string, unknown>;
+    const json = (status: number, payload: unknown) =>
+      new Response(JSON.stringify(payload), {
+        status,
+        headers: { 'content-type': 'application/json' },
+      });
 
-      if (path.startsWith('/api/api/auth/')) {
-        const auth = path.replace('/api/api/auth', '');
-        calls.push({ path: auth, body });
-        switch (auth) {
-          case '/sign-in/email':
-            return json(200, {
-              twoFactorRedirect: true,
-              twoFactorMethods: me.authenticatorEnabled ? ['totp', 'otp'] : ['otp'],
-            });
-          case '/two-factor/send-otp':
-            sends += 1;
-            return sends > 1 && resendWait
-              ? json(429, {
-                  code: 'CODE_RESEND_TOO_SOON',
-                  message: 'Wait',
-                  retryAfterSeconds: resendWait,
-                })
-              : json(200, { status: true });
-          case '/two-factor/verify-otp':
-            if (body.code !== EMAIL_CODE) return json(401, { code: 'INVALID_CODE', message: 'x' });
-            return ((session = true), json(200, { user: me }));
-          case '/two-factor/verify-totp':
-            if (body.code !== APP_CODE) return json(401, { code: 'INVALID_CODE', message: 'x' });
-            // Signed in: confirms a set-up. Otherwise: finishes a sign-in.
-            if (session) me = recruiter(true);
-            return ((session = true), json(200, { user: me }));
-          case '/two-factor/verify-backup-code':
-            if (body.code !== BACKUP[0]) {
-              return json(401, { code: 'INVALID_BACKUP_CODE', message: 'x' });
-            }
-            return ((session = true), json(200, { user: me }));
-          case '/two-factor/enable':
-            return body.password === PASSWORD
-              ? json(200, { totpURI: TOTP_URI, backupCodes: BACKUP })
-              : json(400, { code: 'INVALID_PASSWORD', message: 'Invalid password' });
-          case '/two-factor/disable':
-            if (body.password !== PASSWORD) {
-              return json(400, { code: 'INVALID_PASSWORD', message: 'Invalid password' });
-            }
-            return ((me = recruiter(false)), json(200, { status: true }));
-          case '/sign-out':
-            return ((session = false), json(200, { success: true }));
-          default:
-            return json(404, { code: 'NOT_FOUND', message: auth });
-        }
+    if (path.startsWith('/api/api/auth/')) {
+      const auth = path.replace('/api/api/auth', '');
+      calls.push({ path: auth, body });
+      switch (auth) {
+        case '/sign-in/email':
+          return json(200, {
+            twoFactorRedirect: true,
+            twoFactorMethods: me.authenticatorEnabled ? ['totp', 'otp'] : ['otp'],
+          });
+        case '/two-factor/send-otp':
+          sends += 1;
+          return sends > 1 && resendWait
+            ? json(429, {
+                code: 'CODE_RESEND_TOO_SOON',
+                message: 'Wait',
+                retryAfterSeconds: resendWait,
+              })
+            : json(200, { status: true });
+        case '/two-factor/verify-otp':
+          if (body.code !== EMAIL_CODE) return json(401, { code: 'INVALID_CODE', message: 'x' });
+          return ((session = true), json(200, { user: me }));
+        case '/two-factor/verify-totp':
+          if (body.code !== APP_CODE) return json(401, { code: 'INVALID_CODE', message: 'x' });
+          // Signed in: confirms a set-up. Otherwise: finishes a sign-in.
+          if (session) me = recruiter(true);
+          return ((session = true), json(200, { user: me }));
+        case '/two-factor/verify-backup-code':
+          if (body.code !== BACKUP[0]) {
+            return json(401, { code: 'INVALID_BACKUP_CODE', message: 'x' });
+          }
+          return ((session = true), json(200, { user: me }));
+        case '/two-factor/enable':
+          return body.password === PASSWORD
+            ? json(200, { totpURI: TOTP_URI, backupCodes: BACKUP })
+            : json(400, { code: 'INVALID_PASSWORD', message: 'Invalid password' });
+        case '/two-factor/disable':
+          if (body.password !== PASSWORD) {
+            return json(400, { code: 'INVALID_PASSWORD', message: 'Invalid password' });
+          }
+          return ((me = recruiter(false)), json(200, { status: true }));
+        case '/sign-out':
+          return ((session = false), json(200, { success: true }));
+        default:
+          return json(404, { code: 'NOT_FOUND', message: auth });
       }
+    }
 
-      const api = path.replace(/^\/api/, '');
-      if (api === '/me') {
-        return session
-          ? json(200, me)
-          : json(401, { error: { code: 'unauthenticated', message: 'Sign in first' } });
-      }
-      if (api === '/config/flags') {
-        return json(200, { identitySearch: false, devSignIn: false });
-      }
-      if (api === '/me/terms') return json(200, { current: 'v', accepted: 'v', mustAccept: false });
-      if (api === '/search/athletes') return json(200, { items: [], nextCursor: null });
-      if (api === '/lists') return json(200, []);
-      return json(404, { error: { code: 'not_found', message: api } });
-    }),
-  );
+    const api = path.replace(/^\/api/, '');
+    if (api === '/me') {
+      return session
+        ? json(200, me)
+        : json(401, { error: { code: 'unauthenticated', message: 'Sign in first' } });
+    }
+    if (api === '/config/flags') {
+      return json(200, { identitySearch: false, devSignIn: false });
+    }
+    if (api === '/me/terms') return json(200, { current: 'v', accepted: 'v', mustAccept: false });
+    if (api === '/search/athletes') return json(200, { items: [], nextCursor: null });
+    if (api === '/lists') return json(200, []);
+    return json(404, { error: { code: 'not_found', message: api } });
+  });
   return { calls: (p: string) => calls.filter((c) => c.path === p).map((c) => c.body) };
 };
 
-const load = async (path: string) => {
-  vi.resetModules();
-  const { App } = await import('../App');
+const load = (path: string) => {
   window.history.pushState({}, '', path);
   render(<App />);
 };
@@ -141,18 +139,30 @@ const load = async (path: string) => {
 const type = (label: string | RegExp, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
-const signIn = async () => {
-  await load('/sign-in');
+const fillSignIn = async () => {
+  load('/sign-in');
   await screen.findByLabelText('Work email');
   type('Work email', 'elena@northbeam.com');
   type('Password', PASSWORD);
+};
+
+const signIn = async () => {
+  await fillSignIn();
   fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
 };
 
-beforeEach(() => window.history.pushState({}, '', '/'));
+beforeEach(async () => {
+  window.history.pushState({}, '', '/');
+  // Better Auth captures fetch on import. Give each test a fresh client and keep the cold
+  // module load in setup so it doesn't use the sign-in test's interaction time budget.
+  vi.stubGlobal('fetch', fetchStub);
+  vi.resetModules();
+  ({ App } = await import('../App'));
+}, 30_000); // a cold import of the whole app; slow CI runners need the headroom
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  fetchStub.mockReset();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
@@ -179,31 +189,37 @@ describe('the sign-in code step', () => {
   });
 
   it('waits before Resend, and keeps to the wait the API asks for', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
     const api = fakeApi({ signedIn: false, app: false, resendWait: 12 });
-    await signIn();
-    await screen.findByText(/We emailed a code/);
+    await fillSignIn();
+    // Freeze time before submitting, so the countdown's first timeout is fake too.
+    vi.useFakeTimers();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.getByText(/We emailed a code/)).toBeTruthy();
 
     const resend = () => screen.getByRole('button', { name: /^Resend code/ }) as HTMLButtonElement;
     expect(resend().textContent).toBe('Resend code in 30s');
     expect(resend().disabled).toBe(true);
 
-    // A second at a time, as the countdown ticks. After 28 seconds it must still be counting.
+    // Each render schedules the next second, so flush React after every tick.
     const tick = () =>
       act(async () => {
-        vi.advanceTimersByTime(1000);
+        await vi.advanceTimersByTimeAsync(1000);
       });
-    for (let i = 0; i < 28; i++) await tick();
-    expect(resend().textContent).toMatch(/^Resend code in \d+s$/);
+    for (let i = 0; i < 29; i++) await tick();
+    expect(resend().textContent).toBe('Resend code in 1s');
     expect(resend().disabled).toBe(true);
-    // Each tick re-arms the next timeout on render and the clock also creeps forward in real
-    // time, so allow up to 3 more seconds to absorb a tick: the wait is 30s, not 35s.
-    for (let i = 0; i < 3 && resend().textContent !== 'Resend code'; i++) await tick();
+    await tick();
     expect(resend().textContent).toBe('Resend code');
     expect(resend().disabled).toBe(false);
-    fireEvent.click(resend());
+    await act(async () => {
+      fireEvent.click(resend());
+      await vi.advanceTimersByTimeAsync(0);
+    });
     // The API says not yet: the button counts down from its answer.
-    expect(await screen.findByRole('button', { name: 'Resend code in 12s' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Resend code in 12s' })).toBeTruthy();
     expect(api.calls('/two-factor/send-otp')).toHaveLength(2);
   });
 
@@ -260,7 +276,7 @@ describe('the sign-in code step', () => {
 describe('the authenticator app in account settings', () => {
   it('shows the emailed code as always on, and sets up an app: QR, code, backup codes once', async () => {
     const api = fakeApi({ signedIn: true, app: false });
-    await load('/account');
+    load('/account');
 
     const emailed = await screen.findByRole('region', { name: 'Emailed code' });
     expect(within(emailed).getByText('Always on')).toBeTruthy();
@@ -312,7 +328,7 @@ describe('the authenticator app in account settings', () => {
 
   it('removes the app in the Confirm panel with the password, falling back to email', async () => {
     const api = fakeApi({ signedIn: true, app: true });
-    await load('/account');
+    load('/account');
     fireEvent.click(await screen.findByRole('button', { name: 'Remove authenticator app' }));
 
     const panel = screen.getByRole('dialog', { name: 'Remove your authenticator app?' });
