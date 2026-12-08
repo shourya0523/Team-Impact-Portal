@@ -25,6 +25,7 @@ import {
   UpdateTeamRequest,
   isAlumni,
 } from '@team-impact/contracts';
+import { lockCoachMemberships } from '../account-deletion';
 import type { Db } from '../db/client';
 import {
   blocks,
@@ -128,13 +129,18 @@ const activeCoachIds = async (db: Db, teamId: string) => {
 /**
  * Takes someone off the team. A parent's under-13 children leave with them: a child's profile is
  * visible only to its team and family, so it can't stay on a team its parent has left. A team
- * always keeps at least one coach (`isLastActiveCoach`, shared with the mock).
+ * always keeps at least one coach (`isLastActiveCoach`, shared with the mock). Runs inside a
+ * transaction, with the locks account deletion takes, in its order: the person's users row, then
+ * the coach memberships of their live teams. Two coaches leaving at once (taken off, or deleting
+ * their account) take turns, and the second sees the first gone.
  */
 const removeMember = async (
   db: Db,
   teamId: string,
   userId: string,
 ): Promise<{ error: string; status: number } | { removedChildren: RosterChild[] }> => {
+  await db.select({ id: users.id }).from(users).where(eq(users.id, userId)).for('update');
+  await lockCoachMemberships(db, userId);
   const communityId = await teamCommunityId(db, teamId);
   const [member] = communityId
     ? await db

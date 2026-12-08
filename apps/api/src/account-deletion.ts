@@ -65,9 +65,10 @@ const isLastCoach = async (db: Db, userId: string) => {
 
 /**
  * Locks the coach memberships of every live team `userId` coaches, in id order, so two coaches of
- * one team deleting at once take turns: the second sees the first gone and is refused.
+ * one team deleting at once take turns: the second sees the first gone and is refused. Taking a
+ * coach off a team (routes/team.ts `removeMember`) takes the same locks in the same order.
  */
-const lockCoachMemberships = async (db: Db, userId: string) => {
+export const lockCoachMemberships = async (db: Db, userId: string) => {
   const { memberships, communities, teams } = schema;
   const theirTeams = db
     .select({ id: memberships.communityId })
