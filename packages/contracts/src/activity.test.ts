@@ -82,8 +82,12 @@ describe('posting permissions (PRD §5)', () => {
 
   it('takes a post photo only as an upload id, never as a link to another site', () => {
     const upload = '00000000-0000-4000-8000-000000000123';
-    expect(NewPostRequest.safeParse({ text: 'Hi', imageMediaId: upload }).success).toBe(true);
-    expect(NewPostRequest.safeParse({ text: 'Hi', imageMediaId: 'not-an-id' }).success).toBe(false);
+    expect(NewPostRequest.parse({ text: 'Hi', imageMediaIds: [upload] }).imageMediaIds).toEqual([
+      upload,
+    ]);
+    expect(NewPostRequest.safeParse({ text: 'Hi', imageMediaIds: ['not-an-id'] }).success).toBe(
+      false,
+    );
     for (const imageUrl of ['https://x.org/a.png', 'javascript:alert(1)']) {
       const res = NewPostRequest.safeParse({ text: 'Hi', imageUrl });
       expect(res.success).toBe(false);

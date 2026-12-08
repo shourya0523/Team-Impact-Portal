@@ -506,6 +506,7 @@ describe('posts', () => {
       community: { id: ID, name: 'Team Impact', kind: 'team_impact' },
       text: 'Big win Saturday',
       imageUrl: null,
+      images: [],
       official: false,
       likeCount: 0,
       commentCount: 0,
