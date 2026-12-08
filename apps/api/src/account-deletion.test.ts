@@ -504,6 +504,36 @@ describe('erasing deleted accounts after 30 days', () => {
     expect([...bucket]).toEqual([]);
   });
 
+  it('unnames only the whole name, never the start of a longer one', async () => {
+    const al = await addUser('Al', 'athlete', { lastName: 'Gomez' });
+    const bob = await addUser('Bob', 'athlete');
+    const { community } = await addTeam([
+      [al, 'member'],
+      [bob, 'member'],
+    ]);
+    const reply = (text: string) => ({
+      userId: bob.id,
+      kind: 'reply' as const,
+      actorId: al.id,
+      text,
+      targetKind: 'post' as const,
+      targetId: community.id,
+      communityId: community.id,
+    });
+    await db
+      .insert(schema.notifications)
+      .values([reply('Al Gomez replied to your post'), reply('Al Gomezo replied to your post')]);
+    await deleteAccount(db, al.id, new Date(Date.now() - 31 * DAY));
+    await eraseDeletedAccounts(db);
+    const texts = (
+      await db.select({ text: schema.notifications.text }).from(schema.notifications)
+    ).map((r) => r.text);
+    expect(texts.sort()).toEqual([
+      'Al Gomezo replied to your post',
+      'Someone replied to your post',
+    ]);
+  });
+
   it('leaves no name in the notifications the person caused', async () => {
     const maya = await addUser('Maya', 'athlete');
     const bob = await addUser('Bob', 'athlete');
