@@ -136,3 +136,33 @@ export const visibleCommunities = async (
     )
     .map((c) => c.id);
 };
+
+/**
+ * After `userId` renames: their stored notification texts that start with their old name start
+ * with the new one, so the texts always hold the account's current name. Reading them then needs
+ * only that name to leave it out once the account is deleted (`notificationTextFor`, both the list
+ * and the push worker). Run in the rename's transaction.
+ */
+export const renameInNotifications = async (
+  db: Db,
+  userId: string,
+  from: { firstName: string; lastName: string },
+  to: { firstName: string; lastName: string },
+) => {
+  const oldName = `${from.firstName} ${from.lastName}`;
+  const newName = `${to.firstName} ${to.lastName}`;
+  if (oldName === newName) return;
+  await db
+    .update(notifications)
+    // The whole name and the space after it, never the start of a longer one; lengths counted by
+    // Postgres in characters (a JS length counts UTF-16 units, which differ past the basic plane).
+    .set({
+      text: sql`${newName} || substr(${notifications.text}, char_length(${oldName}) + 1)`,
+    })
+    .where(
+      and(
+        eq(notifications.actorId, userId),
+        sql`starts_with(${notifications.text}, ${`${oldName} `})`,
+      ),
+    );
+};

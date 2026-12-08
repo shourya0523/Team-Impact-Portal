@@ -27,6 +27,8 @@ beforeAll(async () => {
   app = await buildApp({
     sessionSecret: 's'.repeat(32),
     corsOrigins: [PORTAL],
+    // The database routes too, for taking a coach off a team while another deletes their account.
+    db,
     identity: {
       db,
       secret: 's'.repeat(32),
@@ -222,6 +224,37 @@ describe('deleting your account', () => {
       .from(schema.users)
       .where(sql`${schema.users.deletedAt} is null`);
     expect(left).toHaveLength(1);
+  });
+
+  it('keeps one coach when a coach is taken off the team as the other deletes their account', async () => {
+    const dana = await addUser('Dana', 'coach');
+    const lee = await addUser('Lee', 'coach');
+    const { team } = await addTeam([
+      [dana, 'coach'],
+      [lee, 'coach'],
+    ]);
+    const cookie = await signedIn(dana.email);
+    const removeDana = () =>
+      app.inject({
+        method: 'DELETE',
+        url: `/teams/${team.id}/members/${dana.id}`,
+        headers: { origin: PORTAL, cookie },
+      });
+    // At once: PGlite runs one transaction at a time, so this pins the outcome, not the race.
+    const [removed, deleted] = await Promise.all([removeDana(), deleteAccount(db, lee.id)]);
+    expect([removed.statusCode === 200, deleted === null].filter(Boolean)).toHaveLength(1);
+    // One after the other, the rule is plain: Lee is gone, so Dana is the team's only coach.
+    const coaches = await db
+      .select({ id: schema.memberships.userId })
+      .from(schema.memberships)
+      .innerJoin(schema.users, eq(schema.users.id, schema.memberships.userId))
+      .where(sql`${schema.memberships.role} = 'coach' and ${schema.users.deletedAt} is null`);
+    expect(coaches).toHaveLength(1);
+    if (deleted === null) {
+      const again = await removeDana();
+      expect(again.statusCode).toBe(409);
+      expect(again.json().error.message).toMatch(/at least one coach/);
+    }
   });
 
   it('hands communities the person created to their longest-standing member', async () => {

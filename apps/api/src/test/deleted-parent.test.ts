@@ -255,6 +255,11 @@ describeBackends(['join', 'team', 'uploads'], 'a waiting child’s photo outlive
     'won’t complete an upload for a waiting child who is gone',
     async () => {
       const { app, rosa, requestId, photo } = await ask('pending');
+      // The file is in the bucket, as the parent's PUT left it: only the gone child stops it.
+      app.bucket!.set(`child_photo/${photo}`, {
+        contentType: 'image/jpeg',
+        body: new Uint8Array([0xff, 0xd8, 0xff, 0xe0]),
+      });
       const coach = await app.signInAs('coach');
       const res = await coach.post(`/join-requests/${requestId}/decision`, {
         decision: 'decline',
@@ -263,6 +268,7 @@ describeBackends(['join', 'team', 'uploads'], 'a waiting child’s photo outlive
       const complete = await rosa.post(`/uploads/${photo}/complete`);
       expect(complete.status).toBe(404);
       expect(complete.body.error.message).toBe('Upload not found');
+      expect([...app.bucket!.keys()].filter((k) => k.startsWith('files/'))).toEqual([]);
     },
   );
 });

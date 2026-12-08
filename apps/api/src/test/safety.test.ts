@@ -1,12 +1,17 @@
 import { expect, it } from 'vitest';
 import { id, USERS } from '../mock/fixtures';
-import { describeBackends } from './backends';
+import { drainPushes } from '../push/outbox';
+import type { PushMessage, PushSender } from '../push/sender';
+import { notify as mockNotify } from '../mock/activity';
+import { notify } from '../notify';
+import { type Agent, type BackendApp, describeBackends } from './backends';
 
 const COACH_POST = id(401);
 const HELD = id(306); // in review: staff and its creator only
 const FINANCE = id(305); // open interest
 const MATEO = id(150); // Lisa's child
 const NOAH_POST = id(406);
+const CARE = id(303); // Heart warriors families: Lisa and Jordan
 
 const postIds = (body: { items: { id: string }[] }) => body.items.map((p) => p.id);
 
@@ -222,3 +227,143 @@ describeBackends('safety', 'blocking', (h) => {
     expect(list.text).not.toContain('Noah');
   });
 });
+
+describeBackends(
+  ['safety', 'community-create', 'community-members', 'communities'],
+  'account deletion: who takes over a community',
+  (h) => {
+    const allow = async () => ({ outcome: 'allow' as const, flags: [] });
+    /** Priya creates an open community; `joiners` join it in order. */
+    const clubWith = async (...joiners: (typeof USERS)[keyof typeof USERS][]) => {
+      const priya = await h.signInAs(USERS.priya, { screen: allow });
+      const made = await priya.post('/communities', {
+        kind: 'interest',
+        name: 'Chess club',
+        about: 'Weekly games.',
+      });
+      expect(made.status).toBe(201);
+      for (const who of joiners) {
+        const agent = await priya.app.signInAs(who);
+        expect((await agent.post(`/communities/${made.body.id}/join`)).status).toBe(200);
+      }
+      return { priya, club: made.body.id as string };
+    };
+
+    it('never hands a community to a teen, even one who joined first', async () => {
+      const { priya, club } = await clubWith(USERS.noah, USERS.leo);
+      expect((await priya.delete('/me')).status).toBe(204);
+      const chris = await priya.app.signInAs('member');
+      const res = await chris.get(`/communities/${club}`);
+      expect(res.status).toBe(200);
+      expect(res.body.createdBy.id).toBe(USERS.leo.id);
+      expect(res.text).not.toContain('Noah');
+    });
+
+    h.itNeeds(['staff-tools'])('never hands a community to a suspended member', async () => {
+      const { priya, club } = await clubWith(USERS.elena, USERS.leo);
+      const staff = await priya.app.signInAs('staff');
+      expect((await staff.post(`/staff/recruiters/${USERS.elena.id}/suspend`)).status).toBe(200);
+      expect((await priya.delete('/me')).status).toBe(204);
+      const chris = await priya.app.signInAs('member');
+      const res = await chris.get(`/communities/${club}`);
+      expect(res.status).toBe(200);
+      expect(res.body.createdBy.id).toBe(USERS.leo.id);
+    });
+
+    it('with only teens left, follows the no-heir path and never names the teen', async () => {
+      const { priya, club } = await clubWith(USERS.noah);
+      expect((await priya.delete('/me')).status).toBe(204);
+      const chris = await priya.app.signInAs('member');
+      const res = await chris.get(`/communities/${club}`);
+      expect(res.status).toBe(404);
+      expect(res.text).not.toContain('Noah');
+    });
+  },
+);
+
+describeBackends(
+  ['safety', 'posts', 'notifications', 'session'],
+  'account deletion: a renamed account is still unnamed',
+  (h) => {
+    const LISA_POST = id(404); // in Heart warriors families, which Jordan is in
+    const allow = async () => ({ outcome: 'allow' as const, flags: [] });
+
+    /** Stores a reply notification for Lisa from Jordan with exactly `text`, on either backend. */
+    const storeReply = async (app: BackendApp, text: string) => {
+      const n = {
+        userId: USERS.lisa.id,
+        kind: 'reply' as const,
+        actorId: USERS.jordan.id,
+        text,
+        target: { kind: 'post' as const, id: LISA_POST },
+        communityId: CARE,
+      };
+      if (app.world) mockNotify(app.world, n, { push: false });
+      else await notify(app.db!.db, n);
+    };
+    const textsFor = async (lisa: Agent) => {
+      const list = await lisa.get('/notifications');
+      expect(list.status).toBe(200);
+      return (list.body.items as { text: string }[]).map((n) => n.text);
+    };
+
+    it('renames a name outside the basic plane without garbling the text', async () => {
+      const lisa = await h.signInAs('parent');
+      const jordan = await lisa.app.signInAs('athlete');
+      expect((await jordan.patch('/me', { firstName: 'A𠮷', lastName: 'Lee' })).status).toBe(200);
+      await storeReply(lisa.app, 'A𠮷 Lee replied to your post');
+      expect((await jordan.patch('/me', { firstName: 'Jo', lastName: 'Lee' })).status).toBe(200);
+      expect(await textsFor(lisa)).toContain('Jo Lee replied to your post');
+    });
+
+    it('renames only the whole old name, never the start of a longer one', async () => {
+      const lisa = await h.signInAs('parent');
+      const jordan = await lisa.app.signInAs('athlete');
+      expect((await jordan.patch('/me', { firstName: 'Al', lastName: 'Gomez' })).status).toBe(200);
+      // A stale text naming someone longer (a name stored before an earlier rename).
+      await storeReply(lisa.app, 'Al Gomezo replied to your post');
+      expect((await jordan.patch('/me', { firstName: 'Sam', lastName: 'Lee' })).status).toBe(200);
+      const texts = await textsFor(lisa);
+      expect(texts).toContain('Al Gomezo replied to your post');
+      expect(texts.join('\n')).not.toContain('Sam Leeo');
+    });
+
+    it('shows "Someone" for an actor who renamed, then deleted their account', async () => {
+      const sent: PushMessage[] = [];
+      const sender: PushSender = {
+        send: async (messages) => {
+          sent.push(...messages);
+          return messages.map(() => ({ status: 'ok' as const, id: 'ticket' }));
+        },
+      };
+      const lisa = await h.signInAs('parent', { screen: allow, push: sender });
+      const phone = 'ExponentPushToken[lisa-phone]';
+      expect((await lisa.post('/me/devices', { token: phone, platform: 'ios' })).status).toBe(204);
+      const jordan = await lisa.app.signInAs('athlete');
+      const reply = await jordan.post(`/posts/${LISA_POST}/comments`, { text: 'Sending love' });
+      expect(reply.status).toBe(201);
+      expect((await jordan.patch('/me', { firstName: 'Jay', lastName: 'Park' })).status).toBe(200);
+      expect((await jordan.delete('/me')).status).toBe(204);
+
+      const list = await lisa.get('/notifications');
+      expect(list.status).toBe(200);
+      expect(list.text).not.toContain('Jordan');
+      expect(list.text).not.toContain('Jay');
+      if (lisa.app.db) {
+        // The push worker, which runs off a timer in production, sends what is still queued.
+        expect(list.text).toContain('Someone replied');
+        await drainPushes(lisa.app.db.db, {
+          sender,
+          flags: { identitySearch: true },
+          log: { warn: () => {}, error: () => {} },
+        });
+        const toLisa = sent.filter((m) => m.to === phone);
+        expect(toLisa.length).toBeGreaterThan(0);
+        for (const m of toLisa) {
+          expect(m.body).not.toContain('Jordan');
+          expect(m.body).not.toContain('Jay');
+        }
+      }
+    });
+  },
+);

@@ -4,6 +4,7 @@ import { and, eq } from 'drizzle-orm';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { blocks, deviceTokens, notifications, orgs, users } from '../db/schema';
 import { USERS, id } from '../mock/fixtures';
+import { deleteAccount } from '../account-deletion';
 import { notify } from '../notify';
 import { type Agent, backendHarness, type BackendApp } from '../test/backends';
 import { DB_TIMEOUT_MS } from '../test/db';
@@ -12,9 +13,11 @@ import type { PushMessage, PushSender, PushTicket } from './sender';
 
 const JORDAN_PHONE = 'ExponentPushToken[jordan-phone]';
 const ELENA_PHONE = 'ExponentPushToken[elena-phone]';
+const COACH_PHONE = 'ExponentPushToken[coach-phone]';
 const TEAM_IMPACT = id(302);
 const CARE = id(303); // care & resources; Jordan is a member
-const POST = id(401);
+const POST = id(401); // the coach's post in the soccer team's community
+const SOCCER = id(201);
 const ALL_ON = { identitySearch: true };
 const quiet = { warn: () => {}, error: () => {} };
 
@@ -143,6 +146,43 @@ describe('push outbox [real]', { timeout: DB_TIMEOUT_MS }, () => {
       await drain();
       expect(forJordan(fake), `${blockerId} blocked ${blockedId}`).toEqual([]);
     }
+  });
+
+  it('does not push a teen’s reply once they have left the team, as the in-app list', async () => {
+    const fake = fakeSender();
+    const allow = async () => ({ outcome: 'allow' as const, flags: [] });
+    const coach = await h.signInAs('coach', { push: fake.sender, screen: allow });
+    expect((await coach.post('/me/devices', { token: COACH_PHONE, platform: 'ios' })).status).toBe(
+      204,
+    );
+    const teen = await coach.app.signInAs('teen');
+    const comment = await teen.post(`/posts/${POST}/comments`, { text: 'See you there' });
+    expect(comment.status).toBe(201);
+    expect(comment.body.moderation).toBe('approved');
+    // The coach takes Noah off the team before the worker gets to the push.
+    expect((await coach.delete(`/teams/${SOCCER}/members/${USERS.noah.id}`)).status).toBe(200);
+    const db = coach.app.db!.db;
+    await drainPushes(db, { sender: fake.sender, flags: ALL_ON, log: quiet });
+    const toCoach = fake.sent.filter((m) => m.to === COACH_PHONE);
+    expect(toCoach.map((m) => m.body).join('\n')).not.toContain('Noah');
+    expect(toCoach).toEqual([]);
+  });
+
+  it('never names an account deleted since the push was queued, as the in-app list', async () => {
+    const { fake, db, drain } = await setUp();
+    await notify(db, {
+      userId: USERS.jordan.id,
+      kind: 'reply',
+      actorId: USERS.lisa.id,
+      text: 'Lisa Gomez replied to your post',
+      target: { kind: 'post', id: POST },
+      communityId: TEAM_IMPACT,
+    });
+    expect(await deleteAccount(db, USERS.lisa.id)).toBeNull();
+    await drain();
+    const mine = forJordan(fake);
+    expect(mine).toHaveLength(1);
+    expect(mine[0]!.body).toBe('Someone replied to your post');
   });
 
   it('does not push to a recruiter whose company was suspended after it was queued', async () => {

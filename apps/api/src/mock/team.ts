@@ -261,6 +261,7 @@ export const archiveTeam = (world: MockWorld, t: MockTeam) => {
     r.status = 'declined';
     r.decidedAt = now;
     r.decisionNote = policy.ARCHIVED_DECLINE_NOTE;
+    dropWaitingChildren(r);
   }
   // Expired codes are revoked too, but only the ones still working count as closed.
   const codes = world.qrCodes.filter((c) => c.teamId === t.id && !c.revokedAt);
@@ -458,6 +459,11 @@ export const isTeamLive = (world: MockWorld, teamId: string) =>
 
 // Join requests -----------------------------------------------------------------------------------
 
+/** A declined request's waiting children go, as the real API deletes their rows. */
+const dropWaitingChildren = (r: JoinRequest) => {
+  if (r.role === 'parent') delete r.children;
+};
+
 export const pendingRequests = (world: MockWorld, teamId: string) =>
   world.joinRequests
     .filter((r) => r.teamId === teamId && r.status === 'pending')
@@ -475,7 +481,10 @@ export const applyJoinDecision = (
   const now = new Date().toISOString();
   request.status = decision === 'approve' ? 'approved' : 'declined';
   request.decidedAt = now;
-  if (decision !== 'approve') return;
+  if (decision !== 'approve') {
+    dropWaitingChildren(request);
+    return;
+  }
   addTeamMember(world, request.teamId, request.requester.id, 'join_request', now);
   if (request.role !== 'parent') return;
   for (const child of request.children ?? []) {
