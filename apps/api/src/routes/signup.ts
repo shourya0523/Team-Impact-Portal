@@ -129,16 +129,18 @@ export const registerSignupRoutes = (app: ZodApp, { db, guards, links }: RealRou
       const joinedAt = new Date();
       await db.transaction(async (tx) => {
         // Lock order, as a coach's approval (team.ts) and deleteAccount: the account first, then
-        // the team and code, then the waiting request, then the membership. A share lock on a live account: deleting it
-        // updates `deleted_at`, which this blocks, so a deletion running now either commits first
-        // (refused here) or waits, then takes the person off the team with their account. FOR
-        // SHARE, as approval and join.ts: it doesn't conflict with the membership insert's
-        // foreign-key check. Already on the team rolls the answer back.
+        // the team and code, then the waiting request, then the membership. A lock on a live
+        // account: deleting it updates `deleted_at`, which this blocks, so a deletion running now
+        // either commits first (refused here) or waits, then takes the person off the team with
+        // their account. FOR NO KEY UPDATE, as a join request takes it (join.ts): the two take
+        // turns, so a request can't land unseen while this adds the membership. It doesn't
+        // conflict with the membership insert's foreign-key check. Already on the team rolls the
+        // answer back.
         const [live] = await tx
           .select({ id: users.id })
           .from(users)
           .where(and(eq(users.id, u.id), isNull(users.deletedAt)))
-          .for('share');
+          .for('no key update');
         if (!live) throw httpError(401, GUARD_MESSAGES.signIn);
         // The code's rules again, locked: the team row first (archiving updates it before it
         // revokes the team's codes), then the code (revoking updates it). An archive or a

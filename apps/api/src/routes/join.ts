@@ -207,17 +207,19 @@ export const registerJoinRoutes = (app: ZodApp, { db, guards, links }: RealRoute
 
       const created = await db
         .transaction(async (tx) => {
-          // A share lock on the account. Deleting it updates `deleted_at`, which needs a lock this
-          // one blocks, so a deletion running now either finishes first (the row no longer matches
-          // and this is refused) or waits until this request is in, then withdraws it with the rest
-          // (account-deletion.ts). FOR SHARE rather than FOR UPDATE: it doesn't conflict with the
-          // key-share locks that foreign-key checks take on the row (a coach approving another of
-          // this person's requests inserts a membership), so the two can't deadlock.
+          // A lock on the account. Deleting it updates `deleted_at`, which needs a lock this one
+          // blocks, so a deletion running now either finishes first (the row no longer matches and
+          // this is refused) or waits until this request is in, then withdraws it with the rest
+          // (account-deletion.ts). FOR NO KEY UPDATE, as a QR join takes it (signup.ts): the two
+          // take turns, so a scan and a request at once can't leave a request waiting for someone
+          // already on the team. It doesn't conflict with the key-share locks that foreign-key
+          // checks take on the row (a coach approving another of this person's requests inserts a
+          // membership), so those can't deadlock.
           const [live] = await tx
             .select({ id: users.id })
             .from(users)
             .where(and(eq(users.id, u.id), isNull(users.deletedAt)))
-            .for('share');
+            .for('no key update');
           if (!live) throw httpError(401, GUARD_MESSAGES.signIn);
           // Then the team row, read again under a share lock: archiving updates it before it
           // declines the team's waiting requests (staff-admin.ts `archiveTeam`), so an archive
