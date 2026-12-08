@@ -254,6 +254,17 @@ describeBackends(
       expect(res.text).not.toContain('Noah');
     });
 
+    h.itNeeds(['staff-tools'])('never hands a community to a suspended member', async () => {
+      const { priya, club } = await clubWith(USERS.elena, USERS.leo);
+      const staff = await priya.app.signInAs('staff');
+      expect((await staff.post(`/staff/recruiters/${USERS.elena.id}/suspend`)).status).toBe(200);
+      expect((await priya.delete('/me')).status).toBe(204);
+      const chris = await priya.app.signInAs('member');
+      const res = await chris.get(`/communities/${club}`);
+      expect(res.status).toBe(200);
+      expect(res.body.createdBy.id).toBe(USERS.leo.id);
+    });
+
     it('with only teens left, follows the no-heir path and never names the teen', async () => {
       const { priya, club } = await clubWith(USERS.noah);
       expect((await priya.delete('/me')).status).toBe(204);
