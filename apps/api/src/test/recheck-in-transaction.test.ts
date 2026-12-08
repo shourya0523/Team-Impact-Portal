@@ -6,7 +6,8 @@
 // checks and writes in one synchronous step, with nothing in between.
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { id, USERS } from '../mock/fixtures';
-import { joinRequestProblem } from '../policy';
+import { QR_TOKENS } from '../mock/team';
+import { joinRequestProblem, qrCodeProblem } from '../policy';
 import { backendHarness } from './backends';
 import { DB_TIMEOUT_MS } from './db';
 
@@ -15,6 +16,7 @@ vi.mock('../policy', async (importOriginal) => {
   return {
     ...actual,
     joinRequestProblem: vi.fn(actual.joinRequestProblem),
+    qrCodeProblem: vi.fn(actual.qrCodeProblem),
   };
 });
 
@@ -22,7 +24,7 @@ const SOCCER = id(201);
 const classYear = new Date().getUTCFullYear() + 2;
 
 /** The up-front check passes once, whatever it finds: the change lands just after it. */
-const missUpFront = (check: typeof joinRequestProblem) =>
+const missUpFront = (check: typeof joinRequestProblem | typeof qrCodeProblem) =>
   vi.mocked(check).mockReturnValueOnce(null);
 
 const h = backendHarness('real', ['join', 'signup', 'staff-admin']);
@@ -64,5 +66,27 @@ describe('rules checked again inside the transaction [real]', { timeout: DB_TIME
     const res = await jordan.post('/join-requests', { role: 'athlete', teamId: SOCCER, classYear });
     expect(res.status).toBe(409);
     expect(res.body.error.message).toBe('Already on this team');
+  });
+
+  it('a QR code revoked after the up-front check doesn’t join the team', async () => {
+    const app = await h.start();
+    const leo = await app.signInAs('athlete', { newcomer: true });
+    missUpFront(qrCodeProblem);
+    const res = await leo.post(`/qr/${QR_TOKENS.revoked}/join`);
+    expect(res.status).toBe(410);
+    expect(res.body.error.message).toBe('The coach turned this code off');
+    expect((await leo.get('/me')).body.teamIds).toEqual([]);
+  });
+
+  it('a team archived after the up-front check takes no QR join', async () => {
+    const app = await h.start();
+    const staff = await app.signInAs('staff');
+    const leo = await app.signInAs('athlete', { newcomer: true });
+    // Archiving revokes the team's codes as well; either refusal keeps the scan out.
+    expect((await staff.post(`/staff/teams/${SOCCER}/archive`)).status).toBe(200);
+    missUpFront(qrCodeProblem);
+    const res = await leo.post(`/qr/${QR_TOKENS.live}/join`);
+    expect(res.status).toBe(410);
+    expect((await leo.get('/me')).body.teamIds).toEqual([]);
   });
 });

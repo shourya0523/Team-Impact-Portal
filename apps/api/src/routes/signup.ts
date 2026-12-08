@@ -129,7 +129,7 @@ export const registerSignupRoutes = (app: ZodApp, { db, guards, links }: RealRou
       const joinedAt = new Date();
       await db.transaction(async (tx) => {
         // Lock order, as a coach's approval (team.ts) and deleteAccount: the account first, then
-        // the waiting request, then the membership. A share lock on a live account: deleting it
+        // the team and code, then the waiting request, then the membership. A share lock on a live account: deleting it
         // updates `deleted_at`, which this blocks, so a deletion running now either commits first
         // (refused here) or waits, then takes the person off the team with their account. FOR
         // SHARE, as approval and join.ts: it doesn't conflict with the membership insert's
@@ -140,6 +140,21 @@ export const registerSignupRoutes = (app: ZodApp, { db, guards, links }: RealRou
           .where(and(eq(users.id, u.id), isNull(users.deletedAt)))
           .for('share');
         if (!live) throw httpError(401, GUARD_MESSAGES.signIn);
+        // The code's rules again, locked: the team row first (archiving updates it before it
+        // revokes the team's codes), then the code (revoking updates it). An archive or a
+        // revocation since the check above either commits first and refuses this, or waits.
+        const [team] = await tx
+          .select({ status: teams.status })
+          .from(teams)
+          .where(eq(teams.id, code.teamId))
+          .for('share');
+        const [still] = await tx
+          .select()
+          .from(joinCodes)
+          .where(eq(joinCodes.id, code.id))
+          .for('share');
+        const late = qrCodeProblem(still && team && { ...still, teamStatus: team.status });
+        if (late) throw httpError(late.status, late.message);
         await answerWaitingRequest(tx, u, code.teamId, joinedAt);
         const added = await addTeamMember(tx, {
           teamId: code.teamId,
