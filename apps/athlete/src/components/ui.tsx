@@ -351,7 +351,7 @@ export function ScreenList<T extends { id: string }>({
           </View>
         }
         ListEmptyComponent={empty}
-        ListFooterComponent={footer || null}
+        ListFooterComponent={footer || undefined}
         onEndReached={onEndReached}
         refreshing={refreshing}
         onRefresh={onRefresh}

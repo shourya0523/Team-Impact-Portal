@@ -292,7 +292,7 @@ export default function CommunityDetail() {
                       </View>
                     )}
                   </Async>
-                ) : null
+                ) : undefined
               }
               ListFooterComponent={
                 onPosts ? (
@@ -302,7 +302,7 @@ export default function CommunityDetail() {
                     caughtUp={posts.caughtUp}
                     onRetry={posts.retryMore}
                   />
-                ) : null
+                ) : undefined
               }
               onEndReached={onPosts ? posts.loadMore : undefined}
               refreshing={posts.refreshing}

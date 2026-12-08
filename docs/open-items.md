@@ -63,9 +63,6 @@ platform/credentials step, or a check nobody has run yet.
 6. **Mock parity.** The mock ignores `channel_preference` for push, and has no two-factor step:
    the code screen and the authenticator settings only run with `VITE_AUTH=real`.
 7. **Analytics.** Team logo changes are not tracked as `team.updated`.
-8. **Expo patch updates.** `npx expo install --check` in `apps/athlete` reports patch drift within
-   SDK 57 (expo 57.0.26 → ~57.0.34, expo-constants, expo-image-manipulator, expo-image-picker,
-   expo-linking, expo-router, expo-sharing). Run `npx expo install --fix` in its own change.
 
 ## Platform and credentials (Shourya)
 

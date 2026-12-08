@@ -77,7 +77,7 @@ const ICON: Record<string, IconName> = Object.fromEntries(ALL_TABS.map((t) => [t
  * around it. The current tab carries a short accent bar (mock-up `tabbar`). It steps aside while a
  * flow screen with a pinned footer is focused (`useHideTabBar`, which `Screen footer=` calls).
  */
-function FloatingTabBar({ state, descriptors, navigation, insets }: BottomTabBarProps) {
+function FloatingTabBar({ state, descriptors, emitter, navigateToTab, insets }: BottomTabBarProps) {
   const styles = useStyles();
   const theme = useTheme();
   const hidden = useTabBarHidden();
@@ -105,14 +105,15 @@ function FloatingTabBar({ state, descriptors, navigation, insets }: BottomTabBar
               accessibilityState={{ selected: on }}
               style={styles.item}
               onPress={() => {
-                const e = navigation.emit({
+                const e = emitter.emit({
                   type: 'tabPress',
                   target: route.key,
                   canPreventDefault: true,
                 });
                 if (on || e.defaultPrevented) return;
                 haptics.select();
-                navigation.navigate(route.name, route.params);
+                // SDK 58: the bar navigates by route key, as Expo's own tab bar does.
+                navigateToTab(route.key);
               }}
             >
               <Icon name={ICON[route.name] ?? 'home'} size={24} color={color} />
