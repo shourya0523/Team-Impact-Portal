@@ -4,7 +4,9 @@ import { View } from 'react-native';
 import type { MyReport } from '@team-impact/contracts';
 import { layout, spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
-import { ROLE_LABEL, shortDate } from '@/components/format';
+import { describeError } from '@/api/errors';
+import { blockedRow } from '@/components/blockedRow';
+import { shortDate } from '@/components/format';
 import { REASON_LABEL } from '@/components/Report';
 import { Async, ErrorText, Gutter, Screen, SectionLabel } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
@@ -25,7 +27,7 @@ function Blocked() {
   const { state, reload } = useApi(() => api.blocks());
   const [error, setError] = useState<string | null>(null);
   const unblock = (userId: string) =>
-    api.unblock(userId).then(reload, (e: Error) => setError(e.message));
+    api.unblock(userId).then(reload, (e: unknown) => setError(describeError(e)));
   return (
     <Async state={state}>
       {(blocks) => (
@@ -35,29 +37,33 @@ function Blocked() {
               You haven’t blocked anyone. Block someone from the flag on their post.
             </Text>
           ) : (
-            blocks.map((b, i) => (
-              <View key={b.user.id} style={[styles.row, i > 0 && styles.top]}>
-                <RingAvatar
-                  name={`${b.user.firstName} ${b.user.lastName}`}
-                  size={layout.avatar.md}
-                  uri={b.user.avatarUrl}
-                />
-                <View style={styles.grow}>
-                  <Text variant="lead" weight="semibold">
-                    {b.user.firstName} {b.user.lastName}
-                  </Text>
-                  <Text variant="small" color="muted">
-                    {ROLE_LABEL[b.user.role]} · blocked {shortDate(b.blockedAt)}
-                  </Text>
+            blocks.map((b, i) => {
+              const row = blockedRow(b);
+              return (
+                <View key={b.user.id} style={[styles.row, i > 0 && styles.top]}>
+                  <RingAvatar
+                    name={row.name}
+                    initials={row.initials}
+                    size={layout.avatar.md}
+                    uri={b.user.avatarUrl}
+                  />
+                  <View style={styles.grow}>
+                    <Text variant="lead" weight="semibold">
+                      {row.name}
+                    </Text>
+                    <Text variant="small" color="muted">
+                      {row.detail}
+                    </Text>
+                  </View>
+                  <Button
+                    label="Unblock"
+                    variant="secondary"
+                    size="sm"
+                    onPress={() => unblock(b.user.id)}
+                  />
                 </View>
-                <Button
-                  label="Unblock"
-                  variant="secondary"
-                  size="sm"
-                  onPress={() => unblock(b.user.id)}
-                />
-              </View>
-            ))
+              );
+            })
           )}
           {error && (
             <Gutter>
@@ -133,8 +139,8 @@ function DeleteAccount() {
         setRole(null);
         router.replace('/welcome');
       },
-      (e: Error) => {
-        setError(e.message);
+      (e: unknown) => {
+        setError(describeError(e));
         setBusy(false);
       },
     );

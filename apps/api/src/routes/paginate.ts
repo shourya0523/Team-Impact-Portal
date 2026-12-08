@@ -53,6 +53,9 @@ const DEFAULT_LIMIT = 20;
 const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** Whether `value` is a UUID: the cursor of a deck, which pages by athlete id. */
+export const isUuid = (value: string) => UUID.test(value);
+
 export const encodeCursor = (key: string) => Buffer.from(key, 'utf8').toString('base64url');
 
 /** The (timestamp, id) a cursor names, or throws 400. */

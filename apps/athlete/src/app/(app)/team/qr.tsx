@@ -5,6 +5,7 @@ import QRCode from 'react-native-qrcode-svg';
 import type { QrCodeLifetime, TeamQrCode } from '@team-impact/contracts';
 import { colors, radius, spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
+import { describeError } from '@/api/errors';
 import { dateTime, shortDate } from '@/components/format';
 import { savePng } from '@/components/savePng';
 import { SectionTitle } from '@/components/stage';
@@ -82,9 +83,9 @@ function LiveCode({ code, onRevoke }: { code: TeamQrCode; onRevoke: () => void }
   const revoke = () => {
     setRevoking(true);
     setError(null);
-    api.revokeQrCode(code.id).then(onRevoke, (e: Error) => {
+    api.revokeQrCode(code.id).then(onRevoke, (e: unknown) => {
       setRevoking(false);
-      setError(e.message);
+      setError(describeError(e));
     });
   };
 
@@ -220,9 +221,9 @@ function NewCode({ teamId, onCreated }: { teamId: string; onCreated: () => void 
         setError(null);
         onCreated();
       },
-      (e: Error) => {
+      (e: unknown) => {
         setBusy(false);
-        setError(e.message);
+        setError(describeError(e));
       },
     );
   };

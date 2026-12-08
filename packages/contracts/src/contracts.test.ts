@@ -14,6 +14,7 @@ import {
   CreateCardRequest,
   CreateCompanyRequest,
   CreateEventRequest,
+  isEventEnded,
   CreateCommunityRequest,
   CreateJoinRequest,
   CreateListRequest,
@@ -35,6 +36,7 @@ import {
   hasImpactCard,
   LinkedInUrl,
   MergeCommunityRequest,
+  NewEventRequest,
   NotificationList,
   NotificationQuery,
   withDefaults,
@@ -526,11 +528,28 @@ describe('posts', () => {
 });
 
 describe('events', () => {
+  it('closes an event without an explicit end two hours after the start', () => {
+    const event = { startsAt: '2026-10-08T10:00:00Z', endsAt: null };
+    expect(isEventEnded(event, Date.parse('2026-10-08T11:59:59.999Z'))).toBe(false);
+    expect(isEventEnded(event, Date.parse('2026-10-08T12:00:00Z'))).toBe(true);
+  });
+
+  it.each([CreateEventRequest, NewEventRequest])('checks the start time on creation', (schema) => {
+    const event = { title: 'Family night', location: 'Kraft Field', communityId: ID };
+    const start = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
+    const past = schema.safeParse({ ...event, startsAt: start(-6) });
+    expect(past.error?.issues).toMatchObject([
+      { path: ['startsAt'], message: "Pick a start time that hasn't passed." },
+    ]);
+    expect(schema.safeParse({ ...event, startsAt: start(-4) }).success).toBe(true);
+    expect(schema.safeParse({ ...event, startsAt: start(60) }).success).toBe(true);
+  });
+
   it('rejects events that end before they start', () => {
     const event = {
       title: 'Family night',
-      startsAt: '2026-10-19T13:00:00-04:00',
-      endsAt: '2026-10-19T12:00:00-04:00',
+      startsAt: new Date(Date.now() + 2 * 60 * 60_000).toISOString(),
+      endsAt: new Date(Date.now() + 60 * 60_000).toISOString(),
       location: 'Kraft Field',
       communityId: ID,
     };

@@ -310,6 +310,13 @@ describe('Google: creating an account', () => {
     expect(whoami.json()).toMatchObject({ id: user!.id, userType: 'athlete' });
   });
 
+  it('keeps the profile picture the provider gives', async () => {
+    const picture = 'https://lh3.googleusercontent.com/a/maya';
+    tokenClaims.google = googleClaims({ picture });
+    expect(succeeded(await comeBack('google', await begin('google')))).toBe(true);
+    expect((await userByEmail('maya@tufts.edu'))!.image).toBe(picture);
+  });
+
   it('redirects to the exact redirect URI, behind a proxy path prefix too', async () => {
     const started = await begin('google');
     const url = new URL(started.json().url);

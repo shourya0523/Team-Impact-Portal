@@ -169,6 +169,25 @@ describe('open communities', () => {
 });
 
 describe('people directory', () => {
+  it.each(['xx', '-1', '1.5'])('rejects the invalid cursor %s', async (cursor) => {
+    const { as } = await setup();
+    const athlete = await as('athlete');
+    const res = await athlete.get(`/people?cursor=${cursor}`);
+    const feed = await athlete.get('/feed?cursor=xx');
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual(feed.body);
+  });
+
+  it('uses the returned cursor to continue at the next person', async () => {
+    const { as } = await setup();
+    const athlete = await as('athlete');
+    const first = await athlete.get('/people?limit=1');
+    const second = await athlete.get(`/people?limit=1&cursor=${first.body.nextCursor}`);
+    const both = await athlete.get('/people?limit=2');
+    expect([first.status, second.status, both.status]).toEqual([200, 200, 200]);
+    expect([...first.body.items, ...second.body.items]).toEqual(both.body.items);
+  });
+
   it('lists adults only: never teens or recruiters, and refuses recruiters', async () => {
     const { as } = await setup();
     const res = await (await as('athlete')).get('/people?limit=100');

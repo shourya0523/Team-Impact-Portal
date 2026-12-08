@@ -50,6 +50,19 @@ export const ageOn = (birthDate: string, today: Date = new Date()): number => {
   return today.getUTCFullYear() - year - (beforeBirthday ? 1 : 0);
 };
 
+/** UTC−12, the furthest-behind time zone. */
+const LATEST_UTC_OFFSET_MS = 12 * 60 * 60 * 1000;
+
+/** The oldest age sign-up accepts; anything above is a typo. */
+export const MAX_SIGNUP_AGE = 120;
+
+/**
+ * Age for sign-up: a birthday counts only once it has started in every time zone, so no one is
+ * let in (or into the adult account) a few hours early. The client and both servers use this one rule.
+ */
+export const signupAgeOn = (birthDate: string, today: Date = new Date()): number =>
+  ageOn(birthDate, new Date(today.getTime() - LATEST_UTC_OFFSET_MS));
+
 export const ageBand = (age: number): AgeBand => (age < 13 ? 'child' : age < 18 ? 'teen' : 'adult');
 
 /** The month (1-12) a class year ends: an athlete is alumni from 1 July of their class year. */

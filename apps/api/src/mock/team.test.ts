@@ -287,6 +287,23 @@ describeBackends(['team'], 'team: roster', (h) => {
   });
 });
 
+describeBackends(['team', 'safety'], 'team: approving a deleted requester', (h) => {
+  it('answers 404 when the requester deleted their account first', async () => {
+    const app = await h.start();
+    const kai = await app.signInAs(USERS.kai);
+    expect((await kai.delete('/me')).status).toBe(204);
+    const coach = await app.signInAs('coach');
+    const res = await coach.post(`/join-requests/${KAI_REQUEST}/decision`, {
+      decision: 'approve',
+    });
+    expect(res.status).toBe(404);
+    expect(res.body.error.message).toBe('No such request');
+    const roster = await coach.get(`/teams/${TEAM}/members`);
+    expect(roster.status).toBe(200);
+    expect(roster.text).not.toContain(USERS.kai.id);
+  });
+});
+
 describeBackends(['team'], 'team: removing members', (h) => {
   it('removing a parent also takes their under-13 child off the team', async () => {
     const { call } = await h.signInAs('coach');
@@ -673,5 +690,31 @@ describeBackends(['team'], 'team: coach invites and edits', (h) => {
     const { call } = await signIn('coach');
     await call('POST', `/teams/${TEAM}/coach-invites`, { email: 'new.assistant@tufts.edu' });
     expect((await call('GET', '/dev/outbox')).status).toBe(404);
+  });
+});
+
+describeBackends(['team', 'profiles'], 'team: athletes’ family contacts', (h) => {
+  /** Jordan's contact as Lisa (a parent on the team) sees it, after Jordan saves `contact`. */
+  const jordanContactAfter = async (contact: object) => {
+    const app = await h.start();
+    const jordan = await app.signInAs('athlete');
+    expect((await jordan.put('/me/settings', { contact })).status).toBe(200);
+    const lisa = await app.signInAs('parent');
+    const res = await lisa.get(`/teams/${TEAM}/athlete-contacts`);
+    expect(res.status).toBe(200);
+    return res.body.find((a: { athlete: { id: string } }) => a.athlete.id === USERS.jordan.id)
+      .contact;
+  };
+
+  it('shares the athlete’s contact email, never their sign-in email', async () => {
+    expect(await jordanContactAfter({ email: 'jordan.public@example.org' })).toEqual({
+      email: 'jordan.public@example.org',
+    });
+  });
+
+  it('shares no email when the athlete has cleared it', async () => {
+    const contact = await jordanContactAfter({ email: null });
+    expect(contact).not.toHaveProperty('email');
+    expect(JSON.stringify(contact)).not.toContain(USERS.jordan.email);
   });
 });

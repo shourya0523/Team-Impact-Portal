@@ -1,8 +1,10 @@
-import type { Company, Recruiter } from '@team-impact/contracts';
+import { useState } from 'react';
+import type { Company, PendingRecruiter, Recruiter } from '@team-impact/contracts';
 import { api } from '../../api';
 import { Actions, FormError, useAction } from '../../forms';
 import {
   Async,
+  Confirm,
   Pill,
   Button,
   formatDate,
@@ -33,6 +35,12 @@ export const RecruitersPage = () => {
   );
   const decide = useAction();
   const access = useAction();
+  const decline = useAction();
+  const suspend = useAction();
+  const decisionBusy = decide.busy || decline.busy;
+  const accessBusy = access.busy || suspend.busy;
+  const [declining, setDeclining] = useState<PendingRecruiter | null>(null);
+  const [suspending, setSuspending] = useState<Recruiter | null>(null);
 
   const reloadAll = () => {
     pending.reload();
@@ -73,18 +81,22 @@ export const RecruitersPage = () => {
                 cell: (r) => (
                   <Actions end>
                     <Button
-                      label="Decline"
+                      label="Decline…"
                       variant="ghost"
                       size="sm"
-                      disabled={decide.busy}
-                      onClick={() => decide.run(() => api.staff.declineRecruiter(r.id), reloadAll)}
+                      disabled={decisionBusy}
+                      onClick={() => {
+                        decide.setError(null);
+                        decline.setError(null);
+                        setDeclining(r);
+                      }}
                     />
                     <Button
                       label="Approve"
                       variant="secondary"
                       icon="check"
                       size="sm"
-                      disabled={decide.busy}
+                      disabled={decisionBusy}
                       onClick={() => decide.run(() => api.staff.approveRecruiter(r.id), reloadAll)}
                     />
                   </Actions>
@@ -133,23 +145,33 @@ export const RecruitersPage = () => {
                         header: 'Access',
                         align: 'right',
                         width: 120,
-                        cell: (r) => (
-                          <Button
-                            label={r.suspended ? 'Restore' : 'Suspend'}
-                            variant="secondary"
-                            size="sm"
-                            disabled={access.busy}
-                            onClick={() =>
-                              access.run(
-                                () =>
-                                  r.suspended
-                                    ? api.staff.restoreRecruiter(r.user.id)
-                                    : api.staff.suspendRecruiter(r.user.id),
-                                approved.reload,
-                              )
-                            }
-                          />
-                        ),
+                        cell: (r) =>
+                          r.suspended ? (
+                            <Button
+                              label="Restore"
+                              variant="secondary"
+                              size="sm"
+                              disabled={accessBusy}
+                              onClick={() =>
+                                access.run(
+                                  () => api.staff.restoreRecruiter(r.user.id),
+                                  approved.reload,
+                                )
+                              }
+                            />
+                          ) : (
+                            <Button
+                              label="Suspend…"
+                              variant="secondary"
+                              size="sm"
+                              disabled={accessBusy}
+                              onClick={() => {
+                                access.setError(null);
+                                suspend.setError(null);
+                                setSuspending(r);
+                              }}
+                            />
+                          ),
                       },
                     ]}
                   />
@@ -159,6 +181,50 @@ export const RecruitersPage = () => {
           )
         }
       </Async>
+      <Confirm
+        open={declining !== null}
+        title={declining ? `Decline ${fullName(declining)}?` : 'Decline sign-up?'}
+        confirmLabel="Decline sign-up"
+        busy={decisionBusy}
+        action={decline}
+        effects={[
+          { tone: 'lose', text: 'Their request is dropped and they don’t get recruiter access.' },
+          { tone: 'note', text: 'No account was made, so there is nothing else to remove.' },
+        ]}
+        onCancel={() => setDeclining(null)}
+        onConfirm={() =>
+          declining &&
+          decline.run(
+            () => api.staff.declineRecruiter(declining.id),
+            () => {
+              setDeclining(null);
+              reloadAll();
+            },
+          )
+        }
+      />
+      <Confirm
+        open={suspending !== null}
+        title={suspending ? `Suspend ${fullName(suspending.user)}?` : 'Suspend recruiter?'}
+        confirmLabel="Suspend recruiter"
+        busy={accessBusy}
+        action={suspend}
+        effects={[
+          { tone: 'lose', text: 'They are locked out of the portal until you restore them.' },
+          { tone: 'keep', text: 'Their lists and notes are kept.' },
+        ]}
+        onCancel={() => setSuspending(null)}
+        onConfirm={() =>
+          suspending &&
+          suspend.run(
+            () => api.staff.suspendRecruiter(suspending.user.id),
+            () => {
+              setSuspending(null);
+              approved.reload();
+            },
+          )
+        }
+      />
     </>
   );
 };

@@ -28,7 +28,7 @@ import {
 } from '../db/schema';
 import { track } from '../events-log';
 import { DECK_NOT_ELIGIBLE, deckDecisionProblem, listAccess, listNameKey } from '../policy';
-import { INVALID_CURSOR } from './paginate';
+import { INVALID_CURSOR, isUuid } from './paginate';
 import type { ZodApp } from '../zod';
 import { httpError, type Viewer } from './context';
 import type { RealRouteDeps } from './deps';
@@ -63,7 +63,6 @@ import {
 const NAME_TAKEN = 'Your company has a list by that name';
 /** The deck's page size when none is asked for (the contract's default page). */
 const DECK_LIMIT = 20;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** The unique index on a company's list names (migration 0010). */
 const NAME_INDEX = 'shortlists_org_name_key';
 
@@ -349,6 +348,21 @@ export const registerListRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
 
   // Quick review: the list's deck (open community §6) -------------------------------------------
 
+  const logDeckSearch = async (u: Viewer, list: ListRow, resultCount: number) => {
+    const filters = listFilters(list);
+    if (!deps.flags.identitySearch || !filters.communityId) return;
+    await track(db, u.id, {
+      name: 'search.identity_filter',
+      properties: {
+        searchId: randomUUID(),
+        filters: searchFilters(filters),
+        resultCount,
+        communityId: filters.communityId,
+        companyId: list.orgId,
+      },
+    });
+  };
+
   /**
    * The next cards to review: recruiter-visible, matching the list's filters, not yet decided. In
    * athlete-id order from after `cursor` (the last athlete id of the previous page), keyed on the
@@ -361,7 +375,7 @@ export const registerListRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
       const u = await recruiter(request);
       const list = await companyList(db, u, request.params.id);
       const { cursor, limit = DECK_LIMIT } = request.query;
-      if (cursor !== undefined && !UUID.test(cursor)) throw httpError(400, INVALID_CURSOR);
+      if (cursor !== undefined && !isUuid(cursor)) throw httpError(400, INVALID_CURSOR);
       const rows = await db
         .select({ id: users.id })
         .from(cards)
@@ -378,20 +392,7 @@ export const registerListRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
         const card = shown.get(id);
         return card ? [{ card, latestNote: notes.get(id) ?? null }] : [];
       });
-      // A deck filtered by an official community is an identity search: logged like one.
-      const filters = listFilters(list);
-      if (deps.flags.identitySearch && filters.communityId) {
-        await track(db, u.id, {
-          name: 'search.identity_filter',
-          properties: {
-            searchId: randomUUID(),
-            filters: searchFilters(filters),
-            resultCount: items.length,
-            communityId: filters.communityId,
-            companyId: list.orgId,
-          },
-        });
-      }
+      await logDeckSearch(u, list, items.length);
       return { items, nextCursor: rows.length > limit ? ids.at(-1)! : null };
     },
   );
@@ -411,8 +412,8 @@ export const registerListRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
       const access = list
         ? listAccess(u, { companyId: list.orgId, ownerId: list.ownerId })
         : 'none';
+      if (!list || access === 'none') throw httpError(404, 'No such list');
       const eligible =
-        !!list &&
         (
           await db
             .select({ id: users.id })
@@ -421,6 +422,8 @@ export const registerListRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
             .where(and(deckWhere(u, list), eq(users.id, athleteId)))
             .limit(1)
         ).length > 0;
+      // Record the eligibility check even if it ends in a 409.
+      await logDeckSearch(u, list, Number(eligible));
       const problem = deckDecisionProblem(access, eligible);
       if (problem) throw httpError(problem.status, problem.message);
       const decision = request.body.decision;
@@ -428,17 +431,17 @@ export const registerListRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
         if (decision === 'save') {
           const added = await tx
             .insert(shortlistEntries)
-            .values({ shortlistId: list!.id, athleteId, addedBy: u.id })
+            .values({ shortlistId: list.id, athleteId, addedBy: u.id })
             .onConflictDoNothing({
               target: [shortlistEntries.shortlistId, shortlistEntries.athleteId],
             })
             .returning({ id: shortlistEntries.id });
           if (added.length === 0) throw httpError(409, DECK_NOT_ELIGIBLE);
-          await touch(tx, list!);
+          await touch(tx, list);
         } else {
           const passed = await tx
             .insert(shortlistPasses)
-            .values({ shortlistId: list!.id, athleteId, recruiterId: u.id })
+            .values({ shortlistId: list.id, athleteId, recruiterId: u.id })
             .onConflictDoNothing({
               target: [shortlistPasses.shortlistId, shortlistPasses.athleteId],
             })
@@ -448,7 +451,7 @@ export const registerListRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
         await track(tx, u.id, {
           name: decision === 'save' ? 'list.athlete_saved' : 'list.athlete_passed',
           subjectId: athleteId,
-          properties: { listId: list!.id },
+          properties: { listId: list.id },
         });
       });
       return reply.status(204).send();

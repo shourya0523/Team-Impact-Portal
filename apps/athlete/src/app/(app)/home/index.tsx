@@ -1,10 +1,11 @@
-import { router, useFocusEffect } from 'expo-router';
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import type { CalendarEvent, Community, FeedScope } from '@team-impact/contracts';
 import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
-import { monthDay } from '@/components/format';
+import { groupEvents, nextEventTiming } from '@/components/feed/eventGroups';
+import { dateTime } from '@/components/format';
 import { PostCard } from '@/components/post-card';
 import { BrandBar, CommunityTiles, Fab, Ticket, type Tile } from '@/components/stage';
 import { FeedSkeleton } from '@/components/post-skeleton';
@@ -17,7 +18,7 @@ import {
   RefreshError,
   ScreenList,
 } from '@/components/ui';
-import { useApi } from '@/hooks/useApi';
+import { useApi, useFocusedApi } from '@/hooks/useApi';
 import { useRefreshOnPostsChanged } from '@/hooks/postsChanged';
 import { usePaged } from '@/hooks/usePaged';
 import { useRole } from '@/navigation/role';
@@ -84,13 +85,16 @@ const matchUp = (e: CalendarEvent) => {
 /** The next thing on your calendar, as a ticket. Nothing upcoming, no ticket. */
 function NextUp({ events }: { events: CalendarEvent[] }) {
   const styles = useStyles();
-  const now = Date.now();
-  const next = events
-    .filter((e) => new Date(e.startsAt).getTime() >= now && e.moderation === 'approved')
-    .sort((a, b) => a.startsAt.localeCompare(b.startsAt))[0];
+  const now = new Date();
+  const { hero: next } = groupEvents(
+    events.filter((event) => event.moderation === 'approved'),
+    'all',
+    now.getTime(),
+  );
   if (!next) return null;
-  const d = monthDay(next.startsAt);
-  const eyebrow = `Next up · ${d.weekday} ${d.time} · ${next.location}`;
+  const timing = nextEventTiming(next, now);
+  const when = timing === 'now' ? 'Happening now' : `Next up · ${dateTime(next.startsAt)}`;
+  const eyebrow = `${when} · ${next.location}`;
   return (
     <View style={styles.gutter}>
       <Ticket
@@ -126,8 +130,7 @@ export default function Home() {
   );
   // The bell's dot means something unread; checked again whenever Home is back in view, so it
   // clears after reading them on the notifications screen.
-  const notifications = useApi(() => api.notifications());
-  useFocusEffect(notifications.reload);
+  const notifications = useFocusedApi(() => api.notifications());
   const unread = notifications.state.status === 'ready' ? notifications.state.data.unreadCount : 0;
   const canPost = role !== 'parent' && role !== 'recruiter';
 

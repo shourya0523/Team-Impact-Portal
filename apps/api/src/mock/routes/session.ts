@@ -113,8 +113,16 @@ export const registerSessionRoutes = (app: ZodApp, world: MockWorld, { viewer }:
       if (openToMentoring !== undefined) u.openToMentoring = openToMentoring;
       if (openToHiring !== undefined) u.openToHiring = openToHiring;
       if (teamImpactAlum !== undefined) u.teamImpactAlum = teamImpactAlum;
+      const oldName = `${u.firstName} ${u.lastName}`;
       if (firstName !== undefined) u.firstName = firstName;
       if (lastName !== undefined) u.lastName = lastName;
+      // Their notifications follow the new name, as on the real API (`renameInNotifications`).
+      const newName = `${u.firstName} ${u.lastName}`;
+      for (const n of world.notifications) {
+        if (n.actorId === u.id && n.text.startsWith(`${oldName} `)) {
+          n.text = newName + n.text.slice(oldName.length);
+        }
+      }
       if (firstName !== undefined || lastName !== undefined) renameCard(world, u);
       if (notificationPrefs) {
         world.notificationPrefs.set(u.id, { ...prefsOf(world, u.id), ...notificationPrefs });

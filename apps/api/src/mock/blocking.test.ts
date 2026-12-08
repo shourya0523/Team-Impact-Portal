@@ -4,6 +4,7 @@
 // everyone they manage. Blocks cut both ways, and unblocking undoes all of it.
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Role } from '@team-impact/contracts';
+import { futureEventStart } from '../test/events';
 import { buildApp } from '../app';
 import { notify } from './activity';
 import { CHILDREN, id, USERS } from './fixtures';
@@ -185,7 +186,7 @@ describe('blocking: recruiters', () => {
 });
 
 describe('blocking: notifications', () => {
-  const event = { title: 'Team dinner', startsAt: '2026-11-01T23:00:00.000Z', location: 'Dewick' };
+  const event = { title: 'Team dinner', startsAt: futureEventStart(), location: 'Dewick' };
 
   /** The coach creates an event and staff approve it, which notifies the team. */
   const coachEvent = async (as: Awaited<ReturnType<typeof world>>['as']) => {

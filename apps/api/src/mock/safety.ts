@@ -1,4 +1,4 @@
-import { can } from '@team-impact/contracts';
+import { type Block, can, hiddenAccount } from '@team-impact/contracts';
 import type {
   CreateReportRequest,
   ModerationTicket,
@@ -6,9 +6,10 @@ import type {
   ReportReason,
 } from '@team-impact/contracts';
 import { commentsFor } from './activity';
-import type { MockPost } from './fixtures';
+import { type MockPost, summaryOf } from './fixtures';
 import { actorOf, contentFacts } from './policy';
-import { canSeeChild } from './profiles';
+import { canSeeChild, canSeePerson } from './profiles';
+import { isSuspended } from './staff-tools';
 import { isLastCoach } from './team';
 import type { MockUser, MockWorld } from './world';
 
@@ -234,8 +235,16 @@ export const deleteAccount = (world: MockWorld, u: MockUser): [number, string] |
     c.members = c.members.filter((m) => !gone(m.userId));
     if (c.kind !== 'interest') continue;
     if (!gone(c.createdById)) continue;
-    // The longest-standing member takes over; an empty community goes with its creator.
-    const heir = [...c.members].sort((a, b) => a.joinedAt.localeCompare(b.joinedAt))[0];
+    // The longest-standing member takes over: never a teen (the creator is shown to everyone,
+    // and a teen's name never shows outside their team), nor a suspended account (it can't act
+    // for the community). With nobody else, it goes with its creator.
+    const heir = [...c.members]
+      .filter(
+        (m) =>
+          world.users.find((x) => x.id === m.userId)?.role !== 'teen' &&
+          !isSuspended(world, m.userId),
+      )
+      .sort((a, b) => a.joinedAt.localeCompare(b.joinedAt))[0];
     if (heir) {
       c.createdById = heir.userId;
     } else {
@@ -247,4 +256,22 @@ export const deleteAccount = (world: MockWorld, u: MockUser): [number, string] |
 
   removeWhere(world.users, (x) => gone(x.id));
   return null;
+};
+
+/**
+ * Whom a block names: `other` as the blocker sees them only if the blocker could already open
+ * their profile (`person.read`, setting aside the blocker's own block), else a neutral hidden
+ * account. Anyone can be blocked, so a block mustn't reveal a teen or a hidden athlete.
+ */
+export const blockedUser = (
+  world: MockWorld,
+  blocker: MockUser,
+  other: MockUser,
+): Block['user'] => {
+  const theyBlocked = world.blocks.some(
+    (b) => b.blockerId === other.id && b.blockedId === blocker.id,
+  );
+  return canSeePerson(world, other, blocker, theyBlocked)
+    ? summaryOf(other)
+    : hiddenAccount(other.id);
 };

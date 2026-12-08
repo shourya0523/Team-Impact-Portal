@@ -6,6 +6,7 @@ import {
   canCreateEventIn,
   EventAttendee,
   IdParams,
+  isEventEnded,
   NewEventRequest,
   RsvpRequest,
 } from '@team-impact/contracts';
@@ -18,6 +19,7 @@ import {
   shapeCommunity,
   shapeEvents,
   summaryColumns,
+  teamIdsFor,
   toSummary,
 } from '../community/rows';
 import { events, rsvps, users } from '../db/schema';
@@ -106,6 +108,7 @@ export const registerEventRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
     async (request) => {
       const ctx = await ctxOf(request);
       const found = await readableEvent(ctx, request.params.id);
+      if (isEventEnded(found.e)) throw httpError(409, 'This event has already happened.');
       if (found.e.status !== 'approved') throw httpError(409, 'This event is waiting for review');
       const { status } = request.body;
       await db.transaction(async (tx) => {
@@ -151,9 +154,17 @@ export const registerEventRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
         .innerJoin(users, eq(users.id, rsvps.userId))
         .where(and(eq(rsvps.eventId, e.id), isNull(users.deletedAt)))
         .orderBy(asc(rsvps.respondedAt), asc(rsvps.id));
-      // A teen's name never appears outside their team: their RSVP counts, unnamed.
+      // A teen's name never appears outside a team they're on now, so not on their old team's
+      // events after they leave it either: their RSVP counts, unnamed.
+      const teenTeams = await teamIdsFor(
+        db,
+        rows.filter((r) => r.user.role === 'teen').map((r) => r.user.id),
+      );
+      const place = { kind: s.row.kind, teamId: s.row.teamId };
       return rows
-        .filter((r) => listsAttendee(r.user.role, s.row.kind))
+        .filter((r) =>
+          listsAttendee({ role: r.user.role, teamIds: teenTeams.get(r.user.id) ?? [] }, place),
+        )
         .map((r) => ({
           user: toSummary(r.user),
           status: r.state,

@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 import type { CreateJoinRequest, NewChild, ParentRelationship } from '@team-impact/contracts';
 import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
@@ -10,8 +10,10 @@ import { errorMessage } from '@/components/signup';
 import { ChildRows } from '@/components/start/ChildRows';
 import { Panel, PanelLabel, TileGroup, TileRadio } from '@/components/start/controls';
 import { Col, FlowSubtitle, StepBars } from '@/components/start/kit';
+import { teamIdOf, teamLabel } from '@/components/teamLink';
+import { useApi } from '@/hooks/useApi';
 import { TeamBanner } from '@/components/start/TeamBanner';
-import { ErrorText, Info, Screen } from '@/components/ui';
+import { Async, ErrorText, Info, Screen } from '@/components/ui';
 import { useRole } from '@/navigation/role';
 import { Button, makeStyles, RingAvatar, Text, useLightTeam } from '@/ui';
 import { TopBar } from '@/components/stage';
@@ -24,13 +26,13 @@ const YEARS = [2027, 2028, 2029, 2030];
  */
 export default function Request() {
   const styles = useStyles();
-  const { teamId, teamName, division, teamColor, teamLogo } = useLocalSearchParams<{
-    teamId: string;
-    teamName: string;
-    division?: string;
-    teamColor?: string;
-    teamLogo?: string;
-  }>();
+  // The link names only which team; its name, colour and logo come from the API, never the link.
+  const teamId = teamIdOf(useLocalSearchParams());
+  const found = useApi(
+    () => (teamId ? api.joinTeam(teamId) : Promise.reject(new Error('No team in this link'))),
+    [teamId],
+  );
+  const team = found.state.status === 'ready' ? found.state.data : null;
   const { role, me } = useRole();
   const [classYear, setClassYear] = useState<number | null>(null);
   const [relationship, setRelationship] = useState<ParentRelationship | null>(null);
@@ -39,25 +41,26 @@ export default function Request() {
   const [alreadyAsked, setAlreadyAsked] = useState(false);
   const [sending, setSending] = useState(false);
   // The screen knows the team: its colour lights the stage and the banner's edge.
-  useLightTeam(teamColor || null);
+  useLightTeam(team?.color ?? null);
 
   const [children, setChildren] = useState<NewChild[]>([]);
 
-  const body: CreateJoinRequest | null =
-    role === 'athlete' && classYear
-      ? { role, teamId, classYear }
+  const body: CreateJoinRequest | null = !team
+    ? null
+    : role === 'athlete' && classYear
+      ? { role, teamId: team.id, classYear }
       : role === 'parent' && relationship
-        ? { role, teamId, relationship, ...(children.length ? { children } : {}) }
+        ? { role, teamId: team.id, relationship, ...(children.length ? { children } : {}) }
         : role === 'teen'
-          ? { role, teamId }
+          ? { role, teamId: team.id }
           : null;
 
   const send = () => {
-    if (!body) return;
+    if (!body || !team) return;
     setSending(true);
     setError(null);
     api.requestToJoin(body).then(
-      () => router.replace({ pathname: '/onboarding/pending', params: { teamName, teamId } }),
+      () => router.replace({ pathname: '/onboarding/pending', params: { teamId: team.id } }),
       (e: unknown) => {
         setError(errorMessage(e));
         setAlreadyAsked(e instanceof ApiRequestError && e.status === 409);
@@ -83,7 +86,7 @@ export default function Request() {
     <Screen
       flush
       title="Ask to join"
-      bar={<TopBar back="Back" logo />}
+      bar={<TopBar back="Back" fallback="/onboarding/find-team" logo />}
       footer={
         <Button
           label={sending ? 'Sending…' : 'Send request'}
@@ -92,12 +95,31 @@ export default function Request() {
         />
       }
     >
-      <TeamBanner
-        eyebrow={role === 'parent' ? 'Asking to join with your child' : 'Asking to join'}
-        name={teamName ?? ''}
-        logoUrl={teamLogo || null}
-        sub={division ? `Division ${division}` : undefined}
-      />
+      {team ? (
+        <TeamBanner
+          eyebrow={role === 'parent' ? 'Asking to join with your child' : 'Asking to join'}
+          name={teamLabel(team)}
+          logoUrl={team.logoUrl}
+          sub={team.division ? `Division ${team.division}` : undefined}
+        />
+      ) : (
+        <Async
+          state={found.state}
+          onRetry={found.reload}
+          loading={
+            <Col>
+              <ActivityIndicator accessibilityLabel="Loading the team" />
+            </Col>
+          }
+          notFound={
+            <Col>
+              <ErrorText>We couldn’t find that team. Go back and search for it again.</ErrorText>
+            </Col>
+          }
+        >
+          {() => null}
+        </Async>
+      )}
       <View style={styles.page}>
         <View style={styles.bars}>
           <StepBars step={2} total={3} />
@@ -189,7 +211,10 @@ export default function Request() {
                 label="See your request"
                 variant="secondary"
                 onPress={() =>
-                  router.replace({ pathname: '/onboarding/pending', params: { teamName, teamId } })
+                  router.replace({
+                    pathname: '/onboarding/pending',
+                    params: { teamId: teamId ?? '' },
+                  })
                 }
               />
             )}

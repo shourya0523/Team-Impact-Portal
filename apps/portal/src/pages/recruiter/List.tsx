@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import type {
+  Community,
   RecruiterList,
   RecruiterListDetail,
   RecruiterListEntry,
@@ -11,6 +12,7 @@ import { useSession } from '../../session';
 import {
   Async,
   Confirm,
+  type ConfirmProps,
   Button,
   CardThumb,
   formatDate,
@@ -24,7 +26,7 @@ import {
   Table,
   Text,
 } from '../../ui';
-import { useApi } from '../../useApi';
+import { type Loadable, useApi } from '../../useApi';
 import { AlumPill } from './AlumPill';
 import {
   describeFilters,
@@ -42,6 +44,7 @@ type Open =
   | { kind: 'filters' }
   | { kind: 'delete' }
   | { kind: 'note'; entry: Available }
+  | { kind: 'remove'; entry: RecruiterListEntry }
   | null;
 
 /** The owner renames, refilters and deletes a list; once they've left, anyone at the company can. */
@@ -75,7 +78,15 @@ const ListSettings = ({ list, onDone }: { list: RecruiterListDetail; onDone: () 
 };
 
 /** Change what the list screens for. Saving replaces its filters as a whole. */
-const ListFilters = ({ list, onDone }: { list: RecruiterListDetail; onDone: () => void }) => {
+const ListFilters = ({
+  list,
+  communities,
+  onDone,
+}: {
+  list: RecruiterListDetail;
+  communities: Loadable<Community[]>;
+  onDone: () => void;
+}) => {
   const { busy, error, setError, run } = useAction();
   const [values, setValues] = useState<FilterValues>(() => toFilterValues(list.filters));
   const submit = () => {
@@ -90,6 +101,7 @@ const ListFilters = ({ list, onDone }: { list: RecruiterListDetail; onDone: () =
       </InfoPill>
       <SearchFilterFields
         values={values}
+        communities={communities}
         onChange={(k, v) => setValues((f) => ({ ...f, [k]: v }))}
       />
       <FormError>{error}</FormError>
@@ -102,10 +114,14 @@ const ListFilters = ({ list, onDone }: { list: RecruiterListDetail; onDone: () =
 };
 
 /** The list's saved filters, one pill each. */
-const FilterSummary = ({ list }: { list: RecruiterListDetail }) => {
-  const communities = useOfficialCommunities();
-  const known = communities.state.status === 'ready' ? communities.state.data : [];
-  const lines = describeFilters(list.filters, known);
+const FilterSummary = ({
+  list,
+  communities,
+}: {
+  list: RecruiterListDetail;
+  communities: Community[];
+}) => {
+  const lines = describeFilters(list.filters, communities);
   return (
     <section className="ti-row" aria-label="List filters">
       <Text as="span" weight="semibold" color="secondary">
@@ -155,14 +171,12 @@ const NoteForm = ({
 /** The one "delete this list?" question, asked from the lists table and from the list itself. */
 export const DeleteList = ({
   list,
-  busy,
-  error,
+  action,
   onCancel,
   onConfirm,
 }: {
   list: Pick<RecruiterList, 'id' | 'name'> | null;
-  busy: boolean;
-  error: string | null;
+  action: NonNullable<ConfirmProps['action']>;
   onCancel: () => void;
   onConfirm: (list: Pick<RecruiterList, 'id' | 'name'>) => void;
 }) => (
@@ -170,8 +184,7 @@ export const DeleteList = ({
     open={!!list}
     title={`Delete ${list?.name ?? 'list'}?`}
     confirmLabel="Delete list"
-    busy={busy}
-    error={error}
+    action={action}
     effects={[
       { tone: 'lose', icon: 'trash', text: 'The list is deleted for everyone at your company.' },
       { tone: 'keep', text: 'Notes on its athletes are kept.' },
@@ -190,8 +203,10 @@ export const ListPage = () => {
   const { me } = useSession();
   const navigate = useNavigate();
   const { state, reload } = useApi(() => api.list(id), [id]);
+  const communities = useOfficialCommunities();
   const [open, setOpen] = useState<Open>(null);
   const action = useAction();
+  const cancel = () => setOpen(null);
   const done = () => {
     setOpen(null);
     reload();
@@ -246,8 +261,10 @@ export const ListPage = () => {
                   )
                 }
               />
-              <FilterSummary list={list} />
-              <FormError>{action.error}</FormError>
+              <FilterSummary
+                list={list}
+                communities={communities.state.status === 'ready' ? communities.state.data : []}
+              />
               <Table
                 rows={list.entries}
                 rowKey={(e) => e.id}
@@ -312,13 +329,14 @@ export const ListPage = () => {
                           />
                         )}
                         <Button
-                          label="Remove"
+                          label="Remove…"
                           variant="secondary"
                           size="sm"
                           disabled={action.busy}
-                          onClick={() =>
-                            action.run(() => api.removeFromList(list.id, e.id), reload)
-                          }
+                          onClick={() => {
+                            action.setError(null);
+                            setOpen({ kind: 'remove', entry: e });
+                          }}
                         />
                       </Actions>
                     ),
@@ -337,18 +355,45 @@ export const ListPage = () => {
                 title="Edit filters"
                 onClose={() => setOpen(null)}
               >
-                {open?.kind === 'filters' && <ListFilters list={list} onDone={done} />}
+                {open?.kind === 'filters' && (
+                  <ListFilters list={list} communities={communities.state} onDone={done} />
+                )}
               </Drawer>
               <DeleteList
                 list={open?.kind === 'delete' ? list : null}
-                busy={action.busy}
-                error={action.error}
-                onCancel={() => setOpen(null)}
+                action={action}
+                onCancel={cancel}
                 onConfirm={() =>
                   action.run(
                     () => api.deleteList(list.id),
                     () => navigate('/recruiter/lists'),
                   )
+                }
+              />
+              {/* The list is shared with the whole company, so taking someone off asks first. */}
+              <Confirm
+                open={open?.kind === 'remove'}
+                title={
+                  open?.kind === 'remove' && open.entry.available
+                    ? `Remove ${fullName(open.entry.card)} from ${list.name}?`
+                    : `Remove from ${list.name}?`
+                }
+                confirmLabel="Remove"
+                action={action}
+                effects={[
+                  {
+                    tone: 'lose',
+                    text:
+                      open?.kind === 'remove' && open.entry.available
+                        ? `${fullName(open.entry.card)} comes off this list for everyone at your company.`
+                        : 'This entry comes off the list for everyone at your company.',
+                  },
+                  { tone: 'note', text: 'Other lists aren’t changed.' },
+                ]}
+                onCancel={cancel}
+                onConfirm={() =>
+                  open?.kind === 'remove' &&
+                  action.run(() => api.removeFromList(list.id, open.entry.id), done)
                 }
               />
               <Drawer

@@ -4,6 +4,7 @@ import { View } from 'react-native';
 import { COMMUNITY_CATEGORIES, type CommunityCategory } from '@team-impact/contracts';
 import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
+import { describeError } from '@/api/errors';
 import { CATEGORY_LABEL, creatableKinds } from '@/components/format';
 import { ErrorText, Gutter, Info, Screen, SectionLabel, Segmented } from '@/components/ui';
 import { useRole } from '@/navigation/role';
@@ -40,7 +41,7 @@ export default function CreateCommunity() {
       .createCommunity({ kind, category, name, about })
       .then(
         (c) => router.replace({ pathname: '/me/communities/[id]', params: { id: c.id } }),
-        (e: Error) => setError(e.message),
+        (e: unknown) => setError(describeError(e)),
       )
       .finally(() => setBusy(false));
   };

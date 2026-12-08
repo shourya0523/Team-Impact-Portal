@@ -1,4 +1,4 @@
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { View } from 'react-native';
 import type { RecruiterListEntry } from '@team-impact/contracts';
 import { spacing } from '@team-impact/ui-tokens';
@@ -7,7 +7,7 @@ import { shortDate } from '@/components/format';
 import { filtersSummary, ListDot, openDeck, useIdentityFilter } from '@/components/lists/kit';
 import { PersonLine } from '@/components/team/kit';
 import { Async, EmptyState, Gutter, Info, Screen, SectionLabel } from '@/components/ui';
-import { useApi } from '@/hooks/useApi';
+import { useFocusedApi } from '@/hooks/useApi';
 import { Button, makeStyles, Text } from '@/ui';
 
 /** "Added by Elena Ward Dec 3", or just the date once they've left. */
@@ -22,10 +22,9 @@ const addedLine = (e: RecruiterListEntry) =>
 export default function ListDetail() {
   const styles = useStyles();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { state, reload } = useApi(() => api.list(id), [id]);
-  const identity = useIdentityFilter();
   // Back from the deck or the filters: the entries and filters may have changed.
-  useFocusEffect(reload);
+  const { state, reload } = useFocusedApi(() => api.list(id), [id]);
+  const identity = useIdentityFilter();
   const name = state.status === 'ready' ? state.data.name : 'List';
   return (
     <Screen

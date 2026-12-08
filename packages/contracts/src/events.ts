@@ -32,6 +32,20 @@ export const CalendarEvent = z.object({
 });
 export type CalendarEvent = z.infer<typeof CalendarEvent>;
 
+/** Time from the start to the RSVP cutoff for events without an explicit end. */
+export const DEFAULT_EVENT_DURATION_MS = 2 * 60 * 60_000;
+
+export const isEventEnded = (
+  { startsAt, endsAt }: { startsAt: string | Date; endsAt: string | Date | null },
+  now = Date.now(),
+): boolean => {
+  const end =
+    endsAt == null
+      ? new Date(startsAt).getTime() + DEFAULT_EVENT_DURATION_MS
+      : new Date(endsAt).getTime();
+  return end <= now;
+};
+
 const eventFields = z.object({
   title: z.string().trim().min(1).max(120),
   details: z.string().trim().max(2000).optional(),
@@ -44,14 +58,23 @@ const endsAfterStart = (e: { startsAt: string; endsAt?: string | undefined }) =>
   !e.endsAt || Date.parse(e.endsAt) > Date.parse(e.startsAt);
 const endsAfterStartIssue = { path: ['endsAt'], message: 'End after it starts.' };
 
+/** How far in the past a new event's start may be, to allow for typing time and clock drift. */
+export const START_GRACE_MS = 5 * 60_000;
+
+/** Only creation checks the start against the current time. */
+const newEventFields = eventFields.refine(
+  ({ startsAt }) => !(Date.parse(startsAt) < Date.now() - START_GRACE_MS),
+  { path: ['startsAt'], message: "Pick a start time that hasn't passed." },
+);
+
 /** Parents and teens can't create events; everyone else can. The host is RSVP'd going. */
-export const CreateEventRequest = eventFields
-  .extend({ communityId: Id })
+export const CreateEventRequest = newEventFields
+  .safeExtend({ communityId: Id })
   .refine(endsAfterStart, endsAfterStartIssue);
 export type CreateEventRequest = z.infer<typeof CreateEventRequest>;
 
 /** Body of `POST /communities/:id/events`: the community is in the path. */
-export const NewEventRequest = eventFields.refine(endsAfterStart, endsAfterStartIssue);
+export const NewEventRequest = newEventFields.refine(endsAfterStart, endsAfterStartIssue);
 export type NewEventRequest = z.infer<typeof NewEventRequest>;
 
 /**

@@ -5,10 +5,11 @@ import {
   canCreateEventIn,
   EventAttendee,
   IdParams,
+  isEventEnded,
   NewEventRequest,
   RsvpRequest,
 } from '@team-impact/contracts';
-import { listsAttendee, seesModerated } from '../../policy';
+import { seesModerated } from '../../policy';
 import type { ZodApp } from '../../zod';
 import { BLOCKED_MESSAGE, screenNew, settleScreen, statusOf } from '../activity';
 import { summaryOf } from '../fixtures';
@@ -88,6 +89,7 @@ export const registerEventRoutes = (app: ZodApp, world: MockWorld, { viewer }: G
     { schema: { params: IdParams, body: RsvpRequest, response: { 200: CalendarEvent } } },
     async (request) => {
       const { u, e, c } = readableEvent(request, request.params.id);
+      if (isEventEnded(e)) throw httpError(409, 'This event has already happened.');
       if (e.moderation !== 'approved') throw httpError(409, 'This event is waiting for review');
       const status = request.body.status;
       const mine = world.rsvps.find((r) => r.eventId === e.id && r.userId === u.id);
@@ -119,9 +121,9 @@ export const registerEventRoutes = (app: ZodApp, world: MockWorld, { viewer }: G
         world.rsvps
           .filter((r) => r.eventId === e.id)
           .map((r) => ({ r, who: world.user(r.userId)! }))
-          // A teen's name never appears outside their team (CLAUDE.md): outside a team
-          // community their RSVP counts, but the organizer doesn't see who it is.
-          .filter(({ who }) => listsAttendee(who.role, c.kind))
+          // A teen's name never appears outside a team they're on now (CLAUDE.md): elsewhere,
+          // and on their old team's events once they leave, their RSVP counts unnamed.
+          .filter(({ who }) => !world.teenOutsideTeam(who.id, c))
           .sort((a, b) => a.r.respondedAt.localeCompare(b.r.respondedAt))
           .map(({ r, who }) => ({
             user: summaryOf(who),

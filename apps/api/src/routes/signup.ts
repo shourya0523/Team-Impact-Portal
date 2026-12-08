@@ -1,5 +1,5 @@
 import argon2 from 'argon2';
-import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import {
@@ -31,7 +31,7 @@ import { findCoachInvite } from '../coach-invites';
 import { track } from '../events-log';
 import { inviteAcceptance, qrCodeProblem, scanAnswersRequest, scanRoleProblem } from '../policy';
 import type { ZodApp } from '../zod';
-import { httpError, type Viewer } from './context';
+import { GUARD_MESSAGES, httpError, type Viewer } from './context';
 import type { RealRouteDeps } from './deps';
 import { meOf } from './session';
 import { addTeamMember, teamRow, teamSummaryOf, userSummaries } from './team-rows';
@@ -127,7 +127,37 @@ export const registerSignupRoutes = (app: ZodApp, { db, guards, links }: RealRou
       const refused = scanRoleProblem(u.role);
       if (refused) throw httpError(refused.status, refused.message);
       const joinedAt = new Date();
-      const joined = await db.transaction(async (tx) => {
+      await db.transaction(async (tx) => {
+        // Lock order, as a coach's approval (team.ts) and deleteAccount: the account first, then
+        // the team and code, then the waiting request, then the membership. A lock on a live
+        // account: deleting it updates `deleted_at`, which this blocks, so a deletion running now
+        // either commits first (refused here) or waits, then takes the person off the team with
+        // their account. FOR NO KEY UPDATE, as a join request takes it (join.ts): the two take
+        // turns, so a request can't land unseen while this adds the membership. It doesn't
+        // conflict with the membership insert's foreign-key check. Already on the team rolls the
+        // answer back.
+        const [live] = await tx
+          .select({ id: users.id })
+          .from(users)
+          .where(and(eq(users.id, u.id), isNull(users.deletedAt)))
+          .for('no key update');
+        if (!live) throw httpError(401, GUARD_MESSAGES.signIn);
+        // The code's rules again, locked: the team row first (archiving updates it before it
+        // revokes the team's codes), then the code (revoking updates it). An archive or a
+        // revocation since the check above either commits first and refuses this, or waits.
+        const [team] = await tx
+          .select({ status: teams.status })
+          .from(teams)
+          .where(eq(teams.id, code.teamId))
+          .for('share');
+        const [still] = await tx
+          .select()
+          .from(joinCodes)
+          .where(eq(joinCodes.id, code.id))
+          .for('share');
+        const late = qrCodeProblem(still && team && { ...still, teamStatus: team.status });
+        if (late) throw httpError(late.status, late.message);
+        await answerWaitingRequest(tx, u, code.teamId, joinedAt);
         const added = await addTeamMember(tx, {
           teamId: code.teamId,
           userId: u.id,
@@ -136,15 +166,12 @@ export const registerSignupRoutes = (app: ZodApp, { db, guards, links }: RealRou
           joinedAt,
           joinCodeId: code.id,
         });
-        if (!added) return false;
+        if (!added) throw httpError(409, 'You’re already on this team');
         await track(tx, u.id, {
           name: 'qr_code.redeemed',
           properties: { teamId: code.teamId, qrCodeId: code.id },
         });
-        await answerWaitingRequest(tx, u, code.teamId, joinedAt);
-        return true;
       });
-      if (!joined) throw httpError(409, 'You’re already on this team');
       return reply
         .status(201)
         .send({ team: await teamSummary(code.teamId), joinedAt: joinedAt.toISOString() });
@@ -335,7 +362,9 @@ const answerWaitingRequest = async (db: Db, u: Viewer, teamId: string, at: Date)
         eq(joinRequests.teamId, teamId),
         eq(joinRequests.status, 'pending'),
       ),
-    );
+    )
+    .orderBy(asc(joinRequests.id))
+    .for('update');
   if (!waiting.length) return;
   const ids = waiting.map((r) => r.id);
   const kids = await db

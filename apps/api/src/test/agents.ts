@@ -31,7 +31,7 @@ type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 export interface Res {
   status: number;
-  /** Parsed JSON, or undefined for an empty body. */
+  /** Parsed JSON, or undefined for an empty or non-JSON body. */
   body: any; // eslint-disable-line @typescript-eslint/no-explicit-any -- assertions read freely
   text: string;
 }
@@ -53,7 +53,14 @@ export const agentFor = (app: App, headers: Record<string, string> = {}): Agent 
     if (payload !== undefined) options.payload = payload;
     const r = await app.inject(options);
     for (const c of r.cookies) cookies = { ...cookies, [c.name]: c.value };
-    return { status: r.statusCode, body: r.body ? r.json() : undefined, text: r.body };
+    // A served file (the mock's GET /media/:id) isn't JSON: its body stays undefined.
+    let body: unknown;
+    try {
+      body = r.body ? r.json() : undefined;
+    } catch {
+      body = undefined;
+    }
+    return { status: r.statusCode, body, text: r.body };
   };
   return {
     call,

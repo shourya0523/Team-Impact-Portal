@@ -27,6 +27,8 @@ beforeAll(async () => {
   app = await buildApp({
     sessionSecret: 's'.repeat(32),
     corsOrigins: [PORTAL],
+    // The database routes too, for taking a coach off a team while another deletes their account.
+    db,
     identity: {
       db,
       secret: 's'.repeat(32),
@@ -205,6 +207,54 @@ describe('deleting your account', () => {
       .insert(schema.memberships)
       .values({ userId: lee.id, communityId: community.id, role: 'coach', source: 'coach_added' });
     expect((await deleteMe(cookie)).statusCode).toBe(204);
+  });
+
+  it('lets only one of a team’s two coaches go when both delete at once', async () => {
+    const dana = await addUser('Dana', 'coach');
+    const lee = await addUser('Lee', 'coach');
+    await addTeam([
+      [dana, 'coach'],
+      [lee, 'coach'],
+    ]);
+    const results = await Promise.all([deleteAccount(db, dana.id), deleteAccount(db, lee.id)]);
+    expect(results.filter((r) => r === null)).toHaveLength(1);
+    expect(results.find((r) => r !== null)?.[0]).toBe(409);
+    const left = await db
+      .select({ id: schema.users.id })
+      .from(schema.users)
+      .where(sql`${schema.users.deletedAt} is null`);
+    expect(left).toHaveLength(1);
+  });
+
+  it('keeps one coach when a coach is taken off the team as the other deletes their account', async () => {
+    const dana = await addUser('Dana', 'coach');
+    const lee = await addUser('Lee', 'coach');
+    const { team } = await addTeam([
+      [dana, 'coach'],
+      [lee, 'coach'],
+    ]);
+    const cookie = await signedIn(dana.email);
+    const removeDana = () =>
+      app.inject({
+        method: 'DELETE',
+        url: `/teams/${team.id}/members/${dana.id}`,
+        headers: { origin: PORTAL, cookie },
+      });
+    // At once: PGlite runs one transaction at a time, so this pins the outcome, not the race.
+    const [removed, deleted] = await Promise.all([removeDana(), deleteAccount(db, lee.id)]);
+    expect([removed.statusCode === 200, deleted === null].filter(Boolean)).toHaveLength(1);
+    // One after the other, the rule is plain: Lee is gone, so Dana is the team's only coach.
+    const coaches = await db
+      .select({ id: schema.memberships.userId })
+      .from(schema.memberships)
+      .innerJoin(schema.users, eq(schema.users.id, schema.memberships.userId))
+      .where(sql`${schema.memberships.role} = 'coach' and ${schema.users.deletedAt} is null`);
+    expect(coaches).toHaveLength(1);
+    if (deleted === null) {
+      const again = await removeDana();
+      expect(again.statusCode).toBe(409);
+      expect(again.json().error.message).toMatch(/at least one coach/);
+    }
   });
 
   it('hands communities the person created to their longest-standing member', async () => {
@@ -398,9 +448,205 @@ describe('erasing deleted accounts after 30 days', () => {
     });
     // The upload object and the served copy both go.
     expect(storageKeys).toEqual(['child_photo/mateo', 'files/child_photo/mateo/1']);
-    expect(deleted).toEqual([storageKeys]); // handed over for deletion, after commit
+    expect(deleted).toEqual([storageKeys]); // handed over for deletion before the rows go
     const left = await db.select({ name: schema.children.firstName }).from(schema.children);
     expect(left).toEqual([{ name: 'Ollie' }]);
+  });
+
+  it('deletes the files first, and keeps an account whose files the bucket failed on for the next run', async () => {
+    const maya = await addUser('Maya', 'athlete');
+    const bob = await addUser('Bob', 'athlete');
+    await db.insert(schema.media).values(
+      [
+        [maya, 'photo/maya'],
+        [bob, 'photo/bob'],
+      ].map(([u, key]) => ({
+        ownerUserId: (u as { id: string }).id,
+        purpose: 'card_photo' as const,
+        storageKey: key as string,
+        finalKey: `files/${key as string}`,
+        mimeType: 'image/jpeg',
+        sizeBytes: 1000,
+      })),
+    );
+    for (const u of [maya, bob]) await deleteAccount(db, u.id, new Date(Date.now() - 31 * DAY));
+
+    // The bucket is down for Bob's files on the first run.
+    const bucket = new Set(['photo/maya', 'files/photo/maya', 'photo/bob', 'files/photo/bob']);
+    let bobFails = true;
+    const deleteFiles = async (keys: string[]) => {
+      for (const key of keys) {
+        // Rows are still there when the files go: the keys are never lost.
+        expect(
+          await db
+            .select()
+            .from(schema.media)
+            .where(eq(schema.media.storageKey, key.replace('files/', ''))),
+        ).toHaveLength(1);
+        if (bobFails && key.includes('bob')) throw new Error('bucket unavailable');
+        bucket.delete(key);
+      }
+    };
+
+    const first = await eraseDeletedAccounts(db, { deleteFiles });
+    expect(first.count).toBe(1);
+    expect(first.storageKeys).toEqual(['photo/maya', 'files/photo/maya']);
+    expect(await userRow(maya.id)).toBeUndefined();
+    expect(await userRow(bob.id)).toBeDefined();
+    expect(
+      await db.select().from(schema.media).where(eq(schema.media.ownerUserId, bob.id)),
+    ).toHaveLength(1);
+
+    bobFails = false;
+    const second = await eraseDeletedAccounts(db, { deleteFiles });
+    expect(second.count).toBe(1);
+    expect(await userRow(bob.id)).toBeUndefined();
+    expect([...bucket]).toEqual([]);
+  });
+
+  it('unnames only the whole name, never the start of a longer one', async () => {
+    const al = await addUser('Al', 'athlete', { lastName: 'Gomez' });
+    const bob = await addUser('Bob', 'athlete');
+    const { community } = await addTeam([
+      [al, 'member'],
+      [bob, 'member'],
+    ]);
+    const reply = (text: string) => ({
+      userId: bob.id,
+      kind: 'reply' as const,
+      actorId: al.id,
+      text,
+      targetKind: 'post' as const,
+      targetId: community.id,
+      communityId: community.id,
+    });
+    await db
+      .insert(schema.notifications)
+      .values([reply('Al Gomez replied to your post'), reply('Al Gomezo replied to your post')]);
+    await deleteAccount(db, al.id, new Date(Date.now() - 31 * DAY));
+    await eraseDeletedAccounts(db);
+    const texts = (
+      await db.select({ text: schema.notifications.text }).from(schema.notifications)
+    ).map((r) => r.text);
+    expect(texts.sort()).toEqual([
+      'Al Gomezo replied to your post',
+      'Someone replied to your post',
+    ]);
+  });
+
+  it('leaves no name in the notifications the person caused', async () => {
+    const maya = await addUser('Maya', 'athlete');
+    const bob = await addUser('Bob', 'athlete');
+    const { community } = await addTeam([
+      [maya, 'member'],
+      [bob, 'member'],
+    ]);
+    await db.insert(schema.notifications).values({
+      userId: bob.id,
+      kind: 'reply',
+      actorId: maya.id,
+      text: 'Maya Test replied to your post',
+      targetKind: 'post',
+      targetId: community.id,
+      communityId: community.id,
+    });
+    await deleteAccount(db, maya.id, new Date(Date.now() - 31 * DAY));
+    await eraseDeletedAccounts(db);
+    const rows = await db
+      .select({ actorId: schema.notifications.actorId, text: schema.notifications.text })
+      .from(schema.notifications);
+    expect(rows).toEqual([{ actorId: null, text: 'Someone replied to your post' }]);
+  });
+
+  it('goes on to the next account when erasing one fails, and reports it', async () => {
+    const stuck = await addUser('Stuck', 'athlete');
+    const maya = await addUser('Maya', 'athlete');
+    await deleteAccount(db, stuck.id, new Date(Date.now() - 40 * DAY));
+    await deleteAccount(db, maya.id, new Date(Date.now() - 31 * DAY));
+    // Something about this one account makes its erase fail (here, the database refuses it).
+    await db.execute(sql`create function refuse_stuck() returns trigger language plpgsql as $$
+      begin if old.first_name = 'Stuck' then raise exception 'cannot erase'; end if; return old; end $$`);
+    await db.execute(sql`create trigger refuse_stuck before delete on users
+      for each row execute function refuse_stuck()`);
+    const errors: unknown[] = [];
+    try {
+      const result = await eraseDeletedAccounts(db, {
+        log: { error: (...args: unknown[]) => void errors.push(args) },
+      });
+      expect(result.count).toBe(1);
+      expect(await userRow(maya.id)).toBeUndefined();
+      expect(await userRow(stuck.id)).toBeDefined();
+      expect(errors).toHaveLength(1);
+    } finally {
+      await db.execute(sql`drop trigger refuse_stuck on users`);
+      await db.execute(sql`drop function refuse_stuck()`);
+    }
+  });
+
+  it('leaves an account whose files changed during the erase for the next run, losing no key', async () => {
+    const maya = await addUser('Maya', 'athlete');
+    const photo = (key: string) => ({
+      ownerUserId: maya.id,
+      purpose: 'card_photo' as const,
+      storageKey: key,
+      mimeType: 'image/jpeg',
+      sizeBytes: 1000,
+    });
+    await db.insert(schema.media).values(photo('photo/first'));
+    await deleteAccount(db, maya.id, new Date(Date.now() - 31 * DAY));
+
+    const deleted: string[] = [];
+    let landLate = true;
+    const deleteFiles = async (keys: string[]) => {
+      deleted.push(...keys);
+      // A file lands after the erase read the keys and before it deletes the rows.
+      if (landLate) await db.insert(schema.media).values(photo('photo/late'));
+      landLate = false;
+    };
+    const first = await eraseDeletedAccounts(db, { deleteFiles });
+    expect(first.count).toBe(0);
+    expect(await userRow(maya.id)).toBeDefined();
+
+    const second = await eraseDeletedAccounts(db, { deleteFiles });
+    expect(second.count).toBe(1);
+    expect(new Set(deleted)).toEqual(new Set(['photo/first', 'photo/late']));
+  });
+
+  it('keeps the photo of a child still waiting on a coach, so the erase deletes the file', async () => {
+    const coach = await addUser('Casey', 'coach');
+    const lisa = await addUser('Lisa', 'parent');
+    const { team } = await addTeam([[coach, 'coach']]);
+    const [request] = await db
+      .insert(schema.joinRequests)
+      .values({ userId: lisa.id, teamId: team.id, relationship: 'parent' })
+      .returning();
+    const [waiting] = await db
+      .insert(schema.children)
+      .values({ parentUserId: lisa.id, joinRequestId: request!.id, firstName: 'Mateo', age: 9 })
+      .returning();
+    const [photo] = await db
+      .insert(schema.media)
+      .values({
+        ownerUserId: lisa.id,
+        purpose: 'child_photo',
+        status: 'ready',
+        childId: waiting!.id,
+        storageKey: 'child_photo/waiting',
+        finalKey: 'files/child_photo/waiting/1',
+        mimeType: 'image/jpeg',
+        sizeBytes: 1000,
+      })
+      .returning();
+
+    expect(await deleteAccount(db, lisa.id, new Date(Date.now() - 31 * DAY))).toBeNull();
+    // The request and the waiting child go at once; the photo stays Lisa's, with no child.
+    expect(await db.select().from(schema.joinRequests)).toEqual([]);
+    expect(await db.select().from(schema.children)).toEqual([]);
+    const [kept] = await db.select().from(schema.media).where(eq(schema.media.id, photo!.id));
+    expect(kept).toMatchObject({ ownerUserId: lisa.id, childId: null });
+
+    const { storageKeys } = await eraseDeletedAccounts(db);
+    expect(storageKeys).toEqual(['child_photo/waiting', 'files/child_photo/waiting/1']);
   });
 
   it('withdraws an erased athlete from recruiters’ lists and erases the notes about them', async () => {

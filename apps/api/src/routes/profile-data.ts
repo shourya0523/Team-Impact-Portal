@@ -10,7 +10,7 @@
 //   open to recruit   `users.open_to_recruiting`
 //   a pending resume  `media` (purpose `resume`, `parse_status`, `parsed_payload`)
 // =============================================================================================
-import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import {
   type CardFace,
   type CardFacts,
@@ -23,10 +23,13 @@ import {
   type UserSummary,
 } from '@team-impact/contracts';
 import type { Db } from '../db/client';
+import { avatarUrlOf } from './avatar-url';
+import { teamIdsOf } from './context';
 import { mediaUrl } from './media-url';
 import {
   blocks,
   cards,
+  children,
   colleges,
   consentRecords,
   contactVisibility,
@@ -68,7 +71,7 @@ export const userSummary = (u: {
   firstName: u.firstName,
   lastName: u.lastName,
   role: u.userType,
-  avatarUrl: u.image,
+  avatarUrl: avatarUrlOf(u.image),
 });
 
 export { mediaUrl };
@@ -206,6 +209,36 @@ export const cardFactsOf = (
   blocked,
 });
 
+/**
+ * What `can(..., 'person.read')` needs to decide whether someone may open `t`'s profile, with
+ * `blocked` saying whether a block stands between them. Also returns `t`'s teams and live card.
+ */
+export const personFacts = async (
+  db: Db,
+  t: Pick<typeof users.$inferSelect, 'id' | 'userType' | 'openToRecruiting' | 'status' | 'orgId'>,
+  blocked: boolean,
+) => {
+  const [teamIds, liveMap] = await Promise.all([teamIdsOf(db, t.id), liveCards(db, [t.id])]);
+  const live = liveMap.get(t.id);
+  const card = live
+    ? cardFactsOf(
+        live,
+        {
+          role: t.userType,
+          openToRecruiting: t.openToRecruiting,
+          suspended: t.status === 'suspended',
+          teamIds,
+        },
+        blocked,
+      )
+    : null;
+  return {
+    teamIds,
+    live,
+    read: { id: t.id, role: t.userType, teamIds, companyId: t.orgId, card, blocked },
+  };
+};
+
 const NONE: ContactSharing = { email: false, phone: false, linkedin: false };
 
 export interface AudienceSharing {
@@ -244,6 +277,22 @@ export const contactSharingOf = async (
 /** What each audience may see of `userId`'s contact details: approved parents, and recruiters. */
 export const contactSharing = async (db: Db, userId: string): Promise<AudienceSharing> =>
   (await contactSharingOf(db, [userId])).get(userId)!;
+
+// Children ---------------------------------------------------------------------------------------
+
+/**
+ * A child's row, or nothing once their parent's account is deleted: the parent's children disappear
+ * with them at once, though the erase job removes the rows only 30 days later
+ * (docs/account-deletion.md). Read a child through this before showing anything of them.
+ */
+export const liveChild = async (db: Db, id: string) => {
+  const [row] = await db
+    .select({ child: children })
+    .from(children)
+    .innerJoin(users, eq(users.id, children.parentUserId))
+    .where(and(eq(children.id, id), isNull(users.deletedAt)));
+  return row?.child;
+};
 
 // Blocks -----------------------------------------------------------------------------------------
 

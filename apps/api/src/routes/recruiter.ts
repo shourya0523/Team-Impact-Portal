@@ -296,6 +296,7 @@ export const findableThrough = (communityId: string): SQL =>
       and ${memberships.recruiterSearchOptIn}
       and ${communities.kind} = 'interest'
       and ${communities.official}
+      and ${communities.status} = 'approved'
   )`;
 
 /**

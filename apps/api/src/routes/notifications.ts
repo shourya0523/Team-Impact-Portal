@@ -10,9 +10,12 @@ import {
   NotificationQuery,
 } from '@team-impact/contracts';
 import { alias } from 'drizzle-orm/pg-core';
-import { blocks, deviceTokens, notifications, users } from '../db/schema';
-import { SILENCED_BY_BLOCKS, visibleCommunities } from '../notify';
+import { teamIdsFor } from '../community/rows';
+import { blocks, communities, deviceTokens, notifications, users } from '../db/schema';
+import { visibleCommunities } from '../notify';
+import { formerTeenReply, notificationTextFor, SILENCED_BY_BLOCKS } from '../policy';
 import type { ZodApp } from '../zod';
+import { avatarUrlOf } from './avatar-url';
 import { actorOf, httpError, paginate, type Viewer } from './context';
 import type { RealRouteDeps } from './deps';
 import { meOf } from './session';
@@ -43,10 +46,40 @@ export const registerNotificationRoutes = (app: ZodApp, deps: RealRouteDeps): vo
       select 1 from ${blocks} b where
         (b.blocker_id = ${u.id} and b.blocked_id = ${notifications.actorId}) or
         (b.blocked_id = ${u.id} and b.blocker_id = ${notifications.actorId})))`;
+    // A teen's name only shows in a team they're on now: a reply they sent while on the team goes
+    // once they leave it (`formerTeenReply`, also used by the push worker).
+    const teenReplies = await db
+      .selectDistinct({
+        actorId: notifications.actorId,
+        communityId: notifications.communityId,
+        kind: communities.kind,
+        teamId: communities.teamId,
+      })
+      .from(notifications)
+      .innerJoin(users, eq(users.id, notifications.actorId))
+      .innerJoin(communities, eq(communities.id, notifications.communityId))
+      .where(
+        and(
+          eq(notifications.userId, u.id),
+          eq(notifications.kind, 'reply'),
+          eq(users.userType, 'teen'),
+        ),
+      );
+    const teenTeams = await teamIdsFor(db, [...new Set(teenReplies.map((r) => r.actorId!))]);
+    const formerTeen = teenReplies
+      .filter((r) =>
+        formerTeenReply('reply', { role: 'teen', teamIds: teenTeams.get(r.actorId!) ?? [] }, r),
+      )
+      .map(
+        (r) =>
+          sql`(${notifications.kind} = 'reply' and ${notifications.actorId} = ${r.actorId} and ${notifications.communityId} = ${r.communityId})`,
+      );
+
     const mine = and(
       eq(notifications.userId, u.id),
       hidden.length ? notInArray(notifications.communityId, hidden) : undefined,
       sql`not ${silenced}`,
+      formerTeen.length ? sql`not (${sql.join(formerTeen, sql` or `)})` : undefined,
     );
 
     const actorUser = alias(users, 'actor_user');
@@ -64,6 +97,7 @@ export const registerNotificationRoutes = (app: ZodApp, deps: RealRouteDeps): vo
               lastName: actorUser.lastName,
               role: actorUser.userType,
               image: actorUser.image,
+              deletedAt: actorUser.deletedAt,
             },
             cursorKey,
           })
@@ -75,16 +109,18 @@ export const registerNotificationRoutes = (app: ZodApp, deps: RealRouteDeps): vo
       map: ({ n, actor: a }) => ({
         id: n.id,
         kind: n.kind,
-        actor: a
-          ? {
-              id: a.id,
-              firstName: a.firstName,
-              lastName: a.lastName,
-              role: a.role,
-              avatarUrl: a.image,
-            }
-          : null,
-        text: n.text,
+        // A deleted account shows as nobody: no summary, and "Someone" in place of their name.
+        actor:
+          a && !a.deletedAt
+            ? {
+                id: a.id,
+                firstName: a.firstName,
+                lastName: a.lastName,
+                role: a.role,
+                avatarUrl: avatarUrlOf(a.image),
+              }
+            : null,
+        text: notificationTextFor(n.text, a),
         target: { kind: n.targetKind, id: n.targetId },
         read: n.read,
         createdAt: n.createdAt.toISOString(),

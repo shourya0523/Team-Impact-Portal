@@ -10,6 +10,7 @@ import {
 } from '@team-impact/contracts';
 import { spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
+import { describeError } from '@/api/errors';
 import { ROLE_LABEL } from '@/components/format';
 import { MiniCard } from '@/components/card-stage';
 import { MeHeader } from '@/components/me/MeHeader';
@@ -61,7 +62,7 @@ function CommunitySwitches() {
     const body: UpdateMeRequest = { [key]: on };
     api
       .updateMe(body)
-      .then(setMe, (e: Error) => setError(e.message))
+      .then(setMe, (e: unknown) => setError(describeError(e)))
       .finally(() => setBusy(null));
   };
   return (

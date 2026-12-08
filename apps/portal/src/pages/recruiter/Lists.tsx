@@ -19,7 +19,12 @@ import {
 import { useApi } from '../../useApi';
 import { canManage, DeleteList } from './List';
 import { LIST_COLORS } from './listColors';
-import { type FilterValues, SearchFilterFields, toSearchFilters } from './SearchFilters';
+import {
+  type FilterValues,
+  SearchFilterFields,
+  toSearchFilters,
+  useOfficialCommunities,
+} from './SearchFilters';
 
 /** R6: every list at the recruiter's company, shared with all their colleagues. */
 export const ListsPage = () => {
@@ -27,6 +32,7 @@ export const ListsPage = () => {
   const { state, reload } = useApi(() => api.lists());
   const [deleting, setDeleting] = useState<{ id: string; name: string } | null>(null);
   const [creating, setCreating] = useState(false);
+  const communities = useOfficialCommunities();
   const [name, setName] = useState('');
   const [note, setNote] = useState('');
   const [color, setColor] = useState<string>(LIST_COLORS[0]!.value);
@@ -68,8 +74,7 @@ export const ListsPage = () => {
       />
       <DeleteList
         list={deleting}
-        busy={remove.busy}
-        error={remove.error}
+        action={remove}
         onCancel={() => setDeleting(null)}
         onConfirm={(l) =>
           remove.run(
@@ -158,6 +163,7 @@ export const ListsPage = () => {
             </InfoPill>
             <SearchFilterFields
               values={filters}
+              communities={communities.state}
               onChange={(k, v) => setFilters((f) => ({ ...f, [k]: v }))}
             />
           </section>

@@ -25,6 +25,7 @@ import {
   UpdateTeamRequest,
   isAlumni,
 } from '@team-impact/contracts';
+import { lockCoachMemberships } from '../account-deletion';
 import type { Db } from '../db/client';
 import {
   blocks,
@@ -57,6 +58,7 @@ import {
   unreadableTeamColor,
 } from '../policy';
 import { hashInviteToken, inviteLink, newToken, randomShortCode } from '../team-tokens';
+import { deleteWaitingChildren } from '../waiting-children';
 import type { ZodApp } from '../zod';
 import { actorOf, httpError, type Viewer } from './context';
 import type { RealRouteDeps } from './deps';
@@ -90,12 +92,19 @@ export const blockedAmong = async (db: Db, userId: string, others: readonly stri
   return new Set(rows.map((r) => (r.blockerId === userId ? r.blockedId : r.blockerId)));
 };
 
+/**
+ * A join request whose requester still has an account. A deleted account's requests go with it at
+ * once (docs/account-deletion.md), a parent's waiting children included: the coach never sees or
+ * approves them, even before the erase job removes the rows.
+ */
+const requesterLive = sql`exists (select 1 from ${users} where ${users.id} = ${joinRequests.userId} and ${users.deletedAt} is null)`;
+
 /** Join requests waiting on the team's coaches, oldest first. */
 const pendingRequestRows = (db: Db, teamId: string) =>
   db
     .select()
     .from(joinRequests)
-    .where(and(eq(joinRequests.teamId, teamId), eq(joinRequests.status, 'pending')))
+    .where(and(eq(joinRequests.teamId, teamId), eq(joinRequests.status, 'pending'), requesterLive))
     .orderBy(asc(joinRequests.requestedAt), asc(joinRequests.id));
 
 /** Coaches on the team who can act for it: not suspended, not deleted. */
@@ -120,20 +129,36 @@ const activeCoachIds = async (db: Db, teamId: string) => {
 /**
  * Takes someone off the team. A parent's under-13 children leave with them: a child's profile is
  * visible only to its team and family, so it can't stay on a team its parent has left. A team
- * always keeps at least one coach (`isLastActiveCoach`, shared with the mock).
+ * always keeps at least one coach (`isLastActiveCoach`, shared with the mock). Runs inside a
+ * transaction, with the locks account deletion takes, in its order: the person's users row, then
+ * the coach memberships of their live teams. Two coaches leaving at once (taken off, or deleting
+ * their account) take turns, and the second sees the first gone.
  */
 const removeMember = async (
   db: Db,
   teamId: string,
   userId: string,
 ): Promise<{ error: string; status: number } | { removedChildren: RosterChild[] }> => {
+  // FOR NO KEY UPDATE, not FOR UPDATE: it still waits on (and holds off) a deletion's update of
+  // `deleted_at`, but not the key-share lock a foreign-key check takes. Two coaches taking each
+  // other off at once each hold the other's row, then log with an FK to their own (`track`):
+  // under FOR UPDATE that deadlocked.
+  await db.select({ id: users.id }).from(users).where(eq(users.id, userId)).for('no key update');
+  await lockCoachMemberships(db, userId);
   const communityId = await teamCommunityId(db, teamId);
   const [member] = communityId
     ? await db
         .select({ role: users.userType })
         .from(memberships)
         .innerJoin(users, eq(users.id, memberships.userId))
-        .where(and(eq(memberships.communityId, communityId), eq(memberships.userId, userId)))
+        .where(
+          and(
+            eq(memberships.communityId, communityId),
+            eq(memberships.userId, userId),
+            // A deleted account is off every team at once, and so are their children.
+            isNull(users.deletedAt),
+          ),
+        )
         .limit(1)
     : [];
   if (!communityId || !member) return { error: 'Not on this team', status: 404 };
@@ -235,7 +260,13 @@ export const registerTeamRoutes = (
         ? db
             .select({ n: sql<number>`count(*)::int` })
             .from(joinRequests)
-            .where(and(eq(joinRequests.teamId, teamId), eq(joinRequests.status, 'pending')))
+            .where(
+              and(
+                eq(joinRequests.teamId, teamId),
+                eq(joinRequests.status, 'pending'),
+                requesterLive,
+              ),
+            )
         : [],
     ]);
     const person = new Map(people.map((p) => [p.id, p]));
@@ -303,7 +334,8 @@ export const registerTeamRoutes = (
             lastName: users.lastName,
             userType: users.userType,
             image: users.image,
-            email: users.email,
+            // The athlete's own contact email, never their sign-in one: null shares none.
+            email: users.contactEmail,
             phone: users.phone,
             linkedinUrl: users.linkedinUrl,
             status: users.status,
@@ -360,7 +392,7 @@ export const registerTeamRoutes = (
             : [],
         );
         const contact: SharedContact = {
-          ...(channels.has('email') ? { email: a.email } : {}),
+          ...(channels.has('email') && a.email ? { email: a.email } : {}),
           ...(channels.has('phone') && a.phone ? { phone: a.phone } : {}),
           ...(channels.has('linkedin') && a.linkedinUrl ? { linkedinUrl: a.linkedinUrl } : {}),
         };
@@ -454,7 +486,7 @@ export const registerTeamRoutes = (
       const [row] = await db
         .select()
         .from(joinRequests)
-        .where(eq(joinRequests.id, request.params.id));
+        .where(and(eq(joinRequests.id, request.params.id), requesterLive));
       if (!row) throw httpError(404, 'No such request');
       const actor = await actorOf(db, u);
       const refused = decisionProblem({
@@ -465,6 +497,23 @@ export const registerTeamRoutes = (
       const { decision } = request.body;
       const decided = await db.transaction(async (tx) => {
         const now = new Date();
+        if (decision === 'approve') {
+          // Lock order, as in deleteAccount (account-deletion.ts) and join.ts: the requester's
+          // users row first, then the request, then children and media. A share lock on a live
+          // account: deleting it updates `deleted_at`, which this blocks, so a deletion running
+          // now either commits first (the row no longer matches: 404, as if the request never
+          // existed) or waits until this approval is in, and the person leaves the team with
+          // their account. Without it, the approval reads the account as live while a deletion
+          // is still uncommitted, takes the request first, and the deletion then waits for it and
+          // finds nothing pending to withdraw: a deleted account on the team. FOR SHARE, not FOR
+          // UPDATE: it doesn't conflict with the foreign-key checks' key-share locks on the row.
+          const [live] = await tx
+            .select({ id: users.id })
+            .from(users)
+            .where(and(eq(users.id, row.userId), isNull(users.deletedAt)))
+            .for('share');
+          if (!live) throw httpError(404, 'No such request');
+        }
         const [updated] = await tx
           .update(joinRequests)
           .set({
@@ -472,12 +521,22 @@ export const registerTeamRoutes = (
             decidedBy: u.id,
             decidedAt: now,
           })
-          .where(and(eq(joinRequests.id, row.id), eq(joinRequests.status, 'pending')))
+          .where(
+            and(eq(joinRequests.id, row.id), eq(joinRequests.status, 'pending'), requesterLive),
+          )
           .returning();
-        // Someone else decided it first.
-        if (!updated) throw httpError(409, 'This request was already decided');
+        if (!updated) {
+          // Withdrawn, or gone with the requester's deleted account, since it was read: as if it
+          // never existed. Otherwise someone else decided it first.
+          const [still] = await tx
+            .select({ id: joinRequests.id })
+            .from(joinRequests)
+            .where(and(eq(joinRequests.id, row.id), requesterLive));
+          if (!still) throw httpError(404, 'No such request');
+          throw httpError(409, 'This request was already decided');
+        }
         if (decision === 'decline') {
-          await tx.delete(children).where(eq(children.joinRequestId, row.id));
+          await deleteWaitingChildren(tx, [row.id]);
           return updated;
         }
         const [requester] = await tx

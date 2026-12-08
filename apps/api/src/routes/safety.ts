@@ -1,27 +1,20 @@
-import { and, asc, desc, eq, isNull, or } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, or } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   Block,
   can,
+  hiddenAccount,
   type CreateReportRequest,
   CreateReportRequest as CreateReportRequestSchema,
   MyReport,
   UserIdParams,
 } from '@team-impact/contracts';
-import {
-  blocks,
-  children,
-  comments,
-  events,
-  moderationTickets,
-  posts,
-  reports,
-  users,
-} from '../db/schema';
+import { blocks, comments, events, moderationTickets, posts, reports, users } from '../db/schema';
 import type { ZodApp } from '../zod';
 import { actorOf, httpError, type Viewer } from './context';
 import type { RealRouteDeps } from './deps';
-import { loadCommunities, payloadOf, readableItems, summaries } from './staff-support';
+import { liveChild, personFacts, userSummary } from './profile-data';
+import { loadCommunities, payloadOf, readableItems } from './staff-support';
 
 type Target = CreateReportRequest['target'];
 const DB_TYPE = {
@@ -128,7 +121,8 @@ export const registerSafetyRoutes = (app: ZodApp, deps: RealRouteDeps): void => 
           .where(and(eq(users.id, target.id), isNull(users.deletedAt)));
         if (other) return { preview: `${other.firstName} ${other.lastName}` };
         // A child's profile is only visible to their team, so only the team can report it.
-        const [child] = await db.select().from(children).where(eq(children.id, target.id));
+        // Not once their parent's account is deleted: the child is gone with them.
+        const child = await liveChild(db, target.id);
         if (!child) return null;
         const [parentBlock] = await db
           .select({ id: blocks.id })
@@ -230,10 +224,35 @@ export const registerSafetyRoutes = (app: ZodApp, deps: RealRouteDeps): void => 
     return rows.map((r) => myReport(r.report, r.status));
   });
 
-  const blockOut = async (rows: { blockedId: string; createdAt: Date }[]) => {
-    const who = await summaries(
-      db,
-      rows.map((b) => b.blockedId),
+  /**
+   * Whom each block names: the blocked person only if the blocker could already open their
+   * profile (`person.read`, setting aside the blocker's own block), else a neutral hidden account.
+   * Anyone can be blocked, so a block mustn't reveal a teen or a hidden athlete.
+   */
+  const blockOut = async (u: Viewer, rows: { blockedId: string; createdAt: Date }[]) => {
+    const ids = rows.map((b) => b.blockedId);
+    if (ids.length === 0) return [];
+    const actor = await actorOf(db, u);
+    const [people, blockedMe] = await Promise.all([
+      // A deleted account leaves the list, as it leaves everywhere else.
+      db
+        .select()
+        .from(users)
+        .where(and(inArray(users.id, ids), isNull(users.deletedAt))),
+      db
+        .select({ id: blocks.blockerId })
+        .from(blocks)
+        .where(and(inArray(blocks.blockerId, ids), eq(blocks.blockedId, u.id))),
+    ]);
+    const theyBlocked = new Set(blockedMe.map((b) => b.id));
+    const who = new Map(
+      await Promise.all(
+        people.map(async (t) => {
+          const { read } = await personFacts(db, t, theyBlocked.has(t.id));
+          const user = can(actor, 'person.read', read) ? userSummary(t) : hiddenAccount(t.id);
+          return [t.id, user] as const;
+        }),
+      ),
     );
     return rows.flatMap((b) => {
       const user = who.get(b.blockedId);
@@ -244,6 +263,7 @@ export const registerSafetyRoutes = (app: ZodApp, deps: RealRouteDeps): void => 
   app.get('/blocks', { schema: { response: { 200: z.array(Block) } } }, async (request) => {
     const u = await viewer(request);
     return blockOut(
+      u,
       await db
         .select({ blockedId: blocks.blockedId, createdAt: blocks.createdAt })
         .from(blocks)
@@ -273,7 +293,7 @@ export const registerSafetyRoutes = (app: ZodApp, deps: RealRouteDeps): void => 
         .select({ blockedId: blocks.blockedId, createdAt: blocks.createdAt })
         .from(blocks)
         .where(and(eq(blocks.blockerId, u.id), eq(blocks.blockedId, other.id)));
-      return reply.status(201).send((await blockOut([block!]))[0]!);
+      return reply.status(201).send((await blockOut(u, [block!]))[0]!);
     },
   );
 

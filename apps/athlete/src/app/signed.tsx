@@ -10,7 +10,9 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { duration, radius, spacing } from '@team-impact/ui-tokens';
 import { api } from '@/api';
+import { describeError } from '@/api/errors';
 import { shortDate } from '@/components/format';
+import { teamLabel } from '@/components/teamLink';
 import { BrandRow, Col, FlowTitle, StepBars, useTone } from '@/components/start/kit';
 import { useApi } from '@/hooks/useApi';
 import { useRole } from '@/navigation/role';
@@ -93,7 +95,7 @@ function Stamp({ date, team }: { date: string; team?: string }) {
  */
 export default function Signed() {
   const styles = useStyles();
-  const params = useLocalSearchParams<{ teamId?: string; teamName?: string }>();
+  const params = useLocalSearchParams<{ teamId?: string }>();
   const { role, me } = useRole();
   const insets = useSafeAreaInsets();
   const teamId = params.teamId || me?.teamIds.at(-1) || null;
@@ -104,7 +106,7 @@ export default function Signed() {
   const team = roster.state.status === 'ready' ? roster.state.data : null;
   // The team you just joined lights the stage from here on.
   useLightTeam(team ? team.color : undefined);
-  const teamLabel = team ? `${team.college.name.split(' ')[0]} ${team.name}` : params.teamName;
+  const label = team ? teamLabel(team) : undefined;
   const now = new Date();
   const date = `${shortDate(now.toISOString())} · ${now.getFullYear()}`.toUpperCase();
   const first = me?.firstName;
@@ -166,7 +168,7 @@ export default function Signed() {
         <StepBars step={3} total={3} ground="navy" />
       </View>
       <View style={styles.stampRow}>
-        <Stamp date={date} team={teamLabel?.toUpperCase()} />
+        <Stamp date={date} team={label?.toUpperCase()} />
       </View>
       <FadeSlideIn delay={duration.stamp}>
         <View style={styles.welcome}>
@@ -181,8 +183,8 @@ export default function Signed() {
             />
           )}
           <FlowTitle
-            text={teamLabel ? `Welcome to ${teamLabel}` : 'Welcome to the team'}
-            accent={teamLabel ?? 'the team'}
+            text={label ? `Welcome to ${label}` : 'Welcome to the team'}
+            accent={label ?? 'the team'}
             ground="navy"
             center
           />
@@ -194,7 +196,7 @@ export default function Signed() {
           {roster.state.status === 'error' && (
             <Col>
               <StatusNote icon="warn" tone="attention">
-                Couldn’t load the team: {roster.state.error.message}
+                Couldn’t load the team: {describeError(roster.state.error)}
               </StatusNote>
             </Col>
           )}

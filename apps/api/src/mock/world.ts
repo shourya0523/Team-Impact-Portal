@@ -85,7 +85,7 @@ export class MockWorld {
   readonly users = structuredClone(fx.ALL_USERS);
   readonly communities = structuredClone(fx.COMMUNITIES);
   readonly posts = structuredClone(fx.POSTS);
-  readonly events = structuredClone(fx.EVENTS);
+  readonly events = fx.eventFixtures();
   readonly cards = structuredClone(fx.CARDS);
   readonly lists = structuredClone(fx.LISTS);
   readonly tickets = structuredClone(fx.TICKETS);
@@ -166,7 +166,25 @@ export class MockWorld {
   track = (userId: string | null, events: TrackedEvent | readonly TrackedEvent[]) => {
     const list: readonly TrackedEvent[] = 'name' in events ? [events] : events;
     const occurredAt = new Date().toISOString();
-    this.eventsLog.push(...list.map((event) => ({ ...eventRow(userId, event), occurredAt })));
+    const rows = list.map((event) => ({ ...eventRow(userId, event), occurredAt }));
+    // Staff see the same identity events as on the real API, with names from the mock world.
+    for (const event of list) {
+      if (event.name !== 'search.identity_filter') continue;
+      const { companyId, communityId } = event.properties;
+      const recruiter = userId ? this.user(userId) : undefined;
+      const company = this.companies.find((c) => c.id === companyId);
+      const community = this.communities.find((c) => c.id === communityId);
+      if (recruiter && company && community) {
+        this.identitySearches.push({
+          id: this.newId(),
+          recruiter: fx.summaryOf(recruiter),
+          company: { id: company.id, name: company.name },
+          community: { id: community.id, name: community.name },
+          searchedAt: occurredAt,
+        });
+      }
+    }
+    this.eventsLog.push(...rows);
   };
 
   user = (userId: string) => this.users.find((u) => u.id === userId);

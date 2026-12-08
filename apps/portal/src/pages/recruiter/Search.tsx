@@ -1,5 +1,4 @@
 import { Link, useSearchParams } from 'react-router';
-import type { AthleteSearchQuery } from '@team-impact/contracts';
 import { api } from '../../api';
 import {
   Async,
@@ -16,9 +15,12 @@ import {
 } from '../../ui';
 import { useApi } from '../../useApi';
 import { AlumPill } from './AlumPill';
-import { FILTER_KEYS, type FilterValues, SearchFilterFields } from './SearchFilters';
-
-type Filters = FilterValues;
+import {
+  type FilterKey,
+  fromSearchParams,
+  SearchFilterFields,
+  useOfficialCommunities,
+} from './SearchFilters';
 
 /**
  * R2–R4: dense results grid with a persistent filter rail. Filters live in the URL, so a search
@@ -27,16 +29,13 @@ type Filters = FilterValues;
  */
 export const SearchPage = () => {
   const [params, setParams] = useSearchParams();
-  const filters: Filters = Object.fromEntries(
-    FILTER_KEYS.map((k) => [k, params.get(k) ?? undefined]).filter(([, v]) => v),
-  );
+  // Only values the contract accepts are sent; a bad grad year shows a hint instead.
+  const { values, filters, problems } = fromSearchParams(params);
   const key = params.toString();
 
-  const results = useApi(
-    () => api.searchAthletes(filters as Omit<AthleteSearchQuery, 'cursor' | 'limit'>),
-    [key],
-  );
-  const set = (k: keyof Filters, value: string) => {
+  const communities = useOfficialCommunities();
+  const results = useApi(() => api.searchAthletes(filters), [key]);
+  const set = (k: FilterKey, value: string) => {
     const next = new URLSearchParams(params);
     if (value) next.set(k, value);
     else next.delete(k);
@@ -84,7 +83,13 @@ export const SearchPage = () => {
                 />
               )}
             </div>
-            <SearchFilterFields values={filters} onChange={set} commit="blur" />
+            <SearchFilterFields
+              values={values}
+              communities={communities.state}
+              problems={problems}
+              onChange={set}
+              commit="blur"
+            />
           </form>
         </Card>
 

@@ -2,13 +2,13 @@ import { router } from 'expo-router';
 import { Pressable, View } from 'react-native';
 import type { CalendarEvent } from '@team-impact/contracts';
 import { layout, spacing } from '@team-impact/ui-tokens';
-import { fromNow, monthDay, ROLE_LABEL } from '@/components/format';
+import { monthDay, ROLE_LABEL } from '@/components/format';
 import { Segmented } from '@/components/ui';
 import { Icon, LitBorder, makeStyles, Pill, Text, useStage, useTheme } from '@/ui';
 
 /** The events tab's pieces (mock-up HfEvents): the next-up hero and the dated rows under it. */
 
-export type Rsvp = Record<string, 'going' | 'not_going'>;
+export type HeroRsvp = 'going' | 'not_going';
 
 const DATE_TILE = layout.app.tile - spacing.xs;
 
@@ -44,18 +44,17 @@ function HeroTitle({ title }: { title: string }) {
  */
 export function NextUp({
   event,
-  rsvp,
-  setRsvp,
+  timing,
+  onRsvp,
 }: {
   event: CalendarEvent;
-  rsvp: Rsvp;
-  setRsvp: (r: Rsvp) => void;
+  timing: string;
+  onRsvp: (status: HeroRsvp) => void;
 }) {
   const styles = useStyles();
   const theme = useTheme();
   const d = monthDay(event.startsAt);
-  const answer = rsvp[event.id] ?? event.myRsvp;
-  const going = event.goingCount + (answer === 'going' && event.myRsvp !== 'going' ? 1 : 0);
+  const answer = event.myRsvp;
   return (
     <LitBorder style={styles.hero} contentStyle={styles.heroIn}>
       <Text variant="decor" size="lg" style={[styles.heroDay, { color: theme.tint.pressed }]}>
@@ -64,13 +63,13 @@ export function NextUp({
       <Pressable
         onPress={() => open(event)}
         accessibilityRole="button"
-        accessibilityLabel={`Next up, ${fromNow(event.startsAt)}: ${event.title}`}
+        accessibilityLabel={`Next up, ${timing}: ${event.title}`}
         style={styles.heroText}
       >
         <View style={styles.row}>
           <Pill label="Next up" tone="attention" caps={false} />
           <Text variant="small" weight="semibold" color="muted">
-            {fromNow(event.startsAt)}
+            {timing}
           </Text>
         </View>
         <HeroTitle title={event.title} />
@@ -84,13 +83,15 @@ export function NextUp({
           </Text>
         </View>
         <Text color="muted">
-          {going} going · {byline(event)}
+          {event.goingCount} going · {byline(event)}
         </Text>
       </Pressable>
       <Segmented
         label="Are you going?"
-        value={answer === 'going' || answer === 'not_going' ? answer : ('' as 'going')}
-        onChange={(v) => setRsvp({ ...rsvp, [event.id]: v })}
+        value={answer === 'going' || answer === 'not_going' ? answer : ''}
+        onChange={(status) => {
+          if (status && status !== answer) onRsvp(status);
+        }}
         options={[
           { value: 'going', label: 'Going' },
           { value: 'not_going', label: 'Can’t make it' },
@@ -118,10 +119,11 @@ function DateTile({ iso }: { iso: string }) {
 }
 
 /** One event (mock-up `evrow`): full width under a hairline, a Going pill when you're going. */
-export function EventRow({ event, going }: { event: CalendarEvent; going: boolean }) {
+export function EventRow({ event, past = false }: { event: CalendarEvent; past?: boolean }) {
   const styles = useStyles();
   const theme = useTheme();
   const d = monthDay(event.startsAt);
+  const going = !past && event.moderation === 'approved' && event.myRsvp === 'going';
   return (
     <Pressable
       onPress={() => open(event)}
@@ -141,7 +143,7 @@ export function EventRow({ event, going }: { event: CalendarEvent; going: boolea
           {d.weekday} · {d.time} · {event.location}
         </Text>
         <Text variant="small" color="muted">
-          {byline(event)} · {event.goingCount} going
+          {byline(event)} · {event.goingCount} {past ? 'went' : 'going'}
         </Text>
       </View>
       {going && <Pill label="Going" tone="good" caps={false} style={styles.center} />}

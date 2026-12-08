@@ -1,4 +1,7 @@
+import { randomUUID } from 'node:crypto';
+import { eq, sql } from 'drizzle-orm';
 import { expect, it } from 'vitest';
+import * as schema from '../db/schema';
 import { eventsLog } from '../db/schema';
 import { id, USERS } from '../mock/fixtures';
 import { type Agent, type BackendApp, describeBackends } from './backends';
@@ -220,6 +223,104 @@ describeBackends('staff-admin', 'teams and coaches', (h) => {
     expect(await logged(staff.app)).toEqual(['team.archived', 'team.restored']);
   });
 
+  // Pins the rule only: PGlite runs one transaction at a time, so the archive lands before the
+  // request starts. The check inside the transaction is exercised in recheck-in-transaction.test.ts.
+  it('refuses a join request to a team archived while the join screen was open', async () => {
+    const app = await h.start();
+    const leo = await app.signInAs('athlete', { newcomer: true });
+    expect((await leo.get(`/teams/${SOCCER}`)).status).toBe(200);
+    const staff = await app.signInAs('staff');
+    expect((await staff.post(`/staff/teams/${SOCCER}/archive`)).status).toBe(200);
+    const ask = () =>
+      leo.post('/join-requests', {
+        role: 'athlete',
+        teamId: SOCCER,
+        classYear: new Date().getUTCFullYear() + 2,
+      });
+    expect((await ask()).status).toBe(404);
+    // Nothing was left waiting: once the team is restored, Leo can ask afresh.
+    expect((await staff.patch(`/staff/teams/${SOCCER}`, { archived: false })).status).toBe(200);
+    expect((await ask()).status).toBe(201);
+  });
+
+  it('deletes the children waiting with the requests it declines', async () => {
+    const app = await h.start();
+    const staff = await app.signInAs('staff');
+    const rosa = await app.signInAs('parent', { newcomer: true });
+    const birth = new Date();
+    birth.setUTCFullYear(birth.getUTCFullYear() - 8);
+    const asked = await rosa.post('/join-requests', {
+      role: 'parent',
+      teamId: SOCCER,
+      relationship: 'parent',
+      children: [
+        { firstName: 'Lucia', lastInitial: 'D', birthDate: birth.toISOString().slice(0, 10) },
+      ],
+    });
+    expect(asked.status).toBe(201);
+    expect((await staff.post(`/staff/teams/${SOCCER}/archive`)).status).toBe(200);
+    const declined = app.world?.joinRequests.find((r) => r.id === asked.body.id);
+    const kept = app.world
+      ? (declined?.role === 'parent' && declined.children) || []
+      : await app
+          .db!.db.select({ id: schema.children.id })
+          .from(schema.children)
+          .where(eq(schema.children.joinRequestId, asked.body.id));
+    expect(kept).toEqual([]);
+  });
+
+  // Only the database keeps a request's waiting children as rows of their own, with photos (the
+  // mock keeps them inside the request, and drops them when it is declined).
+  (h.backend === 'real' ? it : it.skip)(
+    'deletes the children waiting with the requests it declines, keeping their photo as the parent’s file',
+    async () => {
+      const app = await h.start();
+      const staff = await app.signInAs('staff');
+      const rosa = await app.signInAs('parent', { newcomer: true });
+      const db = app.db!.db;
+      const birth = new Date();
+      birth.setUTCFullYear(birth.getUTCFullYear() - 8);
+      const asked = await rosa.post('/join-requests', {
+        role: 'parent',
+        teamId: SOCCER,
+        relationship: 'parent',
+        children: [
+          { firstName: 'Lucia', lastInitial: 'D', birthDate: birth.toISOString().slice(0, 10) },
+        ],
+      });
+      expect(asked.status).toBe(201);
+      const request = { id: asked.body.id as string, teamId: SOCCER };
+      const [child] = await db
+        .select({ id: schema.children.id })
+        .from(schema.children)
+        .where(eq(schema.children.joinRequestId, request.id));
+      expect(child).toBeDefined();
+      const mediaId = randomUUID();
+      await db.insert(schema.media).values({
+        id: mediaId,
+        ownerUserId: USERS.rosa.id,
+        purpose: 'child_photo',
+        status: 'ready',
+        childId: child!.id,
+        storageKey: `child_photo/${mediaId}`,
+        finalKey: `files/child_photo/${mediaId}/final`,
+        mimeType: 'image/jpeg',
+        sizeBytes: 4,
+        rightsAffirmedAt: new Date(),
+      });
+
+      expect((await staff.post(`/staff/teams/${request.teamId}/archive`)).status).toBe(200);
+      expect(
+        await db
+          .select()
+          .from(schema.children)
+          .where(eq(schema.children.joinRequestId, request.id)),
+      ).toEqual([]);
+      const [photo] = await db.select().from(schema.media).where(eq(schema.media.id, mediaId));
+      expect(photo).toMatchObject({ ownerUserId: USERS.rosa.id, childId: null });
+    },
+  );
+
   it('lists a team’s coaches and invites, and revokes a pending invite once', async () => {
     const staff = await h.signInAs('staff');
     const soccer = await staff.get(`/staff/teams/${SOCCER}/coaches`);
@@ -296,6 +397,77 @@ describeBackends('staff-admin', 'Team Impact’s voice', (h) => {
     }[];
     expect(items.filter((n) => n.kind === 'announcement')).toHaveLength(1);
     expect((await staff.get('/notifications')).body.items).toEqual([]);
+  });
+
+  h.itNeeds(['notifications'])('respects each reader’s announcements switch', async () => {
+    const staff = await h.signInAs('staff');
+    const athlete = await staff.app.signInAs('athlete');
+    const teen = await staff.app.signInAs('teen');
+    const off = await athlete.put('/me/notification-prefs', { announcements: false });
+    expect(off.status).toBe(200);
+    await staff.post('/staff/announcements', {
+      text: 'Gala tickets are on sale now.',
+      sendPush: false,
+    });
+    const kinds = async (a: Agent) =>
+      ((await a.get('/notifications')).body.items as { kind: string }[]).map((n) => n.kind);
+    expect(await kinds(athlete)).not.toContain('announcement');
+    expect(await kinds(teen)).toContain('announcement');
+  });
+
+  const itReal = h.backend === 'real' ? it : it.skip;
+
+  itReal(
+    'stores the announcement’s notifications without a push when push is unticked',
+    async () => {
+      const staff = await h.signInAs('staff');
+      const db = staff.app.db!.db;
+      const states = async (postId: string) =>
+        new Set(
+          (
+            await db
+              .select({ state: schema.notifications.pushState })
+              .from(schema.notifications)
+              .where(eq(schema.notifications.targetId, postId))
+          ).map((r) => r.state),
+        );
+      const quiet = await staff.post('/staff/announcements', {
+        text: 'A quiet announcement',
+        sendPush: false,
+      });
+      expect(quiet.status).toBe(201);
+      expect(await states(quiet.body.id)).toEqual(new Set(['skipped']));
+      const loud = await staff.post('/staff/announcements', {
+        text: 'A loud announcement',
+        sendPush: true,
+      });
+      expect(loud.status).toBe(201);
+      expect(await states(loud.body.id)).toEqual(new Set(['pending']));
+    },
+  );
+
+  itReal('leaves no announcement behind when telling people fails', async () => {
+    const staff = await h.signInAs('staff');
+    const db = staff.app.db!.db;
+    await db.execute(sql`create function refuse_notification() returns trigger
+      language plpgsql as $$ begin raise exception 'notifications are down'; end $$`);
+    await db.execute(sql`create trigger refuse_notification before insert on notifications
+      for each row execute function refuse_notification()`);
+    try {
+      const res = await staff.post('/staff/announcements', {
+        text: 'This one fails to go out',
+        sendPush: false,
+      });
+      expect(res.status).toBe(500);
+      const stored = await db
+        .select({ id: schema.posts.id })
+        .from(schema.posts)
+        .where(sql`${schema.posts.payload}->>'text' = 'This one fails to go out'`);
+      expect(stored).toEqual([]);
+    } finally {
+      await db.execute(sql`drop trigger refuse_notification on notifications`);
+      await db.execute(sql`drop function refuse_notification()`);
+    }
   });
 
   it('refuses everyone but staff', async () => {

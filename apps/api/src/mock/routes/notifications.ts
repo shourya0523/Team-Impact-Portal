@@ -8,6 +8,7 @@ import {
   RegisterDeviceRequest,
   UnregisterDeviceRequest,
 } from '@team-impact/contracts';
+import { formerTeenReply } from '../../policy';
 import type { ZodApp } from '../../zod';
 import { canReceive, prefsOf, silencedByBlock } from '../activity';
 import { summaryOf } from '../fixtures';
@@ -24,6 +25,20 @@ export const registerNotificationRoutes = (app: ZodApp, world: MockWorld, { view
    * arriving between pages can't repeat or skip one (the real API's keyset cursor behaves the same).
    * `unreadCount` covers every page.
    */
+  /** A teen's reply sent while on the team goes once they leave it (`formerTeenReply`). */
+  const formerTeenReplyOf = (n: { kind: string; actorId: string | null; communityId: string }) => {
+    const c = world.communities.find((x) => x.id === n.communityId);
+    const actor = n.actorId ? world.user(n.actorId) : undefined;
+    return (
+      !!c &&
+      formerTeenReply(
+        n.kind,
+        actor ? { role: actor.role, teamIds: world.teamIdsOf(actor.id) } : null,
+        { kind: c.kind, teamId: c.kind === 'team' ? c.teamId : null },
+      )
+    );
+  };
+
   const listFor = (
     u: MockUser,
     { cursor, limit = 20 }: NotificationQuery = {},
@@ -31,7 +46,10 @@ export const registerNotificationRoutes = (app: ZodApp, world: MockWorld, { view
     const mine = world.notifications
       .filter(
         (n) =>
-          n.userId === u.id && canReceive(world, u.id, n.communityId) && !silencedByBlock(world, n),
+          n.userId === u.id &&
+          canReceive(world, u.id, n.communityId) &&
+          !silencedByBlock(world, n) &&
+          !formerTeenReplyOf(n),
       )
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
     let rest = mine;

@@ -31,9 +31,10 @@ import {
   prefersNotification,
   silencedByBlock,
   skipsScreening,
+  teenOutsideTeam,
 } from '../policy';
 import { type Role, withDefaults } from '@team-impact/contracts';
-import { moderationOf } from './rows';
+import { moderationOf, teamIdsFor } from './rows';
 
 /** What the author is told when the screen blocks what they wrote (422). The mock's, word for word. */
 export const BLOCKED_MESSAGE =
@@ -91,7 +92,7 @@ export const settleScreen = async (
  * Many notifications with one actor (or none), batched: one query for the readers' switches, one
  * for blocks with the actor, one insert. The rules are `notify`'s (src/notify.ts) and src/policy.
  */
-const notifyMany = async (
+export const notifyMany = async (
   db: Db,
   readerIds: readonly string[],
   n: Omit<NewNotification, 'userId'>,
@@ -220,14 +221,24 @@ export const notifyPublished = async (db: Db, flags: FeatureFlags, target: Targe
         postId: posts.id,
         communityId: posts.communityId,
         authorId: comments.authorId,
+        authorRole: users.userType,
         firstName: users.firstName,
         lastName: users.lastName,
+        kind: communities.kind,
+        teamId: communities.teamId,
       })
       .from(comments)
       .innerJoin(posts, eq(posts.id, comments.postId))
+      .innerJoin(communities, eq(communities.id, posts.communityId))
       .innerJoin(users, eq(users.id, comments.authorId))
       .where(eq(comments.id, target.id));
     if (!row || row.postAuthorId === row.authorId) return;
+    // A teen's name never shows outside a team they're on now: not even in a notification about
+    // a comment that was screened after they left the team (the comment itself stays hidden).
+    if (row.authorRole === 'teen') {
+      const teamIds = (await teamIdsFor(db, [row.authorId])).get(row.authorId) ?? [];
+      if (teenOutsideTeam({ role: 'teen', teamIds }, row)) return;
+    }
     await notify(db, {
       userId: row.postAuthorId,
       kind: 'reply',

@@ -1,6 +1,8 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { CURRENT_TERMS_VERSION, type JoinRequest, type Role } from '@team-impact/contracts';
-import { describeBackends, type Harness } from '../test/backends';
+import { eq } from 'drizzle-orm';
+import * as schema from '../db/schema';
+import { type BackendApp, describeBackends, type Harness } from '../test/backends';
 import { id, summaryOf, USERS } from './fixtures';
 import { applyJoinDecision, INVITE_TOKENS, QR_TOKENS } from './team';
 import { MockWorld } from './world';
@@ -9,6 +11,7 @@ const SOCCER = id(201);
 const LACROSSE = id(202);
 const BASKETBALL = id(210);
 const TUFTS = id(701);
+const KAI_REQUEST = id(1101); // Kai's request to join soccer, waiting on the coach
 
 type Method = 'GET' | 'POST' | 'PUT';
 
@@ -27,6 +30,18 @@ const client = async (h: Harness) => {
     agent = app.anonymous();
   };
   return { call, signInAs, signOut };
+};
+
+/** The children still kept with join request `requestId`, on either backend. */
+const waitingChildren = async (app: BackendApp, requestId: string) => {
+  if (app.world) {
+    const r = app.world.joinRequests.find((x) => x.id === requestId);
+    return (r?.role === 'parent' && r.children) || [];
+  }
+  return app
+    .db!.db.select({ firstName: schema.children.firstName })
+    .from(schema.children)
+    .where(eq(schema.children.joinRequestId, requestId));
 };
 
 /** An ISO date `years` ago (a day earlier, so the birthday has passed). */
@@ -51,6 +66,53 @@ const signup = (over: object = {}) => ({
 
 // Open sign-up is the mock's: the real API signs people up through Better Auth (src/identity).
 describeBackends('signup', 'sign-up', (h) => {
+  h.itMockOnly('F10 waits for the 13th birthday in UTC−12', async () => {
+    const { call } = await client(h);
+    const body = signup({ birthDate: '2013-06-15', role: 'teen', parentAgreed: true });
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-06-15T11:59:59Z'));
+      expect((await call('POST', '/auth/sign-up', body)).status).toBe(400);
+      vi.setSystemTime(new Date('2026-06-15T12:00:00Z'));
+      expect((await call('POST', '/auth/sign-up', body)).status).toBe(201);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  h.itMockOnly('F10 keeps the teen role until the 18th birthday in UTC−12', async () => {
+    const { call } = await client(h);
+    const body = signup({ birthDate: '2008-06-15' });
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-06-15T11:59:59Z'));
+      expect((await call('POST', '/auth/sign-up', body)).status).toBe(400);
+      expect(
+        (
+          await call('POST', '/auth/sign-up', {
+            ...body,
+            email: 'teen@example.org',
+            role: 'teen',
+            parentAgreed: true,
+          })
+        ).status,
+      ).toBe(201);
+      vi.setSystemTime(new Date('2026-06-15T12:00:00Z'));
+      expect((await call('POST', '/auth/sign-up', body)).status).toBe(201);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  h.itMockOnly('refuses a birth date over 120 years ago, like the real API', async () => {
+    const { call } = await client(h);
+    const res = await call('POST', '/auth/sign-up', signup({ birthDate: bornYearsAgo(121) }));
+    expect(res.status).toBe(400);
+    expect(
+      (await call('POST', '/auth/sign-up', signup({ birthDate: bornYearsAgo(119) }))).status,
+    ).toBe(201);
+  });
+
   h.itMockOnly('creates an adult account and signs it in', async () => {
     const { call } = await client(h);
     const res = await call('POST', '/auth/sign-up', signup());
@@ -121,6 +183,69 @@ describeBackends('join', 'join flow: sport step', (h) => {
     expect(all.body.map((t: { id: string }) => t.id).sort()).toEqual([SOCCER, BASKETBALL].sort());
     const soccer = await call('GET', `/teams?collegeId=${TUFTS}&sport=soccer`);
     expect(soccer.body.map((t: { id: string }) => t.id)).toEqual([SOCCER]);
+  });
+});
+
+describeBackends('join', 'join flow: one team by id', (h) => {
+  /** Gives a team a logo and/or a status, on whichever backend this is. */
+  const change = async (
+    app: Awaited<ReturnType<Harness['start']>>,
+    teamId: string,
+    what: { logo?: boolean; status?: 'archived' },
+  ) => {
+    if (app.world) {
+      const team = app.world.teams.find((t) => t.id === teamId)!;
+      if (what.logo) team.logoUrl = 'http://localhost:3000/media/logo-1';
+      if (what.status) team.status = what.status;
+      return;
+    }
+    const db = app.db!.db;
+    if (what.logo) {
+      const [owner] = await db.select().from(schema.users).limit(1);
+      const [m] = await db
+        .insert(schema.media)
+        .values({
+          ownerUserId: owner!.id,
+          purpose: 'team_logo',
+          status: 'ready',
+          teamId,
+          storageKey: `k-${teamId}`,
+          finalKey: `f-${teamId}`,
+          mimeType: 'image/png',
+          sizeBytes: 100,
+        })
+        .returning();
+      await db.update(schema.teams).set({ logoMediaId: m!.id }).where(eq(schema.teams.id, teamId));
+    }
+    if (what.status) {
+      await db.update(schema.teams).set({ status: what.status }).where(eq(schema.teams.id, teamId));
+    }
+  };
+
+  it.each(['athlete', 'teen', 'recruiter'] as const)(
+    'gives a live team to a signed-in %s, the same as the search does, logo included',
+    async (role) => {
+      const app = await h.start();
+      await change(app, SOCCER, { logo: true });
+      const agent = await app.signInAs(role, { newcomer: role === 'athlete' });
+      const found = await agent.call('GET', `/teams/${SOCCER}`);
+      expect(found.status).toBe(200);
+      const searched = await agent.call('GET', `/teams?collegeId=${TUFTS}`);
+      const same = searched.body.find((t: { id: string }) => t.id === SOCCER);
+      expect(found.body).toEqual(same);
+      expect(found.body.logoUrl).toMatch(/^https?:\/\//);
+      expect(found.body).not.toHaveProperty('memberCount');
+    },
+  );
+
+  it('answers 404 for unknown, not-live and archived teams, and 401 when signed out', async () => {
+    const app = await h.start();
+    await change(app, BASKETBALL, { status: 'archived' });
+    const agent = await app.signInAs('athlete', { newcomer: true });
+    expect((await agent.call('GET', `/teams/${id(999)}`)).status).toBe(404);
+    expect((await agent.call('GET', `/teams/${LACROSSE}`)).status).toBe(404);
+    expect((await agent.call('GET', `/teams/${BASKETBALL}`)).status).toBe(404);
+    expect((await app.anonymous().call('GET', `/teams/${SOCCER}`)).status).toBe(401);
   });
 });
 
@@ -207,6 +332,27 @@ describeBackends(['join', 'team', 'session'], 'parents adding children to a join
     expect(world.teamIdsOf(USERS.rosa.id)).toEqual([]);
   });
 
+  it('declining deletes the children waiting with the request', async () => {
+    const app = await h.start();
+    const rosa = await app.signInAs('parent', { newcomer: true });
+    const sent = await rosa.post('/join-requests', {
+      role: 'parent',
+      teamId: SOCCER,
+      relationship: 'parent',
+      children: [child()],
+    });
+    expect(sent.status).toBe(201);
+    const coach = await app.signInAs('coach');
+    const decided = await coach.post(`/join-requests/${sent.body.id}/decision`, {
+      decision: 'decline',
+    });
+    expect(decided.status).toBe(200);
+    expect(decided.body.status).toBe('declined');
+    expect(decided.body).not.toHaveProperty('children');
+    expect(decided.text).not.toContain('Lucia');
+    expect(await waitingChildren(app, sent.body.id)).toEqual([]);
+  });
+
   it('refuses children 13 or over', async () => {
     const { call, signInAs } = await client(h);
     await signInAs('parent', true);
@@ -261,6 +407,24 @@ describeBackends(['signup', 'session'], 'team QR codes', (h) => {
     }
     expect((await call('GET', '/qr/not-a-real-team-code-123')).status).toBe(404);
     expect((await call('GET', '/me')).body.teamIds).toEqual([]);
+  });
+
+  it('answers the scanner’s waiting request when they scan in, so no coach can decide it', async () => {
+    const app = await h.start();
+    const kai = await app.signInAs(USERS.kai);
+    const coach = await app.signInAs('coach');
+    const before = await coach.get(`/teams/${SOCCER}/join-requests`);
+    expect(before.status).toBe(200);
+    expect(before.text).toContain(USERS.kai.id);
+    expect((await kai.post(`/qr/${QR_TOKENS.live}/join`)).status).toBe(201);
+    const after = await coach.get(`/teams/${SOCCER}/join-requests`);
+    expect(after.status).toBe(200);
+    expect(after.text).not.toContain(USERS.kai.id);
+    const decide = await coach.post(`/join-requests/${KAI_REQUEST}/decision`, {
+      decision: 'approve',
+    });
+    expect(decide.status).toBe(409);
+    expect((await kai.get('/me')).body.teamIds).toEqual([SOCCER]);
   });
 
   it('only lets people who could ask to join scan in', async () => {

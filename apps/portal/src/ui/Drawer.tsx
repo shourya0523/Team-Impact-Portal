@@ -5,6 +5,15 @@ import { Text } from './Text';
 const FOCUSABLE =
   'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex]:not([tabindex="-1"])';
 
+/**
+ * Open drawers, oldest first. A confirm can open over a drawer, and only the one on top answers
+ * Esc and Tab: otherwise Esc would close both and the lower one's focus trap would pull focus
+ * back. Only the top drawer's scrim closes it too, so a click on the outer scrim does nothing
+ * while another drawer is open over it.
+ */
+const openDrawers: string[] = [];
+const isTop = (me: string) => openDrawers[openDrawers.length - 1] === me;
+
 export type DrawerProps = {
   open: boolean;
   title: string;
@@ -31,10 +40,12 @@ export function Drawer({ open, title, onClose, children, foot }: DrawerProps) {
 
   useEffect(() => {
     if (!open) return;
+    openDrawers.push(titleId);
     const previous = document.activeElement as HTMLElement | null;
     panel.current?.focus();
     document.body.dataset.drawerOpen = 'true';
     const onKey = (e: KeyboardEvent) => {
+      if (!isTop(titleId)) return;
       if (e.key === 'Escape') return onCloseRef.current();
       if (e.key !== 'Tab' || !panel.current) return;
       // Focus trap: Tab wraps between the panel's first and last control.
@@ -52,15 +63,25 @@ export function Drawer({ open, title, onClose, children, foot }: DrawerProps) {
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('keydown', onKey);
-      delete document.body.dataset.drawerOpen;
-      previous?.focus();
+      // Only the drawer on top hands focus back: one closing under another must not pull focus
+      // out of the drawer still open over it.
+      const wasTop = isTop(titleId);
+      openDrawers.splice(openDrawers.indexOf(titleId), 1);
+      if (openDrawers.length === 0) delete document.body.dataset.drawerOpen;
+      if (wasTop) previous?.focus();
     };
-  }, [open]);
+  }, [open, titleId]);
 
   if (!open) return null;
   return (
     <>
-      <div className="ti-scrim" data-testid="sheet-scrim" onClick={onClose} />
+      <div
+        className="ti-scrim"
+        data-testid="sheet-scrim"
+        onClick={() => {
+          if (isTop(titleId)) onClose();
+        }}
+      />
       <div
         ref={panel}
         role="dialog"

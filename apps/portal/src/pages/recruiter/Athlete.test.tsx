@@ -119,6 +119,9 @@ describe('athlete page', () => {
     };
     const events = fakeApi({ ...card, contact });
     renderPage();
+    await screen.findByRole('link', { name: contact.email });
+    // card.viewed is logged in an effect after the page commits: wait for it before clicking.
+    await vi.waitFor(() => expect(events).toEqual([view]));
     const links = { email: contact.email, phone: contact.phone, linkedin: contact.linkedinUrl };
     for (const [channel, text] of Object.entries(links)) {
       fireEvent.click(await screen.findByRole('link', { name: text }));

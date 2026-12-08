@@ -14,17 +14,22 @@
 //   - `notify` stays the single place that applies preference switches and block rules: a row
 //     that was never stored is never pushed.
 // At send time the worker checks again what may have changed in between, like the mock does once
-// when it pushes: the reader's channel (`channel_preference` push or both), that the account is
-// active, and that the reader can still see the community. A community the worker can't find gets
+// when it pushes: the reader's channel (`channel_preference` push or both), that the account can
+// still hold a session (`signInBlock`: not deleted or suspended, and a recruiter's company not
+// suspended), that no block now stands between the reader and the actor (`silencedByBlock`, as the
+// in-app list), that a teen's reply isn't sent once they've left the team (`formerTeenReply`, as
+// the in-app list), and that the reader can still see the community. A community the worker can't find gets
 // a generic text (`pushTextFor`, src/policy).
 // =============================================================================================
-import { and, asc, eq, inArray, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, lte, or, sql } from 'drizzle-orm';
 import type { FastifyBaseLogger } from 'fastify';
-import type { FeatureFlags } from '@team-impact/contracts';
+import type { FeatureFlags, NotificationKind } from '@team-impact/contracts';
 import type { Db } from '../db/client';
-import { communities, deviceTokens, notifications, users } from '../db/schema';
+import { blocks, communities, deviceTokens, notifications, orgs, users } from '../db/schema';
+import { signInBlock } from '../identity/auth';
 import { visibleCommunities } from '../notify';
-import { pushTextFor } from '../policy';
+import { teamIdsFor } from '../community/rows';
+import { formerTeenReply, notificationTextFor, pushTextFor, silencedByBlock } from '../policy';
 import { teamIdsOf } from '../routes/context';
 import type { PushMessage, PushSender, PushTicket } from './sender';
 
@@ -36,6 +41,9 @@ const LEASE_SECONDS = 120;
 export const MAX_PUSH_ATTEMPTS = 5;
 /** Older than this, a pending push is dropped: a late lock-screen buzz is worse than none. */
 const MAX_AGE_MINUTES = 60;
+
+/** A community the worker can't find: never a team's, so a teen's reply to it isn't sent. */
+const NOWHERE = { kind: 'interest', teamId: null } as const;
 
 /** Lock-screen title of every push. */
 export const PUSH_TITLE = 'Team Impact';
@@ -61,6 +69,8 @@ export interface DrainOptions {
 type Row = {
   id: string;
   userId: string;
+  kind: NotificationKind;
+  actorId: string | null;
   text: string;
   targetKind: 'post' | 'event' | 'community';
   targetId: string;
@@ -102,6 +112,8 @@ export const drainPushes = async (
     .returning({
       id: notifications.id,
       userId: notifications.userId,
+      kind: notifications.kind,
+      actorId: notifications.actorId,
       text: notifications.text,
       targetKind: notifications.targetKind,
       targetId: notifications.targetId,
@@ -114,21 +126,24 @@ export const drainPushes = async (
 
   const userIds = [...new Set(claimed.map((r) => r.userId))];
   const communityIds = [...new Set(claimed.flatMap((r) => (r.communityId ? [r.communityId] : [])))];
-  const [readers, places, phones] = await Promise.all([
+  const actorIds = [...new Set(claimed.flatMap((r) => (r.actorId ? [r.actorId] : [])))];
+  const [readers, places, phones, blocked] = await Promise.all([
     db
       .select({
         id: users.id,
-        role: users.userType,
         status: users.status,
         deletedAt: users.deletedAt,
+        userType: users.userType,
+        orgStatus: orgs.status,
         channel: users.channelPreference,
         orgId: users.orgId,
       })
       .from(users)
+      .leftJoin(orgs, eq(orgs.id, users.orgId))
       .where(inArray(users.id, userIds)),
     communityIds.length
       ? db
-          .select({ id: communities.id, kind: communities.kind })
+          .select({ id: communities.id, kind: communities.kind, teamId: communities.teamId })
           .from(communities)
           .where(inArray(communities.id, communityIds))
       : Promise.resolve([]),
@@ -136,8 +151,49 @@ export const drainPushes = async (
       .select({ userId: deviceTokens.userId, token: deviceTokens.token })
       .from(deviceTokens)
       .where(inArray(deviceTokens.userId, userIds)),
+    // Blocks between readers and actors, either way, as they stand now.
+    actorIds.length
+      ? db
+          .select({ blockerId: blocks.blockerId, blockedId: blocks.blockedId })
+          .from(blocks)
+          .where(
+            or(
+              and(inArray(blocks.blockerId, userIds), inArray(blocks.blockedId, actorIds)),
+              and(inArray(blocks.blockerId, actorIds), inArray(blocks.blockedId, userIds)),
+            ),
+          )
+      : Promise.resolve([]),
   ]);
+  const blockPairs = new Set(
+    blocked.flatMap((b) => [`${b.blockerId}:${b.blockedId}`, `${b.blockedId}:${b.blockerId}`]),
+  );
   const placeOf = new Map(places.map((c) => [c.id, c]));
+  // Teen actors and the teams they're on now: a teen's reply goes once they've left the team, as
+  // in the in-app list (`formerTeenReply`).
+  // Actors as they are now: a teen's teams (below), and a deleted account's name, which the push
+  // leaves out as the in-app list does (`notificationTextFor`).
+  const actors = actorIds.length
+    ? await db
+        .select({
+          id: users.id,
+          userType: users.userType,
+          firstName: users.firstName,
+          lastName: users.lastName,
+          deletedAt: users.deletedAt,
+        })
+        .from(users)
+        .where(inArray(users.id, actorIds))
+    : [];
+  const actorOf = new Map(actors.map((a) => [a.id, a]));
+  const teenActors = actors.filter((a) => a.userType === 'teen');
+  const teenTeams = await teamIdsFor(
+    db,
+    teenActors.map((t) => t.id),
+  );
+  const actorFacts = (actorId: string | null) =>
+    actorId && teenActors.some((t) => t.id === actorId)
+      ? { role: 'teen' as const, teamIds: teenTeams.get(actorId) ?? [] }
+      : null;
 
   // Which communities each reader can still see, asked once per reader.
   const visibleTo = new Map<string, Set<string>>();
@@ -149,7 +205,7 @@ export const drainPushes = async (
     ];
     const actor = {
       id: u.id,
-      role: u.role,
+      role: u.userType,
       teamIds: await teamIdsOf(db, u.id),
       companyId: u.orgId,
     };
@@ -166,17 +222,21 @@ export const drainPushes = async (
     const sendable =
       r.createdAt.getTime() >= tooOld &&
       !!u &&
-      !u.deletedAt &&
-      u.status === 'active' &&
+      // The rule that ends sessions: deleted, suspended, or a recruiter whose company is.
+      !signInBlock(u) &&
+      // A block made since the row was stored silences it, as the in-app list does.
+      !silencedByBlock(r.kind, !!r.actorId && blockPairs.has(`${r.userId}:${r.actorId}`)) &&
       (u.channel === 'push' || u.channel === 'both') &&
       !!r.communityId &&
       !!visibleTo.get(u.id)?.has(r.communityId) &&
+      !formerTeenReply(r.kind, actorFacts(r.actorId), placeOf.get(r.communityId) ?? NOWHERE) &&
       tokens.length > 0;
     if (!sendable) {
       skipped.push(r.id);
       continue;
     }
-    const body = pushTextFor(r.text, placeOf.get(r.communityId!) ?? null);
+    const text = notificationTextFor(r.text, (r.actorId && actorOf.get(r.actorId)) || null);
+    const body = pushTextFor(text, placeOf.get(r.communityId!) ?? null);
     for (const to of tokens) {
       messages.push({
         to,

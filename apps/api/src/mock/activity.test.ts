@@ -3,8 +3,10 @@ import { type FeatureFlags, NOTIFICATION_KINDS, type Role } from '@team-impact/c
 import { buildApp } from '../app';
 import type { Area } from '../routes';
 import { agentFor } from '../test/agents';
+import { futureEventStart } from '../test/events';
 import { type Agent, describeBackends, type Harness } from '../test/backends';
 import type { ZodApp } from '../zod';
+import { ALLOWED } from '../moderation';
 import { announce, canReceive, commentsFor, DEFAULT_PREFS, notify } from './activity';
 import { id, type MockUser, USERS } from './fixtures';
 import { suspend, warn } from './staff-tools';
@@ -19,6 +21,7 @@ const FINANCE = id(305); // open interest, Priya made it
 const CAPTAINS = id(307); // open interest, the coach made it; the coach and Jordan are in it
 const COACH_POST = id(401); // approved, in the team community
 const SAM_POST = id(403); // approved, in First Gen
+const HOME_GAME = id(501); // approved, the soccer team's, the coach hosts it
 const FAMILY_NIGHT = id(502); // approved, Team Impact's
 
 let close: (() => Promise<void>) | undefined;
@@ -346,6 +349,48 @@ describeBackends(AREAS, 'activity', (harness) => {
       },
     );
 
+    harness.itNeeds(['notifications', 'team'])(
+      'drops a teen’s reply notification from the list once they leave the team',
+      async () => {
+        const app = await h.start({ screen: async () => ALLOWED });
+        const teen = await app.signInAs('teen');
+        const coach = await app.signInAs('coach');
+        const comment = await teen.post(`/posts/${COACH_POST}/comments`, { text: 'See you there' });
+        expect(comment.status).toBe(201);
+        expect(comment.body.moderation).toBe('approved');
+        const before = await coach.get('/notifications');
+        expect(before.status).toBe(200);
+        expect(before.text).toContain(USERS.noah.id);
+
+        expect((await coach.delete(`/teams/${SOCCER}/members/${USERS.noah.id}`)).status).toBe(200);
+        const after = await coach.get('/notifications');
+        expect(after.status).toBe(200);
+        expect(after.text).not.toContain(USERS.noah.id);
+        expect(after.text).not.toContain('Noah');
+        expect(after.body.unreadCount).toBe(before.body.unreadCount - 1);
+      },
+    );
+
+    harness.itNeeds(['staff', 'notifications', 'team'])(
+      'never names a teen to their old team in a reply notification',
+      async () => {
+        const { as } = await world();
+        const teen = await as('teen');
+        const held = await teen.post(`/posts/${COACH_POST}/comments`, { text: 'See you there' });
+        expect(held.status).toBe(201);
+        expect(held.body.moderation).toBe('in_review');
+        // The coach takes Noah off the team while his comment waits for review.
+        const coach = await as('coach');
+        expect((await coach.delete(`/teams/${SOCCER}/members/${USERS.noah.id}`)).status).toBe(200);
+        await approve(await as('staff'), held.body.id);
+
+        const notes = await coach.get('/notifications');
+        expect(notes.status).toBe(200);
+        expect(notes.text).not.toContain('Noah');
+        expect(notes.text).not.toContain(USERS.noah.id);
+      },
+    );
+
     harness.itNeeds(['staff'])(
       'publishes a community staff create at once, with no ticket',
       async () => {
@@ -367,7 +412,7 @@ describeBackends(AREAS, 'activity', (harness) => {
     it('needs membership like everyone else: no posting or events outside staff’s communities', async () => {
       const { as } = await world();
       const staff = await as('staff');
-      const event = { title: 'Mixer', startsAt: '2026-11-20T23:00:00.000Z', location: 'Online' };
+      const event = { title: 'Mixer', startsAt: futureEventStart(), location: 'Online' };
       expect((await staff.post(`/communities/${FINANCE}/posts`, { text: 'Hi' })).status).toBe(403);
       expect((await staff.post(`/communities/${TEAM}/posts`, { text: 'Hi' })).status).toBe(403);
       expect((await staff.post(`/communities/${TEAM}/events`, event)).status).toBe(403);
@@ -384,7 +429,7 @@ describeBackends(AREAS, 'activity', (harness) => {
         const { as } = await world();
         const staff = await as('staff');
         const athlete = await as('athlete');
-        const event = { title: 'Mixer', startsAt: '2026-11-20T23:00:00.000Z', location: 'Online' };
+        const event = { title: 'Mixer', startsAt: futureEventStart(), location: 'Online' };
         const mine = await staff.post(`/communities/${TEAM_IMPACT}/posts`, { text: 'Welcome!' });
         const hosted = await staff.post(`/communities/${TEAM_IMPACT}/events`, event);
         const theirs = await athlete.post(`/communities/${TEAM_IMPACT}/posts`, { text: 'Hi all' });
@@ -490,7 +535,7 @@ describeBackends(AREAS, 'activity', (harness) => {
         const parent = await as('parent');
         const created = await staff.post(`/communities/${TEAM_IMPACT}/events`, {
           title: 'Gala',
-          startsAt: '2026-12-05T23:00:00.000Z',
+          startsAt: futureEventStart(),
           location: 'Boston',
         });
         expect(created.status).toBe(201);
@@ -899,9 +944,22 @@ describeBackends(AREAS, 'activity', (harness) => {
   describe('events', () => {
     const event = {
       title: 'Team dinner',
-      startsAt: '2026-11-01T23:00:00.000Z',
+      startsAt: futureEventStart(),
       location: 'Dewick',
     };
+
+    it('rejects a new event whose start time has passed', async () => {
+      const { as } = await world();
+      const coach = await as('coach');
+      const res = await coach.post(`/communities/${TEAM}/events`, {
+        ...event,
+        startsAt: '2000-01-01T00:00:00.000Z',
+      });
+      expect(res.status).toBe(400);
+      expect(res.body.error.issues).toEqual([
+        { path: ['body', 'startsAt'], message: "Pick a start time that hasn't passed." },
+      ]);
+    });
 
     harness.itNeeds(['staff', 'notifications'])(
       'holds a new event until approved, then notifies the community',
@@ -938,6 +996,57 @@ describeBackends(AREAS, 'activity', (harness) => {
       );
     });
 
+    harness.itMockOnly('seeds upcoming mock events when a new world starts', () => {
+      const now = new Date('2040-01-15T12:00:00Z');
+      vi.useFakeTimers({ toFake: ['Date'], now });
+      try {
+        const events = new MockWorld({ identitySearch: true }).events;
+        expect(events).toHaveLength(3);
+        for (const event of events) {
+          expect(Date.parse(event.startsAt)).toBeGreaterThan(now.getTime());
+          expect(Date.parse(event.startsAt)).toBeLessThan(now.getTime() + 30 * 86_400_000);
+          if (event.endsAt)
+            expect(Date.parse(event.endsAt)).toBeGreaterThan(Date.parse(event.startsAt));
+        }
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    for (const withEnd of [true, false]) {
+      it(`closes RSVPs at ${withEnd ? 'the explicit end' : 'two hours after the start without an end'}`, async () => {
+        const { as } = await world();
+        const staff = await as('staff');
+        const parent = await as('parent');
+        const starts = Date.now() + 60_000;
+        const ends = starts + 60_000;
+        const created = await staff.post(`/communities/${TEAM_IMPACT}/events`, {
+          ...event,
+          startsAt: new Date(starts).toISOString(),
+          ...(withEnd && { endsAt: new Date(ends).toISOString() }),
+        });
+        expect(created.status).toBe(201);
+        const path = `/events/${created.body.id}`;
+        const cutoff = withEnd ? ends : starts + 2 * 60 * 60_000;
+        vi.useFakeTimers({ toFake: ['Date'], now: cutoff - 1 });
+        try {
+          const going = await parent.put(`${path}/rsvp`, { status: 'going' });
+          expect(going.status).toBe(200);
+          expect(going.body.myRsvp).toBe('going');
+
+          vi.setSystemTime(cutoff);
+          const change = await parent.put(`${path}/rsvp`, { status: 'not_going' });
+          expect(change.status).toBe(409);
+          expect(change.body.error.message).toBe('This event has already happened.');
+          const detail = await parent.get(path);
+          expect(detail.status).toBe(200);
+          expect(detail.body).toMatchObject({ myRsvp: 'going', goingCount: going.body.goingCount });
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+    }
+
     it('takes RSVPs and shows the list only to the organizer', async () => {
       const { as } = await world();
       const staff = await as('staff');
@@ -960,6 +1069,27 @@ describeBackends(AREAS, 'activity', (harness) => {
       );
       const list = await (await as('staff')).get(`/events/${FAMILY_NIGHT}/rsvps`);
       expect(list.text).not.toContain(USERS.noah.id);
+    });
+
+    it('stops naming a teen on their old team’s attendee list once they leave it', async () => {
+      const { as } = await world();
+      const teen = await as('teen');
+      const rsvp = await teen.put(`/events/${HOME_GAME}/rsvp`, { status: 'going' });
+      expect(rsvp.status).toBe(200);
+      const coach = await as('coach');
+      const before = await coach.get(`/events/${HOME_GAME}/rsvps`);
+      expect(before.status).toBe(200);
+      expect(before.text).toContain(USERS.noah.id);
+
+      expect((await coach.delete(`/teams/${SOCCER}/members/${USERS.noah.id}`)).status).toBe(200);
+      const after = await coach.get(`/events/${HOME_GAME}/rsvps`);
+      expect(after.status).toBe(200);
+      expect(after.text).not.toContain(USERS.noah.id);
+      expect(after.text).not.toContain('Noah');
+      // Like any unnamed attendee, the RSVP still counts.
+      const detail = await coach.get(`/events/${HOME_GAME}`);
+      expect(detail.status).toBe(200);
+      expect(detail.body.goingCount).toBe(rsvp.body.goingCount);
     });
   });
 
@@ -1001,7 +1131,7 @@ describeBackends(AREAS, 'activity', (harness) => {
         const at = `/communities/${created.body.id}`;
         const event = {
           title: 'Study hall',
-          startsAt: '2026-11-20T23:00:00.000Z',
+          startsAt: futureEventStart(),
           location: 'Online',
         };
         expect((await athlete.post(`${at}/posts`, { text: 'Hi' })).status).toBe(409);
@@ -1118,7 +1248,7 @@ describeBackends(AREAS, 'activity', (harness) => {
       const jordan = await as('athlete'); // a member
       const created = await coach.post(`/communities/${CAPTAINS}/events`, {
         title: 'Captains lunch',
-        startsAt: '2026-11-02T17:00:00.000Z',
+        startsAt: futureEventStart(),
         location: 'Carmichael',
       });
       await approve(await as('staff'), created.body.id);
@@ -1129,7 +1259,7 @@ describeBackends(AREAS, 'activity', (harness) => {
       expect((await outsider.get(`/communities/${CAPTAINS}/posts`)).body.items).toHaveLength(0);
       const post = (await jordan.get(`/communities/${CAPTAINS}/posts`)).body.items[0];
       expect((await outsider.get(`/posts/${post.id}`)).status).toBe(404);
-      const event = { title: 'x', startsAt: '2026-11-02T17:00:00.000Z', location: 'y' };
+      const event = { title: 'x', startsAt: futureEventStart(), location: 'y' };
       expect((await outsider.post(`/communities/${CAPTAINS}/events`, event)).status).toBe(403);
 
       // One tap in, and everything is there.
@@ -1193,7 +1323,7 @@ describeBackends(AREAS, 'activity', (harness) => {
         const athlete = await as('athlete'); // Jordan is a member
         const hosted = await athlete.post(`/communities/${CARE}/events`, {
           title: 'Meal train',
-          startsAt: '2026-11-03T17:00:00.000Z',
+          startsAt: futureEventStart(),
           location: 'Online',
         });
         expect(hosted.status).toBe(201);
@@ -1286,6 +1416,31 @@ describe('who gets a push', () => {
     expect(suspend(w, w.user(USERS.staff.id)!, w.user(USERS.jordan.id)!)).toBeNull();
     tellJordan(w, TEAM_IMPACT);
     expect(w.pushOutbox).toEqual([]);
+  });
+
+  it('sends nothing to a recruiter whose company is suspended', () => {
+    const w = new MockWorld({ identitySearch: true });
+    w.devices.push({
+      userId: USERS.elena.id,
+      token: 'elena-phone',
+      platform: 'ios',
+      createdAt: new Date().toISOString(),
+    });
+    const tellElena = () =>
+      notify(w, {
+        userId: USERS.elena.id,
+        kind: 'announcement',
+        actorId: null,
+        text: 'Team Impact: Gala tickets',
+        target: { kind: 'community', id: TEAM_IMPACT },
+        communityId: TEAM_IMPACT,
+      });
+    tellElena();
+    expect(w.pushOutbox.map((p) => p.token)).toEqual(['elena-phone']);
+    w.companies.find((c) => c.id === USERS.elena.companyId)!.status = 'suspended';
+    tellElena();
+    expect(w.pushOutbox).toHaveLength(1);
+    expect(canReceive(w, USERS.elena.id, TEAM_IMPACT)).toBe(false);
   });
 
   it('sends nothing about a community the reader can’t see', () => {

@@ -1,7 +1,7 @@
 // The open community (docs/open-community.md) over HTTP, on both backends: member accounts and
 // their switches, the people directory, alumni on the roster, and recruiter list decks.
-import { eq } from 'drizzle-orm';
-import { expect, it } from 'vitest';
+import { eq, sql } from 'drizzle-orm';
+import { expect, it, vi } from 'vitest';
 import type { TrackedEventName } from '@team-impact/contracts';
 import * as schema from '../db/schema';
 import { id, USERS } from '../mock/fixtures';
@@ -14,6 +14,7 @@ const FIRST_GEN = id(304); // official interest community
 const FALL_INTERNS = id(901); // Elena's, filtered to Economics; Jordan on it
 const SOCCER_LIST = id(902); // Tom's, filtered to Soccer; Sam on it
 const CLASS_OF_2027 = id(903); // Elena's, class of 2027 in the northeast, empty
+const NORTHBEAM = id(801);
 
 const people = (body: { items: { user: { id: string } }[] }) => body.items.map((p) => p.user.id);
 const deckIds = (body: { items: { card: { athleteId: string } }[] }) =>
@@ -159,6 +160,121 @@ describeBackends('communities', 'open communities', (h) => {
 });
 
 describeBackends(['recruiter', 'lists'], 'recruiter list decks', (h) => {
+  const identityDeck = async (recruiter: Awaited<ReturnType<typeof h.signInAs>>) => {
+    const made = await recruiter.post('/lists', {
+      name: 'First generation',
+      color: '#1E3F7B',
+      filters: { communityId: FIRST_GEN },
+    });
+    expect(made.status).toBe(201);
+    return `/lists/${made.body.id}/deck`;
+  };
+
+  h.itNeeds(['staff'])('F4a logs a community-filtered deck for staff', async () => {
+    const elena = await h.signInAs('recruiter');
+    const staff = await elena.app.signInAs('staff');
+    const deck = await identityDeck(elena);
+    const dealt = await elena.get(`${deck}?limit=1`);
+    expect(dealt.status).toBe(200);
+    expect(dealt.body.items).toHaveLength(1);
+
+    const audit = await staff.get('/staff/identity-searches');
+    expect(audit.status).toBe(200);
+    expect(audit.body).toMatchObject([
+      {
+        recruiter: { id: USERS.elena.id },
+        company: { id: NORTHBEAM },
+        community: { id: FIRST_GEN },
+        searchedAt: expect.any(String),
+      },
+    ]);
+    expect(await logged(elena.app, 'search.identity_filter')).toMatchObject([
+      {
+        userId: USERS.elena.id,
+        subjectId: null,
+        properties: { communityId: FIRST_GEN, companyId: NORTHBEAM, filters: [], resultCount: 1 },
+      },
+    ]);
+  });
+
+  h.itNeeds(['staff'])('does not log an identity search whose cursor is refused', async () => {
+    const elena = await h.signInAs('recruiter');
+    const staff = await elena.app.signInAs('staff');
+    const deck = await identityDeck(elena);
+    expect(
+      (await elena.get(`/search/athletes?communityId=${FIRST_GEN}&cursor=bad-cursor`)).status,
+    ).toBe(400);
+    expect((await elena.get(`${deck}?cursor=bad-cursor`)).status).toBe(400);
+    expect((await staff.get('/staff/identity-searches')).body).toEqual([]);
+    expect(await logged(elena.app, 'search.identity_filter')).toEqual([]);
+  });
+
+  it('F4b logs eligible and ineligible community-filtered deck decisions', async () => {
+    const elena = await h.signInAs('recruiter');
+    const deck = await identityDeck(elena);
+    expect((await elena.post(`${deck}/${USERS.sam.id}`, { decision: 'save' })).status).toBe(409);
+    expect((await elena.post(`${deck}/${USERS.jordan.id}`, { decision: 'save' })).status).toBe(204);
+    const events = await logged(elena.app, 'search.identity_filter');
+    expect(events).toHaveLength(2);
+    for (const resultCount of [0, 1]) {
+      expect(events).toContainEqual(
+        expect.objectContaining({
+          userId: USERS.elena.id,
+          subjectId: null,
+          properties: expect.objectContaining({
+            communityId: FIRST_GEN,
+            companyId: NORTHBEAM,
+            filters: [],
+            resultCount,
+          }),
+        }),
+      );
+    }
+  });
+
+  it('F4b fails closed on both decision outcomes when the identity audit is unavailable', async () => {
+    const elena = await h.signInAs('recruiter');
+    const deck = await identityDeck(elena);
+    const { world, db } = elena.app;
+    const pass = (athleteId: string) => elena.post(`${deck}/${athleteId}`, { decision: 'pass' });
+    const track = world?.track;
+    const mock =
+      world &&
+      vi.spyOn(world, 'track').mockImplementation((userId, events) => {
+        const list = 'name' in events ? [events] : events;
+        if (list.some((e) => e.name === 'search.identity_filter'))
+          throw new Error('Audit unavailable');
+        track!(userId, events);
+      });
+    if (db) {
+      await db.db.execute(sql`alter table events_log add constraint identity_audit_down
+        check (event <> 'search.identity_filter') not valid`);
+    }
+    try {
+      const denied = await pass(USERS.sam.id);
+      const eligible = await pass(USERS.jordan.id);
+      expect([denied.status, eligible.status]).toEqual([500, 500]);
+      expect(await logged(elena.app, 'list.athlete_passed')).toEqual([]);
+    } finally {
+      if (db) await db.db.execute(sql`alter table events_log drop constraint identity_audit_down`);
+      mock?.mockRestore();
+    }
+    expect((await pass(USERS.jordan.id)).status).toBe(204);
+  });
+
+  h.itNeeds(['staff-admin'])('F6 excludes a staff-removed community from saved decks', async () => {
+    const elena = await h.signInAs('recruiter');
+    const staff = await elena.app.signInAs('staff');
+    const deck = await identityDeck(elena);
+    expect(deckIds((await elena.get(deck)).body)).toContain(USERS.jordan.id);
+    expect((await staff.delete(`/staff/communities/${FIRST_GEN}`)).status).toBe(204);
+
+    const dealt = await elena.get(deck);
+    const decision = await elena.post(`${deck}/${USERS.jordan.id}`, { decision: 'save' });
+    expect(dealt.status).toBe(200);
+    expect([deckIds(dealt.body), decision.status]).toEqual([[], 409]);
+  });
+
   it('deals the cards that match each list’s filters, minus those on the list', async () => {
     const elena = await h.signInAs('recruiter');
     // Economics: Jordan is already on the list, so only Priya is left.

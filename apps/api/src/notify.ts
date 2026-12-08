@@ -33,12 +33,7 @@ import {
 } from '@team-impact/contracts';
 import type { Db } from './db/client';
 import { blocks, communities, memberships, notifications, users } from './db/schema';
-
-/**
- * Kinds that are about another person's own activity, so a block between the reader and that
- * person silences them (PRD §9). Join approvals, warnings and announcements still arrive.
- */
-export const SILENCED_BY_BLOCKS: readonly NotificationKind[] = ['reply', 'event'];
+import { SILENCED_BY_BLOCKS } from './policy';
 
 export interface NewNotification {
   /** The reader. */
@@ -69,7 +64,7 @@ export const notify = async (db: Db, n: NewNotification): Promise<string | null>
   }
 
   // Nothing about someone the reader blocked (or who blocked them).
-  if (actorId && SILENCED_BY_BLOCKS.includes(n.kind)) {
+  if (actorId && SILENCED_BY_BLOCKS.has(n.kind)) {
     const [block] = await db
       .select({ id: blocks.id })
       .from(blocks)
@@ -140,4 +135,34 @@ export const visibleCommunities = async (
       }),
     )
     .map((c) => c.id);
+};
+
+/**
+ * After `userId` renames: their stored notification texts that start with their old name start
+ * with the new one, so the texts always hold the account's current name. Reading them then needs
+ * only that name to leave it out once the account is deleted (`notificationTextFor`, both the list
+ * and the push worker). Run in the rename's transaction.
+ */
+export const renameInNotifications = async (
+  db: Db,
+  userId: string,
+  from: { firstName: string; lastName: string },
+  to: { firstName: string; lastName: string },
+) => {
+  const oldName = `${from.firstName} ${from.lastName}`;
+  const newName = `${to.firstName} ${to.lastName}`;
+  if (oldName === newName) return;
+  await db
+    .update(notifications)
+    // The whole name and the space after it, never the start of a longer one; lengths counted by
+    // Postgres in characters (a JS length counts UTF-16 units, which differ past the basic plane).
+    .set({
+      text: sql`${newName} || substr(${notifications.text}, char_length(${oldName}) + 1)`,
+    })
+    .where(
+      and(
+        eq(notifications.actorId, userId),
+        sql`starts_with(${notifications.text}, ${`${oldName} `})`,
+      ),
+    );
 };
