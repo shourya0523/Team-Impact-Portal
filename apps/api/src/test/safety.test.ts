@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest';
 import { id, USERS } from '../mock/fixtures';
+import { drainPushes } from '../push/outbox';
+import type { PushMessage, PushSender } from '../push/sender';
 import { describeBackends } from './backends';
 
 const COACH_POST = id(401);
@@ -272,6 +274,53 @@ describeBackends(
       const res = await chris.get(`/communities/${club}`);
       expect(res.status).toBe(404);
       expect(res.text).not.toContain('Noah');
+    });
+  },
+);
+
+describeBackends(
+  ['safety', 'posts', 'notifications', 'session'],
+  'account deletion: a renamed account is still unnamed',
+  (h) => {
+    const LISA_POST = id(404); // in Heart warriors families, which Jordan is in
+    const allow = async () => ({ outcome: 'allow' as const, flags: [] });
+
+    it('shows "Someone" for an actor who renamed, then deleted their account', async () => {
+      const sent: PushMessage[] = [];
+      const sender: PushSender = {
+        send: async (messages) => {
+          sent.push(...messages);
+          return messages.map(() => ({ status: 'ok' as const, id: 'ticket' }));
+        },
+      };
+      const lisa = await h.signInAs('parent', { screen: allow, push: sender });
+      const phone = 'ExponentPushToken[lisa-phone]';
+      expect((await lisa.post('/me/devices', { token: phone, platform: 'ios' })).status).toBe(204);
+      const jordan = await lisa.app.signInAs('athlete');
+      const reply = await jordan.post(`/posts/${LISA_POST}/comments`, { text: 'Sending love' });
+      expect(reply.status).toBe(201);
+      expect((await jordan.patch('/me', { firstName: 'Jay', lastName: 'Park' })).status).toBe(200);
+      expect((await jordan.delete('/me')).status).toBe(204);
+
+      const list = await lisa.get('/notifications');
+      expect(list.status).toBe(200);
+      expect(list.text).not.toContain('Jordan');
+      expect(list.text).not.toContain('Jay');
+      if (lisa.app.db) {
+        // The push worker, which runs off a timer in production, sends what is still queued.
+        expect(list.text).toContain('Someone replied');
+        await drainPushes(lisa.app.db.db, {
+          sender,
+          flags: { identitySearch: true },
+          log: { warn: () => {}, error: () => {} },
+        });
+        const toLisa = sent.filter((m) => m.to === phone);
+        expect(toLisa.length).toBeGreaterThan(0);
+        for (const m of toLisa) {
+          expect(m.body).not.toContain('Jordan');
+          expect(m.body).not.toContain('Jay');
+        }
+      }
     });
   },
 );

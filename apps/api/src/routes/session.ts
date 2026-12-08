@@ -16,6 +16,7 @@ import {
 import type { Db } from '../db/client';
 import { authSessions, authTwoFactors, consentRecords, deviceTokens, users } from '../db/schema';
 import { termsAcceptProblem, termsFlags } from '../policy';
+import { renameInNotifications } from '../notify';
 import type { ZodApp } from '../zod';
 import { renameCardDraft } from './cards';
 import { httpError, teamIdsOf } from './context';
@@ -166,25 +167,42 @@ export const registerSessionRoutes = (app: ZodApp, { db, guards }: RealRouteDeps
         ...(openToHiring !== undefined ? { openToHiring } : {}),
         ...(teamImpactAlum !== undefined ? { teamImpactAlum } : {}),
       };
-      if (firstName !== undefined || lastName !== undefined || prefs || Object.keys(flags).length) {
-        await db
-          .update(users)
-          .set({
-            ...flags,
-            ...(firstName !== undefined ? { firstName } : {}),
-            ...(lastName !== undefined ? { lastName } : {}),
-            // Merged in the database, so two edits to different switches can't undo each other.
-            ...(prefs
-              ? {
-                  notificationPrefs: sql`${users.notificationPrefs} || ${JSON.stringify(
-                    notificationPrefs,
-                  )}::jsonb`,
-                }
-              : {}),
-          })
-          .where(eq(users.id, u.id));
+      const renaming = firstName !== undefined || lastName !== undefined;
+      if (renaming || prefs || Object.keys(flags).length) {
+        await db.transaction(async (tx) => {
+          // The name as stored now, locked: the notifications are renamed from exactly this.
+          const [before] = renaming
+            ? await tx
+                .select({ firstName: users.firstName, lastName: users.lastName })
+                .from(users)
+                .where(eq(users.id, u.id))
+                .for('no key update')
+            : [];
+          await tx
+            .update(users)
+            .set({
+              ...flags,
+              ...(firstName !== undefined ? { firstName } : {}),
+              ...(lastName !== undefined ? { lastName } : {}),
+              // Merged in the database, so two edits to different switches can't undo each other.
+              ...(prefs
+                ? {
+                    notificationPrefs: sql`${users.notificationPrefs} || ${JSON.stringify(
+                      notificationPrefs,
+                    )}::jsonb`,
+                  }
+                : {}),
+            })
+            .where(eq(users.id, u.id));
+          if (before) {
+            await renameInNotifications(tx, u.id, before, {
+              firstName: firstName ?? before.firstName,
+              lastName: lastName ?? before.lastName,
+            });
+          }
+        });
       }
-      if (firstName !== undefined || lastName !== undefined) {
+      if (renaming) {
         // A name waiting in an unpublished card draft follows the account's new name.
         await renameCardDraft(db, u.id, {
           firstName: firstName ?? u.firstName,
