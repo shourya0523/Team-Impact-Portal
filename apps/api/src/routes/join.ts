@@ -19,6 +19,7 @@ import { deleteWaitingChildren } from '../waiting-children';
 import type { ZodApp } from '../zod';
 import { GUARD_MESSAGES, httpError } from './context';
 import type { RealRouteDeps } from './deps';
+import { isUniqueViolation } from './lists';
 import { onTeam, summaryOf, teamRow, teamRows, teamSummaryOf } from './team-rows';
 
 type JoinRequestRow = typeof joinRequests.$inferSelect;
@@ -175,83 +176,97 @@ export const registerJoinRoutes = (app: ZodApp, { db, guards, links }: RealRoute
     async (request, reply) => {
       const u = await requireRole(request, 'athlete', 'parent', 'teen');
       const body = request.body;
-      const team = await teamRow(db, body.teamId);
       const kids = body.role === 'parent' ? pendingChildren(body.children) : [];
-      const [pending] = await db
-        .select({ id: joinRequests.id })
-        .from(joinRequests)
-        .where(
-          and(
-            eq(joinRequests.userId, u.id),
-            eq(joinRequests.teamId, body.teamId),
-            eq(joinRequests.status, 'pending'),
-          ),
-        )
-        .limit(1);
-      // The rules are shared with the mock (`src/policy/team-join.ts`).
-      const refused = joinRequestProblem({
-        accountRole: u.role,
-        requestRole: body.role,
-        teamLive: team?.status === 'live',
-        onTeam: await onTeam(db, body.teamId, u.id),
-        // A parent already on the team can still ask the coach to add their children.
-        addingChildren: kids.length > 0,
-        pendingForTeam: !!pending,
-        ...(body.role === 'athlete' ? { classYear: body.classYear } : {}),
-      });
+      /** The rules (shared with the mock, `src/policy/team-join.ts`) against what `q` reads. */
+      const problem = async (q: Db, teamStatus: string | undefined) => {
+        const [pending] = await q
+          .select({ id: joinRequests.id })
+          .from(joinRequests)
+          .where(
+            and(
+              eq(joinRequests.userId, u.id),
+              eq(joinRequests.teamId, body.teamId),
+              eq(joinRequests.status, 'pending'),
+            ),
+          )
+          .limit(1);
+        return joinRequestProblem({
+          accountRole: u.role,
+          requestRole: body.role,
+          teamLive: teamStatus === 'live',
+          onTeam: await onTeam(q, body.teamId, u.id),
+          // A parent already on the team can still ask the coach to add their children.
+          addingChildren: kids.length > 0,
+          pendingForTeam: !!pending,
+          ...(body.role === 'athlete' ? { classYear: body.classYear } : {}),
+        });
+      };
+      // Checked here to refuse without taking locks; checked again, locked, in the transaction.
+      const refused = await problem(db, (await teamRow(db, body.teamId))?.status);
       if (refused) throw httpError(refused.status, refused.message);
 
-      const created = await db.transaction(async (tx) => {
-        // A share lock on the account. Deleting it updates `deleted_at`, which needs a lock this
-        // one blocks, so a deletion running now either finishes first (the row no longer matches
-        // and this is refused) or waits until this request is in, then withdraws it with the rest
-        // (account-deletion.ts). FOR SHARE rather than FOR UPDATE: it doesn't conflict with the
-        // key-share locks that foreign-key checks take on the row (a coach approving another of
-        // this person's requests inserts a membership), so the two can't deadlock.
-        const [live] = await tx
-          .select({ id: users.id })
-          .from(users)
-          .where(and(eq(users.id, u.id), isNull(users.deletedAt)))
-          .for('share');
-        if (!live) throw httpError(401, GUARD_MESSAGES.signIn);
-        // Then the team row, read again under a share lock: archiving updates it before it
-        // declines the team's waiting requests (staff-admin.ts `archiveTeam`), so an archive
-        // running now either commits first (refused here) or waits, then declines this request.
-        const [still] = await tx
-          .select({ status: teams.status })
-          .from(teams)
-          .where(eq(teams.id, body.teamId))
-          .for('share');
-        if (still?.status !== 'live') throw httpError(404, 'No such team');
-        const [row] = await tx
-          .insert(joinRequests)
-          .values({
-            userId: u.id,
-            teamId: body.teamId,
-            classYear: body.role === 'athlete' ? body.classYear : null,
-            relationship: body.role === 'parent' ? body.relationship : null,
-          })
-          .returning();
-        // Children wait with the request: first name, last initial and age, never a birth date
-        // or an account. Approving sets their team; declining or withdrawing deletes them.
-        if (kids.length) {
-          await tx.insert(children).values(
-            kids.map((k) => ({
-              parentUserId: u.id,
-              teamId: null,
-              joinRequestId: row!.id,
-              firstName: k.firstName,
-              lastInitial: k.lastInitial,
-              age: k.age,
-            })),
-          );
-        }
-        await track(tx, u.id, {
-          name: 'join_request.created',
-          properties: { joinRequestId: row!.id, teamId: body.teamId, role: body.role },
+      const created = await db
+        .transaction(async (tx) => {
+          // A share lock on the account. Deleting it updates `deleted_at`, which needs a lock this
+          // one blocks, so a deletion running now either finishes first (the row no longer matches
+          // and this is refused) or waits until this request is in, then withdraws it with the rest
+          // (account-deletion.ts). FOR SHARE rather than FOR UPDATE: it doesn't conflict with the
+          // key-share locks that foreign-key checks take on the row (a coach approving another of
+          // this person's requests inserts a membership), so the two can't deadlock.
+          const [live] = await tx
+            .select({ id: users.id })
+            .from(users)
+            .where(and(eq(users.id, u.id), isNull(users.deletedAt)))
+            .for('share');
+          if (!live) throw httpError(401, GUARD_MESSAGES.signIn);
+          // Then the team row, read again under a share lock: archiving updates it before it
+          // declines the team's waiting requests (staff-admin.ts `archiveTeam`), so an archive
+          // running now either commits first (refused here) or waits, then declines this request.
+          const [still] = await tx
+            .select({ status: teams.status })
+            .from(teams)
+            .where(eq(teams.id, body.teamId))
+            .for('share');
+          // Every rule again, with the account and team locked: a team archived, a membership
+          // added or another request made since the check above is honoured here.
+          const late = await problem(tx, still?.status);
+          if (late) throw httpError(late.status, late.message);
+          const [row] = await tx
+            .insert(joinRequests)
+            .values({
+              userId: u.id,
+              teamId: body.teamId,
+              classYear: body.role === 'athlete' ? body.classYear : null,
+              relationship: body.role === 'parent' ? body.relationship : null,
+            })
+            .returning();
+          // Children wait with the request: first name, last initial and age, never a birth date
+          // or an account. Approving sets their team; declining or withdrawing deletes them.
+          if (kids.length) {
+            await tx.insert(children).values(
+              kids.map((k) => ({
+                parentUserId: u.id,
+                teamId: null,
+                joinRequestId: row!.id,
+                firstName: k.firstName,
+                lastInitial: k.lastInitial,
+                age: k.age,
+              })),
+            );
+          }
+          await track(tx, u.id, {
+            name: 'join_request.created',
+            properties: { joinRequestId: row!.id, teamId: body.teamId, role: body.role },
+          });
+          return row!;
+        })
+        .catch((error: unknown) => {
+          // Two requests at once both found none waiting: the unique index refuses the second.
+          if (isUniqueViolation(error, 'join_requests_pending_key')) {
+            throw httpError(409, 'You already asked to join this team');
+          }
+          throw error;
         });
-        return row!;
-      });
       const [shaped] = await toJoinRequests(db, [created]);
       return reply.status(201).send(shaped!);
     },

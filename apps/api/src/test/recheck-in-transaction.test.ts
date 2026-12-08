@@ -5,7 +5,7 @@
 // right after it: only the check inside the transaction can then refuse. Database only: the mock
 // checks and writes in one synchronous step, with nothing in between.
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
-import { id } from '../mock/fixtures';
+import { id, USERS } from '../mock/fixtures';
 import { joinRequestProblem } from '../policy';
 import { backendHarness } from './backends';
 import { DB_TIMEOUT_MS } from './db';
@@ -39,5 +39,30 @@ describe('rules checked again inside the transaction [real]', { timeout: DB_TIME
     const res = await leo.post('/join-requests', { role: 'athlete', teamId: SOCCER, classYear });
     expect(res.status).toBe(404);
     expect(res.body.error.message).toBe('No such team');
+  });
+
+  it('a second request for the same team answers 409, never 500', async () => {
+    const app = await h.start();
+    const kai = await app.signInAs(USERS.kai); // his request to soccer is waiting already
+    const ask = () => kai.post('/join-requests', { role: 'athlete', teamId: SOCCER, classYear });
+    missUpFront(joinRequestProblem);
+    const res = await ask();
+    expect(res.status).toBe(409);
+    expect(res.body.error.message).toBe('You already asked to join this team');
+    // Both checks missed it, as two requests at once would: the unique index still answers 409.
+    missUpFront(joinRequestProblem);
+    missUpFront(joinRequestProblem);
+    const both = await ask();
+    expect(both.status).toBe(409);
+    expect(both.body.error.message).toBe('You already asked to join this team');
+  });
+
+  it('someone who joined the team after the up-front check is refused', async () => {
+    const app = await h.start();
+    const jordan = await app.signInAs('athlete'); // on soccer already
+    missUpFront(joinRequestProblem);
+    const res = await jordan.post('/join-requests', { role: 'athlete', teamId: SOCCER, classYear });
+    expect(res.status).toBe(409);
+    expect(res.body.error.message).toBe('Already on this team');
   });
 });
