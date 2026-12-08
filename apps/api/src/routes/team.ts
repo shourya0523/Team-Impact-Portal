@@ -139,7 +139,11 @@ const removeMember = async (
   teamId: string,
   userId: string,
 ): Promise<{ error: string; status: number } | { removedChildren: RosterChild[] }> => {
-  await db.select({ id: users.id }).from(users).where(eq(users.id, userId)).for('update');
+  // FOR NO KEY UPDATE, not FOR UPDATE: it still waits on (and holds off) a deletion's update of
+  // `deleted_at`, but not the key-share lock a foreign-key check takes. Two coaches taking each
+  // other off at once each hold the other's row, then log with an FK to their own (`track`):
+  // under FOR UPDATE that deadlocked.
+  await db.select({ id: users.id }).from(users).where(eq(users.id, userId)).for('no key update');
   await lockCoachMemberships(db, userId);
   const communityId = await teamCommunityId(db, teamId);
   const [member] = communityId
