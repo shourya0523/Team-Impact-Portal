@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { ApiRequestError } from './client';
-import { POST_PHOTO_REFUSED } from '@team-impact/contracts';
+import {
+  DUPLICATE_PHOTO_MESSAGE,
+  POST_PHOTO_REFUSED,
+  TOO_MANY_PHOTOS_MESSAGE,
+} from '@team-impact/contracts';
 import {
   newPostBody,
   photoUploadError,
@@ -15,10 +19,12 @@ const apiError = (status: number, message: string, issues?: { message: string }[
   } as never);
 
 describe('newPostBody', () => {
-  it('sends a picked photo only as its upload id, never as a link', () => {
-    expect(newPostBody('Hi', null)).toEqual({ text: 'Hi' });
-    expect(newPostBody('Hi', 'media-1')).toEqual({ text: 'Hi', imageMediaId: 'media-1' });
-    expect(newPostBody('Hi', 'media-1')).not.toHaveProperty('imageUrl');
+  it('sends the upload IDs in selection order and omits photos for a text-only post', () => {
+    expect(newPostBody('Hi', [])).toEqual({ text: 'Hi' });
+    expect(newPostBody('Hi', ['media-2', 'media-1'])).toEqual({
+      text: 'Hi',
+      imageMediaIds: ['media-2', 'media-1'],
+    });
   });
 });
 
@@ -52,13 +58,22 @@ describe('postFailure', () => {
   const spent = apiError(400, POST_PHOTO_REFUSED);
 
   it('takes a used-up photo off the post and says so plainly', () => {
-    for (const e of [blocked, spent]) {
-      const out = postFailure(e, true);
-      expect(out.dropPhoto).toBe(true);
-      expect(out.message).toContain(e.message);
-      expect(out.message).toContain(PHOTO_REMOVED_NOTE);
-    }
+    expect(postFailure(blocked, true)).toEqual({
+      message: `${blocked.message} ${PHOTO_REMOVED_NOTE}`,
+      dropPhoto: true,
+    });
   });
+
+  it('shows the server’s photo refusal verbatim and clears spent photos', () => {
+    expect(postFailure(spent, true)).toEqual({ message: POST_PHOTO_REFUSED, dropPhoto: true });
+  });
+
+  it.each([DUPLICATE_PHOTO_MESSAGE, TOO_MANY_PHOTOS_MESSAGE])(
+    'shows the server’s correction verbatim and keeps the photos to edit',
+    (message) => {
+      expect(postFailure(apiError(400, message), true)).toEqual({ message, dropPhoto: false });
+    },
+  );
 
   it('keeps the photo for anything else, and says nothing extra without one', () => {
     expect(postFailure(apiError(403, 'You can’t post in this community'), true)).toEqual({

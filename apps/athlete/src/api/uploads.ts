@@ -76,27 +76,24 @@ export const photoUploadError = (e: unknown): string => {
   return UPLOAD_FAILED;
 };
 
-/** A new post's body. Its photo is only ever an upload of ours (its id), never a link elsewhere. */
-export const newPostBody = (text: string, photoMediaId: string | null): NewPostRequest => ({
+/** A new post carries the ordered IDs of its own photo uploads. */
+export const newPostBody = (text: string, imageMediaIds: string[]): NewPostRequest => ({
   text,
-  ...(photoMediaId ? { imageMediaId: photoMediaId } : {}),
+  ...(imageMediaIds.length ? { imageMediaIds } : {}),
 });
 
-/** Told when a failed post took its photo with it. */
-export const PHOTO_REMOVED_NOTE = 'The photo was taken off this post: add it again to use it.';
+/** Told when the moderation screen blocked the post and spent its uploads. */
+export const PHOTO_REMOVED_NOTE = 'Add the photos again to use them in a new post.';
 
-/**
- * What a failed post means for the person: the error in plain words, and whether its photo is
- * used up. A photo goes with a post the screen blocked (422), and one the API won't take again
- * (400 `POST_PHOTO_REFUSED`), so the form drops it rather than send it again.
- */
 export const postFailure = (e: unknown, hasPhoto: boolean) => {
   const message = describeError(e);
-  const spent =
-    hasPhoto &&
-    e instanceof ApiRequestError &&
-    (e.status === 422 || (e.status === 400 && e.message === POST_PHOTO_REFUSED));
-  return spent
-    ? { message: `${message} ${PHOTO_REMOVED_NOTE}`, dropPhoto: true }
-    : { message, dropPhoto: false };
+  if (hasPhoto && e instanceof ApiRequestError) {
+    if (e.status === 422) {
+      return { message: `${message} ${PHOTO_REMOVED_NOTE}`, dropPhoto: true };
+    }
+    if (e.status === 400 && e.message === POST_PHOTO_REFUSED) {
+      return { message: e.message, dropPhoto: true };
+    }
+  }
+  return { message, dropPhoto: false };
 };

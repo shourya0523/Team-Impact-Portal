@@ -1,0 +1,24 @@
+import { MAX_POST_PHOTOS } from '@team-impact/contracts';
+
+export type Picked = { uri: string; assetId?: string | null };
+
+export function addPicked<T extends Picked>(
+  current: T[],
+  picked: T[],
+  max = MAX_POST_PHOTOS,
+): { photos: T[]; skippedDuplicates: number; skippedOverLimit: number } {
+  const photos = [...current];
+  let skippedDuplicates = 0;
+  let skippedOverLimit = 0;
+
+  for (const photo of picked) {
+    const duplicate = photos.some(
+      (other) => other.uri === photo.uri || (!!photo.assetId && other.assetId === photo.assetId),
+    );
+    if (duplicate) skippedDuplicates++;
+    else if (photos.length >= max) skippedOverLimit++;
+    else photos.push(photo);
+  }
+
+  return { photos, skippedDuplicates, skippedOverLimit };
+}
