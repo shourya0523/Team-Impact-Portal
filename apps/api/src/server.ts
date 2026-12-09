@@ -69,7 +69,9 @@ const app = await buildApp({
   storage,
   screen,
   flags: { identitySearch: env.FLAG_IDENTITY_SEARCH },
-  resume: resumeConfigFromEnv(env),
+  resume: resumeConfigFromEnv(env, (err) =>
+    app.log.warn({ err }, 'Resume LLM pass failed; using the layout reader alone'),
+  ),
   // Without PUSH_SENDER=expo (the production default) the app's log sender stands in.
   push: {
     sender:

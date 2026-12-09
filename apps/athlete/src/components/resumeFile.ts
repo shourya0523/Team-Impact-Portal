@@ -13,12 +13,19 @@ export class ResumePickError extends Error {}
 
 const MB = 1024 * 1024;
 
+/**
+ * The bare base64 the API takes. On web the pickers hand back a data URL
+ * (`data:application/pdf;base64,JVBER…`) where native gives bare base64, and the API refuses the
+ * prefix as invalid base64.
+ */
+export const bareBase64 = (value: string) => value.replace(/^data:[^,]*,/, '');
+
 /** Reads any local or web file URI as base64. Works on iOS, Android and web alike. */
 const readBase64 = async (uri: string): Promise<string> => {
   const blob = await (await fetch(uri)).blob();
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result).replace(/^data:[^,]*,/, ''));
+    reader.onload = () => resolve(bareBase64(String(reader.result)));
     reader.onerror = () => reject(new ResumePickError('We couldn’t open that file. Try another.'));
     reader.readAsDataURL(blob);
   });
@@ -73,7 +80,7 @@ export const pickResume = async (kind: ResumeKind): Promise<PickedResume | null>
     });
     const asset = result.canceled ? undefined : result.assets[0];
     if (!asset) return null;
-    const fileBase64 = asset.base64 ?? (await readBase64(asset.uri));
+    const fileBase64 = asset.base64 ? bareBase64(asset.base64) : await readBase64(asset.uri);
     return checked({
       fileName: asset.name,
       mimeType: 'application/pdf',
@@ -89,7 +96,7 @@ export const pickResume = async (kind: ResumeKind): Promise<PickedResume | null>
   });
   const asset = result.canceled ? undefined : result.assets[0];
   if (!asset) return null;
-  const fileBase64 = asset.base64 ?? (await readBase64(asset.uri));
+  const fileBase64 = asset.base64 ? bareBase64(asset.base64) : await readBase64(asset.uri);
   const mimeType = photoTypeOf(fileBase64, asset.mimeType);
   return checked({
     fileName: asset.fileName ?? `resume-photo.${EXTENSION[mimeType]}`,
