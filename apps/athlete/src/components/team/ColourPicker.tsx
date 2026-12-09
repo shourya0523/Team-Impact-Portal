@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ComponentRef } from 'react';
 import { Platform, Pressable, View, type GestureResponderEvent } from 'react-native';
 import { colors, isReadableTeamColor, radius, spacing } from '@team-impact/ui-tokens';
 import { gradient, Icon, makeStyles, Text, useTheme } from '@/ui';
@@ -24,7 +24,7 @@ const RIM = (BOX - DISC) / 4 + spacing['2xs'];
 
 /** Where a touch landed inside a view, from page coordinates (stable while dragging over children). */
 function useTrack(onMove: (x: number, y: number, w: number, h: number) => void) {
-  const ref = useRef<View>(null);
+  const ref = useRef<ComponentRef<typeof View>>(null);
   const origin = useRef({ x: 0, y: 0, w: 0, h: 0 });
   const at = (e: GestureResponderEvent) => {
     const { x, y, w, h } = origin.current;

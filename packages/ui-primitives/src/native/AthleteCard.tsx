@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, type Ref } from 'react';
+import { useEffect, useId, useMemo, type ComponentRef, type Ref } from 'react';
 import {
   StyleSheet,
   View,
@@ -97,7 +97,7 @@ export interface AthleteCardFaceProps {
   palette?: CardPalette;
   style?: StyleProp<ViewStyle>;
   /** The flat face's host view, e.g. for `captureRef` from react-native-view-shot. */
-  ref?: Ref<View>;
+  ref?: Ref<ComponentRef<typeof View>>;
 }
 
 const flipEasing = Easing.bezier(...cardMotion.easing);

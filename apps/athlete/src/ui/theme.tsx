@@ -1,5 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { Platform, StyleSheet, useColorScheme, type ViewStyle } from 'react-native';
+import {
+  Platform,
+  StyleSheet,
+  useColorScheme,
+  type ImageStyle,
+  type TextStyle,
+  type ViewStyle,
+} from 'react-native';
 import { useSharedValue, type SharedValue } from 'react-native-reanimated';
 import {
   layout,
@@ -133,7 +140,13 @@ export const useLightTeam = (color: string | null | undefined) => {
  * A stylesheet that follows the theme: built once per theme and reused, so a theme switch costs
  * one `StyleSheet.create` per file and nothing on later renders.
  */
-export function makeStyles<T extends StyleSheet.NamedStyles<T>>(factory: (theme: Theme) => T) {
+/**
+ * A sheet of named styles. React Native 0.88 dropped `StyleSheet.NamedStyles` (its replacement is
+ * internal), so this is the same shape from public types: it keeps `'row'` from widening to string.
+ */
+export type NamedStyles<T> = { [P in keyof T]: ViewStyle | TextStyle | ImageStyle };
+
+export function makeStyles<T extends NamedStyles<T>>(factory: (theme: Theme) => T) {
   const cache: Partial<Record<ThemeName, T>> = {};
   return (): T => {
     const theme = useTheme();

@@ -351,7 +351,7 @@ To see it running:
   point ("Unable to resolve module ../../App"), and it creates a stray root `tsconfig.json` and
   `.expo/`. Delete both if they appear.
 - **After installing a native module, restart Metro:** `npx expo start -c`, then reopen the app.
-  Otherwise Expo SDK 57 can show a misleading "Cannot find native module 'ExpoAsset'" error.
+  Otherwise Expo can show a misleading "Cannot find native module 'ExpoAsset'" error.
 - **`src/native/tsconfig.json` must stay.** It's how the editor knows about `assets.d.ts`. Without
   it, the PNG import in `native/AthleteCard.tsx` shows "Cannot find module".
 - **Photos from other sites need CORS on the portal.** Without it the browser blocks reading the
