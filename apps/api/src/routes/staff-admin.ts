@@ -917,7 +917,7 @@ export const registerStaffAdminRoutes = (app: ZodApp, deps: RealRouteDeps): void
       new Map([...places].map(([id, c]) => [id, { kind: c.kind, teamId: c.teamId }])),
     );
     const final = candidates.filter((p) => ok.has(p.id));
-    return toPosts(db, u, final, places);
+    return toPosts(db, deps.links.apiUrl, u, final, places);
   };
 
   app.get(
@@ -1052,6 +1052,7 @@ export const registerStaffAdminRoutes = (app: ZodApp, deps: RealRouteDeps): void
       });
       const [view] = await toPosts(
         db,
+        deps.links.apiUrl,
         u,
         [post],
         new Map([

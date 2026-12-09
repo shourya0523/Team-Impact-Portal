@@ -1,10 +1,13 @@
 import {
   UPLOAD_LIMITS,
   type MediaPurpose,
+  type NewPostRequest,
+  POST_PHOTO_REFUSED,
   type UploadRequest,
   type UploadResponse,
 } from '@team-impact/contracts';
-import { post } from './client';
+import { ApiRequestError, post } from './client';
+import { describeError, isRawSchemaText } from './errors';
 
 /**
  * The one upload path (TI-111): ask for a signed URL, PUT the file to it, confirm. The same calls
@@ -60,4 +63,38 @@ export const uploadPhoto = async (
   if (!sent.ok) throw new UploadProblem('The photo didn’t upload. Try again.');
   await uploads.completeUpload(signed.mediaId);
   return signed.mediaId;
+};
+
+const UPLOAD_FAILED = 'The photo didn’t upload. Try again.';
+
+/** A failed photo upload in plain words: the picked file's problem, or the API's own message. */
+export const photoUploadError = (e: unknown): string => {
+  if (e instanceof UploadProblem) return e.message;
+  if (e instanceof ApiRequestError && e.status < 500) {
+    const message = e.body.error.issues?.[0]?.message ?? e.body.error.message;
+    if (!isRawSchemaText(message)) return message;
+  }
+  return UPLOAD_FAILED;
+};
+
+/** A new post carries the ordered IDs of its own photo uploads. */
+export const newPostBody = (text: string, imageMediaIds: string[]): NewPostRequest => ({
+  text,
+  ...(imageMediaIds.length ? { imageMediaIds } : {}),
+});
+
+/** Told when the moderation screen blocked the post and spent its uploads. */
+export const PHOTO_REMOVED_NOTE = 'Add the photos again to use them in a new post.';
+
+export const postFailure = (e: unknown, hasPhoto: boolean) => {
+  const message = describeError(e);
+  if (hasPhoto && e instanceof ApiRequestError) {
+    if (e.status === 422) {
+      return { message: `${message} ${PHOTO_REMOVED_NOTE}`, dropPhoto: true };
+    }
+    if (e.status === 400 && e.message === POST_PHOTO_REFUSED) {
+      return { message: e.message, dropPhoto: true };
+    }
+  }
+  return { message, dropPhoto: false };
 };

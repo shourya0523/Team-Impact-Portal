@@ -1,16 +1,37 @@
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { canPostIn } from '@team-impact/contracts';
-import { spacing } from '@team-impact/ui-tokens';
-import { api } from '@/api';
-import { describeError } from '@/api/errors';
+import { useRef, useState } from 'react';
+import { Image, StyleSheet, View } from 'react-native';
+import { canPostIn, MAX_POST_PHOTOS, TOO_MANY_PHOTOS_MESSAGE } from '@team-impact/contracts';
+import { layout, radius, spacing } from '@team-impact/ui-tokens';
+import { api, newPostBody, photoUploadError, postFailure, uploadPhoto } from '@/api';
 import { WherePicker } from '@/components/feed/form';
+import { CheckRow } from '@/components/signup';
 import { Async, ErrorText, Gutter, Info, Screen } from '@/components/ui';
 import { markPostsChanged } from '@/hooks/postsChanged';
 import { useApi } from '@/hooks/useApi';
+import { addPicked, uploadSelectedPhotos, type Picked } from '@/lib/pickPhotos';
 import { useRole } from '@/navigation/role';
 import { Button, Input, Text } from '@/ui';
+
+/** A post photo is re-encoded on the device as a JPEG no wider than this. */
+const PHOTO_MAX_WIDTH = 1600;
+const PHOTO_QUALITY = 0.8;
+
+type PostPhoto = Picked & { width: number; selectionId: number };
+
+async function uploadPostPhoto({ uri, width }: PostPhoto): Promise<string> {
+  const image = await ImageManipulator.manipulate(uri)
+    .resize({ width: Math.min(width || PHOTO_MAX_WIDTH, PHOTO_MAX_WIDTH) })
+    .renderAsync();
+  try {
+    const jpeg = await image.saveAsync({ format: SaveFormat.JPEG, compress: PHOTO_QUALITY });
+    return await uploadPhoto(jpeg.uri, { purpose: 'post_image' }, 'image/jpeg');
+  } finally {
+    image.release();
+  }
+}
 
 /**
  * "/home/compose": a new post into one community. Staff, coaches, athletes and members post in any
@@ -25,9 +46,16 @@ export default function Compose() {
   const { state } = useApi(() => api.communities());
   const [picked, setPicked] = useState<string | null>(params.communityId ?? null);
   const [text, setText] = useState('');
-  const [imageUrl, setImageUrl] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [photos, setPhotos] = useState<PostPhoto[]>([]);
+  const nextSelectionId = useRef(0);
+  const uploadedPhotos = useRef(new Map<number, string>());
+  const [rights, setRights] = useState(false);
+  const [phase, setPhase] = useState<'picking' | 'uploading' | 'posting' | null>(null);
+  const inFlight = useRef(false);
+  const [photoNotice, setPhotoNotice] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const remaining = MAX_POST_PHOTOS - photos.length;
+  const busy = phase !== null;
 
   const options =
     role && state.status === 'ready' ? state.data.filter((x) => canPostIn(role, x)) : [];
@@ -38,24 +66,74 @@ export default function Compose() {
         ? options[0]!.id
         : null;
   const canPost = !!role && role !== 'parent' && role !== 'recruiter';
-  const submit = () => {
-    if (!communityId) return setError('Pick a community.');
-    setBusy(true);
+  const choosePhotos = async () => {
+    if (inFlight.current || remaining <= 0) return;
+    inFlight.current = true;
+    setPhase('picking');
+    setPhotoNotice('');
     setError(null);
-    api
-      .createPost(communityId, {
-        text,
-        ...(imageUrl.trim() ? { imageUrl: imageUrl.trim() } : {}),
-      })
-      .then(
-        (p) => {
-          // Home and the community page refresh when you go back, so the post shows there.
-          markPostsChanged();
-          router.replace({ pathname: '/home/posts/[id]', params: { id: p.id } });
-        },
-        (e: Error) => setError(describeError(e)),
-      )
-      .finally(() => setBusy(false));
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        quality: 1,
+        allowsMultipleSelection: true,
+        orderedSelection: true,
+        selectionLimit: remaining,
+      });
+      if (result.canceled) return;
+      const added = addPicked(
+        photos,
+        result.assets.map(({ uri, assetId, width }) => ({
+          uri,
+          assetId,
+          width,
+          selectionId: nextSelectionId.current++,
+        })),
+      );
+      setPhotos(added.photos);
+      if (added.photos.length > photos.length) setRights(false);
+      const notices = [];
+      if (added.skippedDuplicates) notices.push('Some photos were already added.');
+      if (added.skippedOverLimit) notices.push(TOO_MANY_PHOTOS_MESSAGE);
+      setPhotoNotice(notices.join(' '));
+    } catch {
+      setError('The photos couldn’t be opened. Try again.');
+    } finally {
+      inFlight.current = false;
+      setPhase(null);
+    }
+  };
+
+  const submit = async () => {
+    if (inFlight.current || (photos.length > 0 && !rights)) return;
+    if (!communityId) return setError('Pick a community.');
+    inFlight.current = true;
+    setPhase(photos.length ? 'uploading' : 'posting');
+    setError(null);
+    try {
+      const result = await uploadSelectedPhotos(photos, uploadedPhotos.current, uploadPostPhoto);
+      uploadedPhotos.current = result.uploads;
+      if (!result.ok) throw result.error;
+      setPhase('posting');
+      try {
+        const post = await api.createPost(communityId, newPostBody(text, result.imageMediaIds));
+        markPostsChanged();
+        router.replace({ pathname: '/home/posts/[id]', params: { id: post.id } });
+      } catch (e) {
+        const failure = postFailure(e, photos.length > 0);
+        if (failure.dropPhoto) {
+          result.uploads.clear();
+          setPhotos([]);
+          setRights(false);
+        }
+        setError(failure.message);
+      }
+    } catch (e) {
+      setError(photoUploadError(e));
+    } finally {
+      inFlight.current = false;
+      setPhase(null);
+    }
   };
 
   return (
@@ -70,15 +148,18 @@ export default function Compose() {
         state.status === 'ready' && (
           <>
             <Button
-              label={busy ? 'Posting…' : 'Post'}
-              disabled={busy || !text.trim() || !communityId}
-              onPress={submit}
+              label={
+                phase === 'uploading' ? 'Uploading…' : phase === 'posting' ? 'Posting…' : 'Post'
+              }
+              disabled={busy || !text.trim() || !communityId || (photos.length > 0 && !rights)}
+              onPress={() => void submit()}
             />
             {role !== 'teen' && (
               <Button
                 label="Make it an event"
                 variant="secondary"
                 icon="calendar"
+                disabled={busy}
                 onPress={() =>
                   router.push(
                     communityId
@@ -112,15 +193,71 @@ export default function Compose() {
                   maxLength={2000}
                   placeholder="Share an update with your community"
                 />
-                <Input
+                <Text variant="small" color="secondary" accessibilityLiveRegion="polite">
+                  {photos.length} of {MAX_POST_PHOTOS}
+                </Text>
+                {photos.length > 0 && (
+                  <>
+                    <View style={styles.thumbnails}>
+                      {photos.map((photo, index) => (
+                        <View key={photo.selectionId} style={styles.thumbnail}>
+                          <Image
+                            source={{ uri: photo.uri }}
+                            style={styles.preview}
+                            resizeMode="cover"
+                            accessibilityIgnoresInvertColors
+                            accessibilityLabel={`Selected photo ${index + 1}`}
+                          />
+                          <Button
+                            label="Remove"
+                            accessibilityLabel={`Remove photo ${index + 1}`}
+                            variant="ghost"
+                            size="sm"
+                            disabled={busy}
+                            onPress={() => {
+                              if (inFlight.current) return;
+                              uploadedPhotos.current.delete(photo.selectionId);
+                              setPhotos((current) =>
+                                current.filter((p) => p.selectionId !== photo.selectionId),
+                              );
+                              setPhotoNotice('');
+                              setError(null);
+                            }}
+                          />
+                        </View>
+                      ))}
+                    </View>
+                    <View
+                      pointerEvents={busy ? 'none' : 'auto'}
+                      accessibilityState={{ disabled: busy }}
+                    >
+                      <CheckRow
+                        label={
+                          photos.length === 1
+                            ? 'I have the right to share this photo'
+                            : 'I have the right to share these photos'
+                        }
+                        checked={rights}
+                        onToggle={() => {
+                          if (!inFlight.current) setRights((checked) => !checked);
+                        }}
+                      />
+                    </View>
+                  </>
+                )}
+                <Button
+                  label={phase === 'picking' ? 'Choosing photos…' : 'Add photos'}
                   icon="image"
-                  label="Photo link (optional)"
-                  value={imageUrl}
-                  onChangeText={setImageUrl}
-                  autoCapitalize="none"
-                  keyboardType="url"
-                  placeholder="https://"
+                  variant="secondary"
+                  size="sm"
+                  disabled={busy || remaining === 0}
+                  onPress={() => void choosePhotos()}
                 />
+                {photoNotice ? (
+                  <Text variant="small" color="secondary" accessibilityLiveRegion="polite">
+                    {photoNotice}
+                  </Text>
+                ) : null}
               </View>
               <Info label="How you are protected" icon="shield">
                 Every post is checked before others see it. If yours needs a closer look, it shows
@@ -143,4 +280,7 @@ export default function Compose() {
 
 const styles = StyleSheet.create({
   fields: { gap: spacing.snug + spacing['2xs'] },
+  thumbnails: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  thumbnail: { alignItems: 'center' },
+  preview: { width: layout.app.tile, height: layout.app.tile, borderRadius: radius.box },
 });

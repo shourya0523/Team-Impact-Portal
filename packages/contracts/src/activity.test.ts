@@ -6,7 +6,7 @@ import {
   NOTIFICATION_KINDS,
   NOTIFICATION_PREF,
 } from './notifications';
-import { canCommentIn, canPostIn, NewPostRequest } from './posts';
+import { canCommentIn, canPostIn, NewPostRequest, PHOTO_LINK_MESSAGE } from './posts';
 
 const ID = '00000000-0000-4000-8000-000000000001';
 const NOW = '2026-10-13T12:00:00.000Z';
@@ -80,13 +80,19 @@ describe('posting permissions (PRD §5)', () => {
     expect(canCreateEventIn('recruiter', teamImpact)).toBe(false);
   });
 
-  it('accepts only http(s) image links on posts', () => {
-    expect(NewPostRequest.safeParse({ text: 'Hi', imageUrl: 'https://x.org/a.png' }).success).toBe(
-      true,
-    );
-    expect(NewPostRequest.safeParse({ text: 'Hi', imageUrl: 'javascript:alert(1)' }).success).toBe(
+  it('takes a post photo only as an upload id, never as a link to another site', () => {
+    const upload = '00000000-0000-4000-8000-000000000123';
+    expect(NewPostRequest.parse({ text: 'Hi', imageMediaIds: [upload] }).imageMediaIds).toEqual([
+      upload,
+    ]);
+    expect(NewPostRequest.safeParse({ text: 'Hi', imageMediaIds: ['not-an-id'] }).success).toBe(
       false,
     );
+    for (const imageUrl of ['https://x.org/a.png', 'javascript:alert(1)']) {
+      const res = NewPostRequest.safeParse({ text: 'Hi', imageUrl });
+      expect(res.success).toBe(false);
+      expect(res.error?.issues[0]?.message).toBe(PHOTO_LINK_MESSAGE);
+    }
   });
 
   it('checks event times without a community in the body', () => {

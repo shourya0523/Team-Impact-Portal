@@ -50,6 +50,8 @@ export interface StartOptions {
   screen?: Screen;
   /** Real backend: the push sender (a fake). The worker never runs on a timer in tests. */
   push?: PushSender;
+  /** Real backend: replaces the bucket's download-link signer, to make it fail. */
+  presignGet?: (key: string, expiresInSeconds: number) => Promise<string>;
 }
 
 export interface SignInOptions {
@@ -69,7 +71,7 @@ export interface BackendApp {
   world?: MockWorld;
   /** The database (real backend only). */
   db?: TestDb;
-  /** Real backend: the in-memory bucket's objects, for tests that put a file where a PUT would. */
+  /** Real backend: the in-memory bucket's objects, where a test PUTs what a client would upload. */
   bucket?: ReturnType<typeof createMemoryStorage>['objects'];
   /** Every email the real API sent, newest last (real backend only). Use `sentMail` for both. */
   mailer?: ReturnType<typeof createMemoryMailer>;
@@ -199,11 +201,16 @@ const realHarness = (closeLater: (close: () => Promise<void>) => void) => {
     dispose: async () => {
       if (testDb) await (await testDb).close();
     },
-    start: async ({ flags = ALL_ON, screen, push }: StartOptions = {}): Promise<BackendApp> => {
+    start: async ({
+      flags = ALL_ON,
+      screen,
+      push,
+      presignGet,
+    }: StartOptions = {}): Promise<BackendApp> => {
       const db = await database();
       await reseed(db);
       const mailer = createMemoryMailer();
-      const bucket = createMemoryStorage();
+      const memoryStorage = createMemoryStorage();
       const app = await buildApp({
         sessionSecret: SECRET,
         corsOrigins: [PORTAL],
@@ -220,7 +227,7 @@ const realHarness = (closeLater: (close: () => Promise<void>) => void) => {
           mailer,
           production: false,
         },
-        storage: bucket.storage,
+        storage: presignGet ? { ...memoryStorage.storage, presignGet } : memoryStorage.storage,
       });
       closeLater(() => app.close());
       const totpKeys = new Map<string, Buffer>();
@@ -233,7 +240,7 @@ const realHarness = (closeLater: (close: () => Promise<void>) => void) => {
         backend: 'real',
         app,
         db,
-        bucket: bucket.objects,
+        bucket: memoryStorage.objects,
         mailer,
         totpKeys,
         anonymous: () => agentFor(app, { origin: PORTAL }),

@@ -8,6 +8,7 @@ import {
   Button,
   Card,
   formatDate,
+  Icon,
   InfoPill,
   PageHeader,
   Table,
@@ -15,6 +16,23 @@ import {
 } from '../../ui';
 import { useApi } from '../../useApi';
 import { CommunitySelect, useCommunityChoice } from './CommunitySelect';
+
+const PostedPhoto = ({ url, alt }: { url: string; alt: string }) => {
+  const [failed, setFailed] = useState(false);
+
+  return (
+    <figure className="ti-photo">
+      {failed ? (
+        <figcaption className="ti-photo__note" role="status">
+          <Icon name="image" />
+          The photo couldn’t be loaded.
+        </figcaption>
+      ) : (
+        <img src={url} alt={alt} loading="lazy" onError={() => setFailed(true)} />
+      )}
+    </figure>
+  );
+};
 
 /**
  * S1: a plain post into a community staff belong to, under the staff member's name with a Staff
@@ -79,7 +97,26 @@ export const PostsPage = () => {
             rowKey={(p) => p.id}
             empty="No posts yet."
             columns={[
-              { header: 'Post', cell: (p) => p.text, width: '55%' },
+              {
+                header: 'Post',
+                width: '55%',
+                cell: (post) => {
+                  const photos = post.images ?? (post.imageUrl ? [{ url: post.imageUrl }] : []);
+                  if (!photos.length) return post.text;
+                  return (
+                    <div className="ti-stack ti-stack--tight">
+                      <span>{post.text}</span>
+                      {photos.map(({ url }, index) => (
+                        <PostedPhoto
+                          key={`${index}:${url}`}
+                          url={url}
+                          alt={`Photo ${index + 1} of ${photos.length}`}
+                        />
+                      ))}
+                    </div>
+                  );
+                },
+              },
               { header: 'Community', cell: (p) => p.community.name },
               { header: 'Rallies', cell: (p) => p.likeCount, align: 'right', width: 88 },
               { header: 'Posted', cell: (p) => formatDate(p.createdAt), width: 128 },

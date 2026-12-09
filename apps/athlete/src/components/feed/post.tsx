@@ -1,23 +1,13 @@
 import { useState } from 'react';
-import { Image, Pressable, TextInput, View } from 'react-native';
+import { Pressable, TextInput, View } from 'react-native';
 import type { Comment, CommunityKind, Post } from '@team-impact/contracts';
-import { alpha, colors, layout, radius, spacing, typography } from '@team-impact/ui-tokens';
+import { layout, radius, spacing, typography } from '@team-impact/ui-tokens';
 import { HeldNote } from '@/components/activity';
 import { ROLE_LABEL, shortDate } from '@/components/format';
 import { blockable, ReportButton } from '@/components/Report';
+import { PhotoGallery, postPhotos } from '@/components/photo-gallery';
 import { useRole } from '@/navigation/role';
-import {
-  Button,
-  gradient,
-  Icon,
-  LitEdge,
-  makeStyles,
-  Pill,
-  RingAvatar,
-  Text,
-  typeStyle,
-  useTheme,
-} from '@/ui';
+import { Button, Icon, makeStyles, Pill, RingAvatar, Text, typeStyle, useTheme } from '@/ui';
 
 /** The post page's pieces (mock-up HfPost): the post itself, a comment row and the comment bar. */
 
@@ -34,7 +24,7 @@ const leads = (role: Post['author']['role']) => role === 'coach' || role === 'st
  */
 export function PostHead({ post }: { post: Post }) {
   const styles = useStyles();
-  const theme = useTheme();
+  const photos = postPhotos(post);
   const held = post.moderation !== 'approved';
   return (
     <View style={styles.head}>
@@ -67,29 +57,7 @@ export function PostHead({ post }: { post: Post }) {
             : post.text}
         </Text>
       </View>
-      {post.imageUrl && (
-        <View style={styles.photo}>
-          <Image
-            source={{ uri: post.imageUrl, height: PHOTO }}
-            style={styles.photoImage}
-            resizeMode="cover"
-            accessibilityIgnoresInvertColors
-            accessibilityLabel="Photo with the post"
-          />
-          <View
-            pointerEvents="none"
-            style={[
-              styles.fill,
-              gradient(
-                `linear-gradient(180deg, ${alpha(colors.black, 0)} 55%, ${theme.stage.shade} 100%)`,
-              ),
-            ]}
-          />
-          <View style={styles.photoEdge}>
-            <LitEdge height={3} />
-          </View>
-        </View>
-      )}
+      <PhotoGallery photos={photos} height={PHOTO} />
     </View>
   );
 }
@@ -203,10 +171,6 @@ const useStyles = makeStyles((t) => ({
   pad: { paddingHorizontal: spacing.md, gap: spacing.sm },
   byline: { flexDirection: 'row', alignItems: 'center', gap: spacing.snug },
   grow: { flex: 1 },
-  photo: { height: PHOTO, backgroundColor: t.stage.tile },
-  photoImage: { width: '100%', height: '100%' },
-  fill: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 },
-  photoEdge: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   action: {
     minHeight: layout.minTouchTarget + spacing.xs,
     flexDirection: 'row',

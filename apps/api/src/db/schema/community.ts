@@ -6,10 +6,14 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
+  smallint,
   text,
   unique,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+import { media } from './cards';
 import { at, createdAt, id } from './columns';
 import {
   moderationStatus,
@@ -45,6 +49,27 @@ export const posts = pgTable(
     index('posts_community_created_idx').on(t.communityId, t.createdAt),
     index('posts_author_id_idx').on(t.authorId),
     check('posts_like_count_check', sql`${t.likeCount} >= 0`),
+  ],
+);
+
+/** A post owns each upload exclusively, so its audience is exactly that post’s readers. */
+export const postImages = pgTable(
+  'post_images',
+  {
+    postId: uuid('post_id')
+      .notNull()
+      .references(() => posts.id, { onDelete: 'cascade' }),
+    mediaId: uuid('media_id')
+      .notNull()
+      .references(() => media.id, { onDelete: 'cascade' }),
+    position: smallint('position').notNull(),
+    contentHash: text('content_hash'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.postId, t.position] }),
+    uniqueIndex('post_images_media_id_key').on(t.mediaId),
+    uniqueIndex('post_images_post_id_content_hash_key').on(t.postId, t.contentHash),
+    check('post_images_position_check', sql`${t.position} between 0 and 5`),
   ],
 );
 

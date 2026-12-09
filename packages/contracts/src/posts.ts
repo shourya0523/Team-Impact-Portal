@@ -5,6 +5,11 @@ import { ModerationStatus } from './moderation';
 import type { Role } from './roles';
 import { UserSummary } from './users';
 
+export const MAX_POST_PHOTOS = 6;
+export const DUPLICATE_PHOTO_MESSAGE =
+  'You added the same photo twice. Remove the copy and try again.';
+export const TOO_MANY_PHOTOS_MESSAGE = 'Add up to 6 photos.';
+
 /**
  * Every post lives in one community (PRD v2.2 §5). Staff, coaches, athletes and members post in any
  * community they belong to; teens only in their team's. Parents and recruiters don't post
@@ -16,8 +21,10 @@ const postBase = {
   author: UserSummary,
   community: CommunitySummary,
   text: z.string(),
-  /** An optional photo, already uploaded (http(s) only). */
+  /** The first photo, for clients that display a single image. */
   imageUrl: z.url().nullable(),
+  /** The author's own uploads, in display order, served by this API. */
+  images: z.array(z.object({ url: z.url() })).max(MAX_POST_PHOTOS),
   /** A Team Impact announcement (from the portal). Official posts can’t be blocked. */
   official: z.boolean(),
   /** Rallies, the platform's reaction (the app labels it "Rally"). */
@@ -46,11 +53,34 @@ export const Post = z.discriminatedUnion('kind', [
 ]);
 export type Post = z.infer<typeof Post>;
 
-export const CreatePostRequest = z.object({
+/** Why a post can't carry a link to a photo. */
+export const PHOTO_LINK_MESSAGE =
+  'Add the photo from your device. Links to photos aren’t accepted.';
+
+/** Why the API refuses an upload that is unavailable for this post (400). */
+export const POST_PHOTO_REFUSED =
+  'This photo can’t be used. Add it from your device and try again.';
+
+export const CreatePostRequest = z.strictObject({
   communityId: Id,
   text: z.string().trim().min(1, 'Write something first.').max(2000),
-  /** http(s) only, so a link can't run script. */
-  imageUrl: z.httpUrl().optional(),
+  /**
+   * Optional photos: ids of the author's own finished `post_image` upload (`POST /uploads`,
+   * then complete). The API refuses anyone else's upload and every other kind of file.
+   */
+  imageMediaIds: z
+    .array(Id)
+    .max(MAX_POST_PHOTOS, TOO_MANY_PHOTOS_MESSAGE)
+    .refine(
+      (ids) => new Set(ids.map((id) => id.toLowerCase())).size === ids.length,
+      DUPLICATE_PHOTO_MESSAGE,
+    )
+    .optional(),
+  /**
+   * Refused. A photo on another site could be swapped after moderation, and every reader's device
+   * would tell that site who is looking (children included).
+   */
+  imageUrl: z.never(PHOTO_LINK_MESSAGE).optional(),
 });
 export type CreatePostRequest = z.infer<typeof CreatePostRequest>;
 

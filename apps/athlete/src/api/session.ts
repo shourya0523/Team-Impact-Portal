@@ -8,6 +8,7 @@ import type {
 } from '@team-impact/contracts';
 import { signOutOfAuth } from './auth';
 import { request, post } from './client';
+import { forgetImageLinks } from './media';
 import { unregisterPush } from '@/notifications/push';
 
 export const session = {
@@ -21,11 +22,17 @@ export const session = {
   devSignIn: (role: Role, newcomer = false) => post<Me>('/auth/dev-sign-in', { role, newcomer }),
   /**
    * Stops pushes to this phone first (while still signed in), then ends the session: the mock
-   * API's own sign-out (`devSignIn`), or Better Auth's. Use `useRole().signOut`, which knows which.
+   * API's own sign-out (`devSignIn`), or Better Auth's, and forgets kept file links. Use
+   * `useRole().signOut`, which knows which.
    */
   signOut: async (devSignIn: boolean): Promise<void> => {
     await unregisterPush();
-    return devSignIn ? post<void>('/auth/sign-out') : signOutOfAuth();
+    try {
+      return await (devSignIn ? post<void>('/auth/sign-out') : signOutOfAuth());
+    } finally {
+      // The next person on this phone never gets a file link kept for this one.
+      forgetImageLinks();
+    }
   },
   /** Whether the legal text changed since this account last accepted it (TI-107). */
   termsStatus: () => request<TermsStatus>('/me/terms'),

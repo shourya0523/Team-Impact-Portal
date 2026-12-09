@@ -1,12 +1,7 @@
 import { type Block, can, hiddenAccount } from '@team-impact/contracts';
-import type {
-  CreateReportRequest,
-  ModerationTicket,
-  Post,
-  ReportReason,
-} from '@team-impact/contracts';
+import type { CreateReportRequest, Post, ReportReason } from '@team-impact/contracts';
 import { commentsFor } from './activity';
-import { type MockPost, summaryOf } from './fixtures';
+import { type MockPost, type MockTicket, summaryOf } from './fixtures';
 import { actorOf, contentFacts } from './policy';
 import { canSeeChild, canSeePerson } from './profiles';
 import { isSuspended } from './staff-tools';
@@ -122,7 +117,7 @@ export const fileReport = (
       status: 'open',
       resolution: null,
       createdAt: now,
-    } satisfies ModerationTicket;
+    } satisfies MockTicket;
     world.tickets.push(ticket);
   }
   const report: MockReport = {

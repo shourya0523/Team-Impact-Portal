@@ -66,3 +66,11 @@ export const UploadResponse = z.object({
   expiresAt: Timestamp,
 });
 export type UploadResponse = z.infer<typeof UploadResponse>;
+
+/**
+ * `GET /media/:id/link`: where to read a file you may see, for clients that send their session in
+ * a header (the native app) and so can't follow `GET /media/:id`'s redirect without carrying that
+ * header to the bucket. Fetch `url` with no session; it stops working at `expiresAt`.
+ */
+export const MediaLink = z.object({ url: z.url(), expiresAt: Timestamp });
+export type MediaLink = z.infer<typeof MediaLink>;

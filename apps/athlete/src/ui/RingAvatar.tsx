@@ -1,4 +1,5 @@
 import { Image, View } from 'react-native';
+import { useImageSource } from '@/hooks/useImageSource';
 import { layout, typography } from '@team-impact/ui-tokens';
 import { makeStyles, useStage, useTheme } from './theme';
 import { Text } from './Text';
@@ -59,6 +60,8 @@ export function RingAvatar({
   const styles = useStyles();
   const stage = useStage();
   const theme = useTheme();
+  // Child photos are this API's files: loaded without the session on the image request.
+  const { source, onError } = useImageSource(uri);
   return (
     <View
       aria-hidden={decorative}
@@ -71,9 +74,10 @@ export function RingAvatar({
         solid && styles.solid,
       ]}
     >
-      {uri ? (
+      {source ? (
         <Image
-          source={{ uri, width: size, height: size }}
+          source={{ uri: source.uri, width: size, height: size }}
+          onError={onError}
           style={{ width: size - RING * 2, height: size - RING * 2, borderRadius: size / 2 }}
           accessibilityIgnoresInvertColors
         />

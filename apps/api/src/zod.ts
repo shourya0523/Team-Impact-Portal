@@ -1,6 +1,11 @@
 import type { FastifyError, FastifyInstance, FastifyTypeProvider } from 'fastify';
 import type { z } from 'zod';
-import type { ApiError, ErrorCode } from '@team-impact/contracts';
+import {
+  type ApiError,
+  DUPLICATE_PHOTO_MESSAGE,
+  type ErrorCode,
+  TOO_MANY_PHOTOS_MESSAGE,
+} from '@team-impact/contracts';
 import { redactUrl } from './logging';
 
 /**
@@ -67,7 +72,14 @@ export const useZodContracts = (app: FastifyInstance) => {
         path: [part, ...issue.path.map((key) => (typeof key === 'symbol' ? String(key) : key))],
         message: issue.message,
       }));
-      return reply.status(400).send(apiError('validation_error', error.message, issues));
+      const photoIssue = issues.find(
+        (issue) =>
+          issue.path[1] === 'imageMediaIds' &&
+          [DUPLICATE_PHOTO_MESSAGE, TOO_MANY_PHOTOS_MESSAGE].includes(issue.message),
+      );
+      return reply
+        .status(400)
+        .send(apiError('validation_error', photoIssue?.message ?? error.message, issues));
     }
 
     const status = error.statusCode ?? 500;

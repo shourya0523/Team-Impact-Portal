@@ -25,6 +25,7 @@ export interface Storage {
   head(key: string): Promise<{ contentType: string | undefined; byteSize: number } | null>;
   /** Up to `length` bytes from the start of the file, to check its magic bytes. */
   readStart(key: string, length: number): Promise<Uint8Array>;
+  read(key: string): Promise<Uint8Array>;
   presignGet(key: string, expiresInSeconds: number): Promise<string>;
   delete(key: string): Promise<void>;
 }
@@ -99,8 +100,23 @@ export const createS3Storage = ({
       return object.Body ? await object.Body.transformToByteArray() : new Uint8Array();
     },
 
+    async read(key) {
+      const object = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+      if (!object.Body) throw new Error('File has no body');
+      return object.Body.transformToByteArray();
+    },
+
+    // The bucket's answer says no cache keeps it, as the API's own media reads do.
     presignGet: (key, expiresIn) =>
-      getSignedUrl(client, new GetObjectCommand({ Bucket: bucket, Key: key }), { expiresIn }),
+      getSignedUrl(
+        client,
+        new GetObjectCommand({
+          Bucket: bucket,
+          Key: key,
+          ResponseCacheControl: 'private, no-store',
+        }),
+        { expiresIn },
+      ),
 
     async delete(key) {
       await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));

@@ -22,6 +22,11 @@ export const createMemoryStorage = () => {
       return object ? { contentType: object.contentType, byteSize: object.body.length } : null;
     },
     readStart: async (key, length) => objects.get(key)?.body.slice(0, length) ?? new Uint8Array(),
+    read: async (key) => {
+      const object = objects.get(key);
+      if (!object) throw new Error('File not found');
+      return object.body.slice();
+    },
     presignGet: async (key) => `https://storage.test/${key}?signature=get`,
     delete: async (key) => {
       objects.delete(key);

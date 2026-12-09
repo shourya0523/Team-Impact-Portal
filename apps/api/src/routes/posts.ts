@@ -1,4 +1,4 @@
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import {
@@ -6,10 +6,13 @@ import {
   canPostIn,
   Comment,
   CreateCommentRequest,
+  DUPLICATE_PHOTO_MESSAGE,
   IdParams,
   NewPostRequest,
   Post,
+  POST_PHOTO_REFUSED,
 } from '@team-impact/contracts';
+import { hasDuplicatePhotoContent } from '../community/post-images';
 import { BLOCKED_MESSAGE, screenNew, settleScreen, statusOf } from '../community/publish';
 import {
   authorFactsOf,
@@ -23,11 +26,16 @@ import {
   shapeCommunity,
   viewOfPost,
 } from '../community/rows';
-import { comments, posts, reactions } from '../db/schema';
+import { comments, media, postImages, posts, reactions, users } from '../db/schema';
 import { track } from '../events-log';
+import { ALLOWED, holdEverything, worstVerdict } from '../moderation';
+import { skipsScreening } from '../policy';
 import type { ZodApp } from '../zod';
 import { GUARD_MESSAGES, httpError } from './context';
 import type { RealRouteDeps } from './deps';
+
+/** How long the moderation screen's link to a new post's photo works. */
+const SCREEN_URL_TTL_SECONDS = 5 * 60;
 
 /**
  * Real routes for posts, comments and rallies (migration phase 5, docs/real-api-migration.md).
@@ -36,8 +44,49 @@ import type { RealRouteDeps } from './deps';
  * `reactions` of kind `like`, counted in `posts.like_count` in the same transaction.
  */
 export const registerPostRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
-  const { db, flags, guards, screen } = deps;
-  const ctxOf = async (request: FastifyRequest) => ctxFor(db, await guards.viewer(request), flags);
+  const { db, flags, guards, screen, storage } = deps;
+  const ctxOf = async (request: FastifyRequest) =>
+    ctxFor(db, await guards.viewer(request), flags, deps.links.apiUrl);
+
+  /** Look up the author’s unclaimed, finished uploads and return them in request order. */
+  const ownPostPhotos = async (
+    exec: Pick<typeof db, 'select'>,
+    authorId: string,
+    ids: string[],
+    { lock = false } = {},
+  ) => {
+    if (!ids.length) return [];
+    if (!storage) return null;
+    const query = exec
+      .select({ id: media.id, finalKey: media.finalKey, contentHash: media.contentHash })
+      .from(media)
+      .where(
+        and(
+          inArray(media.id, ids),
+          eq(media.ownerUserId, authorId),
+          eq(media.purpose, 'post_image'),
+          eq(media.status, 'ready'),
+          isNotNull(media.finalKey),
+        ),
+      )
+      .orderBy(asc(media.id));
+    const rows = lock ? await query.for('update') : await query;
+    if (rows.length !== ids.length) return null;
+
+    // Read claims in a separate statement after taking the locks, so this sees posts that
+    // committed while the lock query was waiting.
+    const [used] = await exec
+      .select({ id: postImages.mediaId })
+      .from(postImages)
+      .where(inArray(postImages.mediaId, ids))
+      .limit(1);
+    if (used) return null;
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    return ids.map((id) => {
+      const row = byId.get(id)!;
+      return { id, finalKey: row.finalKey!, contentHash: row.contentHash };
+    });
+  };
 
   /** Rallies and comments only go on approved posts. */
   const approvedPost = async (ctx: Ctx, postId: string) => {
@@ -61,19 +110,70 @@ export const registerPostRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
       }
       // Always a plain post, staff's in Team Impact too: announcements come only from the portal
       // (`POST /staff/announcements`, TI-146). Not official either.
-      const { text, imageUrl = null } = request.body;
-      const verdict = await screenNew(screen, ctx.viewer.role, { text, imageUrl });
+      // A photo is only ever the author's own upload, served by this API (`GET /media/:id`): a link
+      // elsewhere could be swapped after moderation and would tell that site who reads the post.
+      const { text, imageMediaIds = [] } = request.body;
+      const ids = imageMediaIds.map((id) => id.toLowerCase());
+      const photos = await ownPostPhotos(db, ctx.viewer.id, ids);
+      if (!photos) throw httpError(400, POST_PHOTO_REFUSED);
+      if (hasDuplicatePhotoContent(photos)) throw httpError(400, DUPLICATE_PHOTO_MESSAGE);
+
+      // The screen sees each checked copy through a short-lived link. If any link fails, hold
+      // the post without sending a partial gallery.
+      let verdict = ALLOWED;
+      if (!skipsScreening(ctx.viewer.role)) {
+        const screenUrls = await Promise.all(
+          photos.map(async ({ finalKey }) => storage!.presignGet(finalKey, SCREEN_URL_TTL_SECONDS)),
+        ).catch(() => null);
+        verdict = screenUrls
+          ? worstVerdict(
+              await Promise.all(
+                (screenUrls.length ? screenUrls : [null]).map((imageUrl) =>
+                  screenNew(screen, ctx.viewer.role, { text, imageUrl }),
+                ),
+              ),
+            )
+          : await holdEverything({ text });
+      }
+
       const id = await db.transaction(async (tx) => {
+        let claims = photos;
+        if (photos.length) {
+          // The post's author FK needs a user lock. Take it before the media locks, like erasure.
+          const [author] = await tx
+            .select({ id: users.id })
+            .from(users)
+            .where(and(eq(users.id, ctx.viewer.id), isNull(users.deletedAt)))
+            .for('share');
+          if (!author) throw httpError(400, POST_PHOTO_REFUSED);
+
+          const still = await ownPostPhotos(tx, ctx.viewer.id, ids, { lock: true });
+          if (!still || still.some((photo, i) => photo.finalKey !== photos[i]!.finalKey)) {
+            throw httpError(400, POST_PHOTO_REFUSED);
+          }
+          if (hasDuplicatePhotoContent(still)) throw httpError(400, DUPLICATE_PHOTO_MESSAGE);
+          claims = still;
+        }
         const [created] = await tx
           .insert(posts)
           .values({
             authorId: ctx.viewer.id,
             communityId: s.row.id,
-            type: imageUrl ? 'photo' : 'text',
-            payload: { kind: 'post', text, imageUrl, official: false },
+            type: claims.length ? 'photo' : 'text',
+            payload: { kind: 'post', text, official: false },
             status: statusOf(verdict),
           })
           .returning({ id: posts.id });
+        if (claims.length) {
+          await tx.insert(postImages).values(
+            claims.map(({ id, contentHash }, position) => ({
+              postId: created!.id,
+              mediaId: id,
+              position,
+              contentHash,
+            })),
+          );
+        }
         await settleScreen(tx, flags, { kind: 'post', id: created!.id }, text, verdict);
         return created!.id;
       });

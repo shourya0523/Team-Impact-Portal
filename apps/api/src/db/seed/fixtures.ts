@@ -306,11 +306,10 @@ export const fixtureRows = (now = Date.now()) => {
     id: p.id,
     authorId: p.authorId,
     communityId: p.communityId,
-    type: p.kind === 'announcement' ? 'announcement' : p.imageUrl ? 'photo' : 'text',
+    type: p.kind === 'announcement' ? 'announcement' : p.imageMediaIds?.length ? 'photo' : 'text',
     payload: {
       kind: p.kind,
       text: p.text,
-      imageUrl: p.imageUrl ?? null,
       official: p.official,
       ...(p.opportunity ? { opportunity: p.opportunity } : {}),
     },

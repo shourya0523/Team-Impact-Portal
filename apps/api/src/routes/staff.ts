@@ -12,6 +12,7 @@ import {
   StaffCommunity,
   Team,
 } from '@team-impact/contracts';
+import { postImageIdsByPost } from '../community/post-images';
 import {
   communities,
   eventsLog,
@@ -64,9 +65,14 @@ export const registerStaffRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
   const { db, flags } = deps;
   const { requireRole } = deps.guards;
 
-  /** Tickets in the contract's shape: reasons and report counts come from their reports. */
+  /**
+   * Tickets in the contract's shape: reasons and report counts come from their reports, and a
+   * post's photo from the post as it is now (a taken-down photo is already off it).
+   */
   const toTickets = async (rows: Ticket[]) => {
     if (rows.length === 0) return [];
+    const postIds = rows.filter((t) => t.targetType === 'post').map((t) => t.targetId);
+    const imageIdsByPost = await postImageIdsByPost(db, postIds);
     const filed = await db
       .select({ ticketId: reports.ticketId, reason: reports.reason })
       .from(reports)
@@ -89,6 +95,7 @@ export const registerStaffRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
           id: t.id,
           target: { kind, id: t.targetId },
           preview: t.preview,
+          imageMediaIds: kind === 'post' ? (imageIdsByPost.get(t.targetId) ?? []) : [],
           reasons: [
             ...new Set(all.filter((r) => REASONS.includes(r))),
           ] as ModerationTicket['reasons'],

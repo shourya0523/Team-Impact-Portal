@@ -356,6 +356,14 @@ const eraseRows = async (tx: Db, ids: string[]) => {
       ),
     );
 
+  // Their children before the cascade reaches media: the cascade deletes media rows first, but
+  // a staff takedown locks a child and then its photo, so locking the children now keeps the
+  // order everywhere (children, then media) and the two can't deadlock.
+  await tx
+    .select({ id: schema.children.id })
+    .from(schema.children)
+    .where(inArray(schema.children.parentUserId, ids))
+    .for('update');
   await tx.delete(schema.users).where(inArray(schema.users.id, ids));
 };
 

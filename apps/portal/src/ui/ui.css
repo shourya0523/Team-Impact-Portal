@@ -165,6 +165,14 @@ a {
 .ti-color--secondary {
   color: var(--ti-text-secondary);
 }
+.ti-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .ti-color--muted {
   color: var(--ti-text-muted);
 }
@@ -1005,6 +1013,30 @@ select.ti-input {
   border-left: var(--ti-space-2xs) solid var(--ti-act-text);
   background: var(--ti-field-bg);
   overflow-wrap: anywhere;
+}
+/* A post photo under review: never taller than its token, whatever its shape. */
+.ti-photo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  max-height: var(--ti-size-review-photo);
+  overflow: hidden;
+  border-radius: var(--ti-radius-control);
+  background: var(--ti-field-bg);
+}
+.ti-photo img {
+  display: block;
+  max-width: 100%;
+  max-height: var(--ti-size-review-photo);
+  object-fit: contain;
+}
+.ti-photo__note {
+  display: flex;
+  align-items: center;
+  gap: var(--ti-space-sm);
+  padding: var(--ti-space-md);
+  color: var(--ti-text-muted);
 }
 .ti-facts {
   display: grid;

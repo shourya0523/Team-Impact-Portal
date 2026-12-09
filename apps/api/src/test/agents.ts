@@ -34,6 +34,7 @@ export interface Res {
   /** Parsed JSON, or undefined for an empty or non-JSON body. */
   body: any; // eslint-disable-line @typescript-eslint/no-explicit-any -- assertions read freely
   text: string;
+  headers: Record<string, string | string[] | number | undefined>;
 }
 
 /** Calls the app as one person: their cookies (updated by responses) or test header ride along. */
@@ -60,7 +61,7 @@ export const agentFor = (app: App, headers: Record<string, string> = {}): Agent 
     } catch {
       body = undefined;
     }
-    return { status: r.statusCode, body, text: r.body };
+    return { status: r.statusCode, body, text: r.body, headers: r.headers };
   };
   return {
     call,

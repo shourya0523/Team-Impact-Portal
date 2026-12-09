@@ -1,19 +1,18 @@
 import { router } from 'expo-router';
-import { Image, Linking, Pressable, View } from 'react-native';
+import { Linking, Pressable, View } from 'react-native';
 import type { Post } from '@team-impact/contracts';
-import { alpha, colors, layout, radius, spacing } from '@team-impact/ui-tokens';
+import { layout, radius, spacing } from '@team-impact/ui-tokens';
 import { Rally } from '@/components/activity';
 import { ROLE_LABEL, shortDate } from '@/components/format';
 import { blockable, ReportButton, type ReportAction } from '@/components/Report';
+import { PhotoGallery, postPhotos } from '@/components/photo-gallery';
 import { useRole } from '@/navigation/role';
 import { monogram } from '@/theme';
 import {
   Button,
   GlassPanel,
-  gradient,
   Icon,
   LitBorder,
-  LitEdge,
   Logo,
   makeStyles,
   Pill,
@@ -212,6 +211,7 @@ export function PostCard({
   const styles = useStyles();
   const theme = useTheme();
   const { me } = useRole();
+  const photos = postPhotos(post);
   if (post.kind === 'announcement') return <Announcement post={post} onRemove={onRemove} />;
   const report = reportable(post, me?.id) && (
     <ReportButton
@@ -253,32 +253,10 @@ export function PostCard({
           </View>
         </View>
       </View>
-      {post.imageUrl && (
-        <View style={styles.photo}>
-          <Image
-            source={{ uri: post.imageUrl, height: layout.app.photo }}
-            style={styles.photoImage}
-            resizeMode="cover"
-            accessibilityIgnoresInvertColors
-            accessibilityLabel="Photo"
-          />
-          <View
-            pointerEvents="none"
-            style={[
-              styles.photoShade,
-              gradient(
-                `linear-gradient(180deg, ${alpha(colors.black, 0)} 55%, ${theme.stage.shade} 100%)`,
-              ),
-            ]}
-          />
-          <View style={styles.photoEdge}>
-            <LitEdge height={3} />
-          </View>
-        </View>
-      )}
-      <View style={[styles.body, post.imageUrl && styles.bodyAfterPhoto]}>
+      <PhotoGallery photos={photos} />
+      <View style={[styles.body, photos.length > 0 && styles.bodyAfterPhoto]}>
         {post.moderation !== 'approved' && <Pill label="Waiting for review" tone="warn" />}
-        {post.text ? <Text variant={post.imageUrl ? 'body' : 'lead'}>{post.text}</Text> : null}
+        {post.text ? <Text variant={photos.length ? 'body' : 'lead'}>{post.text}</Text> : null}
       </View>
       <Actions post={post} report={report} />
     </View>
@@ -300,10 +278,6 @@ const useStyles = makeStyles((t) => ({
   },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   meta: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  photo: { height: layout.app.photo, backgroundColor: t.stage.tile },
-  photoImage: { width: '100%', height: '100%' },
-  photoShade: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 },
-  photoEdge: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   body: { paddingHorizontal: spacing.md, gap: spacing.sm },
   bodyAfterPhoto: { paddingTop: spacing.snug },
   actions: {

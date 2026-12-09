@@ -1,6 +1,7 @@
 // TI-111 on the real API: Better Auth sessions, an in-process Postgres (PGlite) with every
 // migration applied, and an in-memory bucket standing in for Spaces.
-import { eq } from 'drizzle-orm';
+import { createHash } from 'node:crypto';
+import { eq, sql } from 'drizzle-orm';
 import type { LightMyRequestResponse } from 'fastify';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { UploadResponse } from '@team-impact/contracts';
@@ -12,6 +13,8 @@ import {
   communities,
   media,
   memberships,
+  postImages,
+  posts,
   teams,
   users,
 } from '../db/schema';
@@ -228,6 +231,32 @@ describe('upload', () => {
       ...photo,
     });
     expect(res.statusCode).toBe(403);
+  });
+
+  it('fingerprints only the checked final copy when a PUT changes the upload key', async () => {
+    const row = await startUpload('teammate', { purpose: 'post_image', ...photo });
+    const finalBytes = sampleFile('image/jpeg', row.sizeBytes);
+    const uploadBytes = finalBytes.slice();
+    uploadBytes[uploadBytes.length - 1] = 42;
+    const put = (body: Uint8Array) =>
+      objects.set(row.storageKey, { contentType: row.mimeType, body });
+    put(uploadBytes);
+    const copy = storage.copy;
+    vi.spyOn(storage, 'copy').mockImplementation(async (from, to) => {
+      // The signed upload can be overwritten both before the copy and after it.
+      put(finalBytes);
+      const copied = await copy(from, to);
+      put(uploadBytes);
+      return copied;
+    });
+
+    expect((await complete('teammate', row.id)).statusCode).toBe(204);
+    const ready = await rowOf(row.id);
+    expect(ready.status).toBe('ready');
+    const finalCopy = objects.get(ready.finalKey!);
+    expect(finalCopy?.body).toEqual(finalBytes);
+    const finalHash = createHash('sha256').update(finalCopy!.body).digest('hex');
+    expect(ready.contentHash === finalHash).toBe(true);
   });
 
   it('will not complete until the file is in the bucket', async () => {
@@ -648,5 +677,51 @@ describe('team logos', () => {
     await testDb.db.delete(memberships).where(eq(memberships.userId, coachRow!.id));
     expect((await complete('coach', row.id)).statusCode).toBe(403);
     expect(await teamLogoUrl()).toBeNull();
+  });
+});
+
+describe('post photos through the access layer', () => {
+  it('reads a refusal as missing, but lets a database failure surface', async () => {
+    const photoId = await upload('teammate', { purpose: 'post_image', ...photo });
+    const idOf = async (name: Person) =>
+      (
+        await testDb.db
+          .select({ id: users.id })
+          .from(users)
+          .where(eq(users.email, `${name}@example.test`))
+      )[0]!.id;
+    // An interest community the author and the outsider are in: members read its approved posts.
+    const [open] = await testDb.db
+      .insert(communities)
+      .values({ kind: 'interest', name: 'Photo club', status: 'approved' })
+      .returning();
+    await testDb.db.insert(memberships).values([
+      { userId: await idOf('teammate'), communityId: open!.id, source: 'signup' },
+      { userId: await idOf('outsider'), communityId: open!.id, source: 'signup' },
+    ]);
+    const [post] = await testDb.db
+      .insert(posts)
+      .values({
+        authorId: await idOf('teammate'),
+        communityId: open!.id,
+        type: 'photo',
+        payload: { kind: 'post', text: 'Team photo', official: false },
+        status: 'approved',
+      })
+      .returning();
+    await testDb.db.insert(postImages).values({ postId: post!.id, mediaId: photoId, position: 0 });
+    expect((await view('outsider', photoId)).statusCode).toBe(302);
+
+    // Reading the post fails part-way (its reports can't be read): an error, not a quiet 404.
+    await testDb.db.execute(sql.raw('alter table reports rename to reports_away'));
+    try {
+      expect((await view('outsider', photoId)).statusCode).toBe(500);
+    } finally {
+      await testDb.db.execute(sql.raw('alter table reports_away rename to reports'));
+    }
+
+    // A refusal (the post was removed) still looks like a missing file.
+    await testDb.db.update(posts).set({ status: 'removed' }).where(eq(posts.id, post!.id));
+    expect((await view('outsider', photoId)).statusCode).toBe(404);
   });
 });

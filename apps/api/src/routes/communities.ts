@@ -41,7 +41,8 @@ import type { RealRouteDeps } from './deps';
  */
 export const registerCommunityRoutes = (app: ZodApp, deps: RealRouteDeps): void => {
   const { db, flags, guards } = deps;
-  const ctxOf = async (request: FastifyRequest) => ctxFor(db, await guards.viewer(request), flags);
+  const ctxOf = async (request: FastifyRequest) =>
+    ctxFor(db, await guards.viewer(request), flags, deps.links.apiUrl);
 
   app.get(
     '/communities',

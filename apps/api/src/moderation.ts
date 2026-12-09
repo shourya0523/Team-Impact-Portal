@@ -12,12 +12,15 @@
  *
  * The screen fails closed: when OpenAI can't be reached, times out, answers with something
  * unexpected, or no key is configured, the item is held for staff, never let through. Only the
- * item's text, and a post photo's URL, are sent (docs/moderation.md).
+ * item's text, and a post's photo (a short-lived link to it, or its bytes), are sent (docs/moderation.md).
  */
 
 export interface ScreenInput {
   text: string;
-  /** A post's photo. OpenAI fetches it, so it must be publicly reachable. */
+  /**
+   * A post's photo, as OpenAI can read it: a short-lived signed link to the checked copy (real API)
+   * or a `data:` URL of its bytes (mock). Never this API's own `/media/` link, which needs a session.
+   */
   imageUrl?: string | null;
 }
 
@@ -50,6 +53,15 @@ export const holdEverything: Screen = async () => ({ outcome: 'hold', flags: [] 
 
 /** Staff content, and anything else exempt from screening. */
 export const ALLOWED: Verdict = { outcome: 'allow', flags: [] };
+
+export const worstVerdict = (verdicts: Verdict[]): Verdict => {
+  const outcome = verdicts.some((v) => v.outcome === 'block')
+    ? 'block'
+    : verdicts.some((v) => v.outcome === 'hold')
+      ? 'hold'
+      : 'allow';
+  return { outcome, flags: [...new Set(verdicts.flatMap((v) => v.flags))] };
+};
 
 /**
  * The decision for one OpenAI result: its category scores, and the categories OpenAI itself

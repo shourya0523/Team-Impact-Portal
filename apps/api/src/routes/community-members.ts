@@ -34,7 +34,7 @@ export const registerCommunityMemberRoutes = (app: ZodApp, deps: RealRouteDeps):
     '/communities/:id/events',
     { schema: { params: IdParams, response: { 200: z.array(CalendarEvent) } } },
     async (request) => {
-      const ctx = await ctxFor(db, await guards.viewer(request), flags);
+      const ctx = await ctxFor(db, await guards.viewer(request), flags, deps.links.apiUrl);
       const s = await seenCommunity(ctx, request.params.id);
       if (!readsCommunity(ctx, s)) return [];
       return shapeEvents(ctx, await eventsIn(ctx, new Map([[s.row.id, s]])));
@@ -51,7 +51,7 @@ export const registerCommunityMemberRoutes = (app: ZodApp, deps: RealRouteDeps):
     '/communities/:id/members',
     { schema: { params: IdParams, response: { 200: z.array(CommunityMember) } } },
     async (request) => {
-      const ctx = await ctxFor(db, await guards.viewer(request), flags);
+      const ctx = await ctxFor(db, await guards.viewer(request), flags, deps.links.apiUrl);
       const s = await seenCommunity(ctx, request.params.id);
       const denial = membersDenial(ctx.actor, factsOf(ctx, s));
       if (denial) throw httpError(403, MEMBERS_DENIALS[denial]);

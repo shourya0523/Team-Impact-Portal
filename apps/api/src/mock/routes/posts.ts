@@ -5,10 +5,14 @@ import {
   canPostIn,
   Comment,
   CreateCommentRequest,
+  DUPLICATE_PHOTO_MESSAGE,
   IdParams,
   NewPostRequest,
   Post,
+  POST_PHOTO_REFUSED,
 } from '@team-impact/contracts';
+import { hasDuplicatePhotoContent } from '../../community/post-images';
+import { worstVerdict } from '../../moderation';
 import type { ZodApp } from '../../zod';
 import {
   BLOCKED_MESSAGE,
@@ -19,6 +23,7 @@ import {
   toComment,
 } from '../activity';
 import type { MockCommunity, MockUser } from '../fixtures';
+import { ownPostPhotos } from '../uploads';
 import type { MockWorld } from '../world';
 import { httpError, type Guards } from './context';
 
@@ -70,15 +75,38 @@ export const registerPostRoutes = (app: ZodApp, world: MockWorld, { viewer }: Gu
       // Always a plain post, staff's in Team Impact too: announcements come only from the portal
       // (`POST /staff/announcements`, TI-146). Not official either: staff posts skip review, so
       // they can still be reported, and blocked outside Team Impact (`content.read`).
-      const { text, imageUrl = null } = request.body;
-      const verdict = await screenNew(world, u, { text, imageUrl });
+      // A photo is only ever the author's own upload, served from here (`GET /media/:id`): a link
+      // elsewhere could be swapped after moderation and would tell that site who reads the post.
+      const { text, imageMediaIds = [] } = request.body;
+      const ids = imageMediaIds.map((id) => id.toLowerCase());
+      const photos = ownPostPhotos(world, u, ids);
+      if (!photos) throw httpError(400, POST_PHOTO_REFUSED);
+      if (hasDuplicatePhotoContent(photos)) throw httpError(400, DUPLICATE_PHOTO_MESSAGE);
+
+      // The screen sees the immutable bytes since this API's own media links need a session.
+      const screenUrls = photos.map(
+        ({ mimeType, bytes }) => `data:${mimeType};base64,${bytes.toString('base64')}`,
+      );
+      const verdict = worstVerdict(
+        await Promise.all(
+          (screenUrls.length ? screenUrls : [null]).map((imageUrl) =>
+            screenNew(world, u, { text, imageUrl }),
+          ),
+        ),
+      );
+      // Recheck and claim without yielding, so a takedown or another post can't slip in.
+      const still = ownPostPhotos(world, u, ids);
+      if (!still || still.some((photo, i) => photo.bytes !== photos[i]!.bytes)) {
+        throw httpError(400, POST_PHOTO_REFUSED);
+      }
+      if (hasDuplicatePhotoContent(still)) throw httpError(400, DUPLICATE_PHOTO_MESSAGE);
       const created = {
         id: world.newId(),
         kind: 'post' as const,
         authorId: u.id,
         communityId: c.id,
         text,
-        imageUrl,
+        imageMediaIds: ids,
         official: false,
         likeCount: 0,
         commentCount: 0,

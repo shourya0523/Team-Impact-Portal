@@ -55,15 +55,30 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const staffPost = (text: string, c: Community, n: number, images: Post['images'] = []): Post => ({
+  id: id(9000 + n),
+  kind: 'post',
+  author: maya,
+  community: { id: c.id, name: c.name, kind: c.kind },
+  text,
+  imageUrl: images[0]?.url ?? null,
+  images,
+  official: false,
+  likeCount: 0,
+  commentCount: 0,
+  likedByMe: false,
+  moderation: 'approved',
+  createdAt: new Date().toISOString(),
+});
+
 /** A fake API that records each post, and answers it with `reply` (default: made). */
-const fakeApi = (reply?: () => Response) => {
+const fakeApi = (reply?: () => Response, posted: Post[] = []) => {
   const writes: Write[] = [];
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), {
       status,
       headers: { 'content-type': 'application/json' },
     });
-  const posted: Post[] = [];
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
@@ -76,20 +91,7 @@ const fakeApi = (reply?: () => Response) => {
         writes.push({ path, body });
         if (reply) return reply();
         const c = COMMUNITIES.find((x) => x.id === made[1])!;
-        const post = {
-          id: id(9000 + writes.length),
-          kind: 'post',
-          author: maya,
-          community: { id: c.id, name: c.name, kind: c.kind },
-          text: body.text,
-          imageUrl: null,
-          official: false,
-          likeCount: 0,
-          commentCount: 0,
-          likedByMe: false,
-          moderation: 'approved',
-          createdAt: new Date().toISOString(),
-        } satisfies Post;
+        const post = staffPost(body.text, c, writes.length);
         posted.unshift(post);
         return json(post, 201);
       }
@@ -156,6 +158,29 @@ describe('Posts page', () => {
     ]);
     expect(screen.getByLabelText<HTMLTextAreaElement>('Post').value).toBe('');
     expect(await screen.findByRole('cell', { name: 'Resume clinic Friday' })).toBeTruthy();
+  });
+
+  it('shows every photo in the posted list in order', async () => {
+    const images = ['a', 'b', 'c'].map((key) => ({ url: `https://storage.test/${key}.jpg` }));
+    fakeApi(undefined, [staffPost('Clinic photos', teamImpact, 1, images)]);
+    render(<PostsPage />);
+    await screen.findByText('Clinic photos');
+    expect(screen.queryAllByRole('img').map((image) => image.getAttribute('src'))).toEqual(
+      images.map(({ url }) => url),
+    );
+  });
+
+  it('replaces only the photo that fails to load with a status message', async () => {
+    const images = ['a', 'b', 'c'].map((key) => ({ url: `https://storage.test/${key}.jpg` }));
+    fakeApi(undefined, [staffPost('Clinic photos', teamImpact, 1, images)]);
+    render(<PostsPage />);
+
+    fireEvent.error(await screen.findByRole('img', { name: 'Photo 2 of 3' }));
+
+    expect(screen.queryByRole('img', { name: 'Photo 2 of 3' })).toBeNull();
+    expect(screen.getByRole('status').textContent).toBe('The photo couldn’t be loaded.');
+    expect(screen.getByRole('img', { name: 'Photo 1 of 3' })).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'Photo 3 of 3' })).toBeTruthy();
   });
 
   it('shows the API’s error and keeps the text', async () => {
