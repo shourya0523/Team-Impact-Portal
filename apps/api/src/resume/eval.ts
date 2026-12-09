@@ -72,18 +72,28 @@ const main = async () => {
     process.exit(1);
   }
   const env = loadEnv({ ...process.env, MOCK_API: 'true' });
-  const config = resumeConfigFromEnv(env);
+  // Why each LLM call gave no reading: a resume marked "layout" with an LLM configured has one.
+  let llmError: string | null;
+  const config = resumeConfigFromEnv(env, (err) => {
+    llmError = err.message;
+  });
+  const llmErrors = new Map<string, number>();
   const samples = arg === '--corpus' ? await fromCorpus() : await fromFolder(arg);
   console.log(
     `Reader: layout${config.docling ? ' + OCR' : ''}${config.llm ? ` + ${config.llm.model}` : ''} · ${samples.length} resumes\n`,
   );
-  console.log(`| Resume | ${SCORED_FIELDS.join(' | ')} | Experience | Check | ms |`);
-  console.log(`| --- |${' --- |'.repeat(SCORED_FIELDS.length + 3)}`);
+  // "Read by" shows whether the LLM answered: a failed call falls back to the layout reader alone.
+  console.log(`| Resume | ${SCORED_FIELDS.join(' | ')} | Experience | Check | Read by | ms |`);
+  console.log(`| --- |${' --- |'.repeat(SCORED_FIELDS.length + 4)}`);
   const scores: ResumeScore[] = [];
   const times: number[] = [];
   for (const s of samples) {
+    llmError = null;
     const started = performance.now();
-    const reading = await readResume({ bytes: s.bytes, mimeType: s.mimeType, fileName: s.name });
+    const reading = await readResume(
+      { bytes: s.bytes, mimeType: s.mimeType, fileName: s.name },
+      config,
+    );
     const ms = Math.round(performance.now() - started);
     times.push(ms);
     const score = scoreReading(reading.fields, s.gold);
@@ -92,8 +102,9 @@ const main = async () => {
     const want = s.gold.experience?.length ?? 0;
     const exp = `${e.correct}/${want} ✅${e.wrong ? `, ${e.wrong} ❌` : ''}${e.missing ? `, ${e.missing} ⬜` : ''}${e.extra ? `, ${e.extra} ➕` : ''}`;
     const failed = reading.failed ? ` (failed: ${reading.reason})` : '';
+    if (llmError) llmErrors.set(llmError, (llmErrors.get(llmError) ?? 0) + 1);
     console.log(
-      `| ${s.name}${failed} | ${SCORED_FIELDS.map((k) => MARK[score.fields[k]]).join(' | ')} | ${exp} | ${reading.check.join(', ')} | ${ms} |`,
+      `| ${s.name}${failed} | ${SCORED_FIELDS.map((k) => MARK[score.fields[k]]).join(' | ')} | ${exp} | ${reading.check.join(', ')} | ${reading.method ?? '-'} | ${ms} |`,
     );
   }
   const sum = summarize(scores);
@@ -110,6 +121,10 @@ const main = async () => {
   console.log(
     `| experience (entries) | ${pct(x.correct, x.present)} | ${x.wrong} | ${x.missing} | ${x.extra} |`,
   );
+  if (llmErrors.size > 0) {
+    console.log('\nLLM pass failed, so those resumes were read by the layout reader alone:');
+    for (const [reason, n] of llmErrors) console.log(`- ${n}× ${reason}`);
+  }
   const sorted = [...times].sort((a, b) => a - b);
   console.log(
     `\nMedian ${sorted[Math.floor(sorted.length / 2)] ?? 0} ms · slowest ${sorted.at(-1) ?? 0} ms`,

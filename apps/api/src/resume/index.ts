@@ -259,20 +259,25 @@ export const readResume = async (
 };
 
 /** Reader settings from the environment (see `.env.example`). */
-export const resumeConfigFromEnv = (env: {
-  RESUME_LLM?: 'off' | 'openai';
-  OPENAI_API_KEY?: string;
-  RESUME_LLM_MODEL?: string;
-  OPENAI_BASE_URL?: string;
-  DOCLING_URL?: string;
-  DOCLING_API_KEY?: string;
-}): ResumeReaderConfig => ({
+export const resumeConfigFromEnv = (
+  env: {
+    RESUME_LLM?: 'off' | 'openai';
+    OPENAI_API_KEY?: string;
+    RESUME_LLM_MODEL?: string;
+    OPENAI_BASE_URL?: string;
+    DOCLING_URL?: string;
+    DOCLING_API_KEY?: string;
+  },
+  /** Told why an LLM call gave no reading; the layout reader's answer stands either way. */
+  onLlmError?: (error: Error) => void,
+): ResumeReaderConfig => ({
   llm:
     env.RESUME_LLM === 'openai' && env.OPENAI_API_KEY
       ? {
           apiKey: env.OPENAI_API_KEY,
           model: env.RESUME_LLM_MODEL ?? 'gpt-4.1-mini',
           baseUrl: env.OPENAI_BASE_URL ?? 'https://api.openai.com/v1',
+          onError: onLlmError,
         }
       : null,
   docling: env.DOCLING_URL ? { url: env.DOCLING_URL, apiKey: env.DOCLING_API_KEY } : null,
