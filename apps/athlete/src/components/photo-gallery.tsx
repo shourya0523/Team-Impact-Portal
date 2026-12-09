@@ -1,5 +1,12 @@
 import { useRef, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import {
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+  type ScrollViewInstance,
+} from 'react-native';
 import type { Post } from '@team-impact/contracts';
 import { alpha, colors, layout, spacing } from '@team-impact/ui-tokens';
 import { useImageSource } from '@/hooks/useImageSource';
@@ -40,7 +47,7 @@ export function PhotoGallery({
   const styles = useStyles();
   const theme = useTheme();
   const reduceMotion = useReducedMotion();
-  const scroll = useRef<ScrollView>(null);
+  const scroll = useRef<ScrollViewInstance>(null);
   const [width, setWidth] = useState(0);
   const [active, setActive] = useState(0);
   const first = photos[0];
