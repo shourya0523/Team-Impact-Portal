@@ -320,6 +320,8 @@ const readEntry = (entry: Line[], now: Date): ExperienceCandidate | null => {
   if (org && (ORG.test(orgText) || org.bold)) confidence += 0.1;
   if (date) confidence += 0.15;
   if (roleText !== role.text || orgText !== (org?.text ?? '')) confidence -= 0.2;
+  // A date left inside the role or organisation means lines were run together: always "Check".
+  if (findDateRange(roleText) || findDateRange(orgText)) confidence = Math.min(confidence, 0.5);
   return {
     entry: parsed.data,
     confidence: Math.min(0.95, confidence),
