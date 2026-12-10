@@ -6,12 +6,53 @@ import { randomInt } from 'node:crypto';
 import argon2 from 'argon2';
 import { parseDemoAccounts } from './accounts';
 
-// No look-alikes (0/O, 1/l/I), so a password read aloud or retyped works the first time.
-const ALPHABET = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const password = () =>
-  Array.from({ length: 4 }, () =>
-    Array.from({ length: 5 }, () => ALPHABET[randomInt(ALPHABET.length)]).join(''),
-  ).join('-');
+// Easy to read out and type on a phone: two everyday words and a number, like `river-falcon-27`.
+// Simple on purpose: a demo login only opens the sample data, and tries are limited to 10 a minute
+// per IP (./routes.ts).
+const COLORS = [
+  'amber',
+  'blue',
+  'coral',
+  'gold',
+  'green',
+  'indigo',
+  'jade',
+  'lime',
+  'navy',
+  'olive',
+  'orange',
+  'pearl',
+  'plum',
+  'red',
+  'ruby',
+  'sage',
+  'silver',
+  'teal',
+];
+const THINGS = [
+  'anchor',
+  'arrow',
+  'bridge',
+  'canyon',
+  'comet',
+  'falcon',
+  'forest',
+  'harbor',
+  'island',
+  'lantern',
+  'maple',
+  'meadow',
+  'otter',
+  'pine',
+  'river',
+  'rocket',
+  'summit',
+  'tiger',
+  'valley',
+  'willow',
+];
+const pick = (list: string[]) => list[randomInt(list.length)];
+const password = () => `${pick(COLORS)}-${pick(THINGS)}-${randomInt(10, 100)}`;
 
 const emails = process.argv.slice(2).map((e) => e.trim().toLowerCase());
 if (emails.length === 0) {
