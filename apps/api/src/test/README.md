@@ -3,14 +3,20 @@
 Route tests run against the **mock** (`MOCK_API`, `MockWorld`) and the **real** API (PGlite with
 every migration, real Better Auth sessions) from one file. Both start from the same world: the
 database is seeded from the mock's fixtures (`src/db/seed/fixtures.ts`), with the same ids, so
-`USERS.jordan.id` or `id(303)` mean the same thing on both. No Docker needed.
+`USERS.jordan.id` or `id(303)` mean the same thing on both. No Docker needed: unset, the real
+backend runs on PGlite; set `TEST_DATABASE_URL` to a local throwaway Postgres to run on a real
+server (CI does).
 
-| File                 | What it is                                                                       |
-| -------------------- | -------------------------------------------------------------------------------- |
-| `backends.ts`        | `describeBackends`, `backendHarness`, `signInAs`                                 |
-| `ported.ts`          | `PORTED`: which areas of the real API are done                                   |
-| `hard-rules.test.ts` | The CLAUDE.md hard rules over HTTP, on both backends                             |
-| `agents.ts`          | `Agent` (`get` / `post` / `put` / `patch` / `delete` → `{ status, body, text }`) |
+| File                   | What it is                                                                                |
+| ---------------------- | ----------------------------------------------------------------------------------------- |
+| `backends.ts`          | `describeBackends`, `backendHarness`, `signInAs`, `setUpTwoFactor`, `sentMail`, `tokenOf` |
+| `ported.ts`            | `PORTED`: which areas of the real API are done                                            |
+| `hard-rules.test.ts`   | The CLAUDE.md hard rules over HTTP, on both backends                                      |
+| `agents.ts`            | `Agent` (`get` / `post` / `put` / `patch` / `delete` → `{ status, body, text }`)          |
+| `db.ts`, `database.ts` | Test databases (PGlite or `TEST_DATABASE_URL`), migrated and seeded                       |
+| `totp.ts`              | Authenticator codes for two-factor tests                                                  |
+| `files.ts`             | Sample upload bytes                                                                       |
+| `events.ts`            | Sample tracked events                                                                     |
 
 ## Writing a test
 
@@ -49,19 +55,14 @@ a.app.signInAs('staff')`. `h.start({ flags })` gives the app without signing in 
 **Assert the status before negative checks.** On an unported area every path answers 404, and
 `expect(res.text).not.toContain(MEDICAL)` passes vacuously on a 404 body.
 
-## Porting an area: enabling its tests
+## Area switches
 
-1. Fill in `src/routes/<area>.ts` (registered already; don't touch `routes/index.ts` or `app.ts`).
-   Use `deps.guards.viewer` / `requireRole` and `paginate` from `routes/context.ts`, and the shared
-   rules (`src/policy`, `can()` in contracts).
-2. Move the area's mock tests (`src/mock/<area>.test.ts`, which build `mockApp()` directly) onto
-   `describeBackends([<area>], …)` where they test routes. Tests that read or poke `MockWorld`
-   internals stay mock-only (`h.itMockOnly`, or leave them as they are).
-3. Run them on the database before flipping the switch:
-   `TEST_PORTED=<area> pnpm --filter @team-impact/api exec vitest run src/test src/mock`
-   (`TEST_PORTED=all` for everything; `pnpm test` goes through turbo, which drops this variable).
-4. When they pass, set your area to `true` in `ported.ts` in the same PR. From then on CI runs them
-   on both backends, including the blocks in `hard-rules.test.ts` that name your area.
+Every area is ported: `ported.ts` sets all of them to `true`, so CI runs every `describeBackends`
+test on both backends, including the blocks in `hard-rules.test.ts`. Tests that read or poke
+`MockWorld` internals stay mock-only (`h.itMockOnly`). If an area is ever set back to `false`,
+`TEST_PORTED=<area> pnpm --filter @team-impact/api exec vitest run src/test src/mock` (or
+`TEST_PORTED=all`) still runs it on the database; `pnpm test` goes through turbo, which drops that
+variable.
 
 A test that needs routes from several areas lists them all (`describeBackends(['communities',
 'posts'], …)` or `h.itNeeds([...])`); it turns on when the last of them is ported.

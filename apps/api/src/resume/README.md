@@ -40,12 +40,13 @@ Approaches it borrows, all re-implemented (no copied code):
 
 ## Settings
 
-| Variable           | Default        | Effect                                                                           |
-| ------------------ | -------------- | -------------------------------------------------------------------------------- |
-| `DOCLING_URL`      | unset          | docling-serve for photos and scans. Unset: those fall back to typing the card in |
-| `DOCLING_API_KEY`  | unset          | Sent as `X-Api-Key` when the sidecar requires it                                 |
-| `RESUME_LLM`       | `off`          | `openai` adds the grounded LLM pass (needs `OPENAI_API_KEY`)                     |
-| `RESUME_LLM_MODEL` | `gpt-4.1-mini` | The spike's model                                                                |
+| Variable           | Default                     | Effect                                                                           |
+| ------------------ | --------------------------- | -------------------------------------------------------------------------------- |
+| `DOCLING_URL`      | unset                       | docling-serve for photos and scans. Unset: those fall back to typing the card in |
+| `DOCLING_API_KEY`  | unset                       | Sent as `X-Api-Key` when the sidecar requires it                                 |
+| `RESUME_LLM`       | `off`                       | `openai` adds the grounded LLM pass (needs `OPENAI_API_KEY`, or startup fails)   |
+| `RESUME_LLM_MODEL` | `gpt-4.1-mini`              | The spike's model                                                                |
+| `OPENAI_BASE_URL`  | `https://api.openai.com/v1` | Another OpenAI-compatible endpoint for the LLM pass                              |
 
 The LLM pass sends resume text, with emails, phone numbers and links replaced and address and
 birthdate lines already removed, to OpenAI. It stays off unless Team Impact opts in (TI-155: "no
@@ -53,7 +54,9 @@ additional AI company sees resumes"), and the privacy policy draft names it as a
 
 ## Guardrails
 
-- The file is only held in memory for the request; it is never written anywhere.
+- The file is only held in memory for the request; it is never written anywhere. The reading (not
+  the file) waits in one `media` row (`purpose: 'resume'`) until the athlete confirms it (its text
+  is then dropped) or discards it; a new upload replaces it.
 - The first bytes must match the declared type; over 3 pages or 5 MB is refused.
 - Those caps don't bound how far a PDF unpacks (a 120 KB file can hold a million text runs), so
   pdf.js runs in a worker thread (`pdf-worker.mjs`), never on the API's event loop. A resume is

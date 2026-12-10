@@ -1,8 +1,8 @@
 # Moderation and what goes to OpenAI
 
 How new community content is moderated before anyone but its author sees it (PRD §9). The code is
-`apps/api/src/moderation.ts`; the routes call it through `screenNew` in
-`apps/api/src/mock/activity.ts`.
+`apps/api/src/moderation.ts`; the real routes call it through `screenNew` and `settleScreen` in
+`apps/api/src/community/publish.ts` (the mock's twin is `apps/api/src/mock/activity.ts`).
 
 ## Who is screened
 
@@ -16,14 +16,14 @@ How new community content is moderated before anyone but its author sees it (PRD
 
 A category is _flagged_ when OpenAI flags it, or when its score is at or over `MODERATION_HOLD_AT`.
 
-| Result                                                    | Outcome                                                 |
-| --------------------------------------------------------- | ------------------------------------------------------- |
-| Nothing flagged                                           | Published at once                                       |
-| Flagged, every flagged score under `MODERATION_BLOCK_AT`  | Held for staff (`in_review`, an open moderation ticket) |
-| A flagged score at or over `MODERATION_BLOCK_AT`          | Blocked: never published; a resolved ticket for staff   |
-| `sexual/minors` flagged, whatever its score               | Blocked                                                 |
-| OpenAI errors, times out (5 s), or answers without scores | Held for staff                                          |
-| No `OPENAI_API_KEY` set                                   | Held for staff (everything waits, as before screening)  |
+| Result                                                    | Outcome                                                                                       |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Nothing flagged                                           | Published at once                                                                             |
+| Flagged, every flagged score under `MODERATION_BLOCK_AT`  | Held for staff (`in_review` in the API, `pending` in the database; an open moderation ticket) |
+| A flagged score at or over `MODERATION_BLOCK_AT`          | Blocked: never published; a resolved ticket for staff                                         |
+| `sexual/minors` flagged, whatever its score               | Blocked                                                                                       |
+| OpenAI errors, times out (5 s), or answers without scores | Held for staff                                                                                |
+| No `OPENAI_API_KEY` set                                   | Held for staff (everything waits, as before screening)                                        |
 
 Defaults: `MODERATION_HOLD_AT=0.3`, `MODERATION_BLOCK_AT=0.85` (scores run 0 to 1). Both are
 validated at startup (`apps/api/src/env.ts`): each must be between 0 and 1, and the hold threshold

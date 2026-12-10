@@ -25,7 +25,7 @@ export type { RealRouteDeps, RegisterArea } from './deps';
 
 /**
  * Every area of the real (database) API, one module each, named like its mock twin in
- * `src/mock/routes`. The plan and order are in docs/real-api-migration.md.
+ * `src/mock/routes`. How it was built: docs/real-api-migration.md.
  *
  * This list is complete: porting an area means filling in its own `routes/<area>.ts`, never
  * editing this file or `app.ts`. An area that isn't ported yet registers nothing, so its paths

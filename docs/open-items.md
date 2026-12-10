@@ -61,8 +61,29 @@ platform/credentials step, or a check nobody has run yet.
 5. **Expo push receipts.** Tickets are read; receipts (a second `DeviceNotRegistered` source) are
    not yet.
 6. **Mock parity.** The mock ignores `channel_preference` for push, and has no two-factor step:
-   the code screen and the authenticator settings only run with `VITE_AUTH=real`.
+   the code screen and the authenticator settings only run against the real API (`devSignIn`
+   false in `/config/flags`).
 7. **Analytics.** Team logo changes are not tracked as `team.updated`.
+8. **Shared rate limits.** Better Auth's rate limits are kept in memory per instance; move them to
+   Valkey before the API runs on more than one instance (`docs/auth.md`).
+9. **Resume reader merges jobs on a common layout** (TI-175 athlete smoke test B3, still
+   reproducible with the layout reader on 9 Dec). Experience written one job per line as
+   `Role, Organisation   Mon YYYY - Mon YYYY` (a Data Analyst Intern line dated Jun 2026 – Aug
+   2026 followed by a Treasurer, Tufts Investment Club line dated Sep 2025 – Present, and two
+   more) comes back as a single entry, organisation "Tufts Investment Club Sep 2025", with `checkEntries`
+   empty, so nothing warns the athlete. Add the layout to `apps/api/src/resume/test/corpus.ts` and
+   flag any entry whose organisation contains a date as **Check**.
+10. **Child age never moves** (TI-175 parent smoke test B3). Joining keeps only the age the birth
+    date gave that day (`children.age` is a `smallint`; the birth date is dropped, `NewChild` in
+    `packages/contracts/src/signup.ts`, `policy/team-join.ts`), and the Child tab edits it as a
+    plain Age box. Nothing updates it on a birthday, and nothing happens when a child turns 13 (PRD
+    §2: they move to a teen account). Suggested fix: store birth month and year, derive the age,
+    and prompt the parent before 13.
+11. **"Add a child" for parents already on a team** (TI-175 parent smoke test, pitch 1). The API
+    accepts a join request from a parent on the team when it adds children (`addingChildren` in
+    `apps/api/src/policy/team-join.ts`), but the only screen that adds children is the onboarding
+    request (`ChildRows` in `apps/athlete/src/app/onboarding/request.tsx`); the Child tab has no
+    way in. The same pitch asked for inviting a co-parent to the family, also not built.
 
 ## Platform and credentials (Shourya)
 
@@ -81,8 +102,8 @@ platform/credentials step, or a check nobody has run yet.
 
 ## Not verified yet
 
-- The whole real API against the live staging database (deploying `main` runs migrations
-  0006 onward; check the deploy logs and the CD smoke test).
+- The whole real API against the live staging database (migrations through
+  `0016_open_community`; check the deploy logs and the CD smoke test).
 - Any flow on a physical iPhone or Android phone, including push delivery, the permission prompt
   and tapping a notification.
 - Real Google and Apple sign-in with real provider credentials.

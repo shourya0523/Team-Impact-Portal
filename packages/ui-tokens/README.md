@@ -69,7 +69,7 @@ Implemented per app (RN vs DOM), using only these tokens.
 | Button    | `primary` (blue) / `secondary` / `ghost` / `danger` (red confirm); `sm` `md` `lg`                    | `primary` (action red) / `secondary` / `ghost`; 44 / 52 / 56; labels in the display face |
 | Input     | `Input`, `Select`: focus ring, pale-red error with `aria-invalid`, disabled                          | `Input`: focus, pale-red error tag, disabled                                             |
 | Card      | `reading` (dark glass) / `chrome` (light glass); `lit`, `rise`                                       | `plain` (dark glass) / `dark` (Impact Card base); `lit`                                  |
-| Pill      | one style with a dot: `neutral` / `act` / `attention`; `Count`; `InfoPill` for rules and disclaimers | `neutral` / `attention`                                                                  |
+| Pill      | one style with a dot: `neutral` / `act` / `attention`; `Count`; `InfoPill` for rules and disclaimers | `neutral` / `attention` / `good` / `warn`                                                |
 | Avatar    | `Avatar`, `TeamAvatar`, `CardThumb` (Impact Card thumbnail), `Tile`                                  | `Avatar`, `TeamAvatar`                                                                   |
 | Overlay   | `Drawer`: side panel; Esc, scrim and close button close it                                           | `Sheet`: bottom sheet; scrim and back button close it                                    |
 | Icon      | `Icon` from the shared pack                                                                          | `Icon` from the shared pack                                                              |

@@ -6,38 +6,48 @@ visuals, people outside the team).
 
 ## Test layers
 
-| Layer                        | Where                                          | Runs with                                                                  |
-| ---------------------------- | ---------------------------------------------- | -------------------------------------------------------------------------- |
-| Policy and contract rules    | `packages/contracts/src/*.test.ts`             | `pnpm --filter @team-impact/contracts test`                                |
-| API on the mock world        | `apps/api/src/mock/*.test.ts` (`app.inject`)   | `pnpm --filter @team-impact/api test`                                      |
-| API on a real schema         | `apps/api/src/*.test.ts`, `db/seed/*.test.ts`  | PGlite locally; Postgres in CI (see [TI-89](TI-89.md))                     |
-| Resume reader                | `apps/api/src/resume/*.test.ts`                | `pnpm --filter @team-impact/api test src/resume` (see [TI-113](TI-113.md)) |
-| Design tokens and card model | `packages/ui-tokens`, `packages/ui-primitives` | `pnpm --filter <package> test`                                             |
-| Portal screens               | `apps/portal/src/**/*.test.tsx` (jsdom)        | `pnpm --filter @team-impact/portal test`                                   |
-| Athlete app                  | bundle smoke: `expo export --platform web`     | `pnpm --filter @team-impact/athlete test`; screens are checked by hand     |
+| Layer                        | Where                                                                                                                               | Runs with                                                                  |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Policy and contract rules    | `packages/contracts/src/*.test.ts`                                                                                                  | `pnpm --filter @team-impact/contracts test`                                |
+| API on the mock world        | `apps/api/src/mock/*.test.ts` (`app.inject`)                                                                                        | `pnpm --filter @team-impact/api test`                                      |
+| API on a real schema         | `apps/api/src/test/*.test.ts` (one suite, mock and real backends; [README](../../apps/api/src/test/README.md)), `db/seed/*.test.ts` | PGlite locally; Postgres in CI (see [TI-89](TI-89.md))                     |
+| Resume reader                | `apps/api/src/resume/*.test.ts`                                                                                                     | `pnpm --filter @team-impact/api test src/resume` (see [TI-113](TI-113.md)) |
+| Design tokens and card model | `packages/ui-tokens`, `packages/ui-primitives`                                                                                      | `pnpm --filter <package> test`                                             |
+| Portal screens               | `apps/portal/src/**/*.test.tsx` (jsdom)                                                                                             | `pnpm --filter @team-impact/portal test`                                   |
+| Athlete app                  | `apps/athlete/src/**/*.test.ts` (Vitest), then bundle smoke: `expo export --platform web`                                           | `pnpm --filter @team-impact/athlete test`; screens are checked by hand     |
 
 Before pushing: `pnpm typecheck && pnpm lint && pnpm test` (CLAUDE.md). CI runs the same on every
 PR, filtered to the packages a change touches.
 
-For manual checks, run `pnpm dev:mock` and use dev sign-in. Personas: **Jordan Lee** (athlete),
-**Lisa Gomez** (parent of Mateo, 9), **Noah Kim** (teen), **Dana Rivera** (coach), plus a recruiter
-and staff on the portal.
+For manual checks there are two ways to run the stack:
+
+- **Mock API:** `pnpm dev:mock` and the passwordless dev sign-in. No database; data resets when the
+  API restarts. Personas: **Jordan Lee** (athlete), **Lisa Gomez** (parent of Mateo, 9), **Noah
+  Kim** (teen), **Dana Rivera** (coach), plus a recruiter (**Elena Ward**) and staff (**Maya
+  Chen**) on the portal.
+- **Real API:** `docker compose up -d`, `pnpm --filter @team-impact/api db:migrate`, then
+  `pnpm --filter @team-impact/api db:seed` (the same personas as the mock, emails in
+  `apps/api/src/mock/fixtures.ts`, e.g. `jordan.lee@tufts.edu`) or `db:seed:bulk` (a pilot-sized
+  dataset; its fixed cast is listed at the top of `apps/api/src/db/seed/bulk.ts`). Run `pnpm dev`
+  and sign in with a seeded email and the password `team-impact-dev` (`apps/api/src/db/seed/index.ts`).
+  Recruiters also get an emailed sign-in code: with no `SMTP_URL` the email is printed in the API's
+  terminal.
 
 ## Shourya's tickets
 
-| Ticket        | Title                                            | Status              | Guide                                                   |
-| ------------- | ------------------------------------------------ | ------------------- | ------------------------------------------------------- |
-| TI-113        | Resume extraction and review                     | Built here          | [TI-113.md](TI-113.md)                                  |
-| TI-114        | Card render front and back, PNG export           | Built here          | [TI-114.md](TI-114.md)                                  |
-| TI-107        | Terms, privacy policy and acceptable use         | Drafted here        | [TI-107.md](TI-107.md)                                  |
-| TI-89         | Test harness and smoke suite in CI               | Built here          | [TI-89.md](TI-89.md)                                    |
-| TI-121        | Recruiter search, flagged identity filter, audit | Done                | [below](#ti-121-recruiter-search)                       |
-| TI-105        | Portal shell on mocked endpoints                 | Done                | [below](#ti-105-portal-shell)                           |
-| TI-1          | Monorepo, CI and staging                         | Done (staging open) | [below](#ti-1-monorepo-ci-and-staging)                  |
-| TI-71–74      | Product map, design language, wireframes, hi-fi  | Done                | [below](#ti-7174-design)                                |
-| TI-10         | App store accounts (Apple, Google)               | Blocked             | [below](#ti-10-app-store-accounts)                      |
-| TI-8          | LinkedIn API                                     | Blocked             | [below](#ti-8-linkedin-api)                             |
-| TI-13, TI-153 | Client asks, legal chases, open problems         | Open                | [below](#ti-13-and-ti-153-client-and-counsel-questions) |
+| Ticket        | Title                                            | Status       | Guide                                                   |
+| ------------- | ------------------------------------------------ | ------------ | ------------------------------------------------------- |
+| TI-113        | Resume extraction and review                     | Built here   | [TI-113.md](TI-113.md)                                  |
+| TI-114        | Card render front and back, PNG export           | Built here   | [TI-114.md](TI-114.md)                                  |
+| TI-107        | Terms, privacy policy and acceptable use         | Drafted here | [TI-107.md](TI-107.md)                                  |
+| TI-89         | Test harness and smoke suite in CI               | Built here   | [TI-89.md](TI-89.md)                                    |
+| TI-121        | Recruiter search, flagged identity filter, audit | Done         | [below](#ti-121-recruiter-search)                       |
+| TI-105        | Portal shell on mocked endpoints                 | Done         | [below](#ti-105-portal-shell)                           |
+| TI-1          | Monorepo, CI and staging                         | Done         | [below](#ti-1-monorepo-ci-and-staging)                  |
+| TI-71–74      | Product map, design language, wireframes, hi-fi  | Done         | [below](#ti-7174-design)                                |
+| TI-10         | App store accounts (Apple, Google)               | Blocked      | [below](#ti-10-app-store-accounts)                      |
+| TI-8          | LinkedIn API                                     | Blocked      | [below](#ti-8-linkedin-api)                             |
+| TI-13, TI-153 | Client asks, legal chases, open problems         | Open         | [below](#ti-13-and-ti-153-client-and-counsel-questions) |
 
 ---
 
@@ -90,10 +100,17 @@ filtered to changed packages on PRs.
 **Manual**
 
 1. Fresh clone: `corepack enable && pnpm install && pnpm dev:mock` starts API, portal and Expo.
+   On Node 25, which dropped corepack, use `npx pnpm@10.28.0 install` (and `npx pnpm@10.28.0` for
+   every other command), as the root README says.
 2. A PR with a deliberate type error fails CI; main is protected (green build plus one review).
 3. CI finishes in under 5 minutes on a typical PR.
-4. Still open on the ticket: staging deploy from main (App Platform) and the EAS Update channel.
-   When they land: merge to main, check staging `/health` reports the new `APP_VERSION`.
+4. Staging deploys from main (`.do/app.yaml`, runbook `docs/deploy-staging.md`): after a merge,
+   `<app URL>/api/health` reports the merged commit, and the **staging smoke** workflow
+   (`.github/workflows/staging-smoke.yml`) is green.
+5. Athlete app: an EAS `preview` build (`apps/athlete/eas.json`) talks to the staging API. After a
+   merge that touches the app, the **athlete update** workflow (`.github/workflows/athlete-update.yml`)
+   publishes to the EAS Update `preview` channel; until `eas update:configure` has been run and
+   `EXPO_TOKEN` is set, it ends early with a notice (`docs/deploy-staging.md`, CI/CD step 4).
 
 ## TI-71–74 Design
 

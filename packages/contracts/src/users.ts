@@ -58,7 +58,7 @@ export type Me = z.infer<typeof Me>;
 /**
  * Who must have two-factor sign-in: recruiters, who are let in on a verified partner-domain email
  * with no staff approval. Staff aren't here yet: they also use the athlete app, which has no
- * two-factor screens (docs/real-api-migration.md).
+ * two-factor screens (docs/open-items.md, "Staff two-factor").
  */
 export const TWO_FACTOR_ROLES: readonly Role[] = ['recruiter'];
 export const requiresTwoFactor = (role: Role) => TWO_FACTOR_ROLES.includes(role);
