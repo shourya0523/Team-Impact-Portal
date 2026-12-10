@@ -3,11 +3,13 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../app';
 import { loadEnv } from '../env';
 import { createMemoryMailer } from '../identity/mailer';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { demoEmail } from '@team-impact/contracts';
 import { eq } from 'drizzle-orm';
-import { authAccounts, coachInvites, orgDomains, users } from '../db/schema';
+import { authAccounts, cards, coachInvites, orgDomains, posts, users } from '../db/schema';
 import { loadRows } from '../db/seed/load';
-import { USERS } from '../mock/fixtures';
+import { id, USERS } from '../mock/fixtures';
 import { createMemoryStorage } from '../storage/memory';
 import { agentFor } from '../test/agents';
 import { reseed } from '../test/backends';
@@ -75,6 +77,27 @@ describe('the sample data for staging', () => {
     expect(all(authAccounts)).toEqual([]);
     expect(all(orgDomains).every((d) => String(d.domain).endsWith('.demo.invalid'))).toBe(true);
     expect(all(coachInvites).length).toBeGreaterThan(0);
+  });
+
+  it('gives every card a photo and every photo a file in the portal’s demo-media', () => {
+    const base = 'https://staging.test';
+    const withMedia = new Map(
+      stagingDemoRows({ mediaBase: base }).map(([t, r]) => [t, r as Record<string, unknown>[]]),
+    );
+    const media = fileURLToPath(new URL('../../../portal/public', import.meta.url));
+    const urls = [
+      ...(withMedia.get(cards as never) ?? []).map(
+        (c) => (c.payload as { photoUrl: string }).photoUrl,
+      ),
+      ...(withMedia.get(posts as never) ?? [])
+        .map((p) => (p.payload as { imageUrl: string | null }).imageUrl)
+        .filter(Boolean),
+    ] as string[];
+    expect(urls.length).toBeGreaterThan(20);
+    for (const url of urls) {
+      expect(url, 'photo').toMatch(/^https:\/\/staging\.test\/demo-media\//);
+      expect(existsSync(media + url.slice(base.length)), url).toBe(true);
+    }
   });
 });
 
@@ -187,6 +210,19 @@ describe('demo mode on staging', () => {
     }
     expect((await agent.post('/demo/personas/nobody')).status).toBe(404);
     expect(mailer.sent).toEqual([]);
+  });
+
+  it('fills recruiter search, but never with someone not open to recruiting', async () => {
+    const { agent } = await signedIn();
+    await agent.post('/demo/personas/recruiter');
+    const res = await agent.get('/search/athletes?limit=50');
+    expect(res.status).toBe(200);
+    const ids = (res.body.items as { athleteId: string }[]).map((c) => c.athleteId);
+    expect(ids.length).toBeGreaterThanOrEqual(12);
+    expect(ids).toContain(id(122)); // Imani Okafor
+    expect(ids).not.toContain(id(128)); // Owen Murphy: not open to recruiting
+    const feed = await agent.get('/communities');
+    expect(feed.status).toBe(200);
   });
 
   it('never signs into a real account, even one with a persona’s id', async () => {

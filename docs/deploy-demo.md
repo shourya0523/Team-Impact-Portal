@@ -13,6 +13,13 @@ has it.
   Recruiter Elena and staff Maya open in the portal.
 - A persona's top bar shows "Demo · sample data" and **Switch persona**.
 
+What's in it: the fixture world (`apps/api/src/db/seed/fixtures.ts`) plus `apps/api/src/demo/content.ts`:
+19 athletes and alumni with published cards across Tufts soccer and basketball and Northeastern
+hockey, photo posts, comments, upcoming events with RSVPs, likes, each persona's notifications and
+Northbeam's saved searches and lists. Posts and events are dated around the time the data is
+loaded. Card photos are CC0 illustrated portraits and post photos are CC0 or public domain, served
+by the portal from `apps/portal/public/demo-media` (sources in its `CREDITS.md`).
+
 How it stays safe (`apps/api/src/demo`):
 
 - **Sample people can't receive mail.** When the sample data is loaded, every address in it moves
