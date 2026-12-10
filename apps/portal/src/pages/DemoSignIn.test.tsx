@@ -68,6 +68,12 @@ const fakeDemoApi = () => {
         state.demoLogin = true;
         return json(204);
       }
+      if (url.includes('/auth/sign-in/email')) {
+        return json(401, {
+          code: 'INVALID_EMAIL_OR_PASSWORD',
+          message: 'Invalid email or password',
+        });
+      }
       if (!state.demoLogin) return locked();
       if (url.endsWith('/demo/personas')) {
         return json(200, { login: 'prospect@example.test', personas: PERSONAS });
@@ -107,34 +113,35 @@ afterEach(() => {
 });
 
 describe('demo sign-in on staging (flags.demo)', () => {
-  it('keeps normal sign-in, with a link to the demo', async () => {
+  it('takes a demo login on the normal sign-in form and opens the picker', async () => {
     fakeDemoApi();
     await load('/sign-in');
     expect(await screen.findByText('Work email')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Have a demo login?' }).getAttribute('href')).toBe(
-      '/demo',
-    );
-  });
-
-  it('asks for the demo login, then offers the personas', async () => {
-    fakeDemoApi();
-    await load();
-    expect(await screen.findByText('Sign in to the demo')).toBeTruthy();
-    expect(screen.queryByText('Work email')).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Have a demo login?' })).toBeNull();
     expect(document.head.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe(
       'noindex, nofollow',
     );
 
-    type('Email', 'prospect@example.test');
+    // Not a demo login: it goes on to normal sign-in, which refuses it.
+    type('Work email', 'prospect@example.test');
     type('Password', 'wrong');
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
-    expect(await screen.findByText('Those don’t match.')).toBeTruthy();
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.queryByText('Who do you want to be?')).toBeNull();
 
     type('Password', 'right');
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     expect(await screen.findByText('Who do you want to be?')).toBeTruthy();
+    expect(window.location.pathname).toBe('/demo');
     expect(screen.getByText('Elena Ward')).toBeTruthy();
     expect(screen.getByText('Jordan Lee')).toBeTruthy();
+  });
+
+  it('sends /demo without a demo login back to sign-in', async () => {
+    fakeDemoApi();
+    await load('/demo');
+    expect(await screen.findByText('Work email')).toBeTruthy();
+    expect(window.location.pathname).toBe('/sign-in');
   });
 
   it('opens the portal as a recruiter or staff persona, with the demo controls', async () => {

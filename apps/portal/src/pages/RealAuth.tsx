@@ -9,6 +9,7 @@ import {
   LEGAL_DOCUMENTS,
   type Me,
 } from '@team-impact/contracts';
+import { api } from '../api';
 import {
   maskEmail,
   ResendWait,
@@ -90,6 +91,19 @@ export const PasswordSignIn = () => {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     void run(async () => {
+      // On staging (`flags.demo`) the same form takes demo logins: one that matches opens the
+      // persona picker. Anything else (no match, too many tries) goes on to normal sign-in, so the
+      // team's accounts work as before. Demo logins live in a secret, not the database.
+      if (flags?.demo) {
+        const isDemoLogin = await api.demoSignIn({ email: email.trim(), password }).then(
+          () => true,
+          () => false,
+        );
+        if (isDemoLogin) {
+          navigate(DEMO_PATH, { replace: true });
+          return;
+        }
+      }
       try {
         const result = await signInWithPassword(email.trim(), password);
         if ('steps' in result) {
@@ -155,11 +169,6 @@ export const PasswordSignIn = () => {
         <Link to="/sign-up" className="ti-button ti-button--secondary ti-button--sm">
           Create an account
         </Link>
-        {flags?.demo && (
-          <Link to={DEMO_PATH} className="ti-link">
-            Have a demo login?
-          </Link>
-        )}
       </div>
     </Shell>
   );
