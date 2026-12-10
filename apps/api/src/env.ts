@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { parseDemoAccounts } from './demo/accounts';
 import { DEFAULT_THRESHOLDS } from './moderation';
 
 /** Only for local mock runs, where nothing real is signed. */
@@ -18,6 +19,13 @@ const EnvSchema = z
     /** Serves fixture data from `src/mock` instead of the database, so clients can run without one. */
     MOCK_API: z.stringbool().default(false),
     DATABASE_URL: z.url().optional(),
+    /**
+     * Staging only (docs/deploy-demo.md): demo logins that can sign in as the sample people loaded
+     * by `dist/reseed.js`, beside normal sign-in. Never on production.
+     */
+    DEMO_MODE: z.stringbool().default(false),
+    /** Demo logins, `email:argon2hash;…` (src/demo/accounts.ts). Required with DEMO_MODE. */
+    DEMO_ACCOUNTS: z.string().optional(),
     SESSION_SECRET: z.string().min(32).optional(),
     /** How long product events are kept in events_log before the daily prune deletes them. */
     EVENTS_LOG_RETENTION_DAYS: z.coerce.number().int().positive().default(365),
@@ -141,6 +149,20 @@ const EnvSchema = z
     if (env.DEV_OUTBOX && env.NODE_ENV === 'production') {
       ctx.addIssue({ code: 'custom', path: ['DEV_OUTBOX'], message: 'Never in production' });
     }
+    if (env.DEMO_MODE) {
+      if (env.MOCK_API) {
+        ctx.addIssue({ code: 'custom', path: ['DEMO_MODE'], message: 'Not with MOCK_API' });
+      }
+      try {
+        parseDemoAccounts(env.DEMO_ACCOUNTS ?? '');
+      } catch (error) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['DEMO_ACCOUNTS'],
+          message: `Required with DEMO_MODE: ${(error as Error).message}`,
+        });
+      }
+    }
     // Verification and reset emails must really go out; the log mailer is for development.
     if (env.NODE_ENV === 'production' && !env.MOCK_API && !env.SMTP_URL) {
       ctx.addIssue({ code: 'custom', path: ['SMTP_URL'], message: 'Required in production' });
@@ -171,6 +193,7 @@ const EnvSchema = z
     ATHLETE_APP_URL: env.ATHLETE_APP_URL ?? DEV_URLS.ATHLETE_APP_URL,
     TRUST_PROXY: env.TRUST_PROXY ?? 0,
     PUSH_SENDER: env.PUSH_SENDER ?? (env.NODE_ENV === 'production' ? 'expo' : 'log'),
+    demoAccounts: env.DEMO_MODE ? parseDemoAccounts(env.DEMO_ACCOUNTS ?? '') : undefined,
   }));
 
 export type Env = z.infer<typeof EnvSchema>;

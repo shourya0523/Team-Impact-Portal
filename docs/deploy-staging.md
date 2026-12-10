@@ -20,10 +20,13 @@ swipe deck, staff tools), `/health`, `/config/flags` and `POST /events`. The por
 app sign in with email and password against it (docs/auth.md); the passwordless dev sign-in exists
 only on the mock API and is never shown here. `pnpm dev:mock` is still there for screen work.
 
+Staging also hosts the demo: demo logins at `/demo` that sign in as sample people, and the athlete
+app's web build at `/app` for them (`docs/deploy-demo.md`).
+
 Never turn `MOCK_API` on in a deployed environment: it serves fixture data and lets anyone sign in
 as any role without a password.
 
-Other gaps: the athlete app's web build isn't hosted (its emailed links land on the portal for now).
+Other gaps: the athlete app's emailed links land on the portal for now.
 Email goes through Resend from `no-reply@updates.teamimpact.app`, a domain verified there, so
 verification and reset links reach any address.
 

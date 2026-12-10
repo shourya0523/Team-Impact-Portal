@@ -32,6 +32,7 @@ import {
 import { and, eq, inArray } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import * as schema from '../db/schema';
+import { demoPlugin } from '../demo/plugin';
 import { signInCodeEmail } from '../emails/sign-in-code';
 import { accountExistsEmail, passwordResetEmail, verificationEmail } from './emails';
 import type { Mailer, MailMessage } from './mailer';
@@ -76,6 +77,8 @@ export interface AuthConfig {
   rateLimit?: boolean;
   /** Google and Sign in with Apple. A provider that isn't given isn't served at all. */
   social?: SocialConfig;
+  /** Demo mode (src/demo): adds the server-only persona sign-in. Never set outside the demo app. */
+  demo?: boolean;
 }
 
 /**
@@ -541,6 +544,7 @@ export const createAuth = (config: AuthConfig) => {
       twoFactorPlugin({
         sendCode: (code) => deliver(signInCodeEmail({ ...code, minutes: CODE_MINUTES })),
       }),
+      ...(config.demo ? [demoPlugin()] : []),
     ],
   });
 };

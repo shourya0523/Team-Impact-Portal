@@ -10,6 +10,10 @@ ingress:
     # The /api prefix is stripped before the API sees the request, like the Vite proxy in development.
     - match: { path: { prefix: /api } }
       component: { name: api }
+    # The athlete app's web build, for the demo's athlete-side personas (docs/deploy-demo.md). It is
+    # exported for /app (ATHLETE_WEB_BASE_URL below) and the prefix is stripped.
+    - match: { path: { prefix: /app } }
+      component: { name: athlete }
     - match: { path: { prefix: / } }
       component: { name: portal }
 
@@ -65,6 +69,11 @@ services:
       # set the value in the platform store (a placeholder sent as a token would be refused).
       # - { key: EXPO_ACCESS_TOKEN, value: REPLACE_ME, type: SECRET, scope: RUN_TIME }
       - { key: FLAG_IDENTITY_SEARCH, value: 'true', scope: RUN_TIME }
+      # Demo logins that can sign in as the sample people (docs/deploy-demo.md). Staging only:
+      # never on production. `email:argon2hash;…`, made with `pnpm --filter @team-impact/api
+      # demo:account <email>…`.
+      - { key: DEMO_MODE, value: 'true', scope: RUN_TIME }
+      - { key: DEMO_ACCOUNTS, value: REPLACE_ME, type: SECRET, scope: RUN_TIME }
 
 static_sites:
   - name: portal
@@ -78,3 +87,17 @@ static_sites:
     output_dir: apps/portal/dist
     # Client-side routes (React Router) all load index.html.
     catchall_document: index.html
+
+  - name: athlete
+    github:
+      repo: shourya0523/Team-Impact-Portal
+      branch: main
+      deploy_on_push: true
+    source_dir: /
+    environment_slug: node-js
+    build_command: pnpm --filter @team-impact/athlete build:web
+    output_dir: apps/athlete/dist
+    catchall_document: index.html
+    envs:
+      - { key: ATHLETE_WEB_BASE_URL, value: /app, scope: BUILD_TIME }
+      - { key: EXPO_PUBLIC_API_URL, value: '${APP_URL}/api', scope: BUILD_TIME }

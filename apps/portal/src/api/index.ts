@@ -1,3 +1,4 @@
+import { demo } from './demo';
 import { lists } from './lists';
 import { recruiter } from './recruiter';
 import { session } from './session';
@@ -15,5 +16,6 @@ export const api = {
   ...lists,
 
   ...signup,
+  ...demo,
   staff: { ...staff, ...staffSignup, ...staffAdmin, ...staffTools },
 };

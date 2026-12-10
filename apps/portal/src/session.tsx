@@ -32,6 +32,13 @@ interface Session {
   /** Mock API only (`flags.devSignIn`): sign in as a role's fixture user. */
   signIn: (role: Role) => Promise<Me>;
   /**
+   * Demo app only (`flags.demo`): sign in as a persona. Recruiters and staff resolve to their
+   * account here; the athlete app's personas resolve to `'app'`, for the caller to open the app.
+   */
+  signInAsPersona: (id: string) => Promise<Me | 'app'>;
+  /** Demo app only: ends the demo login as well as the persona. */
+  endDemo: () => Promise<void>;
+  /**
    * Real sign-in (the real API, `flags.devSignIn` off). Throws an Error whose message is ready for the form. When the
    * account has two-factor sign-in on (every recruiter), resolves to the second steps it offers:
    * finish with `signInWithCode`.
@@ -58,6 +65,15 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     // If flags can't load, keep identity search hidden rather than guessing it's on.
     api.flags().then(setFlags, () => setFlags({ identitySearch: false }));
   }, []);
+
+  // The demo app is for the people we send it to: keep it out of search engines.
+  useEffect(() => {
+    if (!flags?.demo || document.querySelector('meta[name="robots"]')) return;
+    const meta = document.createElement('meta');
+    meta.name = 'robots';
+    meta.content = 'noindex, nofollow';
+    document.head.append(meta);
+  }, [flags?.demo]);
 
   // Asked again for each account that signs in. If the API can't say, the portal carries on: it
   // still refuses a stale version wherever one is sent.
@@ -88,6 +104,19 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     const signedIn = await api.devSignIn(role);
     setMe(signedIn);
     return signedIn;
+  }, []);
+
+  const signInAsPersona = useCallback(async (id: string) => {
+    const { client } = await api.demoPersona(id);
+    if (client === 'app') return 'app' as const;
+    const signedIn = await api.me();
+    setMe(signedIn);
+    return signedIn;
+  }, []);
+
+  const endDemo = useCallback(async () => {
+    await api.demoSignOut();
+    setMe(null);
   }, []);
 
   /** Reads the new session's account; only recruiters and staff stay signed in. */
@@ -152,6 +181,8 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
         mustAcceptTerms,
         acceptTerms,
         signIn,
+        signInAsPersona,
+        endDemo,
         signInWithPassword,
         signInWithCode,
         refreshMe,
@@ -174,4 +205,13 @@ export const PORTAL_ROLES = ['recruiter', 'staff'] as const satisfies readonly R
 export const isPortalRole = (role: Role) => (PORTAL_ROLES as readonly Role[]).includes(role);
 
 /** Where each portal role lands after signing in. */
+/** The demo login and persona picker (staging, `flags.demo`). */
+export const DEMO_PATH = '/demo';
+
+/** Where the athlete app's web build is served, on the same host (`.do/app.yaml`). */
+export const DEMO_APP_PATH = '/app/';
+
+/** Leaves the portal for the athlete app (a full page load). An object, so tests can spy on it. */
+export const leaveFor = { athleteApp: () => window.location.assign(DEMO_APP_PATH) };
+
 export const homeFor = (role: Role) => (role === 'staff' ? '/staff/teams' : '/recruiter/search');

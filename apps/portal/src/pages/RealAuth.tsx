@@ -18,7 +18,7 @@ import {
   type SignUpRefusal,
 } from '../api/auth';
 import { Checkbox } from '../forms';
-import { type CodeKind, homeFor, isPortalRole, useSession } from '../session';
+import { type CodeKind, DEMO_PATH, homeFor, isPortalRole, useSession } from '../session';
 import { Button, Input, Pill, Text } from '../ui';
 import { SignedOut } from './SignedOut';
 
@@ -75,7 +75,7 @@ export const ErrorLine = ({ error }: { error: string | null }) =>
   ) : null;
 
 export const PasswordSignIn = () => {
-  const { me, signInWithPassword } = useSession();
+  const { me, flags, signInWithPassword } = useSession();
   const navigate = useNavigate();
   const from = (useLocation().state as { from?: string } | null)?.from;
   const [email, setEmail] = useState('');
@@ -155,6 +155,11 @@ export const PasswordSignIn = () => {
         <Link to="/sign-up" className="ti-button ti-button--secondary ti-button--sm">
           Create an account
         </Link>
+        {flags?.demo && (
+          <Link to={DEMO_PATH} className="ti-link">
+            Have a demo login?
+          </Link>
+        )}
       </div>
     </Shell>
   );

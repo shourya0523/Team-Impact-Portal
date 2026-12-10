@@ -9,6 +9,7 @@ import { SearchPage } from './pages/recruiter/Search';
 import { ForgotPasswordPage } from './pages/ForgotPassword';
 import { RecruiterSignUpPage } from './pages/RealAuth';
 import { ResetPasswordPage } from './pages/ResetPassword';
+import { DemoSignInPage } from './pages/DemoSignIn';
 import { SignInPage } from './pages/SignIn';
 import { AnnouncementsPage } from './pages/staff/Announcements';
 import { CollegesPage } from './pages/staff/Colleges';
@@ -23,7 +24,7 @@ import { ModerationPage } from './pages/staff/Moderation';
 import { PostsPage } from './pages/staff/Posts';
 import { RecruitersPage } from './pages/staff/Recruiters';
 import { TeamsPage } from './pages/staff/Teams';
-import { homeFor, isPortalRole, SessionProvider, useSession } from './session';
+import { homeFor, isPortalRole, SessionProvider, useSession, DEMO_PATH } from './session';
 
 /**
  * Signed out → sign-in; a role outside `allow` → its own home; a recruiter found with two-factor
@@ -77,6 +78,7 @@ export const AppRoutes = () => (
   <Routes>
     <Route path="/" element={<Home />} />
     <Route path="/sign-in" element={<SignInPage />} />
+    <Route path={DEMO_PATH} element={<DemoSignInPage />} />
     <Route path="/sign-up" element={<SignUp />} />
     {/* Where the API's emailed links land (docs/auth.md). */}
     <Route path="/verified" element={<VerifiedPage />} />

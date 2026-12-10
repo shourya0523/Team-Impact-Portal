@@ -1,5 +1,6 @@
+import { useEffect } from 'react';
 import { router } from 'expo-router';
-import { Image, View, useWindowDimensions } from 'react-native';
+import { Image, Platform, View, useWindowDimensions } from 'react-native';
 import { spacing } from '@team-impact/ui-tokens';
 import { BrandRow, Col, FlowTitle } from '@/components/start/kit';
 import { useRole } from '@/navigation/role';
@@ -16,6 +17,16 @@ import { Screen } from '@/components/ui';
  * the mock-up's height on tall phones, down to the minimum on short ones.
  */
 const HERO = 330;
+
+/**
+ * The persona picker: the portal's "/demo" page, on the same host as this web build
+ * (docs/deploy-demo.md). Everyone signed out of a persona goes back there to pick another.
+ */
+const DEMO_PICKER = '/demo';
+
+const openDemoPicker = () =>
+  (globalThis as { location?: { assign: (url: string) => void } }).location?.assign(DEMO_PICKER);
+
 const HERO_MIN = 140;
 
 /**
@@ -28,7 +39,13 @@ export default function Welcome() {
   // scrolling (inside a ScrollView, flex alone has no height to shrink against).
   const { height } = useWindowDimensions();
   // The mock API signs in by picking a role; the real one with email and password.
-  const { devSignIn } = useRole();
+  const { devSignIn, demo } = useRole();
+  // The web build is only hosted for the demo (staging): signed out means back to the picker.
+  const toPicker = demo && Platform.OS === 'web';
+  useEffect(() => {
+    if (toPicker) openDemoPicker();
+  }, [toPicker]);
+  if (toPicker) return null;
   return (
     <Screen
       flush

@@ -16,11 +16,17 @@ import type { ConfigContext, ExpoConfig } from 'expo/config';
  * Push notifications (expo-notifications) need the EAS project id for the phone's Expo push token.
  * `eas init` writes it into app.json (`extra.eas.projectId`); `EAS_PROJECT_ID` sets it otherwise.
  * Without either the app simply doesn't register for push.
+ *
+ * `ATHLETE_WEB_BASE_URL` serves the web build under a path, e.g. `/app` on the demo host, beside
+ * the portal (docs/demo-mode-plan.md, `.do/demo.yaml`). Unset, it's served from the root.
  */
 export default ({ config }: ConfigContext): ExpoConfig => {
   const host = process.env.ATHLETE_APP_LINK_HOST?.trim();
   const projectId = process.env.EAS_PROJECT_ID?.trim();
-  const withProject = config as ExpoConfig;
+  const webBase = process.env.ATHLETE_WEB_BASE_URL?.trim();
+  const withProject: ExpoConfig = webBase
+    ? { ...(config as ExpoConfig), experiments: { ...config.experiments, baseUrl: webBase } }
+    : (config as ExpoConfig);
   const base: ExpoConfig =
     projectId && !withProject.extra?.eas?.projectId
       ? {
