@@ -1,3 +1,4 @@
+import { findDateRange } from './dates';
 import { clean, isSensitiveLine } from './guardrails';
 import type { Line, Section, SectionKey, TextItem } from './types';
 
@@ -314,9 +315,20 @@ const BULLET = /^\s*[•●▪■◦‣∙·○*–—-]\s*/;
 export const isBullet = (line: Line) => BULLET.test(line.text);
 
 /**
+ * A header line that carries its own dates: a range ("Jun 2025 - Aug 2025", "2023 – Present") or
+ * a month or season ("Summer 2025"). A bare year isn't enough, since descriptions mention years.
+ */
+const isDated = (line: Line) => {
+  if (isBullet(line)) return false;
+  const d = findDateRange(line.segments.join('  '));
+  return !!d && (d.end !== null || d.current || !!d.start.month || !!d.start.season);
+};
+
+/**
  * Splits a section into entries (one job, one school). A new entry starts at a gap noticeably
  * larger than the section's usual line gap (open-resume uses 1.4×), or when a plain line follows
- * bullet points, or at a bold line after a non-bold one.
+ * bullet points, or at a bold line after a non-bold one, or at a dated line when the entry's
+ * header already has dates (one job per line, evenly spaced, with nothing bold: smoke test B3).
  */
 export const toEntries = (lines: Line[]): Line[][] => {
   if (lines.length === 0) return [];
@@ -333,7 +345,9 @@ export const toEntries = (lines: Line[]): Line[][] => {
     const startsLower = /^[a-z]/.test(line.text);
     const afterBullets = isBullet(prev) && !isBullet(line) && !startsLower;
     const boldStart = line.bold && !prev.bold && !isBullet(line) && entries.at(-1)!.some(isBullet);
-    if (gap > usual * 1.4 || afterBullets || boldStart) entries.push([line]);
+    const current = entries.at(-1)!;
+    const datedAgain = isDated(line) && !current.some(isBullet) && current.some(isDated);
+    if (gap > usual * 1.4 || afterBullets || boldStart || datedAgain) entries.push([line]);
     else entries.at(-1)!.push(line);
   }
   return entries;

@@ -366,6 +366,22 @@ describe('layout reader on the synthetic corpus', () => {
     expect(reading.check).not.toContain('firstName');
   });
 
+  it('flags "Check" on an experience entry whose organisation still holds a date', async () => {
+    const reading = await readResumeText(
+      [
+        'Sam Rivera',
+        '',
+        'EXPERIENCE',
+        'Data Analyst Intern, Boston Federal Reserve Sep 2025   Jun 2026 - Aug 2026',
+      ].join('\n'),
+      {},
+      NOW,
+    );
+    expect(reading.fields.experience).toHaveLength(1);
+    expect(reading.checkEntries).toEqual([0]);
+    expect(reading.check).toContain('experience');
+  });
+
   it('reads pasted text with the same reader', async () => {
     const reading = await readResumeText(
       [

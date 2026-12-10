@@ -91,6 +91,11 @@ Gomez}` and `memberCount: 2` to every non-teen, non-recruiter account. The creat
 - **Fix idea:** Add this layout to `resume/test/corpus.ts` (per TI-113 guide). Flag any entry whose
   organisation contains a date as Check.
 - **Screenshot:** `03-resume-experience-garbled.jpg`
+- **Status:** Fixed. A dated line starts a new entry when the entry above already has its dates,
+  so this layout reads as three jobs, newest first, with the right employers. Any entry whose role
+  or organisation still holds a date is flagged **Check**. The case is in `resume/test/corpus.ts`
+  (`plain-one-job-per-line`). Accepting still replaces skills and experience rather than merging;
+  that's Pitch 1, not a reader bug.
 
 ### B4 · P2 · Card screen says "Visible to your team" while recruiters can see it
 
@@ -101,6 +106,8 @@ Gomez}` and `memberCount: 2` to every non-teen, non-recruiter account. The creat
   (`apps/athlete/src/app/(app)/card/index.tsx:153`). Athletes underestimate who sees their card,
   which compounds B2.
 - **Screenshot:** `04-visible-to-team-label.jpg`
+- **Status:** Fixed (#43). When open to recruiting is on, the label names partner recruiters too (now
+  "Visible to the community and partner recruiters", since the open community).
 
 ### B5 · P2 · Pending-approval screen is a dead end
 
@@ -123,6 +130,8 @@ Gomez}` and `memberCount: 2` to every non-teen, non-recruiter account. The creat
   blue "SIGN OUT / SWITCH ROLE" button that doesn't use the design tokens, and a plain list of
   links.
 - **Screenshot:** `06-me-tab-wireframe.jpg`
+- **Status:** Fixed. Me is the designed screen (mock-up HfMe): photo header, card, role links,
+  Appearance and sign out, all from tokens.
 
 ### B7 · P3 · Class year accepts any year 1950–2100 for a current athlete
 
@@ -142,6 +151,7 @@ Gomez}` and `memberCount: 2` to every non-teen, non-recruiter account. The creat
 - **Steps:** Open `/welcome`.
 - **Expected:** "an Impact Card".
 - **Screenshot:** `07-welcome-copy.jpg`
+- **Status:** Fixed.
 
 ### B9 · P3 · Official and ordinary interest communities share one icon
 
@@ -150,11 +160,14 @@ Gomez}` and `memberCount: 2` to every non-teen, non-recruiter account. The creat
   all use the shield (`me/communities/index.tsx:21`, keyed by kind only). Official is the one that
   matters for recruiter identity search, so it should look different.
 - **Screenshot:** `08-community-icons.jpg`
+- **Status:** Fixed (#43). Official interest communities have their own icon.
 
 ### B10 · P3 · Resume review buttons have no busy state (code read)
 
 `review.tsx:40-61`: a double tap on **Use N items** sends a second confirm, and the athlete sees
 "No resume waiting for review". Not reproduced by hand.
+
+**Status:** Fixed (#43). The buttons are disabled while a request is in flight.
 
 ### B11 · Dev setup · `pnpm dev:mock` can't move off port 3000
 
@@ -163,6 +176,9 @@ strict env (`turbo.json` `passThroughEnv`) drops `PORT` and `EXPO_PUBLIC_API_URL
 else holds 3000 the API crashes with `EADDRINUSE`. Workaround: run the API and Expo directly with
 those vars. Also, Node 25 no longer ships `corepack`, so `corepack enable` in the README fails; use
 `npx pnpm@10.28.0`.
+
+**Status:** Fixed (#43). Turbo passes `PORT` and `EXPO_PUBLIC_API_URL` through, the portal proxy
+follows `PORT`, and the README notes `npx pnpm@10.28.0`.
 
 ## Research: comparable products
 
