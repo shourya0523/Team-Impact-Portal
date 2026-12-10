@@ -15,6 +15,7 @@ import type { PgTable } from 'drizzle-orm/pg-core';
 import * as schema from '../db/schema';
 import { fixtureRows } from '../db/seed/fixtures';
 import type { SeedRows } from '../db/seed/load';
+import { withDemoContent } from './content';
 
 type AnyRow = Record<string, unknown>;
 
@@ -34,10 +35,22 @@ const rewrite: [PgTable, (row: AnyRow) => AnyRow | null][] = [
   [schema.orgDomains, (d) => ({ ...d, domain: demoDomain(String(d.domain)) })],
 ];
 
-/** The fixture rows with every real-looking address replaced (above). */
-export const stagingDemoRows = (now = Date.now()): SeedRows =>
-  fixtureRows(now).map(([table, rows]) => {
-    const change = rewrite.find(([t]) => t === table)?.[1];
-    if (!change) return [table, rows] as const;
-    return [table, (rows as AnyRow[]).map(change).filter((r): r is AnyRow => r !== null)] as const;
-  });
+/**
+ * The fixture rows with every real-looking address replaced (above), plus the demo's extra content
+ * (./content.ts). `mediaBase` is where the portal serves demo-media; without it, no photos.
+ */
+export const stagingDemoRows = ({
+  now = Date.now(),
+  mediaBase,
+}: { now?: number; mediaBase?: string } = {}): SeedRows =>
+  withDemoContent(
+    fixtureRows(now).map(([table, rows]) => {
+      const change = rewrite.find(([t]) => t === table)?.[1];
+      if (!change) return [table, rows] as const;
+      return [
+        table,
+        (rows as AnyRow[]).map(change).filter((r): r is AnyRow => r !== null),
+      ] as const;
+    }),
+    { now, mediaBase },
+  );

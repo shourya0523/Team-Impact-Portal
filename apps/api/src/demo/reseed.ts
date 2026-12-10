@@ -23,7 +23,9 @@ if (process.env.RESEED_CONFIRM !== dbName) {
 const client = postgres(databaseUrl, { max: 1, onnotice: () => {} });
 try {
   const started = Date.now();
-  await loadRows(drizzle(client, { schema }), stagingDemoRows());
+  // Photos are served by the portal (apps/portal/public/demo-media).
+  const mediaBase = process.env.PORTAL_URL?.replace(/\/$/, '');
+  await loadRows(drizzle(client, { schema }), stagingDemoRows({ mediaBase }));
   console.log(`Loaded the demo data into ${dbName} in ${Date.now() - started} ms`);
 } finally {
   await client.end();
