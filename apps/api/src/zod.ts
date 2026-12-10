@@ -30,7 +30,7 @@ const CODE_BY_STATUS: Record<number, ErrorCode> = {
   429: 'rate_limited',
 };
 
-const apiError = (code: ErrorCode, message: string, issues?: Issues): ApiError => ({
+export const apiError = (code: ErrorCode, message: string, issues?: Issues): ApiError => ({
   error: { code, message, issues },
 });
 

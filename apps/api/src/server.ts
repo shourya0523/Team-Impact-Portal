@@ -39,6 +39,8 @@ const app = await buildApp({
   trustProxy: env.TRUST_PROXY,
   mock: env.MOCK_API,
   devOutbox: env.DEV_OUTBOX,
+  // Demo logins and the persona picker, beside normal sign-in (staging only; docs/deploy-demo.md).
+  demo: env.demoAccounts ? { accounts: env.demoAccounts } : undefined,
   identity: database
     ? {
         db: database.db,
@@ -82,6 +84,7 @@ const app = await buildApp({
   },
 });
 
+if (env.DEMO_MODE) app.log.warn('DEMO_MODE is on: demo logins can sign in as the sample people');
 if (env.MOCK_API) app.log.warn('MOCK_API is on: serving fixture data, not the database');
 if (env.MOCK_API && env.DEV_OUTBOX)
   app.log.warn('DEV_OUTBOX is on: /dev/outbox serves invite links');

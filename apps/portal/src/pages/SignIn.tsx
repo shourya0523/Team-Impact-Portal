@@ -24,7 +24,7 @@ const CHOICES: { role: Role; title: string; who: string; detail: string }[] = [
 /**
  * "/sign-in": email and password, or the mock API's role picker in development. The API decides
  * (`flags.devSignIn`); until the flags load nothing shows, since the wrong form for a moment would
- * be worse than none.
+ * be worse than none. Demo logins have their own page, "/demo" (DemoSignIn.tsx).
  */
 export const SignInPage = () => {
   const { flags } = useSession();

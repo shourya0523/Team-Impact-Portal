@@ -17,6 +17,11 @@ interface RoleState {
    * `/dev-sign-in`. Otherwise sign-in is email and password (Better Auth, `/sign-in`).
    */
   devSignIn: boolean;
+  /**
+   * True only on the demo app (`DEMO_MODE=1`, `flags.demo`, docs/demo-mode-plan.md): people pick
+   * a persona on the portal's sign-in page, and this app is served beside it at `/app`.
+   */
+  demo: boolean;
   /** Ends the session (mock or real), forgets the account, even if the API can't be reached. */
   signOut: () => Promise<void>;
 }
@@ -27,6 +32,7 @@ export function RoleProvider({ children }: { children: ReactNode }) {
   const [role, setRole] = useState<Role | null>(null);
   const [me, setMe] = useState<Me | null>(null);
   const [devSignIn, setDevSignIn] = useState(false);
+  const [demo, setDemo] = useState(false);
   const [ready, setReady] = useState(false);
 
   // Ask the API who the stored session belongs to on start, and whether it's the mock.
@@ -42,7 +48,11 @@ export function RoleProvider({ children }: { children: ReactNode }) {
     );
     // If flags can't load, assume the real API: the dev sign-in only exists on the mock.
     const flags = api.flags().then(
-      (f) => live && setDevSignIn(f.devSignIn === true),
+      (f) => {
+        if (!live) return;
+        setDevSignIn(f.devSignIn === true);
+        setDemo(f.demo === true);
+      },
       () => undefined,
     );
     void Promise.all([who, flags]).finally(() => live && setReady(true));
@@ -60,7 +70,7 @@ export function RoleProvider({ children }: { children: ReactNode }) {
   }, [devSignIn]);
 
   return (
-    <RoleContext.Provider value={{ role, setRole, me, setMe, ready, devSignIn, signOut }}>
+    <RoleContext.Provider value={{ role, setRole, me, setMe, ready, devSignIn, demo, signOut }}>
       {children}
     </RoleContext.Provider>
   );

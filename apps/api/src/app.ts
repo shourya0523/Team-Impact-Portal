@@ -8,6 +8,8 @@ import {
   TrackEventRequest,
 } from '@team-impact/contracts';
 import { deleteAccount } from './account-deletion';
+import type { DemoAccounts } from './demo/accounts';
+import { addPersonaGuard, dropDemoMail, registerDemoRoutes } from './demo/routes';
 import type { Db } from './db/client';
 import { isActiveUser, track } from './events-log';
 import { type AuthConfig, createAuth } from './identity/auth';
@@ -77,6 +79,11 @@ export interface AppOptions {
    * by hand with `drainPushes`; server.ts sets it).
    */
   push?: { sender?: PushSender; intervalMs?: number };
+  /**
+   * Demo logins and personas on staging (DEMO_MODE=1, src/demo), beside normal sign-in. Needs
+   * `identity`; never with `mock`.
+   */
+  demo?: { accounts: DemoAccounts };
 }
 
 declare module 'fastify' {
@@ -105,7 +112,10 @@ export const buildApp = async ({
   world,
   screen,
   push,
+  demo,
 }: AppOptions) => {
+  if (demo && (mock || !identity))
+    throw new Error('Demo mode needs the real API (identity, no mock)');
   const app = useZodContracts(
     Fastify({
       logger: loggerOptions(logger),
@@ -129,7 +139,7 @@ export const buildApp = async ({
 
   // `devSignIn` comes from how the API runs, never from the flags passed in: only the mock API has
   // passwordless sign-in, so only it tells the clients to show their dev sign-in.
-  const clientFlags: Flags = { ...flags, devSignIn: mock };
+  const clientFlags: Flags = { ...flags, devSignIn: mock, ...(demo ? { demo: true } : {}) };
   app.get(
     '/config/flags',
     { schema: { response: { 200: FeatureFlags } } },
@@ -146,9 +156,12 @@ export const buildApp = async ({
       portalUrl: base(identity.links.portalUrl),
       athleteAppUrl: base(identity.links.athleteAppUrl),
     };
-    mailer = identity.mailer ?? createLogMailer(app.log);
+    const baseMailer = identity.mailer ?? createLogMailer(app.log);
+    // Sample people (@demo.invalid) never get email.
+    mailer = demo ? dropDemoMail(baseMailer, app.log) : baseMailer;
     const auth = createAuth({
       ...identity,
+      demo: Boolean(demo),
       trustedOrigins: corsOrigins,
       mailer,
       onMailError: (error, message) =>
@@ -156,6 +169,8 @@ export const buildApp = async ({
     });
     authenticate = sessionAuth(auth, identity.db);
     app.decorate('authenticate', authenticate);
+    // Before the auth routes, so it covers Better Auth's as well as ours.
+    if (demo) addPersonaGuard(app, authenticate);
     registerAuthRoutes(app, auth, {
       authenticate,
       apiUrl: identity.baseURL,
@@ -182,6 +197,15 @@ export const buildApp = async ({
       });
 
       if (storage) await app.register(mediaRoutes, { db: identity.db, storage, authenticate });
+
+      if (demo) {
+        registerDemoRoutes(app, {
+          db: identity.db,
+          auth,
+          accounts: demo.accounts,
+          secure: identity.production,
+        });
+      }
     }
   }
 

@@ -6,9 +6,11 @@ import { copyFileSync, readFileSync } from 'node:fs';
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 const external = Object.keys(pkg.dependencies).filter((name) => !name.startsWith('@team-impact/'));
 
-// dist/server.js, and dist/migrate.js, which applies pending migrations before the server starts.
+// dist/server.js; dist/migrate.js, which applies pending migrations before the server starts; and
+// dist/reseed.js, which loads the demo's sample data into staging once (src/demo/reseed.ts).
 await build({
-  entryPoints: ['src/server.ts', 'src/migrate.ts'],
+  // Named, so all three land at the top of dist/ (not dist/demo/reseed.js).
+  entryPoints: { server: 'src/server.ts', migrate: 'src/migrate.ts', reseed: 'src/demo/reseed.ts' },
   outdir: 'dist',
   bundle: true,
   platform: 'node',

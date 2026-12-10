@@ -56,6 +56,10 @@ export const ERROR_CODES = [
   'conflict',
   'rate_limited',
   'internal_error',
+  /** Demo app only (`flags.demo`): 401 until the demo login is signed in. */
+  'demo_login_required',
+  /** Demo app only: 403 for what the demo switches off (password sign-in, sign-up, deletion). */
+  'demo_mode',
 ] as const;
 export const ErrorCode = z.enum(ERROR_CODES);
 export type ErrorCode = z.infer<typeof ErrorCode>;

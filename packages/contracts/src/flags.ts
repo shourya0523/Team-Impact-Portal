@@ -13,5 +13,11 @@ export const FeatureFlags = z.object({
    * email and password sign-in otherwise. Absent reads as false.
    */
   devSignIn: z.boolean().optional(),
+  /**
+   * Set by the API, not by a switch: true only on the demo app (`DEMO_MODE=1`). The portal then
+   * shows the demo login and persona picker instead of password sign-in, and a "sample data" pill
+   * (docs/demo-mode-plan.md). Absent reads as false.
+   */
+  demo: z.boolean().optional(),
 });
 export type FeatureFlags = z.infer<typeof FeatureFlags>;

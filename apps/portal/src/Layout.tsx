@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
-import type { Role } from '@team-impact/contracts';
+import { isDemoAccount, type Role } from '@team-impact/contracts';
 import { themePreferences, type ThemePreference } from '@team-impact/ui-tokens';
 import { api } from './api';
 import { CHANGED } from './forms';
-import { useSession } from './session';
+import { DEMO_PATH, useSession } from './session';
 import {
   Avatar,
+  Button,
   Count,
   fullName,
   Icon,
   IconButton,
   Logo,
+  Pill,
   Text,
   useTheme,
   type IconName,
@@ -165,8 +167,29 @@ const Settings = () => {
   );
 };
 
+/**
+ * A persona's controls in the top bar (staging demo, a sample person @demo.invalid): a reminder
+ * that this is sample data, and back to the persona picker.
+ */
+const DemoBar = () => {
+  const { signOut } = useSession();
+  const navigate = useNavigate();
+  return (
+    <>
+      <Pill label="Demo · sample data" tone="act" />
+      <Button
+        variant="secondary"
+        size="sm"
+        icon="people"
+        label="Switch persona"
+        onClick={() => void signOut().then(() => navigate(DEMO_PATH, { replace: true }))}
+      />
+    </>
+  );
+};
+
 export const Layout = () => {
-  const { me, signOut } = useSession();
+  const { me, flags, signOut } = useSession();
   const { theme } = useTheme();
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -220,6 +243,7 @@ export const Layout = () => {
       <div className="ti-main">
         <header className="ti-topbar ti-glass ti-glass--blur">
           <span className="ti-grow">{here?.label ?? SECTION_NAME[me.role]}</span>
+          {flags?.demo && isDemoAccount(me.email) && <DemoBar />}
           <Settings />
           <div aria-hidden="true" className="ti-lit" />
         </header>

@@ -29,6 +29,7 @@ export * from './team';
 export * from './community-members';
 export * from './staff-tools';
 export * from './consent';
+export * from './demo';
 export * from './policy';
 export * from './uploads';
 export * from './legal';
