@@ -1,9 +1,9 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Navigate, useNavigate } from 'react-router';
 import type { DemoPersonasResponse } from '@team-impact/contracts';
 import { api, ApiRequestError } from '../api';
 import { homeFor, isPortalRole, leaveFor, useSession } from '../session';
-import { Button, InfoPill, Input, Text } from '../ui';
+import { Button, InfoPill, Text } from '../ui';
 import { ErrorLine, useAction } from './RealAuth';
 import { SignedOut } from './SignedOut';
 
@@ -20,8 +20,8 @@ const Shell = ({ label, children }: { label: string; children: ReactNode }) => (
 );
 
 /**
- * "/demo" on staging (`flags.demo`, docs/deploy-demo.md): the demo login, then the
- * persona picker. Recruiters and staff land in the portal; everyone else in the athlete app.
+ * "/demo" on staging (`flags.demo`, docs/deploy-demo.md): the persona picker, once a demo login
+ * has been entered on "/sign-in". Recruiters and staff land in the portal; everyone else in the athlete app.
  */
 export const DemoSignInPage = () => {
   const { me, flags } = useSession();
@@ -36,66 +36,9 @@ export const DemoSignInPage = () => {
   if (flags && !flags.demo) return <Navigate to="/sign-in" replace />;
   if (me && isPortalRole(me.role)) return <Navigate to={homeFor(me.role)} replace />;
   if (personas === undefined) return null;
-  if (!personas) return <DemoLogin onSignedIn={setPersonas} />;
+  // No demo login yet: it's entered on the normal sign-in page (RealAuth.tsx).
+  if (!personas) return <Navigate to="/sign-in" replace />;
   return <PersonaPicker list={personas} />;
-};
-
-const DemoLogin = ({ onSignedIn }: { onSignedIn: (list: DemoPersonasResponse) => void }) => {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const { busy, error, run } = useAction();
-
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    void run(async () => {
-      try {
-        await api.demoSignIn({ email: email.trim(), password });
-      } catch (e) {
-        setPassword('');
-        throw e;
-      }
-      onSignedIn(await api.demoPersonas());
-    });
-  };
-
-  return (
-    <Shell label="Demo sign-in">
-      <form onSubmit={submit} className="ti-form-body" noValidate>
-        <Text as="h2" variant="display" size="md">
-          Sign in to the demo
-        </Text>
-        <InfoPill label="Your demo login">
-          Use the email and password Team Impact sent you. It isn’t a Team Impact account: it opens
-          the demo, where you pick a sample person to be.
-        </InfoPill>
-        <Input
-          label="Email"
-          type="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          autoComplete="username"
-          required
-        />
-        <Input
-          label="Password"
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          autoComplete="current-password"
-          required
-        />
-        <Button
-          type="submit"
-          variant="primary"
-          size="lg"
-          block
-          label={busy ? 'Signing in…' : 'Sign in'}
-          disabled={busy || !email || !password}
-        />
-        <ErrorLine error={error} />
-      </form>
-    </Shell>
-  );
 };
 
 const PersonaPicker = ({ list }: { list: DemoPersonasResponse }) => {

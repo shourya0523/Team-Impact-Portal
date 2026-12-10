@@ -1,14 +1,15 @@
 # Demo on staging: sample data behind demo logins
 
-People we give a demo login to open staging's `/demo`, sign in, pick one of the sample people
+People we give a demo login to open staging's `/sign-in`, sign in with it, pick one of the sample people
 (a persona) and use the product as them. It runs on staging itself (`.do/app.yaml`, runbook
 `docs/deploy-staging.md`): the same API, database and portal the team tests on. Production never
 has it.
 
 ## What it is
 
-- `/demo` (portal) is the demo login, then the persona picker. Staging's normal `/sign-in` and
-  sign-up keep working for the team; the sign-in page links to `/demo`.
+- `/sign-in` (portal) takes both: a demo login opens the persona picker (`/demo`); anything else
+  is normal sign-in, so the team's accounts work as before. The form tries the demo logins first
+  (they live in the `DEMO_ACCOUNTS` secret, not the database), then the database.
 - `/app` is the athlete app's web build, for the coach, athlete, parent, teen and member personas.
   Recruiter Elena and staff Maya open in the portal.
 - A persona's top bar shows "Demo · sample data" and **Switch persona**.
@@ -74,8 +75,7 @@ key.
 
 4. **Check.**
    - `<URL>/api/config/flags` shows `demo: true`.
-   - `<URL>/sign-in` still signs the team in, and shows "Have a demo login?".
-   - `<URL>/demo`: a demo login opens the picker. Elena opens recruiter search, Maya the staff
+   - `<URL>/sign-in` still signs the team in, and a demo login there opens the picker. Elena opens recruiter search, Maya the staff
      pages, Jordan the athlete app at `/app`.
    - The athlete static site's build log shows `EXPO_PUBLIC_API_URL` set to the app's URL plus
      `/api`. If `${APP_URL}` wasn't filled in at build time, set the URL there by hand and redeploy.
@@ -83,7 +83,7 @@ key.
 ## Run it
 
 - **Send a login:** the email, its password (by a channel you'd trust with a password) and
-  `<URL>/demo`. A demo login isn't a Team Impact account; it only opens the picker.
+  `<URL>/sign-in`. A demo login isn't a Team Impact account; it only opens the picker.
 - **Revoke one:** remove its entry from `DEMO_ACCOUNTS` (keep the `;` between the rest) and
   redeploy. It stops working at once.
 - **Fresh sample data:** step 1 again. It wipes staging too, so agree it with the team first.
