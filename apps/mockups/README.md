@@ -20,5 +20,5 @@ pnpm --filter @team-impact/mockups dev
 pnpm --filter @team-impact/mockups build   # static site in dist/
 ```
 
-Tokens live in `src/shared/styles.css` as CSS variables and mirror the design-language ticket
-(TI-72). `packages/ui-tokens` still holds placeholders; port these values there when TI-12 lands.
+Tokens live in `src/shared/styles.css` as CSS variables, a frozen copy from the mockup phase
+(TI-72). The shipped apps use `packages/ui-tokens` instead, so the two can differ.

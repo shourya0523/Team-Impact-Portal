@@ -20,4 +20,5 @@ source on about 1.5% of pixels (antialiased edges).
 when Team IMPACT provides them; keep the file names so nothing else changes.
 
 To rebuild: put the source PNG at `<dir>/src.png`, then
-`pip install vtracer pillow numpy && python build-logo.py <dir>`.
+`pip install vtracer pillow numpy && python docs/brand/build-logo.py <dir>`. It writes `logo.svg`,
+`logo-dark.svg` and preview PNGs into `<dir>`; copy the two SVGs here.

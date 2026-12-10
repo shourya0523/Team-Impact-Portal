@@ -1,6 +1,6 @@
 # Team IMPACT Privacy Policy
 
-> **Version:** 2026-12-draft.1
+> **Version:** 2026-12-draft.2
 > **Status:** DRAFT — NOT LEGAL ADVICE, pending Team Impact counsel. Not in force until counsel approves it and the version is marked final.
 > **Applies to:** the Team IMPACT app (iOS, Android and web) and the Team IMPACT portal.
 
@@ -14,13 +14,17 @@ Text in [square brackets] is a placeholder for Team IMPACT and its counsel to fi
 - **We never ask for health or diagnosis information about anyone.** Anything you post about your own or your child's health or care is shared by your choice, with the community you post it in.
 - You choose which contact details families see and, separately, which recruiters see. Recruiters only see athletes who have a published card and have turned on open-to-recruiting.
 - Being findable through an identity community is a separate choice you can withdraw at any time, and every such search is logged.
-- Every post, comment and event is checked by automated moderation before it appears.
+- Every post, comment, event and community is checked by automated moderation before it appears (Team IMPACT staff's own content excepted).
 - Delete your account and it is hidden at once and erased after 30 days.
 - We don't sell your information, show ads, or use outside analytics companies.
 
 ## 1. What we collect
 
-**Account details.** Name, email, a password (stored only as a one-way hash), your role, and your birth date. We use your birth date only to check your age (13 or older; 13 to 17 means a teen account) and to know when a teen becomes an adult. It is never shown to anyone.
+**Account details.** Name, email, a password (stored only as a one-way hash), your role, and your birth date. We use your birth date only to check your age (13 or older; 13 to 17 means a teen account) and to know when a teen becomes an adult. It is never shown to anyone. Recruiters are adults by role, so we don't ask for theirs.
+
+**Signing in with Google or Apple.** Where the app offers it, you can sign in with your Google or Apple account instead of a password. We then receive your name, email address and whether the provider has verified it, and from Google your profile picture. We never receive your Google or Apple password, and you still answer the same sign-up questions, including your birth date.
+
+**Two-step sign-in for recruiters.** Every recruiter confirms each sign-in with a second step: a code we email to their work address, or, if they set one up, an authenticator app. For an authenticator app we store its secret key and backup codes, encrypted.
 
 **Profile and Impact Card.** What you add: photo, college, team, position, major, graduation year, hometown, experience, interests, and for adults where you work, whether you're open to mentoring or hiring, and whether you're a former Team IMPACT kid (Team IMPACT alum). If you're an athlete, your class year also tells us when you become an alum.
 
@@ -93,7 +97,7 @@ Care & resources communities are for talking about the care of children facing s
 
 ## 6. Moderation and safety
 
-Before any post, comment or event appears, its text is sent to an automated moderation service (OpenAI's moderation API) to check for harmful content. Some items are then held for a person at Team IMPACT to review. When you report something or block someone, we keep a record so we can act on it.
+Before any post, comment, event or community appears, its text, and a link to a post's photo, are sent to an automated moderation service (OpenAI's moderation API) to check for harmful content. Content posted by Team IMPACT staff isn't sent. Some items are then held for a person at Team IMPACT to review, and if the check can't run, the item waits for a person rather than appearing. When you report something or block someone, we keep a record so we can act on it.
 
 ## 7. Resumes
 
@@ -101,19 +105,20 @@ If you upload a resume to fill your Impact Card:
 
 - We read it automatically. Anything read from it is treated as data, checked against fixed fields, and **shown to no one until you review and confirm it**.
 - Home addresses and birth dates are removed and never kept.
-- The original file is deleted after it has been read, unless you ask us to keep it.
+- The file itself is never stored: it is read while you wait and then discarded. What was read from it is kept only until you confirm it (the rest is then dropped) or discard it, and uploading a new resume replaces it.
 - When Team IMPACT turns the option on, the resume text (with your contact details removed) may be sent to a hosted AI service (OpenAI) to help read the fields. Their use of it is limited by our agreement with them. [Counsel to confirm the terms of that agreement, including that the text isn't used to train their models.]
 
 ## 8. Who helps us run the service
 
 We use these service providers ("processors"). They handle information only to provide their service to us.
 
-| Provider                            | What for                                                                                      |
-| ----------------------------------- | --------------------------------------------------------------------------------------------- |
-| DigitalOcean                        | Hosting the app servers, the database, a cache, file storage (photos, resumes) and backups.   |
-| OpenAI                              | Moderation of posts, comments and events; and, only when Team IMPACT enables it, resume text. |
-| Expo (with Apple and Google)        | Delivering push notifications to your phone.                                                  |
-| [Transactional email provider name] | Sending account emails such as verification links and notification digests.                   |
+| Provider                            | What for                                                                                                      |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| DigitalOcean                        | Hosting the app servers, the database, file storage (photos) and backups.                                     |
+| OpenAI                              | Moderation of posts, comments, events and communities; and, only when Team IMPACT enables it, resume text.    |
+| Expo (with Apple and Google)        | Delivering push notifications to your phone.                                                                  |
+| [Transactional email provider name] | Sending account emails: verification links, password resets, recruiters' sign-in codes and coach invitations. |
+| Google and Apple                    | Only if you choose to sign in with them: confirming who you are.                                              |
 
 We don't sell or rent your information, and we don't share it with advertisers or data brokers. We may share information if the law requires it, or to protect someone's safety.
 
@@ -121,10 +126,10 @@ Information may be stored and processed in [country or region of DigitalOcean da
 
 ## 9. How long we keep things
 
-- **Account deletion.** When you delete your account it is hidden from everyone straight away. After 30 days your data is erased, including from backups once their retention period ([backup retention period]) has passed. Deleting a parent's account also deletes the child profiles they run.
+- **Account deletion.** When you delete your account it is hidden from everyone straight away. After 30 days your data is erased, including from backups once their 7-day retention period has passed (so at most 37 days after you delete). Deleting a parent's account also deletes the child profiles they run.
 - **Activity log.** 365 days, then deleted.
-- **Resume files.** Deleted after reading unless you ask us to keep them.
-- **Agreement records.** [Counsel to confirm how long consent records, including which terms version you accepted, are kept after an account is deleted.]
+- **Resume files.** Never stored (section 7).
+- **Agreement records.** The records of what you agreed to, including which terms version, are erased with your account after 30 days. [Counsel to confirm whether any must be kept longer.]
 
 ## 10. Your choices
 
@@ -137,7 +142,7 @@ Information may be stored and processed in [country or region of DigitalOcean da
 
 ## 11. Security
 
-We use encrypted connections, store passwords only as strong one-way hashes, keep the database private to our servers, and limit staff access to what they need. No system is perfectly secure; if we learn of a breach affecting you we will tell you as the law requires.
+We use encrypted connections, store passwords only as strong one-way hashes, require a second sign-in step for recruiters, keep the database private to our servers, and limit staff access to what they need. No system is perfectly secure; if we learn of a breach affecting you we will tell you as the law requires.
 
 ## 12. Changes
 

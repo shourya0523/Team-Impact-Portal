@@ -416,7 +416,7 @@ export default function SignUp() {
               {refusedAt('acceptTerms') && <ErrorText>{refusedAt('acceptTerms')}</ErrorText>}
             </Panel>
             {/* TODO(google): "Continue with Google" goes here, next to email and password. It is
-                separate work (docs/real-api-migration.md, phase 1b): do not add it in this change. */}
+                separate work (docs/open-items.md, build task 4; docs/auth.md, "Google and Sign in with Apple"). */}
           </>
         )}
 

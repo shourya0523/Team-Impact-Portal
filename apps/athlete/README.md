@@ -2,8 +2,8 @@
 
 The athlete app (Expo SDK 58) uses **Expo Router**. It is the mobile app for the whole Team IMPACT
 community (docs/open-community.md): every role but staff signs in here. Screens follow the hi-fi
-wireframes and are built from the design tokens; `components/Placeholder.tsx` is left on only the
-routes that have no real screen yet.
+wireframes and are built from the design tokens. `components/Placeholder.tsx` is left on only
+`/onboarding/details`, which nothing links to any more.
 
 - **Source of the sitemap:** the "Team Impact hi-fi wireframes" design artifact
   (claude.ai/artifact/LuJVQiAtjENgNBTSq4Bpsf), page **Mobile app**. The Recruiter portal and Staff
@@ -79,22 +79,22 @@ Some names are special:
 A layout returns a **navigator**, which marks where the current screen goes and draws the UI around
 it. The navigators are prebuilt, so you don't write the header, back button or tab bar yourself:
 
-| Navigator                          | What it draws around the screen                                                         |
-| ---------------------------------- | --------------------------------------------------------------------------------------- |
-| `<Slot />` (`expo-router`)         | nothing; put your own UI (e.g. a custom nav bar) around it                              |
-| `<Stack />` (`expo-router`)        | a top header with the title, plus a back button whenever there's a screen to go back to |
-| `<Tabs />` (`expo-router/js-tabs`) | the bottom tab bar, one button per tab                                                  |
+| Navigator                          | What it draws around the screen                                            |
+| ---------------------------------- | -------------------------------------------------------------------------- |
+| `<Slot />` (`expo-router`)         | nothing; put your own UI (e.g. a custom nav bar) around it                 |
+| `<Stack />` (`expo-router`)        | screen history and the back gesture (this app hides its header, see below) |
+| `<Tabs />` (`expo-router/js-tabs`) | the bottom tab bar, one button per tab                                     |
 
 Opening `/card/upload` while signed in draws three layouts, outside in:
 
 ```
 ┌─ _layout.tsx ─────────────────────────────┐  root: providers, Stack with headers off
 │ ┌─ (app)/_layout.tsx ───────────────────┐ │  Tabs: redirects to /welcome if signed out
-│ │ ┌─ card/_layout.tsx ────────────────┐ │ │  Stack: header + back button
+│ │ ┌─ card/_layout.tsx ────────────────┐ │ │  Stack: history + back gesture
 │ │ │  ‹ Back        upload             │ │ │
 │ │ │      card/upload.tsx  (screen)    │ │ │
 │ │ └───────────────────────────────────┘ │ │
-│ │  Home  Events  Team  Card  Me         │ │  ← the tab bar
+│ │  Home  Events  Team  Card  Me         │ │  ← FloatingTabBar
 │ └───────────────────────────────────────┘ │
 └───────────────────────────────────────────┘
 ```
@@ -102,25 +102,14 @@ Opening `/card/upload` while signed in draws three layouts, outside in:
 - **Back** pops `upload` and shows `card/index.tsx`, without touching the tab bar.
 - **Switching tabs** keeps each tab's stack, so returning to Card shows Upload again.
 - **Without `card/_layout.tsx`**, the seven `card/` screens would each become a separate tab, with
-  no header or back button. The tab Stack is what makes them one tab.
+  no back history. The tab Stack is what makes them one tab.
 - **`child/` has its own `<Stack />` layout**, like every other tab, so the child's profile
   (`child/profile/[id].tsx`) opens inside the Child tab with a back button.
 
-Headers and back buttons come from `<Stack />` by default. Titles are currently the route names
-(`index`, `compose`) because no screen sets one. The back button is drawn by the platform (the iOS
-and Android navigation bar), and by React Navigation's `HeaderBackButton` on web, so it's not
-in this repo. Change them through options, never by editing library code:
-
-```tsx
-<Stack>
-  <Stack.Screen name="index" options={{ title: 'Home' }} />
-  <Stack.Screen name="compose" options={{ title: 'New post', headerBackTitle: 'Feed' }} />
-</Stack>
-```
-
-`headerShown: false` hides a navigator's own header. The root layout uses it so signed-out screens
-have none, and `(app)/_layout.tsx` uses it so the tab bar doesn't add a second header above each
-tab's Stack. `headerLeft: () => <MyButton />` replaces the back button with your own component.
+**Headers.** Every screen hides the Stack header (`headerShown: false`) and draws its own title
+bar and back button with `Screen` from `src/components/ui.tsx`. The Stack still supplies the
+history and the platform back gesture. The tab bar is the custom `FloatingTabBar` in
+`(app)/_layout.tsx`, not React Navigation's default.
 
 ## Folder map
 
@@ -130,8 +119,12 @@ src/
 │   ├── _layout.tsx           root: gesture root + RoleProvider + Stack
 │   ├── index.tsx             "/" (card-demo redirect when EXPO_PUBLIC_DEMO=card)
 │   ├── welcome.tsx           A-01 landing
-│   ├── sign-up.tsx           A-03/05 pick a role
-│   ├── onboarding/           details, terms, find-team, request, pending, under-13
+│   ├── sign-up.tsx           A-03/05 pick a role, then the account
+│   ├── sign-in.tsx  check-email.tsx  verified.tsx  forgot-password.tsx  reset-password.tsx
+│   ├── dev-sign-in.tsx       role picker (mock API only)
+│   ├── terms-update.tsx      agree to changed legal text (TI-107)
+│   ├── invite/[token].tsx    coach invite
+│   ├── onboarding/           find-team, request, pending, under-13 (details, terms: unused)
 │   ├── scan.tsx              A-11
 │   ├── signed.tsx            A-10/11 → enters the app
 │   ├── dev/card-demo.tsx     the card demo, outside the app's tabs
@@ -139,9 +132,12 @@ src/
 │       ├── _layout.tsx       the role-based tab bar
 │       ├── home/  events/  team/  child/  card/  review/  lists/  me/   one folder per tab
 │       └── child/            parent's child tab and the child's profile
-├── components/Placeholder.tsx   the placeholder screen used by every route
+├── api/                      API client (`auth.ts`: Better Auth client with expoClient)
+├── components/               app-level composites (`ui.tsx` Screen, QR scanner, join helpers)
+├── ui/                       primitives built from ui-tokens, theme (`useTheme`, `makeStyles`)
+├── screens/  hooks/  notifications/  fixtures/
 ├── navigation/
-│   ├── role.tsx              RoleProvider / useRole (placeholder session)
+│   ├── role.tsx              RoleProvider / useRole (the account from `/me`, devSignIn, signOut)
 │   └── tabs.ts               which tabs each role sees + firstTab()
 ├── demos/CardDemoScreen.tsx
 └── types/assets.d.ts         lets TypeScript import .png files
@@ -149,25 +145,27 @@ src/
 
 ## How the role-based tabs work
 
-1. **Sign-up stores a role.** `sign-up.tsx` calls `setRole(role)` from `useRole()`, then goes to
-   `/onboarding/details`.
+1. **Sign-up sets the account.** On the real API, `sign-up.tsx` creates it and goes to
+   `/check-email`; on the mock it stores `me` and the role through `useRole()`, then goes to the
+   role's first tab (or `/scan` with a team code).
 2. **`TABS_BY_ROLE` in `src/navigation/tabs.ts`** is the single table of which tabs each role gets.
 3. **`(app)/_layout.tsx` draws the tab bar.**
    - `ALL_TABS` lists every tab in display order. Each one is wrapped in
      `<Tabs.Protected guard={allowed.includes(tab.name)}>`.
    - A tab whose guard is `false` is hidden, and its URL is blocked for that role.
-   - If no role is set, the layout redirects to `/welcome`.
+   - If no role is set, the layout redirects to `/welcome`; if the legal text changed since the
+     account last agreed, it redirects to `/terms-update`.
    - Import `Tabs` from `expo-router/js-tabs`. The `expo-router` export has been deprecated since SDK 57.
 4. **Each tab folder has a `_layout.tsx` returning `<Stack />`**, so screens opened from a tab push
    on top of it with a back button (see [Layouts](#layouts-frames-around-screens)).
-5. **Each tab layout sets `unstable_settings = { anchor: 'index' }`**, and `Placeholder` navigates
+5. **Each tab layout sets `unstable_settings = { anchor: 'index' }`**, and cross-tab jumps navigate
    with `{ withAnchor: true }`. When a button jumps into another tab, for example Notifications → "A group"
    lands on `/me/communities/1`, that tab's main screen is loaded underneath. Back and re-pressing the
    tab then return to it instead of getting stuck on the detail screen.
 6. **One route, different content per role.** Where the wireframe shows a different version of a
    screen for some roles, the screen reads `useRole()` and shows that variant. This keeps one URL
    per place in the app. Examples: `home/index.tsx`, `home/compose.tsx`, `team/index.tsx`,
-   `me/index.tsx`, `onboarding/details.tsx`.
+   `me/index.tsx`.
 
 ## The sitemap (from the wireframe)
 
@@ -216,8 +214,8 @@ Join a team (optional; Team tab or Me) ─► /onboarding/find-team
 | `/welcome`              | Welcome                                                               | A-01                                                                        |
 | `/sign-up`              | Create account, pick a role                                           | A-03/05                                                                     |
 | `/onboarding/under-13`  | Under 13                                                              | A-04                                                                        |
-| `/onboarding/details`   | Details, per role                                                     | Details: athlete / parent / teen / coach (A-12) / member (A-47) / recruiter |
-| `/onboarding/terms`     | House rules (teen: parent agreed)                                     | A-06                                                                        |
+| `/onboarding/details`   | Details, per role (unused: nothing links here)                        | Details: athlete / parent / teen / coach (A-12) / member (A-47) / recruiter |
+| `/onboarding/terms`     | House rules (unused: terms are agreed in sign-up)                     | A-06                                                                        |
 | `/onboarding/find-team` | Find your team                                                        | A-07/08                                                                     |
 | `/onboarding/request`   | Request to join (parent / athlete)                                    | A-09 / A1                                                                   |
 | `/onboarding/pending`   | Request pending                                                       | A-10                                                                        |
@@ -281,7 +279,6 @@ chain existing screens together rather than adding new ones.
 
 | Task                                                       | What to do                                                                                                                                                                              |
 | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Build a real screen**                                    | Replace the route file's `<Placeholder …/>` with your component. Keep the file and the `export default`                                                                                 |
 | **Add a screen inside a tab**                              | Add a file in that tab's folder, e.g. `(app)/events/rsvp.tsx` → `/events/rsvp`, and link to it with `<Link href>` or `router.push()`                                                    |
 | **Add a tab**                                              | Add the name to `TabName` and the relevant roles in `tabs.ts`, add it to `ALL_TABS` in `(app)/_layout.tsx`, then create `(app)/<name>/_layout.tsx` (copy another tab's) and `index.tsx` |
 | **Add or change a role's tabs**                            | Edit `TABS_BY_ROLE` in `tabs.ts`. Add new roles to `OPTIONS` in `sign-up.tsx`                                                                                                           |
@@ -325,12 +322,11 @@ first-time prompt on iOS.
 
 The athlete card demo lives at `src/demos/CardDemoScreen.tsx`. Its route,
 `src/app/dev/card-demo.tsx`, sits outside the tab area, so it never interferes with the
-routing. There are three ways to open it:
+routing. There are two ways to open it:
 
 - **`pnpm demo:card`.** It sets `EXPO_PUBLIC_DEMO=card`, and `src/app/index.tsx` redirects to the
   demo. Restart Expo when switching between this and a normal start; add `-c` if it seems stuck.
 - **Deep link:** `teamimpact://dev/card-demo`, or `/dev/card-demo` on web.
-- **The "Open card demo" link** on `/`, in development builds only.
 
 ## Checking changes
 
@@ -339,7 +335,3 @@ pnpm --filter @team-impact/athlete typecheck   # also validates every href (type
 pnpm --filter @team-impact/athlete test        # bundles the app for web via expo-router/entry
 pnpm format:check
 ```
-
-This skeleton was checked by crawling a web build for all seven roles: sign up, go through
-onboarding, check the tab bar, and press every button on every screen. Every route was reached,
-and no button led to a missing page.

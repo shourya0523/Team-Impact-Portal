@@ -76,7 +76,8 @@ their team membership. Children under 13 never log in; a parent runs their profi
 - Fastify 5 with Drizzle ORM on Postgres (postgres-js); migrations in `apps/api/drizzle`
 - Auth with [Better Auth](docs/auth.md) running inside the API: argon2 passwords, HttpOnly cookie
   sessions, no hosted auth provider. Product rules (age gate, recruiter domains, suspensions) live in
-  its hooks in `apps/api/src/identity`
+  its hooks in `apps/api/src/identity`. Optional Google and Apple sign-in on the API (`GOOGLE_*`,
+  `APPLE_*`); the clients don't offer it yet
 - Routes for session, sign-up, teams and joining, profiles, the people directory, cards, uploads,
   communities, feed, posts, events, notifications, recruiter search and lists, and staff tools
 - Visibility rules in `apps/api/src/policy` (teen visibility, recruiter views, team joining, cards)

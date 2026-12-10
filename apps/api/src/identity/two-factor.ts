@@ -1,5 +1,5 @@
 // =============================================================================================
-// Two-factor sign-in for recruiters (docs/auth.md, docs/real-api-migration.md).
+// Two-factor sign-in for recruiters (docs/auth.md, "Two-factor sign-in (recruiters)").
 //
 // A recruiter on a partner company's domain is let in as soon as their email is verified, with no
 // staff approval. That is acceptable only because every sign-in also needs a second step:

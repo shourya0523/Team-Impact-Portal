@@ -1,6 +1,6 @@
 # Cover note for Team Impact's counsel
 
-**From:** Team Impact app delivery team (ACM) · **Re:** Terms of Use, Privacy Policy and Acceptable Use Policy, version `2026-12-draft.1` (TI-107; revised 5 Dec 2026 for the open-community change, `docs/open-community.md`) · **Needed by:** before the November 2026 App Store submission, for the December Tufts pilot
+**From:** Team Impact app delivery team (ACM) · **Re:** Terms of Use, Privacy Policy and Acceptable Use Policy, version `2026-12-draft.2` (TI-107; revised 5 Dec 2026 for the open-community change, `docs/open-community.md`, and 9 Dec 2026 to match the product) · **Needed by:** before the App Store submission and the Tufts pilot
 
 ## What we're asking
 
@@ -32,11 +32,19 @@ Also needing Team Impact's confirmation (not a counsel question): that Team Impa
 ## Other points we'd like you to check
 
 - **Minors framework.** Which laws apply to teen accounts (COPPA for under-13 profiles run by parents, state minors' privacy laws, app store age ratings), and whether a "parent agreed" checkbox is enough (question 2).
-- **Processors.** DigitalOcean (hosting, database, cache, file storage, backups), OpenAI (moderation of every post, comment and event; resume text only when Team Impact enables it, with contact details removed), Expo with Apple/Google (push), and a transactional email provider still to be chosen. Whether data processing agreements are in place, and OpenAI's data-use terms.
-- **Retention.** Deleted accounts are hidden at once and erased after 30 days, including from backups once their retention window passes; the backup window needs a number. The activity log keeps 365 days. How long to keep consent records after an account is deleted.
-- **Recruiter access.** Anyone with a verified email at a staff-onboarded partner company gets access (an accepted risk in the PRD); the drafts add use restrictions and logging.
-- **Placeholders.** Legal entity name and address, contact emails, governing law, disclaimers and limitation of liability (Terms §15–16), data location.
-- **Hosting.** Where the final text will be published (App Store Connect needs a privacy policy URL).
+- **Processors.** DigitalOcean (hosting, database, cache, file storage, backups), OpenAI (moderation of every post, comment and event; resume text only when Team Impact enables it, with contact details removed), Expo with Apple/Google (push), Google and Apple as optional sign-in providers once the apps offer them, and a transactional email provider (staging sends through Resend; production not chosen). Whether data processing agreements are in place, and OpenAI's data-use terms.
+- **Retention.** Deleted accounts are hidden at once and erased after 30 days, including from backups once their retention window passes; backups are kept 7 days (so at most 37 days after Delete; docs/account-deletion.md). The activity log keeps 365 days. Consent records are currently erased with the account at 30 days: tell us if they must be kept longer.
+- **Recruiter access.** Anyone with a verified email at a staff-onboarded partner company gets access with no staff review (an accepted risk in the PRD), and every recruiter signs in with a second factor (an emailed code, or an authenticator app whose secret is stored encrypted); the drafts add use restrictions and logging. Terms §2 says staff "may review each sign-up first"; today nobody does.
+
+## What changed in `2026-12-draft.2`
+
+We checked the drafts against the product and corrected them (Dec 2026). Please review these passages in particular:
+
+- **Moderation** (Terms §6, Privacy §6, Acceptable Use): communities are checked too, a post's photo link is sent to OpenAI with its text, Team IMPACT staff content is not sent, and an item waits for a person if the check can't run.
+- **Resumes** (Privacy §7, §8, §9): the file is never stored and there is no option to keep it; only what was read waits until the athlete confirms or discards it.
+- **Sign-in** (Privacy §1, §8, §11; Terms §2, §4): optional Google and Apple sign-in, and two-step sign-in for every recruiter (emailed code, or an authenticator app whose secret and backup codes are stored encrypted). Recruiters are no longer said to be reviewed by staff: nobody reviews them, the second step is the safeguard.
+- **Retention** (Privacy §9): backups are kept 7 days (at most 37 days after Delete), and agreement records are erased with the account at 30 days. Tell us if they must be kept longer.
+- **Processors** (Privacy §8): no cache, Google and Apple listed for sign-in, and the emails we actually send.
 
 ## Contacts
 

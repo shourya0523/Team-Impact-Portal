@@ -8,7 +8,7 @@
  *
  * A category is flagged when OpenAI flags it or its score reaches `holdAt`; it is high confidence
  * at `blockAt`. `sexual/minors` blocks whenever it is flagged, whatever its score. Team Impact
- * staff content is exempt and never sent here (`./mock/activity.ts`).
+ * staff content is exempt and never sent here (`./community/publish.ts`).
  *
  * The screen fails closed: when OpenAI can't be reached, times out, answers with something
  * unexpected, or no key is configured, the item is held for staff, never let through. Only the

@@ -83,7 +83,8 @@ Copy everything in this section into the agent.
 > - `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`: from step 2.
 > - `OPENAI_API_KEY`: from step 4, or the line removed.
 >
-> Check that the four secret variables show as encrypted. Create the app and wait for the first
+> Check that the secret variables (five, or four if `OPENAI_API_KEY` was removed) show as
+> encrypted. Create the app and wait for the first
 > deploy. In the `api` component's build log the build command should be
 > `pnpm --filter @team-impact/api build`; in its runtime log you should see
 > `Migrations are up to date.` and then the server listening. If the build instead runs the whole
@@ -94,7 +95,8 @@ Copy everything in this section into the agent.
 > Allowed Headers = `*`, Max Age = 3600.
 >
 > **Step 7. Check.** Open `<app URL>/api/health`: it must show `{"status":"ok","version":"<a
-commit hash>"}`. Open `<app URL>/api/config/flags`: it must show both flags `true`. Open `<app
+commit hash>"}`. Open `<app URL>/api/config/flags`: it must show `identitySearch: true` and
+> `devSignIn: false`. Open `<app
 URL>/`: the portal's sign-in screen (email and password) must load.
 >
 > **Step 8. Report.** Reply with: the app URL, the database cluster name, the bucket name, the

@@ -1,6 +1,6 @@
 # Team IMPACT Terms of Use
 
-> **Version:** 2026-12-draft.1
+> **Version:** 2026-12-draft.2
 > **Status:** DRAFT — NOT LEGAL ADVICE, pending Team Impact counsel. Not in force until counsel approves it and the version is marked final.
 > **Applies to:** the Team IMPACT app (iOS, Android and web) and the Team IMPACT portal.
 
@@ -23,7 +23,7 @@ The legal entity that runs the service is [Team IMPACT legal entity name and add
 - **Athletes, parents and members** (18 or older) sign up on their own. A member is anyone else in the Team IMPACT community: supporters, friends, volunteers and former Team IMPACT kids.
 - **You don't need a team to sign up.** Joining a team is a separate, optional step: a coach approves your request, or you scan the team's QR code or enter its join code from a coach. A team's community, roster and contact details are only for that team's members.
 - **Coaches** are added by Team IMPACT staff or by another coach on the same team.
-- **Recruiters** sign up with a work email at a company Team IMPACT has onboarded as a partner. They get access after verifying that email address, and Team IMPACT staff may review each sign-up first. Personal email addresses can't be used.
+- **Recruiters** sign up with a work email at a company Team IMPACT has onboarded as a partner. They get access after verifying that email address, and confirm every sign-in with a second step (a code sent to their work email, or an authenticator app). Personal email addresses can't be used.
 - **Alumni** are not a separate kind of account. An athlete becomes an alum once their class year is over, keeps their team and shows with an "Alum" badge. A former Team IMPACT kid can mark themselves as a Team IMPACT alum.
 
 You may not use Team IMPACT if we have suspended or removed you before, or if the law where you live doesn't allow it.
@@ -45,7 +45,7 @@ Parents and guardians: by agreeing, you accept these terms on your teen's behalf
 ## 4. Your account
 
 - Give accurate information, and use your own name. One account per person.
-- Keep your password to yourself. You are responsible for what happens on your account. Tell us at [support contact email] if you think someone else is using it.
+- Keep your password and any sign-in codes to yourself. You are responsible for what happens on your account. Tell us at [support contact email] if you think someone else is using it.
 - Your birth date is used to check your age and to know when a teen becomes an adult. It is never shown to anyone.
 
 ## 5. What each kind of member can see and do
@@ -72,7 +72,7 @@ There is no in-app messaging. People reach each other through contact details th
 
 - You own what you post: posts, comments, events, photos, your Impact Card and your profile.
 - You give Team IMPACT a licence to host, store, copy and show your content to the people you share it with in the app and portal, and to moderate it. The licence ends when your content is deleted, except for copies we must keep by law or that sit in backups until they expire (see the Privacy Policy).
-- **Every post, comment and event is checked by automated moderation before anyone else can see it.** Some content is held for a person at Team IMPACT to review. We may refuse, hide or remove content that breaks the Acceptable Use Policy.
+- **Every post, comment, event and community is checked by automated moderation before anyone else can see it** (Team IMPACT staff's own content excepted). Some content is held for a person at Team IMPACT to review. We may refuse, hide or remove content that breaks the Acceptable Use Policy.
 - Don't post anything you don't have the right to share, including photos of other people who haven't agreed.
 - Post photos of a child, or tag a child, only in that child's team community. [Counsel question: whether such posts may ever leave the team. Until counsel answers, this rule applies.]
 

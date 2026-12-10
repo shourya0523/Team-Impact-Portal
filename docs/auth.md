@@ -14,7 +14,7 @@ Better Auth serves everything under `/api/auth`. The ones the apps use:
 
 | Call                                      | What it does                                                                                                                                                                                                                                                                                                      |
 | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /api/auth/sign-up/email`            | Create an account. Body: `email`, `password` (12+ characters), `name` (first name), `lastName`, `accountType`, `birthDate` (`YYYY-MM-DD`), `acceptTerms: true`, and for teens `parentAgreed: true`                                                                                                                |
+| `POST /api/auth/sign-up/email`            | Create an account. Body: `email`, `password` (12+ characters), `name` (first name), `lastName`, `accountType`, `birthDate` (`YYYY-MM-DD`; not sent for recruiters), `acceptTerms: true`, optionally `teamImpactAlum`, and for teens `parentAgreed: true`                                                          |
 | `GET /api/auth/verify-email?token=…`      | The emailed link. Verifies, then redirects to the app or portal's `/verified` page                                                                                                                                                                                                                                |
 | `POST /api/auth/sign-in/email`            | `email`, `password`. Sets the session cookie                                                                                                                                                                                                                                                                      |
 | `POST /api/auth/sign-in/social`           | Google or Apple, when configured (see "Google and Sign in with Apple"). Body: `provider` (`google` or `apple`), `callbackURL`, `errorCallbackURL`; to create an account also `requestSignUp: true` and the sign-up answers; the native Apple flow sends `idToken: { token, nonce }` instead of getting a URL back |
@@ -29,11 +29,15 @@ Better Auth serves everything under `/api/auth`. The ones the apps use:
 Our own routes for the signed-in account, right after sign-in (`src/routes/session.ts`; same
 paths and contract shapes as the mock API):
 
-| Call             | What it does                                                                                                              |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `GET /me`        | The account as `Me` (role, names, email, team ids, notification settings, two-factor state), or 401. Never the birth date |
-| `GET /me/terms`  | `TermsStatus`: the version of their latest `terms` consent record, and whether it's current                               |
-| `POST /me/terms` | `AcceptTermsRequest`: records the current version (a teen sends `parentAgreed: true` too)                                 |
+| Call                                                 | What it does                                                                                                                   |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /me`                                            | The account as `Me` (role, names, email, team ids, notification settings, two-factor state), or 401. Never the birth date      |
+| `GET /me/terms`                                      | `TermsStatus`: the version of their latest `terms` consent record, and whether it's current                                    |
+| `POST /me/terms`                                     | `AcceptTermsRequest`: records the current version (a teen sends `parentAgreed: true` too)                                      |
+| `PATCH /me`                                          | `UpdateMeRequest`: edit the plain profile (names, notification settings…); role, team and company are not editable             |
+| `POST /auth/sign-out`                                | Ends the session like Better Auth's, and with the app's push `token` also stops pushes to this phone (works without a session) |
+| `DELETE /me`                                         | Delete the account (docs/account-deletion.md)                                                                                  |
+| `GET /invites/:token`, `POST /invites/:token/accept` | Coach invites (`src/routes/signup.ts`): preview, then accept (below)                                                           |
 
 Errors from Better Auth come back as `{ code, message }`. The codes the apps should handle:
 
@@ -53,12 +57,17 @@ themselves are in `signup-rules.ts`:
 - Under 13: refused, nothing stored. Children exist only as a profile their parent runs.
 - 13 to 17: `accountType: 'teen'` only, with `parentAgreed: true`. 18 and over can't be teens.
 - Anyone signs up as athlete, parent, teen, member or recruiter, and sign-up never needs a team
-  (docs/open-community.md). Never staff or coach: coaches come in by invite (TI-149), staff are
-  created by the server. Alumni is not a role: it is derived from an athlete's class year.
-- Recruiters: an adult on a work email whose domain (or a parent domain) staff registered for an
-  active company. The account is linked to that company (`users.org_id`).
+  (docs/open-community.md). Never staff or coach: coaches come in by invite, staff are created by
+  the server (`staff:create`, below). Accepting an invite (`POST /invites/:token/accept`) creates a
+  verified coach account directly (server-made, so this hook doesn't run; terms consent is
+  recorded the same way) or adds the signed-in account to the team. Alumni is not a role: it is derived from an athlete's class year.
+- Recruiters: adults by role (no birth date asked or kept), on a work email whose domain (or a
+  parent domain) staff registered for an active company; personal email domains get
+  `SIGNUP_REFUSED` on `email`. There is no approval queue: a partner-domain recruiter gets an
+  account once the email is verified. The account is linked to that company (`users.org_id`).
 - Consent: `terms` (and `parent_agreed` for teens) go into `consent_records` with the terms version.
 - Google and Apple sign-up follow the same rules (below): the answers are checked twice, and nothing is stored when either check refuses.
+- Email sign-up ignores any `image` sent; only a Google or Apple profile picture is kept.
 - Account type, birth date, `status` and `org_id` are server-owned: no request can set them
   directly or change them later. Sign-up sends `accountType` and `birthDate`, which the hook checks
   and copies in.
@@ -135,9 +144,10 @@ verified, the provider is linked to it (no second account). A provider that does
 email, or an account whose email was never verified, is refused (`account_not_linked`). Suspended or
 deleted accounts, and recruiters of a suspended company, are refused exactly as with a password.
 
-**Creating an account** only happens through onboarding. The app asks birth date first (under-13s are
-sent away before anything is stored), then role or a teen's parent agreement, and "Continue with
-Google/Apple" is an option on the last step. That request carries `requestSignUp: true` and the same
+**Creating an account** only happens through onboarding. The intended flow (not built in either
+client yet, see "Not done yet") asks birth date first (under-13s are sent away before anything is
+stored), then role or a teen's parent agreement, with "Continue with Google/Apple" as an option on
+the last step. That request carries `requestSignUp: true` and the same
 answers as email sign-up (`accountType`, `birthDate`, `acceptTerms`, `parentAgreed`):
 
 1. **When the request arrives** (a Better Auth `hooks.before` in `auth.ts`): `checkSelfSignup` runs on the
@@ -194,7 +204,7 @@ key is revoked or replaced in the Apple developer account, update `APPLE_KEY_ID`
 - **Links can't be turned into phishing links:** any `callbackURL` or `redirectTo` must point at
   our API, portal, athlete app or the `teamimpact://` scheme, or the request is refused.
 - **Requests from other websites are refused** (Better Auth's origin check, plus SameSite=Lax).
-- **Rate limits** per caller IP: 20 sign-ins and 20 sign-ups a minute (so a team can sign up
+- **Rate limits** per caller IP: 20 sign-ins, 20 sign-ups and 20 social sign-ins a minute (so a team can sign up
   together on one campus Wi-Fi), 3 verification or reset emails per 5 minutes, and Better Auth's
   defaults elsewhere. The IP comes from Fastify, trusting only our own
   proxy (`TRUST_PROXY`); any IP header the caller sends is replaced, so limits can't be dodged.
@@ -204,7 +214,8 @@ key is revoked or replaced in the Apple developer account, update `APPLE_KEY_ID`
   next time any of them is used.
 - **No tokens in the logs:** request URLs are redacted before they are logged or echoed in a 404
   (`src/logging.ts`). The reset token in `/api/auth/reset-password/<token>` and every query value
-  under `/api/auth` become `[redacted]`, as do `token`, `code` and `password` parameters elsewhere.
+  under `/api/auth` become `[redacted]`, as does the token in a coach invite's `/invites/<token>`,
+  and so do `token`, `code` and `password` parameters elsewhere.
   A test reads the log through a full verify and reset and checks no token is in it.
 
 ## Sessions on each client
@@ -247,7 +258,7 @@ Setting only part of a provider (say a Google client ID without its secret) stop
 - Better Auth stores session tokens in `auth_sessions` as they are, not hashed. Anyone who can read
   the database could take over a session, so database access must stay tight.
 - Verification links are signed tokens valid for 24 hours, not one-time. Verifying twice changes
-  nothing.
+  nothing. Reset links last 30 minutes and work once.
 - Rate limiting is Better Auth's own, on in production and kept in memory (per instance). Move it
   to Valkey when the API runs on more than one instance.
 

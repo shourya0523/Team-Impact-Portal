@@ -34,6 +34,9 @@ Event names and properties are defined once, in `packages/contracts/src/analytic
 - **Roles.** `user_type` is athlete, member, recruiter, staff, coach, parent or teen. There is no
   alumni role: an athlete is an alum from 1 July of their class year (`isAlumni` in contracts).
   `member` is the general adult account (supporters, volunteers, former Team IMPACT kids).
+- **Birthdates and two-factor.** `dob` is required for everyone but coaches, staff and recruiters,
+  who are adults by role (`users_dob_check`, recruiters since `0014_recruiter_no_dob`). A recruiter
+  always has `two_factor_enabled` (`users_recruiter_two_factor_check`, `0015_recruiter_two_factor_on`).
 - **People directory switches.** `open_to_mentoring` and `open_to_hiring` are never true for teens or
   staff (`users_open_to_check`); `team_impact_alum` is never true for staff
   (`users_team_impact_alum_check`).
@@ -60,6 +63,16 @@ Event names and properties are defined once, in `packages/contracts/src/analytic
   erasure use `final_key` (the last two delete both keys), so a later PUT to the upload key never
   changes what is served. Completing again is a no-op. A check constraint: `ready` needs a
   `final_key`.
+- **One live card.** At most one `published` and one `draft` card per athlete
+  (`cards_one_published_key`, `cards_one_draft_key`); publishing archives the version it replaces.
+  The recruiter filter indexes are partial, on published cards only.
+- **One of each at a time.** One pending join request per person per team
+  (`join_requests_pending_key`); one open moderation ticket per target
+  (`moderation_tickets_open_target_key`), and a ticket has a `resolution` exactly when it is
+  `resolved`. List names are unique within a company, ignoring case and outer spaces
+  (`shortlists_org_name_key`, `0010_list_name_unique`).
+- **Counters.** `posts.like_count` and `events.going_count` are kept in step with `reactions` and
+  `rsvps` in the same transaction, and never go below 0.
 - **Every foreign key has an index**; the users soft-delete (`deleted_at`) has a partial index for the
   30-day erasure job.
 - **Deletion.** Setting `users.deleted_at` hides an account at once; a scheduled job hard-deletes it
@@ -88,6 +101,7 @@ erDiagram
     COMMUNITIES ||--o{ MEMBERSHIPS : "contains"
     JOIN_CODES ||--o{ MEMBERSHIPS : "resulted in"
     USERS ||--o{ JOIN_REQUESTS : "submits"
+    JOIN_REQUESTS ||--o{ CHILDREN : "waiting with"
     USERS ||--o{ CONSENT_RECORDS : "writes"
     USERS ||--o{ CONTACT_VISIBILITY : "sets"
     USERS ||--o{ DEVICE_TOKENS : "registers"
@@ -97,19 +111,46 @@ erDiagram
         uuid id PK
         enum user_type "athlete, member, recruiter, staff, coach, parent, teen"
         text email UK
-        date dob "minor status derived from this"
+        bool email_verified "Better Auth's flag"
+        timestamptz email_verified_at
+        text image "avatar URL"
+        text first_name "Better Auth's name"
+        text last_name
+        date dob "minor status derived from this; null only for coach, staff, recruiter"
+        bool two_factor_enabled "always true for recruiters"
         enum status "active, suspended"
         bool open_to_recruiting
         bool open_to_mentoring "never teen or staff"
         bool open_to_hiring "never teen or staff"
         bool team_impact_alum "badge; never staff"
-        enum channel_preference
+        enum channel_preference "push, email, both, none"
+        jsonb notification_prefs "missing keys are defaults"
+        timestamptz created_at
+        timestamptz updated_at
         timestamptz deleted_at "hidden; erased after 30 days"
         uuid college_id FK
+        text hometown
+        text major
+        int grad_year
+        text industry
+        text job_title
         uuid org_id FK "verified recruiting org"
         text current_employer
         text phone
+        text contact_email "shared on the card; never a login"
         text linkedin_url
+    }
+    BLOCKS {
+        uuid id PK
+        uuid blocker_id FK "unique with blocked"
+        uuid blocked_id FK
+        timestamptz created_at
+    }
+    DEVICE_TOKENS {
+        uuid id PK
+        uuid user_id FK
+        enum platform "ios, android, web"
+        text token UK
     }
     CONSENT_RECORDS {
         uuid id PK
@@ -122,14 +163,17 @@ erDiagram
     CHILDREN {
         uuid id PK
         uuid parent_user_id FK
-        uuid team_id FK
+        uuid team_id FK "null while the join request waits"
+        uuid join_request_id FK "parent's pending request"
         text first_name
+        text last_initial
         smallint age "no birthdate"
         text bio
         uuid photo_media_id FK "current photo"
     }
     CONTACT_VISIBILITY {
-        uuid user_id FK
+        uuid id PK
+        uuid user_id FK "unique with scope + channel"
         enum scope "family, recruiter"
         enum channel "phone, email, linkedin"
         bool visible
@@ -148,6 +192,7 @@ erDiagram
         text display_name
         text color "optional hex"
         text about
+        uuid logo_media_id FK "current logo"
         enum status "invited, live, archived"
     }
     COACH_INVITES {
@@ -177,6 +222,7 @@ erDiagram
         uuid community_id FK
         enum role "member, coach, admin"
         text season "e.g. 2025-26"
+        timestamptz joined_at
         enum source
         bool recruiter_search_opt_in "official interest only"
         uuid join_code_id FK
@@ -189,15 +235,21 @@ erDiagram
         text short_code UK "read out by the coach"
         text label
         enum lifetime "tonight, day, week"
+        uuid created_by FK
         timestamptz expires_at "default 1 week"
         timestamptz revoked_at
     }
     JOIN_REQUESTS {
         uuid id PK
-        uuid user_id FK
-        uuid team_id FK
+        uuid user_id FK "role is users.user_type"
+        uuid team_id FK "one pending per user and team"
         enum status "pending, approved, declined"
+        smallint class_year "athletes"
+        text relationship "parents"
+        timestamptz requested_at
         uuid decided_by FK
+        timestamptz decided_at
+        text decision_note "why Team Impact declined it"
     }
 ```
 
@@ -211,45 +263,57 @@ erDiagram
     COLLEGES ||--o{ INGESTED_RECORDS : "rosters"
     USERS ||--o{ MEDIA : "uploads"
     CHILDREN ||--o{ MEDIA : "photos of"
+    TEAMS ||--o{ MEDIA : "logo"
 
     CARDS {
         uuid id PK
-        uuid athlete_id FK "null while unclaimed"
+        uuid athlete_id FK "null while unclaimed; one published, one draft"
         uuid ingested_record_id FK
         text season
         int version
         enum status "draft, published, unclaimed, archived"
         smallint completeness "0-100"
-        text sport "indexed filter"
-        int grad_year "indexed filter"
-        text major "indexed filter"
-        text region "indexed filter"
-        text city "indexed filter"
-        text division "indexed filter"
+        text sport "filter, indexed on published"
+        text position
+        int grad_year "filter, indexed on published"
+        text major "filter, indexed on published"
+        text region "filter, indexed on published"
+        text city "filter, indexed on published"
+        text division "filter, indexed on published"
         jsonb payload "everything else, incl. experience: up to 3 role/organization/period entries"
+        timestamptz created_at
+        timestamptz published_at "null for a draft"
+        timestamptz updated_at
     }
     INGESTED_RECORDS {
         uuid id PK
-        text source
+        text source "unique with source_ref"
         text source_ref
+        timestamptz fetched_at
         text name
         uuid college_id FK
-        enum status
+        text years
+        real match_confidence
+        enum status "unmatched, matched, invited, claimed, rejected"
         uuid claimed_by_user_id FK
         text claim_token_hash UK "single-use"
+        timestamptz claimed_at
     }
     MEDIA {
         uuid id PK
         uuid owner_user_id FK
-        enum purpose "card_photo, child_photo, post_image, resume"
+        enum purpose "card_photo, child_photo, post_image, resume, team_logo"
         enum status "pending, ready, taken_down"
         uuid child_id FK "child photos only"
+        uuid team_id FK "team logos only"
         text storage_key UK "upload key: the signed PUT target, never served"
         text final_key UK "checked copy: the only key read, via GET /media/:id"
         text mime_type
         int size_bytes
         timestamptz rights_affirmed_at "required on photos"
         timestamptz taken_down_at
+        int width
+        int height
         enum parse_status "nothing shown until confirmed"
         jsonb parsed_payload
     }
@@ -267,6 +331,8 @@ erDiagram
     USERS ||--o{ NOTIFICATIONS : "receives"
     EVENTS ||--o{ RSVPS : "collects"
     USERS ||--o{ REPORTS : "files"
+    MODERATION_TICKETS ||--o{ REPORTS : "collects"
+    MODERATION_TICKETS ||--o{ MODERATION_ACTIONS : "logs"
     MODERATION_ACTIONS ||--o{ MODERATION_ACTIONS : "appeal / outcome"
     USERS ||--o{ EVENTS_LOG : "emits"
 
@@ -275,23 +341,34 @@ erDiagram
         uuid author_id FK
         uuid community_id FK
         enum type "text, photo, announcement"
-        jsonb payload
+        jsonb payload "text, image, kind, official badge, opportunity"
         enum status "pending until moderated"
+        int like_count "like reactions, kept in step"
     }
     COMMENTS {
         uuid id PK
         uuid post_id FK
         uuid author_id FK
+        text body
         enum status "pending until moderated"
+    }
+    REACTIONS {
+        uuid id PK
+        uuid post_id FK "unique with user + kind"
+        uuid user_id FK
+        enum kind "like, cheer, fire"
     }
     EVENTS {
         uuid id PK
         uuid community_id FK
         uuid host_id FK
+        text title
         text details
         timestamptz starts_at
         timestamptz ends_at
+        text location
         enum status "pending until moderated"
+        int going_count "going RSVPs, kept in step"
     }
     NOTIFICATIONS {
         uuid id PK
@@ -303,25 +380,48 @@ erDiagram
         uuid target_id
         uuid community_id FK "hidden once unseeable"
         bool read
+        enum push_state "pending, sent, skipped, failed"
+        int push_attempts
+        timestamptz push_next_at "push outbox: when the worker may next try"
     }
     RSVPS {
-        uuid event_id FK
+        uuid id PK
+        uuid event_id FK "unique with user"
         uuid user_id FK
-        enum state
+        enum state "going, maybe, not_going"
+        timestamptz checked_in_at "unused: check-in descoped"
+        timestamptz responded_at
+    }
+    MODERATION_TICKETS {
+        uuid id PK
+        enum target_type "one open ticket per target"
+        uuid target_id
+        text preview
+        text_array flags "categories the screen flagged"
+        enum status "open, resolved"
+        enum resolution "remove, dismiss; set iff resolved"
+        timestamptz resolved_at
     }
     REPORTS {
         uuid id PK
         uuid reporter_id FK
+        uuid ticket_id FK
         enum target_type
         uuid target_id
-        enum severity
-        enum state
+        text reason
+        text note "reporter's words, staff only"
+        enum severity "low, medium, high"
+        enum state "open, actioned, dismissed"
     }
     MODERATION_ACTIONS {
         uuid id PK
         uuid actor_id FK "null = classifier"
+        enum target_type
+        uuid target_id
         enum action
         uuid parent_action_id FK
+        uuid ticket_id FK
+        text reason
         jsonb content_snapshot
     }
     EVENTS_LOG {
@@ -330,6 +430,7 @@ erDiagram
         text event "TRACKED_EVENTS in contracts"
         uuid subject_id FK "who it was about"
         jsonb properties
+        timestamptz occurred_at "pruned after the retention window"
     }
 ```
 
@@ -346,6 +447,8 @@ erDiagram
     SHORTLIST_ENTRIES ||--o{ SHORTLIST_NOTES : "has"
     USERS ||--o{ SHORTLIST_ENTRIES : "listed as"
     USERS ||--o{ SHORTLIST_PASSES : "passed"
+    ORGS ||--o{ RECRUITER_NOTES : "keeps"
+    USERS ||--o{ RECRUITER_NOTES : "noted on"
 
     ORGS {
         uuid id PK
@@ -358,18 +461,30 @@ erDiagram
         text domain UK
     }
     SAVED_SEARCHES {
+        uuid id PK
         uuid org_id FK
+        uuid created_by FK
+        text name
         jsonb filter_json
+        timestamptz last_run_at
         jsonb last_result_ids
     }
     SHORTLISTS {
         uuid id PK
         uuid org_id FK
+        text name "unique per org, ignoring case and outer spaces"
+        uuid created_by FK
         jsonb filter_json "the list's search filters; its deck"
+        text color "hex; null = default"
+        text note "what the list is for"
+        timestamptz updated_at
     }
     SHORTLIST_ENTRIES {
-        uuid shortlist_id FK
+        uuid id PK
+        uuid shortlist_id FK "unique with athlete"
         uuid athlete_id FK "null = profile withdrawn"
+        uuid added_by FK
+        timestamptz added_at
         enum status "active, withdrawn"
     }
     SHORTLIST_PASSES {
@@ -382,12 +497,21 @@ erDiagram
         uuid author_id FK
         text body
     }
+    RECRUITER_NOTES {
+        uuid id PK
+        uuid org_id FK "company-wide, not per list"
+        uuid athlete_id FK "cascade; never shown to the athlete"
+        uuid author_id FK "null once the author is gone"
+        text body
+        timestamptz created_at "newest is the latest note"
+    }
 ```
 
 ## Sign-in (TI-101, Better Auth)
 
-Better Auth uses `users` itself as its user table, and adds three tables of its own
-(`db/schema/auth.ts`, migration `0004_better_auth`). Everything stays in our Postgres.
+Better Auth uses `users` itself as its user table, and adds four tables of its own
+(`db/schema/auth.ts`, migrations `0004_better_auth` and `0013_two_factor`). Everything stays in our
+Postgres.
 
 - `users` loses `password_hash`. Passwords (argon2) live in `auth_accounts`, one row per way of
   signing in; email and password is `provider_id = 'credential'`. The migration copies every
@@ -396,7 +520,13 @@ Better Auth uses `users` itself as its user table, and adds three tables of its 
   `image` (avatar URL) and `updated_at`. Better Auth's `name` is `first_name`.
 - `auth_sessions`: one row per signed-in device. Deleting the row ends the session at once.
 - `auth_verifications`: short-lived values behind emailed links, such as password resets.
-- All three cascade on user deletion, so the 30-day erasure job removes them too.
+- `auth_two_factors` (`0013_two_factor`): one row per user (unique `user_id`) who set up an
+  authenticator app. `secret` (the TOTP key) and `backup_codes` are encrypted with the session
+  secret (`SESSION_SECRET`); `verified` turns true when the first code is confirmed;
+  `failed_verification_count` and `locked_until` lock the second step after repeated wrong codes.
+  `users.two_factor_enabled` says whether sign-in asks for a second step at all (an emailed code, or
+  the app's code once set up); it is always true for recruiters.
+- All four cascade on user deletion, so the 30-day erasure job removes them too.
 
 ## Decisions beyond the TI-4 doc
 
@@ -424,13 +554,14 @@ Small calls made while implementing, flagged for review:
   join requests became memberships and the table and `private` went; `shortlists.is_default` gave
   way to `filter_json`, and `shortlist_passes` records athletes passed in a list's deck. The down
   migration is lossy (members come back as `alumni_mentor`; see its header).
-- Enum values TI-4 left open ( membership role/source, org tier, reaction kinds,
+- Enum values TI-4 left open (membership role/source, org tier, reaction kinds,
   report severity) are first guesses; change them in `schema/enums.ts`.
 
 ## Seeds
 
 `pnpm --filter @team-impact/api db:seed` loads the mock API's fixtures (`src/db/seed/fixtures.ts`),
 with the same ids, so Postgres and `MOCK_API=1` start from the same world. `db:seed:bulk` loads the
-large Faker dataset (`src/db/seed/bulk.ts`) for performance work. Fixture fields with no column yet
-(join request role and class year, list colour, note and sharing, recruiter title, post kind and
-opportunity, which sit in `posts.payload`) are added as the real routes need them.
+large Faker dataset (`src/db/seed/bulk.ts`) for performance work. Join requests seed `class_year`
+and `relationship` (the requester's role is their `users.user_type`), lists seed `color` and
+`note`, and a recruiter's title goes in `users.job_title`. Post kind, official badge and
+opportunity have no columns yet: they sit in `posts.payload` until the real routes need them.
