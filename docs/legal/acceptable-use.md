@@ -1,6 +1,6 @@
 # Team IMPACT Acceptable Use Policy
 
-> **Version:** 2026-12-draft.1
+> **Version:** 2026-12-draft.2
 > **Status:** DRAFT — NOT LEGAL ADVICE, pending Team Impact counsel. Not in force until counsel approves it and the version is marked final.
 > **Applies to:** everyone using the Team IMPACT app or portal.
 
@@ -74,4 +74,4 @@ Don't:
 
 ## What happens if you break these rules
 
-Every post, comment and event is checked by automated moderation before it appears, and Team IMPACT staff review reports. Depending on what happened we may remove content, warn you, suspend or remove your account, or suspend a recruiter's whole company. We may report illegal content to the authorities. If you think we got it wrong, contact [support contact email].
+Every post, comment, event and community (other than Team IMPACT staff's own) is checked by automated moderation before it appears, and Team IMPACT staff review reports. Depending on what happened we may remove content, warn you, suspend or remove your account, or suspend a recruiter's whole company. We may report illegal content to the authorities. If you think we got it wrong, contact [support contact email].

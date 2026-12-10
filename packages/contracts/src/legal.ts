@@ -10,7 +10,7 @@ import { z } from 'zod';
  * which text, and anyone whose latest acceptance isn't the current version is asked to accept the
  * new text the next time they open the app or portal (`TermsStatus`).
  */
-export const CURRENT_TERMS_VERSION = '2026-12-draft.1';
+export const CURRENT_TERMS_VERSION = '2026-12-draft.2';
 export type CurrentTermsVersion = typeof CURRENT_TERMS_VERSION;
 
 /**
@@ -19,7 +19,7 @@ export type CurrentTermsVersion = typeof CURRENT_TERMS_VERSION;
  * they showed) until users update, and those accounts are then asked to accept the new text.
  * Remove a version once the app release with the new text has been out a few weeks.
  */
-export const PREVIOUS_TERMS_VERSIONS: readonly string[] = [];
+export const PREVIOUS_TERMS_VERSIONS: readonly string[] = ['2026-12-draft.1'];
 
 /** Versions a sign-up may send: the current one, then any still-accepted earlier ones. */
 export const ACCEPTED_TERMS_VERSIONS: readonly string[] = [
